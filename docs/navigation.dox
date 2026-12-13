@@ -1,0 +1,36 @@
+/**
+@page project_topics Topics
+
+How Embr works across its modules.
+
+- @subpage topic_versioning
+- @subpage topic_development
+- @subpage topic_releasing
+*/
+
+/**
+@page project_modules Modules
+
+Every module, with its page and API. Embr Boot's modules build only with
+`EMBR_WITH_BOOT`.
+
+@section modules_shared Shared
+
+- @subpage target_src_codec
+
+@section modules_boot Embr Boot
+
+- @subpage target_src_boot
+- @subpage target_src_boot_image
+- @subpage target_src_boot_protocol
+- @subpage target_src_boot_contract
+- @subpage target_src_boot_core
+- @subpage target_src_boot_update
+- @subpage target_src_boot_tool
+- @subpage target_src_boot_port_stm32f4
+- @subpage target_src_boot_tests
+
+@section modules_reference Reference board
+
+- @subpage target_reference
+*/

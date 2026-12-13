@@ -17,13 +17,14 @@ module its part.
 
 The display is its own target, `embr::boot_port_stm32f4_display`: a product
 opts in by linking it, and one that doesn't links no display code and keeps
-the 10 KB band buffer out of RAM (`pLcd` in its BSP can be NULL). For the
-VMX Deck it costs about 3 KB of flash.
+the 10 KB band buffer out of RAM (`pLcd` in its BSP can be NULL). It costs
+about 3 KB of flash.
 
 Interrupt handlers are defined by name (`OTG_FS_IRQHandler`,
 `SysTick_Handler`), replacing the startup file's weak ones; the display
 needs none, so a board can wire any SPI and DMA stream.
 
-A board's BSP for the VMX Deck: `src/bootloader/boards/stm32f411ce_blackpill/bl_bsp.c`.
+The [reference board](../../../../reference/README.md) is the example to
+copy when writing a board's BSP.
 
-API: [`embr_boot_port_stm32f4`](https://kohsh.github.io/vmx-deck/group__embr__boot__port__stm32f4.html).
+API: [`embr_boot_port_stm32f4`](https://kohsh.github.io/embr/group__embr__boot__port__stm32f4.html).

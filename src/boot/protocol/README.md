@@ -8,4 +8,4 @@ BEGIN, WRITE, FINISH, STATUS, ABORT, REBOOT), status codes, the INFO record.
 Used by the [Embr Boot Core](../core/README.md) and
 [Embr Boot Update](../update/README.md).
 
-API: [`embr_boot_protocol`](https://kohsh.github.io/vmx-deck/group__embr__boot__protocol.html).
+API: [`embr_boot_protocol`](https://kohsh.github.io/embr/group__embr__boot__protocol.html).

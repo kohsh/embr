@@ -5,7 +5,7 @@ starts agree on: the app slot's write-once state words (`slot_layout.h`),
 the 64-byte RAM mailbox at the top of SRAM (`mailbox.h`) and the
 bootloader's info block (`info_block.h`).
 
-Used by the [Embr Boot Core](../core/README.md) and the
-[Bootloader Test Apps](../../../bootloader/firmware/test_app/README.md).
+Used by the [Embr Boot Core](../core/README.md) and by every app a
+bootloader starts.
 
-API: [`embr_boot_contract`](https://kohsh.github.io/vmx-deck/group__embr__boot__contract.html).
+API: [`embr_boot_contract`](https://kohsh.github.io/embr/group__embr__boot__contract.html).

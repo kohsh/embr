@@ -1,0 +1,61 @@
+# Guidance for AI Coding Agents
+
+This file is the entry point for AI agents working in this repository. It
+summarises the rules and links to the documents that hold the details. When
+this file and a linked document disagree, the linked document wins; update
+this file to match.
+
+## Read First
+
+| Document | What it covers |
+| :-- | :-- |
+| [`README.md`](README.md) | What Embr is, the modules, how a product fetches it |
+| [`docs/index.md`](docs/index.md) | The documentation site: topics in `docs/topics/`, and a `README.md` beside each module, arranged in `docs/navigation.dox` |
+| [`docs/topics/versioning.md`](docs/topics/versioning.md) | Module versions, requirements, releases; **read before changing any public header** |
+| [`docs/topics/development.md`](docs/topics/development.md) | Prerequisites, presets, `embr.py` and the gate |
+| [`docs/topics/releasing.md`](docs/topics/releasing.md) | The changelog, the Release workflow, tags |
+| [`docs/design/`](docs/design/) | Design records the code refers to by ID |
+
+## Rules
+
+- **No product in Embr.** Nothing here names a product, links a product's
+  target or holds a product's pins, strings or keys. A product passes its
+  board's values in (a BSP struct, a layout); [`reference/`](reference/)
+  holds Embr's own board for its tests.
+- **Strict layering.** Firmware: HAL ⟂ OS ⟂ drivers ⟂ app. No vendor
+  (STM32Cube, CMSIS) or RTOS types above the HAL and OS interfaces, no
+  headers leaking across layers, no global state in drivers.
+- **Embr Boot stays optional.** No module outside `src/boot/` may require a
+  `boot_*` module (`embr_check_modules()` fails the configure).
+- **Every module is versioned.** A change to a module's public headers bumps
+  its `module.cmake` (major: removed or changed; minor: added; patch: fixes
+  only) and states its needs in `REQUIRES`. New public calls carry
+  `@since <module> <version>`.
+- **Layout.** Module `<part>/<lib>` lives in `src/<part>/<lib>/`, is the
+  target `embr_<part>_<lib>` with alias `embr::<part>_<lib>`, has public
+  headers in `include/embr/<part>/<lib>/`, a `module.cmake`, a `README.md`,
+  and its unit tests in `tests/` beside it (ctest label: the module).
+- **C names:** `embr<Part><Name>` functions and `_t` types, `EMBR_<PART>_*`
+  macros. Host C++: namespace `embr::<part>`, one primary class per file
+  pair, no platform `#if` in shared sources (pick files in CMake).
+- **Warnings are errors** everywhere: compilers (`cmake/EmbrWarnings.cmake`
+  helpers on every target), clang-tidy (`WarningsAsErrors: '*'`), Doxygen,
+  CMake's developer warnings (presets).
+- **Docs:** every public symbol has a Doxygen comment, every module a
+  `README.md` page and a `@defgroup`; link every symbol you mention.
+
+## The Gate
+
+Run before every commit; CI runs the same:
+
+```sh
+python3 embr.py --run format       # then commit the result
+python3 embr.py --run gate         # format-check, build + ctest, lint, docs
+```
+
+## Git
+
+- Conventional commits with the part or module as scope: `feat(boot): ...`,
+  `fix(codec): ...`, `docs: ...`. `feat` and `fix` become the changelog.
+- Work on a branch, open a pull request to `main`; CI must pass before
+  merging.

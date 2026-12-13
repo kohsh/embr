@@ -10,4 +10,4 @@ Used by the [Embr Boot Core](../core/README.md), the
 [Embr Boot Contract](../contract/README.md) and
 [Embr Boot Update](../update/README.md).
 
-API: [`embr_boot_image`](https://kohsh.github.io/vmx-deck/group__embr__boot__image.html).
+API: [`embr_boot_image`](https://kohsh.github.io/embr/group__embr__boot__image.html).

@@ -10,4 +10,4 @@ apps once the bootloader is accepted.
 
 Used by [Embr Boot Tool](../tool/README.md).
 
-API: [`embr_boot_update`](https://kohsh.github.io/vmx-deck/group__embr__boot__update.html).
+API: [`embr_boot_update`](https://kohsh.github.io/embr/group__embr__boot__update.html).

@@ -24,7 +24,7 @@ namespace embr::boot
 {
 
 /** @brief Where the update is. */
-enum class UpdateStage
+enum class UpdateStage : std::uint8_t
 {
     Checking,
     WaitingForConsent,
@@ -44,7 +44,7 @@ struct UpdateProgress
 };
 
 /** @brief Why an update failed. */
-enum class UpdateError
+enum class UpdateError : std::uint8_t
 {
     None,
     /** @brief The device stopped answering or went away. */

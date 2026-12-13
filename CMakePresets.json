@@ -1,0 +1,138 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "embr-base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "warnings": {
+        "dev": true,
+        "deprecated": true
+      },
+      "errors": {
+        "dev": true,
+        "deprecated": true
+      },
+      "description": "Shared by every preset: CMake's developer and deprecation warnings (ours and those of fetched dependencies) are errors."
+    },
+    {
+      "name": "host-debug",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "host",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "host-release",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "host",
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "host-asan",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "host",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -g",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -g",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    },
+    {
+      "name": "host-tsan",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "host",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "CMAKE_C_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer -g",
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer -g",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=thread"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "host-debug",
+      "configurePreset": "host-debug",
+      "configuration": "Debug"
+    },
+    {
+      "name": "host-release",
+      "configurePreset": "host-release",
+      "configuration": "Release"
+    },
+    {
+      "name": "host-asan",
+      "configurePreset": "host-asan",
+      "configuration": "Debug"
+    },
+    {
+      "name": "host-tsan",
+      "configurePreset": "host-tsan",
+      "configuration": "Debug"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "host-debug",
+      "configurePreset": "host-debug",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 0,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "host-release",
+      "configurePreset": "host-release",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 0,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "host-asan",
+      "configurePreset": "host-asan",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 0,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "host-tsan",
+      "configurePreset": "host-tsan",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 0,
+        "noTestsAction": "error"
+      }
+    }
+  ]
+}

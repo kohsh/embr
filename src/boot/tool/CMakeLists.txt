@@ -23,4 +23,4 @@ target_link_libraries(embr_boot_tool
 # ==== Compile Features & Options ==============================================
 
 target_compile_features(embr_boot_tool PRIVATE cxx_std_20)
-vmxdeck_enable_strict_cxx_warnings(embr_boot_tool)
+embr_enable_strict_cxx_warnings(embr_boot_tool)

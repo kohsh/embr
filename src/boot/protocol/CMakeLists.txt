@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
+
 # Targets:
 # - embr_boot_protocol (`embr::boot_protocol`): the
 #   bootloader protocol v1 (frozen codes and layouts), its framing and the
@@ -29,10 +31,10 @@ target_include_directories(embr_boot_protocol
 
 # COBS and CRC-16 come from the wire protocol; its headers stay private.
 target_link_libraries(embr_boot_protocol
-  PRIVATE vmxdeck::wire_protocol
+  PRIVATE embr::codec
 )
 
 # ==== Compile Features & Options ==============================================
 
 target_compile_features(embr_boot_protocol PUBLIC c_std_11)
-vmxdeck_enable_strict_c_warnings(embr_boot_protocol)
+embr_enable_strict_c_warnings(embr_boot_protocol)

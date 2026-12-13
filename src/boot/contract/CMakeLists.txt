@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
+
 # Targets:
 # - embr_boot_contract (`embr::boot_contract`): what the bootloader and
 #   the apps it starts agree on: the RAM mailbox, the slot's state words and
@@ -33,4 +35,4 @@ target_link_libraries(embr_boot_contract
 # ==== Compile Features & Options ==============================================
 
 target_compile_features(embr_boot_contract PUBLIC c_std_11)
-vmxdeck_enable_strict_c_warnings(embr_boot_contract)
+embr_enable_strict_c_warnings(embr_boot_contract)

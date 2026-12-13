@@ -1,0 +1,15 @@
+/**
+ * @file @EMBR_MODULE_NAME@.h
+ * @brief The version of Embr's @EMBR_MODULE_NAME@ module (generated from its
+ *        module.cmake; do not edit).
+ */
+#pragma once
+
+/** @brief Major version: a removed or changed call, struct or meaning. */
+#define EMBR_@EMBR_MODULE_UPPER@_VERSION_MAJOR @EMBR_MODULE_MAJOR@
+/** @brief Minor version: something added. */
+#define EMBR_@EMBR_MODULE_UPPER@_VERSION_MINOR @EMBR_MODULE_MINOR@
+/** @brief Patch version: a fix only. */
+#define EMBR_@EMBR_MODULE_UPPER@_VERSION_PATCH @EMBR_MODULE_PATCH@
+/** @brief The version as text. */
+#define EMBR_@EMBR_MODULE_UPPER@_VERSION_STRING "@EMBR_MODULE_VERSION@"

@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
+
 # Targets:
 # - embr_boot_image (`embr::boot_image`): the firmware image
 #   header, the CRC-32 the STM32 CRC unit computes, the body hash and the
@@ -35,4 +37,4 @@ target_link_libraries(embr_boot_image
 # ==== Compile Features & Options ==============================================
 
 target_compile_features(embr_boot_image PUBLIC c_std_11)
-vmxdeck_enable_strict_c_warnings(embr_boot_image)
+embr_enable_strict_c_warnings(embr_boot_image)

@@ -1,5 +1,5 @@
 # Embr Boot: a signed, single-slot bootloader. A product supplies its board's
-# flash map, its identity and its keys (src/bootloader/ for the VMX Deck).
+# flash map, its identity and its keys (reference/ has Embr's own).
 #
 # - image (C11): the image header, CRC, body hash, signatures
 # - protocol (C11): the frozen wire protocol
@@ -11,8 +11,8 @@
 
 # ==== Dependencies (FetchContent / find_package) ==============================
 
-include("${PROJECT_SOURCE_DIR}/cmake/VmxDeckMonocypher.cmake")
-vmxdeck_fetch_monocypher()
+include(EmbrMonocypher)
+embr_fetch_monocypher()
 
 # ==== Subdirectories ==========================================================
 
@@ -20,9 +20,14 @@ add_subdirectory(image)
 add_subdirectory(protocol)
 add_subdirectory(contract)
 add_subdirectory(core)
-if(VMXDECK_TARGET STREQUAL "host")
+if(EMBR_TARGET STREQUAL "host")
+  embr_fetch_asio()
+  embr_fetch_cli11()
   add_subdirectory(update)
   add_subdirectory(tool)
-elseif(VMXDECK_TARGET STREQUAL "firmware")
+  if(EMBR_BUILD_TESTS)
+    add_subdirectory(tests)
+  endif()
+elseif(EMBR_TARGET STREQUAL "firmware")
   add_subdirectory(port/stm32f4)
 endif()

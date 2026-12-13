@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
+
 # Targets:
 # - embr_boot_update (`embr::boot_update`): the host side of
 #   firmware updates: Package / PackageBuilder (.embr files, Ed25519
@@ -43,4 +45,4 @@ target_link_libraries(embr_boot_update
 # ==== Compile Features & Options ==============================================
 
 target_compile_features(embr_boot_update PUBLIC cxx_std_20)
-vmxdeck_enable_strict_cxx_warnings(embr_boot_update)
+embr_enable_strict_cxx_warnings(embr_boot_update)

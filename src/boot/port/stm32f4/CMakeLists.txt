@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
+
 # Targets:
 # - embr_boot_port_stm32f4 (`embr::boot_port_stm32f4`): Embr Boot's lite HAL
 #   for the STM32F4, on the registers through CMSIS (no ST HAL, no USB
@@ -57,7 +59,7 @@ target_link_libraries(embr_boot_port_stm32f4
 
 target_compile_features(embr_boot_port_stm32f4 PUBLIC c_std_11)
 target_compile_options(embr_boot_port_stm32f4 PRIVATE -Os)
-vmxdeck_enable_strict_c_warnings(embr_boot_port_stm32f4)
+embr_enable_strict_c_warnings(embr_boot_port_stm32f4)
 
 # ==== Display (opt-in) ========================================================
 
@@ -72,4 +74,4 @@ target_link_libraries(embr_boot_port_stm32f4_display
   PUBLIC embr::boot_port_stm32f4
 )
 target_compile_options(embr_boot_port_stm32f4_display PRIVATE -Os)
-vmxdeck_enable_strict_c_warnings(embr_boot_port_stm32f4_display)
+embr_enable_strict_c_warnings(embr_boot_port_stm32f4_display)

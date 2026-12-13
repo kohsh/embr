@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
+
 # Targets:
 # - embr_boot_core (`embr::boot_core`): the platform-free
 #   bootloader: the boot decision and update mode behind a small HAL
@@ -41,4 +43,4 @@ target_link_libraries(embr_boot_core
 # ==== Compile Features & Options ==============================================
 
 target_compile_features(embr_boot_core PUBLIC c_std_11)
-vmxdeck_enable_strict_c_warnings(embr_boot_core)
+embr_enable_strict_c_warnings(embr_boot_core)

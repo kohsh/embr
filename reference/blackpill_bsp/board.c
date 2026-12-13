@@ -1,0 +1,38 @@
+/**
+ * @file board.c
+ * @brief The reference board's flash map for Embr Boot.
+ */
+
+/* ==== Application Includes ================================================ */
+
+#include <embr/reference/blackpill/board.h>
+
+/* ==== Private Variables =================================================== */
+
+static const embrBootSector_t kSectors[EMBR_REF_SECTOR_COUNT] = {
+    {0U, 0x08000000UL, 16UL * 1024UL},  {1U, 0x08004000UL, 16UL * 1024UL},
+    {2U, 0x08008000UL, 16UL * 1024UL},  {3U, 0x0800C000UL, 16UL * 1024UL},
+    {4U, 0x08010000UL, 64UL * 1024UL},  {5U, 0x08020000UL, 128UL * 1024UL},
+    {6U, 0x08040000UL, 128UL * 1024UL}, {7U, 0x08060000UL, 128UL * 1024UL},
+};
+
+static const embrBootLayout_t kLayout = {
+    .pSectors        = kSectors,
+    .sectorCount     = EMBR_REF_SECTOR_COUNT,
+    .slotFirstSector = EMBR_REF_SLOT_FIRST_SECTOR,
+    .slotAddress     = EMBR_REF_SLOT_ADDRESS,
+    .slotSize        = EMBR_REF_SLOT_SIZE,
+    .ramStart        = EMBR_REF_RAM_START,
+    .mailboxAddress  = EMBR_REF_MAILBOX_ADDRESS,
+};
+
+/* ==== Public Function Implementations ===================================== */
+
+const embrBootLayout_t *
+embrRefBoardLayout
+(
+    void
+)
+{
+    return &kLayout;
+}

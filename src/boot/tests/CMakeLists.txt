@@ -1,0 +1,53 @@
+# Embr Boot's host tests (ctest label: boot): the image format and
+# protocol (U-*, P-*), the boot decision (B-*) and the host updater (H-*)
+# on a simulated device running the real core over a strict flash model
+# (sim/), and power cuts at every flash operation (X-*). Test IDs follow
+# docs/design/embr_boot_design.md §7.
+
+# ==== Sources =================================================================
+
+set(embr_boot_test_sources
+  BootDecisionTest.cpp
+  BootloaderProtocolTest.cpp
+  FirmwareImageTest.cpp
+  PowerCutTest.cpp
+  StreamTransportTest.cpp
+  TestKeys.h
+  UpdateFlowTest.cpp
+  sim/FakeFlash.cpp
+  sim/FakeFlash.h
+  sim/SimDevice.cpp
+  sim/SimDevice.h
+  sim/SimHelpers.h
+  sim/TcpSimServer.cpp
+  sim/TcpSimServer.h
+)
+
+# ==== Target Definition =======================================================
+
+add_executable(embr_boot_tests ${embr_boot_test_sources})
+
+# ==== Link Libraries ==========================================================
+
+# Monocypher's Ed25519 (signing test images) comes through
+# firmware_update, which signs packages; linking it here again would list the
+# archive twice.
+target_link_libraries(embr_boot_tests
+  PRIVATE embr::reference_blackpill_board
+  PRIVATE embr::boot_update
+  PRIVATE asio_standalone
+  PRIVATE GTest::gtest_main
+)
+
+# ==== Compile Features & Options ==============================================
+
+target_compile_features(embr_boot_tests PRIVATE cxx_std_20)
+embr_enable_strict_cxx_warnings(embr_boot_tests BASIC)
+
+# ==== Tests / Install / Custom Commands =======================================
+
+gtest_discover_tests(embr_boot_tests
+  PROPERTIES
+    LABELS "boot"
+    TIMEOUT 600
+)

@@ -1,0 +1,114 @@
+name: Release
+
+# Checks and packages a release, then (unless this is a dry run) tags the
+# commit v<version> and creates the GitHub release. Started by hand only:
+# Actions > Release > Run workflow, or
+#
+#   gh workflow run release.yml --ref main -f mode=dry-run   # check and package; assets on the run
+#   gh workflow run release.yml --ref main -f mode=draft     # ...and a draft release to review
+#   gh workflow run release.yml --ref main -f mode=publish   # ...and a published release
+#
+# The version is project()'s in CMakeLists.txt; bump it there first, with the
+# modules' module.cmake and its CHANGELOG.md section
+# (python/embr/release/changelog.py add <version>). See docs/topics/releasing.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run checks and packages only; draft and publish also tag and create the release"
+        type: choice
+        options: [ dry-run, draft, publish ]
+        default: dry-run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the version, and check its tag is free
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -nE '/^project\(/,/\)/s/^ *VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          [[ -n "$version" ]] || { echo "::error::no VERSION in project()"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version (${{ inputs.mode }}) from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}"
+          if [[ "${{ inputs.mode }}" != dry-run ]]; then
+            [[ "$GITHUB_REF_NAME" == main ]] || { echo "::error::releases come from main"; exit 1; }
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then
+              echo "::error::tag v$version exists: bump VERSION in CMakeLists.txt"; exit 1
+            fi
+          fi
+
+      # The release notes are this version's CHANGELOG.md section.
+      - name: Check CHANGELOG.md has this version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ! python3 -B python/embr/release/changelog.py extract "$VERSION" > /dev/null; then
+            if [[ "${{ inputs.mode }}" == dry-run ]]; then
+              echo "::warning::CHANGELOG.md has no $VERSION section; a draft or publish run would stop here"
+            else
+              echo "::error::CHANGELOG.md has no $VERSION section: python3 python/embr/release/changelog.py add $VERSION"
+              exit 1
+            fi
+          fi
+          if grep -qE "^## \[?$VERSION\]? - Unreleased" CHANGELOG.md && [[ "${{ inputs.mode }}" != dry-run ]]; then
+            echo "::error::CHANGELOG.md's $VERSION section is still Unreleased: give it the release date"; exit 1
+          fi
+
+      # Every module configured together, so the requirement checks run on
+      # exactly what ships.
+      - name: Check the modules' requirements
+        run: cmake -S . -B build/release-check -DEMBR_WITH_BOOT=ON -DEMBR_BUILD_TESTS=OFF
+
+      - name: Package the source
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          git archive --format=tar.gz --prefix="embr-$VERSION/" -o "dist/embr-$VERSION.tar.gz" HEAD
+          cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+
+      - name: Upload the assets
+        if: inputs.mode == 'dry-run'
+        uses: actions/upload-artifact@v7
+        with:
+          name: embr-${{ steps.version.outputs.version }}-dry-run
+          path: dist/
+
+      # Build provenance: `gh attestation verify <file> -R kohsh/embr` shows
+      # the file came from this workflow at this commit.
+      - name: Attest build provenance
+        if: inputs.mode != 'dry-run'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
+
+      - name: Create the release
+        if: inputs.mode != 'dry-run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 -B python/embr/release/changelog.py extract "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "Embr $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            ${{ inputs.mode == 'draft' && '--draft' || '' }}

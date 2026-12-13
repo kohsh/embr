@@ -1,0 +1,83 @@
+name: Docs
+
+# Doxygen on every pull request (warnings are errors); on main it also
+# publishes the site to GitHub Pages (kohsh.github.io/embr).
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build Doxygen HTML
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Doxygen and Graphviz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends graphviz
+          v=1.18.0
+          curl -fsSL "https://github.com/doxygen/doxygen/releases/download/Release_${v//./_}/doxygen-$v.linux.bin.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/doxygen-$v/bin" >> "$GITHUB_PATH"
+
+      - name: Generate HTML documentation
+        run: python3 embr.py --run docs --no-color
+
+      - name: Verify generated site layout
+        run: |
+          for page in index project_topics project_modules topic_versioning topic_development \
+                      topic_releasing target_src_codec target_src_boot target_src_boot_core \
+                      target_reference group__embr__codec group__embr__boot__core \
+                      group__embr__boot__port__stm32f4; do
+            test -f "build/docs/html/$page.html" || { echo "::error::missing $page.html"; exit 1; }
+          done
+          test -f build/docs/html/doxygen-awesome.css
+          test -f build/docs/html/embr-theme.css
+          touch build/docs/html/.nojekyll
+
+      - name: Upload downloadable HTML artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: doxygen-html
+          path: build/docs/html
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v6
+        with:
+          enablement: true
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/docs/html
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

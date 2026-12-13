@@ -1,0 +1,50 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - 'python/embr/docs/**'
+      - 'Doxyfile'
+      - '**.md'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - 'python/embr/docs/**'
+      - 'Doxyfile'
+      - '**.md'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+# A new push to a pull request cancels that PR's older, superseded run. Every
+# push to main runs in full (its group is the commit), so no commit there
+# goes untested.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  host:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: host-debug
+            generator: ""
+            use_msvc_env: false
+          - preset: host-debug
+            generator: Ninja
+            use_msvc_env: true
+          - preset: host-release
+            generator: ""
+            use_msvc_env: false
+    uses: ./.github/workflows/_reusable-host.yml
+    with:
+      os: windows-latest
+      preset: ${{ matrix.preset }}
+      generator: ${{ matrix.generator }}
+      run_tests: true
+      use_msvc_env: ${{ matrix.use_msvc_env }}

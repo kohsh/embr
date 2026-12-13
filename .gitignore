@@ -1,0 +1,9 @@
+# Build directories
+build/
+
+# Python bytecode caches (the tools also avoid writing them)
+__pycache__/
+*.pyc
+
+# macOS metadata
+.DS_Store

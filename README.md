@@ -1,4 +1,4 @@
-# Embr
+# <img src="docs/logo.svg" alt="" height="40" align="top"> Embr
 
 [![Ubuntu CI](https://github.com/kohsh/embr/actions/workflows/ci-ubuntu.yml/badge.svg)](https://github.com/kohsh/embr/actions/workflows/ci-ubuntu.yml)
 [![macOS CI](https://github.com/kohsh/embr/actions/workflows/ci-macos.yml/badge.svg)](https://github.com/kohsh/embr/actions/workflows/ci-macos.yml)

@@ -1,0 +1,265 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 4 352 500" width="352" height="500" role="img" aria-label="Embr logo">
+  <defs>
+    <!-- Board body gradients -->
+    <linearGradient id="board-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2e3d54"/>
+      <stop offset="50%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#141c29"/>
+    </linearGradient>
+    <linearGradient id="board-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6980a1"/>
+      <stop offset="45%" stop-color="#384963"/>
+      <stop offset="100%" stop-color="#263347"/>
+    </linearGradient>
+
+    <!-- Gold castellated edge pad gradient -->
+    <linearGradient id="pad-gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffeb99"/>
+      <stop offset="46%" stop-color="#f2ba42"/>
+      <stop offset="100%" stop-color="#c4811a"/>
+    </linearGradient>
+
+    <!-- USB-C metal shroud gradients -->
+    <linearGradient id="usbc-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a2b0c4"/>
+      <stop offset="44%" stop-color="#707e94"/>
+      <stop offset="100%" stop-color="#455063"/>
+    </linearGradient>
+    <linearGradient id="usbc-sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.36"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Glowing ember chip & trace gradients -->
+    <radialGradient id="ambient-ember" cx="256" cy="264" r="144" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff7300" stop-opacity="0.65"/>
+      <stop offset="55%" stop-color="#db2c00" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#db2c00" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="trace-ember" cx="256" cy="264" r="175" gradientUnits="userSpaceOnUse">
+      <stop offset="30%" stop-color="#ffda66"/>
+      <stop offset="68%" stop-color="#ff8a1f"/>
+      <stop offset="100%" stop-color="#ff5e0d"/>
+    </radialGradient>
+    <linearGradient id="chip-bevel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff902e"/>
+      <stop offset="45%" stop-color="#e83d00"/>
+      <stop offset="100%" stop-color="#9c1600"/>
+    </linearGradient>
+    <radialGradient id="chip-core" cx="38%" cy="32%" r="74%">
+      <stop offset="0%" stop-color="#fff9cc"/>
+      <stop offset="32%" stop-color="#ffd04d"/>
+      <stop offset="68%" stop-color="#ff7b14"/>
+      <stop offset="100%" stop-color="#d92f00"/>
+    </radialGradient>
+    <linearGradient id="chip-rim-light" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff2ad" stop-opacity="0.9"/>
+      <stop offset="48%" stop-color="#ff9129" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#ff4000" stop-opacity="0.18"/>
+    </linearGradient>
+    <radialGradient id="spark-fill" cx="40%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#fff7c2"/>
+      <stop offset="50%" stop-color="#ffb22e"/>
+      <stop offset="100%" stop-color="#ff6200"/>
+    </radialGradient>
+
+    <!-- Glow filters -->
+    <filter id="trace-glow" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="6.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="chip-glow" x="-45%" y="-45%" width="190%" height="190%">
+      <feGaussianBlur stdDeviation="13" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="spark-glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="4.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Castellated PCB outline (width 312: x=100..412, height 372: y=86..458; half-holes at y=150, 226, 302, 378) -->
+    <path id="board-outline" d="
+      M 134 86
+      H 378
+      A 34 34 0 0 1 412 120
+      V 137 A 13 13 0 0 0 412 163
+      V 213 A 13 13 0 0 0 412 239
+      V 289 A 13 13 0 0 0 412 315
+      V 365 A 13 13 0 0 0 412 391
+      V 424
+      A 34 34 0 0 1 378 458
+      H 134
+      A 34 34 0 0 1 100 424
+      V 391 A 13 13 0 0 0 100 365
+      V 315 A 13 13 0 0 0 100 289
+      V 239 A 13 13 0 0 0 100 213
+      V 163 A 13 13 0 0 0 100 137
+      V 120
+      A 34 34 0 0 1 134 86
+      Z"/>
+
+    <clipPath id="board-clip">
+      <use href="#board-outline"/>
+    </clipPath>
+
+    <!-- Reusable left and right castellated gold pads centered on y=0 -->
+    <path id="pad-left" d="
+      M 100 -21
+      H 130
+      A 15 15 0 0 1 145 -6
+      V 6
+      A 15 15 0 0 1 130 21
+      H 100
+      V 13
+      A 13 13 0 0 0 100 -13
+      Z"/>
+    <path id="pad-right" d="
+      M 412 -21
+      H 382
+      A 15 15 0 0 0 367 -6
+      V 6
+      A 15 15 0 0 0 382 21
+      H 412
+      V 13
+      A 13 13 0 0 1 412 -13
+      Z"/>
+  </defs>
+
+  <!-- Main MCU board silhouette -->
+  <use href="#board-outline" fill="url(#board-bg)"/>
+
+  <!-- Interior PCB details clipped cleanly to the castellated board -->
+  <g clip-path="url(#board-clip)">
+    <!-- Subtle inner top/bottom rim highlight -->
+    <use href="#board-outline" fill="none" stroke="url(#board-rim)" stroke-width="14" opacity="0.55"/>
+    <use href="#board-outline" fill="none" stroke="url(#board-bg)" stroke-width="6"/>
+
+    <!-- Recessed side pad-gap channels for hardware depth -->
+    <g fill="#0e141f" opacity="0.72">
+      <rect x="98" y="177" width="44" height="22" rx="4"/>
+      <rect x="98" y="253" width="44" height="22" rx="4"/>
+      <rect x="98" y="329" width="44" height="22" rx="4"/>
+      <rect x="370" y="177" width="44" height="22" rx="4"/>
+      <rect x="370" y="253" width="44" height="22" rx="4"/>
+      <rect x="370" y="329" width="44" height="22" rx="4"/>
+    </g>
+
+    <!-- Warm radial ember illumination cast across the dark PCB -->
+    <circle cx="256" cy="264" r="144" fill="url(#ambient-ember)"/>
+
+    <!-- 8 glowing molten-amber PCB traces (exact symmetric 45-degree routing) -->
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Outer ember bloom -->
+      <g stroke="#ff5e00" stroke-width="14" opacity="0.48" filter="url(#trace-glow)">
+        <path d="M 142 150 H 168 L 225 207"/>
+        <path d="M 142 226 H 184 L 204 246"/>
+        <path d="M 142 302 H 184 L 204 282"/>
+        <path d="M 142 378 H 168 L 225 321"/>
+        <path d="M 370 150 H 344 L 287 207"/>
+        <path d="M 370 226 H 328 L 308 246"/>
+        <path d="M 370 302 H 328 L 308 282"/>
+        <path d="M 370 378 H 344 L 287 321"/>
+      </g>
+      <!-- Molten trace body (symmetrical radial ember gradient) -->
+      <g stroke="url(#trace-ember)" stroke-width="8.5">
+        <path d="M 142 150 H 168 L 225 207"/>
+        <path d="M 142 226 H 184 L 204 246"/>
+        <path d="M 142 302 H 184 L 204 282"/>
+        <path d="M 142 378 H 168 L 225 321"/>
+        <path d="M 370 150 H 344 L 287 207"/>
+        <path d="M 370 226 H 328 L 308 246"/>
+        <path d="M 370 302 H 328 L 308 282"/>
+        <path d="M 370 378 H 344 L 287 321"/>
+      </g>
+      <!-- Incandescent trace core highlight -->
+      <g stroke="#fff3b5" stroke-width="2.8" opacity="0.88">
+        <path d="M 148 150 H 168 L 223 205"/>
+        <path d="M 148 226 H 184 L 202 244"/>
+        <path d="M 148 302 H 184 L 202 284"/>
+        <path d="M 148 378 H 168 L 223 323"/>
+        <path d="M 364 150 H 344 L 289 205"/>
+        <path d="M 364 226 H 328 L 310 244"/>
+        <path d="M 364 302 H 328 L 310 284"/>
+        <path d="M 364 378 H 344 L 289 323"/>
+      </g>
+    </g>
+
+    <!-- Gold castellated edge pads (4 left, 4 right) -->
+    <g fill="url(#pad-gold)" stroke="#111722" stroke-width="4" stroke-linejoin="round">
+      <use href="#pad-left" y="150"/>
+      <use href="#pad-left" y="226"/>
+      <use href="#pad-left" y="302"/>
+      <use href="#pad-left" y="378"/>
+      <use href="#pad-right" y="150"/>
+      <use href="#pad-right" y="226"/>
+      <use href="#pad-right" y="302"/>
+      <use href="#pad-right" y="378"/>
+    </g>
+
+    <!-- Glowing QFN chip leads + central diamond ember MCU -->
+    <g transform="translate(256 264) rotate(45)">
+      <!-- Glowing QFN pin stubs on all 4 sides (3 evenly spaced clean leads per side) -->
+      <g fill="#ffa033" stroke="#992000" stroke-width="1.5">
+        <!-- Top edge -->
+        <rect x="-32" y="-73" width="11" height="15" rx="3"/>
+        <rect x="-5.5" y="-73" width="11" height="15" rx="3"/>
+        <rect x="21" y="-73" width="11" height="15" rx="3"/>
+        <!-- Bottom edge -->
+        <rect x="-32" y="58" width="11" height="15" rx="3"/>
+        <rect x="-5.5" y="58" width="11" height="15" rx="3"/>
+        <rect x="21" y="58" width="11" height="15" rx="3"/>
+        <!-- Left edge -->
+        <rect x="-73" y="-32" width="15" height="11" rx="3"/>
+        <rect x="-73" y="-5.5" width="15" height="11" rx="3"/>
+        <rect x="-73" y="21" width="15" height="11" rx="3"/>
+        <!-- Right edge -->
+        <rect x="58" y="-32" width="15" height="11" rx="3"/>
+        <rect x="58" y="-5.5" width="15" height="11" rx="3"/>
+        <rect x="58" y="21" width="15" height="11" rx="3"/>
+      </g>
+
+      <!-- Outer hot crimson chip housing with ember glow -->
+      <rect x="-61" y="-61" width="122" height="122" rx="19" fill="url(#chip-bevel)" stroke="#610c00" stroke-width="4" filter="url(#chip-glow)"/>
+      <!-- Inner incandescent glowing silicon die -->
+      <rect x="-46" y="-46" width="92" height="92" rx="12" fill="url(#chip-core)" stroke="url(#chip-rim-light)" stroke-width="3"/>
+    </g>
+
+    <!-- Inner board ember sparks drifting up from the MCU -->
+    <g filter="url(#spark-glow)">
+      <path d="M 244 150 L 253 159 L 244 168 L 235 159 Z" fill="url(#spark-fill)"/>
+      <path d="M 276 122 L 283 129 L 276 136 L 269 129 Z" fill="url(#spark-fill)"/>
+    </g>
+  </g>
+
+  <!-- Crisp outer contour with subtle slate highlight for light + dark theme contrast -->
+  <use href="#board-outline" fill="none" stroke="#101724" stroke-width="7" stroke-linejoin="round"/>
+  <use href="#board-outline" fill="none" stroke="#4f6380" stroke-width="1.5" stroke-linejoin="round" opacity="0.45"/>
+
+  <!-- USB-C metallic connector shroud at bottom center -->
+  <g>
+    <rect x="208" y="408" width="96" height="84" rx="13" fill="url(#usbc-body)" stroke="#101724" stroke-width="7"/>
+    <!-- Brushed diagonal sheen -->
+    <path d="M 215 421 Q 215 415 221 415 H 291 Q 297 415 297 421 V 438 L 215 462 Z" fill="url(#usbc-sheen)"/>
+    <!-- Subtle inner metallic top detent / keying notch -->
+    <path d="M 233 412 V 423 A 7 7 0 0 0 240 430 H 272 A 7 7 0 0 0 279 423 V 412" fill="#2b3444" stroke="#9aa8bc" stroke-width="3" stroke-linejoin="round"/>
+    <!-- Bottom rim highlight -->
+    <line x1="224" y1="482" x2="288" y2="482" stroke="#b3bfd1" stroke-width="2.5" stroke-linecap="round" opacity="0.48"/>
+  </g>
+
+  <!-- Rising ember sparks above the top edge of the board -->
+  <g filter="url(#spark-glow)">
+    <path d="M 234 40 L 246 52 L 234 64 L 222 52 Z" fill="url(#spark-fill)"/>
+    <path d="M 274 18 L 282 26 L 274 34 L 266 26 Z" fill="url(#spark-fill)"/>
+    <path d="M 304 54 L 310 60 L 304 66 L 298 60 Z" fill="url(#spark-fill)"/>
+  </g>
+</svg>

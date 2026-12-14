@@ -1,0 +1,31 @@
+// The bare STM32F411CE Black Pill: Renode's STM32F4 platform at the F411's
+// sizes and clocks (96 MHz SYSCLK), with the KEY button on PA0.
+using "platforms/cpus/stm32f4.repl"
+
+cpu:
+    cpuType: "cortex-m4f"
+
+nvic:
+    systickFrequency: 96000000
+
+flash:
+    size: 0x00080000
+
+sram:
+    size: 0x00020000
+
+timer2:
+    frequency: 96000000
+
+timer3:
+    frequency: 96000000
+
+timer4:
+    frequency: 96000000
+
+timer11:
+    frequency: 96000000
+
+key: Miscellaneous.Button @ gpioPortA 0
+    invert: true
+    -> gpioPortA@0

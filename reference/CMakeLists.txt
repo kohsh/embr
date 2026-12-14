@@ -3,3 +3,6 @@
 # porting a board; products never link it.
 
 add_subdirectory(blackpill_bsp)
+if(EMBR_TARGET STREQUAL "firmware")
+  add_subdirectory(boot)
+endif()

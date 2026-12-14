@@ -1,0 +1,25 @@
+#
+# embr_stm32f411_usb.resc - Runs an ELF on the STM32F411CE with its USB OTG_FS
+# controller (EmbrUsbOtgFs.cs) and an emulated computer on the other end of
+# the cable, reached over two TCP ports.
+#
+# Variables (set before `include`):
+#   $elf         - The ELF to run (required)
+#   $usbDataPort - TCP port carrying the CDC serial bytes (default: 19011)
+#   $usbCmdPort  - TCP port taking the computer's commands (default: 19012)
+#
+
+$usbDataPort?=19011
+$usbCmdPort?=19012
+
+include @renode/embr_stm32f411.resc
+include @renode/models/EmbrUsbOtgFs.cs
+
+# OTG_FS sits at 0x50000000 (IRQ 67); it takes the place of the platform's
+# "USB:RESET" tag there.
+machine LoadPlatformDescriptionFromString "usb: Miscellaneous.EmbrUsbOtgFs @ sysbus <0x50000000, +0x40000> { -> nvic@67 }"
+sysbus.usb StartSockets $usbDataPort $usbCmdPort
+
+sysbus LoadELF $elf
+
+start

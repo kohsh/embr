@@ -4,10 +4,13 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 1.0.0 - Unreleased
+## 1.0.0 - 2026-12-13
 
-The first release from this repository: Embr Boot and the codec, moved
-from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
+The first release: the firmware modules, Embr Boot, the Renode models, the
+panel simulator's engine and the Python tooling, moved from
+[vmx-deck](https://github.com/kohsh/vmx-deck) (Embr Boot and the codec with
+their history). Every module starts at 1.0.0, and every public symbol
+carries `@since`.
 
 | Module | Version |
 | :-- | :-- |

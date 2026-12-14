@@ -10,7 +10,35 @@ firmware that writes flash, survives resets or talks USB.
 | `embr_stm32f411.resc` | that board with the stricter flash, reset causes kept across resets, option bytes and a unique ID |
 | `embr_stm32f411_usb.resc` | ...plus USB OTG_FS and an emulated computer; loads `$elf` |
 | `models/EmbrStm32F4Flash.cs` | the F411's sector map, asynchronous erases, key sequences, option bytes and write protection |
+| `models/EmbrSt7789.cs` | an ST7789 LCD on SPI: the window and RAMWR into a framebuffer; saves it as a PPM |
+| `models/EmbrQuadEncoder.cs` | a quadrature knob with its push switch; adds its turns to a timer's CNT |
+| `models/EmbrPanelBridge.cs` | streams a panel's framebuffer, LED and backlight to `embr::sim_panel` over TCP and takes knob turns and presses back |
 | `models/EmbrUsbOtgFs.cs` | OTG_FS device controller and the USB host: enumeration, the serial port and its 1200-baud touch, suspend, reset and power cycles, over two TCP ports |
+
+A product composes the panel models in its own `.repl` on top of the bare
+board, for example:
+
+```
+using "renode/boards/stm32f411ce_blackpill.repl"
+
+panel: Miscellaneous.EmbrSt7789 @ spi1
+    width: 320
+    height: 240
+
+knob: Miscellaneous.EmbrQuadEncoder @ none
+    counterAddress: 0x40000824  // TIM4->CNT
+    2 -> gpioPortB@8            // its switch
+
+bridge: Miscellaneous.EmbrPanelBridge @ none
+    display: panel
+    encoder1: knob
+    backlightAddress: 0x40000038  // TIM2->CCR2, 0..100
+
+gpioPortA:
+    2 -> panel@0  // CS
+    3 -> panel@1  // DC
+    4 -> panel@2  // RST
+```
 
 File names in the scripts are relative to Embr's root: run Renode there, or
 add the root to Renode's search path first (`path add @<embr>`).

@@ -29,7 +29,10 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief Sentinel timeout indicating an indefinite blocking wait. */
+/**
+ * @brief Sentinel timeout indicating an indefinite blocking wait.
+ * @since os 1.0.0
+ */
 #define EMBR_OS_WAIT_FOREVER (0xFFFFFFFFU)
 
 /* ==== Macros ============================================================== */
@@ -44,6 +47,7 @@ extern "C"
  *
  * @param pOs Pointer to a `embrOs_t` (may be NULL).
  * @param op  Name of the `embrOsOps_t` member to check.
+ * @since os 1.0.0
  */
 #define EMBR_OS_HAS_OP(pOs, op)                                                \
     (((pOs) != NULL) && ((pOs)->pOps != NULL) && ((pOs)->pOps->op != NULL))
@@ -53,17 +57,17 @@ extern "C"
 /** @name Strongly-Typed Opaque OS Handle Types
  * Incomplete struct declarations hiding concrete OS handle implementations.
  * @{ */
-/** Opaque mutual-exclusion lock handle. */
+/** Opaque mutual-exclusion lock handle. @since os 1.0.0 */
 typedef struct embrOsMutex embrOsMutex_t;
-/** Opaque binary semaphore handle. */
+/** Opaque binary semaphore handle. @since os 1.0.0 */
 typedef struct embrOsSem embrOsSem_t;
-/** Opaque FIFO message queue handle. */
+/** Opaque FIFO message queue handle. @since os 1.0.0 */
 typedef struct embrOsQueue embrOsQueue_t;
-/** Opaque OS task/thread handle. */
+/** Opaque OS task/thread handle. @since os 1.0.0 */
 typedef struct embrOsTask embrOsTask_t;
 /** @} */
 
-/** @brief Portable task entry point signature. */
+/** @brief Portable task entry point signature. @since os 1.0.0 */
 typedef void (*embrOsTaskFn_t)(void *pArg);
 
 /** @brief Portable OS heap telemetry snapshot. @since os 1.0.0 */
@@ -179,9 +183,11 @@ typedef struct embrOsConfig
  *
  * @param pCfg Optional configuration supplying pre-scheduler timing and
  *             fatal-handling callbacks (copied internally; may be NULL).
+ * @since os 1.0.0
  */
 embrOs_t embrOsCreate(const embrOsConfig_t *pCfg);
 
+/** @since os 1.0.0 */
 static inline bool
 embrOsIsSchedulerRunning(
     const embrOs_t *pOs
@@ -194,6 +200,7 @@ embrOsIsSchedulerRunning(
     return false;
 }
 
+/** @since os 1.0.0 */
 static inline void
 embrOsStartScheduler(
     const embrOs_t *pOs
@@ -205,6 +212,7 @@ embrOsStartScheduler(
     }
 }
 
+/** @since os 1.0.0 */
 static inline uint32_t
 embrOsNowMs(
     const embrOs_t *pOs
@@ -217,6 +225,7 @@ embrOsNowMs(
     return 0U;
 }
 
+/** @since os 1.0.0 */
 static inline void
 embrOsDelayMs(
     const embrOs_t *pOs,
@@ -229,6 +238,7 @@ embrOsDelayMs(
     }
 }
 
+/** @since os 1.0.0 */
 static inline void
 embrOsDelayUntilMs(
     const embrOs_t *pOs,
@@ -242,6 +252,7 @@ embrOsDelayUntilMs(
     }
 }
 
+/** @since os 1.0.0 */
 static inline void
 embrOsEnterCritical(
     const embrOs_t *pOs
@@ -253,6 +264,7 @@ embrOsEnterCritical(
     }
 }
 
+/** @since os 1.0.0 */
 static inline void
 embrOsExitCritical(
     const embrOs_t *pOs
@@ -264,6 +276,7 @@ embrOsExitCritical(
     }
 }
 
+/** @since os 1.0.0 */
 static inline embrOsSem_t *
 embrOsSemCreateBinary(
     const embrOs_t *pOs
@@ -276,6 +289,7 @@ embrOsSemCreateBinary(
     return NULL;
 }
 
+/** @since os 1.0.0 */
 static inline bool
 embrOsSemTake(
     const embrOs_t *pOs,
@@ -290,6 +304,7 @@ embrOsSemTake(
     return false;
 }
 
+/** @since os 1.0.0 */
 static inline void
 embrOsSemGive(
     const embrOs_t *pOs,
@@ -302,6 +317,7 @@ embrOsSemGive(
     }
 }
 
+/** @since os 1.0.0 */
 static inline void
 embrOsSemGiveFromIsr(
     const embrOs_t *pOs,
@@ -314,6 +330,7 @@ embrOsSemGiveFromIsr(
     }
 }
 
+/** @since os 1.0.0 */
 static inline embrOsMutex_t *
 embrOsMutexCreate(
     const embrOs_t *pOs
@@ -326,6 +343,7 @@ embrOsMutexCreate(
     return NULL;
 }
 
+/** @since os 1.0.0 */
 static inline bool
 embrOsMutexLock(
     const embrOs_t *pOs,
@@ -340,6 +358,7 @@ embrOsMutexLock(
     return true;
 }
 
+/** @since os 1.0.0 */
 static inline void
 embrOsMutexUnlock(
     const embrOs_t *pOs,
@@ -352,6 +371,7 @@ embrOsMutexUnlock(
     }
 }
 
+/** @since os 1.0.0 */
 static inline embrOsQueue_t *
 embrOsQueueCreate(
     const embrOs_t *pOs,
@@ -366,6 +386,7 @@ embrOsQueueCreate(
     return NULL;
 }
 
+/** @since os 1.0.0 */
 static inline bool
 embrOsQueueSend(
     const embrOs_t *pOs,
@@ -381,6 +402,7 @@ embrOsQueueSend(
     return false;
 }
 
+/** @since os 1.0.0 */
 static inline bool
 embrOsQueueReceive(
     const embrOs_t *pOs,
@@ -396,6 +418,7 @@ embrOsQueueReceive(
     return false;
 }
 
+/** @since os 1.0.0 */
 static inline embrOsTask_t *
 embrOsTaskCreate(
     const embrOs_t *pOs,
@@ -415,6 +438,7 @@ embrOsTaskCreate(
     return NULL;
 }
 
+/** @since os 1.0.0 */
 static inline embrOsTask_t *
 embrOsTaskCurrent(
     const embrOs_t *pOs
@@ -427,6 +451,7 @@ embrOsTaskCurrent(
     return NULL;
 }
 
+/** @since os 1.0.0 */
 static inline uint32_t
 embrOsTaskNotifyTake(
     const embrOs_t *pOs,
@@ -440,6 +465,7 @@ embrOsTaskNotifyTake(
     return 0U;
 }
 
+/** @since os 1.0.0 */
 static inline void
 embrOsTaskNotifyGive(
     const embrOs_t *pOs,
@@ -452,6 +478,7 @@ embrOsTaskNotifyGive(
     }
 }
 
+/** @since os 1.0.0 */
 static inline void
 embrOsTaskNotifyGiveFromIsr(
     const embrOs_t *pOs,
@@ -464,6 +491,7 @@ embrOsTaskNotifyGiveFromIsr(
     }
 }
 
+/** @since os 1.0.0 */
 static inline void
 embrOsGetHeapStats(
     const embrOs_t    *pOs,
@@ -481,6 +509,7 @@ embrOsGetHeapStats(
     }
 }
 
+/** @since os 1.0.0 */
 static inline uint16_t
 embrOsGetTaskStackHwm(
     const embrOs_t *pOs,

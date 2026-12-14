@@ -24,12 +24,13 @@ extern "C"
 
 /**
  * @brief Opaque byte storage size for one concrete platform GPIO pin instance.
+ * @since hal 1.0.0
  */
 #define EMBR_HAL_GPIO_STORAGE_SIZE (16U)
 
 /* ==== Types =============================================================== */
 
-/** @brief Portable GPIO port identifiers. */
+/** @brief Portable GPIO port identifiers. @since hal 1.0.0 */
 typedef enum embrHalGpioPort
 {
     EMBR_HAL_GPIO_PORT_A = 0U,
@@ -40,7 +41,7 @@ typedef enum embrHalGpioPort
     EMBR_HAL_GPIO_PORT_H,
 } embrHalGpioPort_t;
 
-/** @brief Portable GPIO direction / output driver modes. */
+/** @brief Portable GPIO direction / output driver modes. @since hal 1.0.0 */
 typedef enum embrHalGpioMode
 {
     EMBR_HAL_GPIO_MODE_INPUT = 0U,
@@ -48,7 +49,7 @@ typedef enum embrHalGpioMode
     EMBR_HAL_GPIO_MODE_OUTPUT_OD,
 } embrHalGpioMode_t;
 
-/** @brief Portable GPIO internal pull resistor modes. */
+/** @brief Portable GPIO internal pull resistor modes. @since hal 1.0.0 */
 typedef enum embrHalGpioPull
 {
     EMBR_HAL_GPIO_PULL_NONE = 0U,
@@ -56,7 +57,10 @@ typedef enum embrHalGpioPull
     EMBR_HAL_GPIO_PULL_DOWN,
 } embrHalGpioPull_t;
 
-/** @brief Portable GPIO slew-rate / output drive speed levels. */
+/**
+ * @brief Portable GPIO slew-rate / output drive speed levels.
+ * @since hal 1.0.0
+ */
 typedef enum embrHalGpioSpeed
 {
     EMBR_HAL_GPIO_SPEED_LOW = 0U,
@@ -134,17 +138,20 @@ typedef struct embrHalGpioConfig
 /**
  * @brief Factory initializing @p pObj in-place via the active
  *        `EMBR_HAL_BACKEND`.
+ * @since hal 1.0.0
  */
 bool embrHalGpioCreate(embrHalGpioObj_t *pObj, const embrHalGpioConfig_t *pCfg);
 
 /**
  * @brief Configures a pin in push-pull alternate-function mode via
  *        `EMBR_HAL_BACKEND`.
+ * @since hal 1.0.0
  */
 bool embrHalGpioConfigureAf(const embrHalGpioAfPin_t *pAf);
 
 /**
  * @brief Reads the current logic level of a bound GPIO pin (false if unbound).
+ * @since hal 1.0.0
  */
 static inline bool
 embrHalGpioRead(
@@ -158,7 +165,10 @@ embrHalGpioRead(
     return false;
 }
 
-/** @brief Writes a logic level to a bound GPIO pin (no-op if unbound). */
+/**
+ * @brief Writes a logic level to a bound GPIO pin (no-op if unbound).
+ * @since hal 1.0.0
+ */
 static inline void
 embrHalGpioWrite(
     const embrHalGpio_t *pGpio,

@@ -29,6 +29,7 @@ extern "C"
 /**
  * @brief Opaque byte storage size for one concrete platform PWM channel
  *        instance.
+ * @since hal 1.0.0
  */
 #define EMBR_HAL_PWM_STORAGE_SIZE (256U)
 
@@ -71,7 +72,7 @@ typedef struct embrHalPwmObj
     alignas(8) uint8_t storage[EMBR_HAL_PWM_STORAGE_SIZE];
 } embrHalPwmObj_t;
 
-/** @brief Portable PWM output channel identifiers. */
+/** @brief Portable PWM output channel identifiers. @since hal 1.0.0 */
 typedef enum embrHalPwmChannel
 {
     EMBR_HAL_PWM_CH_1 = 0U,
@@ -99,10 +100,11 @@ typedef struct embrHalPwmConfig
 /**
  * @brief Factory initializing @p pObj in-place via the active
  *        `EMBR_HAL_BACKEND`.
+ * @since hal 1.0.0
  */
 bool embrHalPwmCreate(embrHalPwmObj_t *pObj, const embrHalPwmConfig_t *pCfg);
 
-/** @brief Starts PWM generation on a bound channel. */
+/** @brief Starts PWM generation on a bound channel. @since hal 1.0.0 */
 static inline bool
 embrHalPwmStart(
     const embrHalPwm_t *pPwm
@@ -115,7 +117,10 @@ embrHalPwmStart(
     return false;
 }
 
-/** @brief Sets the raw compare value on a bound PWM channel. */
+/**
+ * @brief Sets the raw compare value on a bound PWM channel.
+ * @since hal 1.0.0
+ */
 static inline void
 embrHalPwmSetCompare(
     const embrHalPwm_t *pPwm,

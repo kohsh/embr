@@ -30,9 +30,11 @@ namespace embr::sim
  */
 
 /// Size in bytes of the `VF` frame header sent by `EmbrPanelBridge.cs`.
+/// @since sim_panel 1.0.0
 inline constexpr size_t kFrameHeaderSize = 8U;
 
 /// Size in bytes of a @p width x @p height RGB565 frame's pixels.
+/// @since sim_panel 1.0.0
 [[nodiscard]] constexpr size_t
 framePayloadSize(
     uint16_t width,
@@ -44,6 +46,7 @@ framePayloadSize(
 }
 
 /// Size in bytes of one host-to-Renode input command packet.
+/// @since sim_panel 1.0.0
 inline constexpr size_t kCommandPacketSize = 4U;
 
 /**
@@ -100,6 +103,7 @@ struct PanelFrame
  * @param detents Signed mechanical detents (`>0` clockwise, `<0`
  *                counter-clockwise).
  * @return Fixed 4-byte wire packet for `EmbrPanelBridge.cs`.
+ * @since sim_panel 1.0.0
  */
 std::array<uint8_t, kCommandPacketSize>
 encodeEncoderCmd(uint8_t encId, int8_t detents);
@@ -111,6 +115,7 @@ encodeEncoderCmd(uint8_t encId, int8_t detents);
  * @param btnId    Button channel (the encoder whose switch it is, `1`-`4`).
  * @param bPressed `true` to press the switch, `false` to release it.
  * @return Fixed 4-byte wire packet for `EmbrPanelBridge.cs`.
+ * @since sim_panel 1.0.0
  */
 std::array<uint8_t, kCommandPacketSize>
 encodeButtonCmd(uint8_t btnId, bool bPressed);
@@ -129,6 +134,7 @@ encodeButtonCmd(uint8_t btnId, bool bPressed);
  * @param expectedHeight Panel height the caller renders.
  * @return Decoded @ref FrameHeader on success, or `std::nullopt` on invalid
  * magic/dimensions.
+ * @since sim_panel 1.0.0
  */
 std::optional<FrameHeader> parseFrameHeader(
     const uint8_t *pHdr,
@@ -145,6 +151,7 @@ std::optional<FrameHeader> parseFrameHeader(
  *                     treated as `100`).
  * @return `0` at 100% brightness (no dimming) up to `255` at 0% brightness
  * (blackout/sleep).
+ * @since sim_panel 1.0.0
  */
 uint8_t backlightOverlayAlpha(uint8_t backlightPct);
 

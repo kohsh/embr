@@ -99,6 +99,7 @@ typedef struct embrDrvSt7789Dev
  *             configuration.
  * @return true on success; false if @p pCfg is NULL, a binding fails, or
  *         `orientation` / `pixelFormat` is not a supported enum value.
+ * @since drv_st7789 1.0.0
  */
 bool
 embrDrvSt7789Init(embrDrvSt7789Dev_t *pDev, const embrDrvSt7789Config_t *pCfg);
@@ -112,6 +113,7 @@ embrDrvSt7789Init(embrDrvSt7789Dev_t *pDev, const embrDrvSt7789Config_t *pCfg);
  * ping-pong strip.
  *
  * @note Byte-swaps @p pPixels in-place into big-endian SPI wire order.
+ * @since drv_st7789 1.0.0
  */
 void embrDrvSt7789FlushRect(
     embrDrvSt7789Dev_t *pDev,
@@ -125,19 +127,27 @@ void embrDrvSt7789FlushRect(
 /**
  * @brief Blocks until any in-flight SPI DMA transfer has completed and CS is
  *        released.
+ * @since drv_st7789 1.0.0
  */
 void embrDrvSt7789WaitIdle(embrDrvSt7789Dev_t *pDev);
 
 /**
  * @brief Callback invoked from SPI DMA TX-complete ISR for the given display
  *        instance.
+ * @since drv_st7789 1.0.0
  */
 void embrDrvSt7789OnTxCpltIsr(embrDrvSt7789Dev_t *pDev);
 
-/** @brief Dispatches the owned SPI peripheral interrupt for @p pDev. */
+/**
+ * @brief Dispatches the owned SPI peripheral interrupt for @p pDev.
+ * @since drv_st7789 1.0.0
+ */
 void embrDrvSt7789SpiIrqHandler(embrDrvSt7789Dev_t *pDev);
 
-/** @brief Dispatches the owned SPI TX DMA interrupt for @p pDev. */
+/**
+ * @brief Dispatches the owned SPI TX DMA interrupt for @p pDev.
+ * @since drv_st7789 1.0.0
+ */
 void embrDrvSt7789DmaTxIrqHandler(embrDrvSt7789Dev_t *pDev);
 
 #ifdef __cplusplus

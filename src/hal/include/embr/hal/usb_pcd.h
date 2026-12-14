@@ -28,6 +28,7 @@ extern "C"
 
 /**
  * @brief Opaque byte storage size for one concrete platform USB PCD instance.
+ * @since hal 1.0.0
  */
 #define EMBR_HAL_USB_PCD_STORAGE_SIZE (1536U)
 
@@ -36,6 +37,7 @@ extern "C"
 /**
  * @brief Portable USB endpoint transfer types matching USB 2.0 `bmAttributes`
  *        values.
+ * @since hal 1.0.0
  */
 typedef enum embrHalUsbEpType
 {
@@ -119,7 +121,7 @@ typedef struct embrHalUsbPcdObj
     alignas(8) uint8_t storage[EMBR_HAL_USB_PCD_STORAGE_SIZE];
 } embrHalUsbPcdObj_t;
 
-/** @brief Portable USB device controller identifiers. */
+/** @brief Portable USB device controller identifiers. @since hal 1.0.0 */
 typedef enum embrHalUsbId
 {
     EMBR_HAL_USB_OTG_FS = 0U,
@@ -144,13 +146,17 @@ typedef struct embrHalUsbPcdConfig
 /**
  * @brief Factory binding USB controller config inside @p pObj via
  *        `EMBR_HAL_BACKEND`.
+ * @since hal 1.0.0
  */
 bool embrHalUsbPcdCreate(
     embrHalUsbPcdObj_t          *pObj,
     const embrHalUsbPcdConfig_t *pCfg
 );
 
-/** @brief Dispatches the USB controller interrupt for @p pObj. */
+/**
+ * @brief Dispatches the USB controller interrupt for @p pObj.
+ * @since hal 1.0.0
+ */
 void embrHalUsbPcdIrqHandler(embrHalUsbPcdObj_t *pObj);
 
 #ifdef __cplusplus

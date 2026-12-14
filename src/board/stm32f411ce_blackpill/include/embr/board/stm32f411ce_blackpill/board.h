@@ -22,10 +22,16 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief The board's crystal (HSE), in Hz. */
+/**
+ * @brief The board's crystal (HSE), in Hz.
+ * @since board_stm32f411ce_blackpill 1.0.0
+ */
 #define EMBR_BOARD_BLACKPILL_HSE_HZ 25000000UL
 
-/** @brief SYSCLK with embrBoardBlackPillClock, in Hz. */
+/**
+ * @brief SYSCLK with embrBoardBlackPillClock, in Hz.
+ * @since board_stm32f411ce_blackpill 1.0.0
+ */
 #define EMBR_BOARD_BLACKPILL_SYSCLK_HZ 96000000UL
 
 /* ==== Public Variables ==================================================== */
@@ -33,6 +39,7 @@ extern "C"
 /**
  * @brief 25 MHz HSE -> PLL -> 96 MHz SYSCLK, with 48 MHz for APB1 and USB
  *        (PLLQ), for embrHalSystemClockInit().
+ * @since board_stm32f411ce_blackpill 1.0.0
  */
 extern const embrHalClockConfig_t embrBoardBlackPillClock;
 

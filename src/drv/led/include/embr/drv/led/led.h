@@ -51,13 +51,19 @@ typedef struct embrDrvLedDev
 
 /* ==== Public Function Declarations ======================================== */
 
-/** @brief Initializes an LED device and its owned GPIO HAL resource. */
+/**
+ * @brief Initializes an LED device and its owned GPIO HAL resource.
+ * @since drv_led 1.0.0
+ */
 bool embrDrvLedInit(embrDrvLedDev_t *pDev, const embrDrvLedConfig_t *pCfg);
 
-/** @brief Drives the LED logically on or off (respecting `bActiveLow`). */
+/**
+ * @brief Drives the LED logically on or off (respecting `bActiveLow`).
+ * @since drv_led 1.0.0
+ */
 void embrDrvLedSet(embrDrvLedDev_t *pDev, bool bOn);
 
-/** @brief Returns the last applied logical LED state. */
+/** @brief Returns the last applied logical LED state. @since drv_led 1.0.0 */
 bool embrDrvLedGet(const embrDrvLedDev_t *pDev);
 
 #ifdef __cplusplus

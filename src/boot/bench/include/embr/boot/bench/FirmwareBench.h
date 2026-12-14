@@ -33,7 +33,10 @@ namespace embr::boot
  * @{
  */
 
-/** @brief Something to go wrong while an update writes the image. */
+/**
+ * @brief Something to go wrong while an update writes the image.
+ * @since boot_bench 1.0.0
+ */
 enum class UpdateFault : uint8_t
 {
     None,         ///< Nothing goes wrong.
@@ -45,10 +48,10 @@ enum class UpdateFault : uint8_t
     CorruptData,  ///< One write's data is changed, in a well-formed frame.
 };
 
-/** @brief How many UpdateFault values there are. */
+/** @brief How many UpdateFault values there are. @since boot_bench 1.0.0 */
 inline constexpr int kUpdateFaultCount = 7;
 
-/** @brief A short upper-case label for @p fault. */
+/** @brief A short upper-case label for @p fault. @since boot_bench 1.0.0 */
 [[nodiscard]] const char *updateFaultLabel(UpdateFault fault);
 
 /** @brief When and how an update is disturbed. @since boot_bench 1.0.0 */

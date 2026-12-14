@@ -26,15 +26,24 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief Opaque byte storage size for one concrete platform UART instance. */
+/**
+ * @brief Opaque byte storage size for one concrete platform UART instance.
+ * @since hal 1.0.0
+ */
 #define EMBR_HAL_UART_STORAGE_SIZE (256U)
 
 /* ==== Types =============================================================== */
 
-/** @brief ISR callback signature for received UART byte events. */
+/**
+ * @brief ISR callback signature for received UART byte events.
+ * @since hal 1.0.0
+ */
 typedef void (*embrHalUartRxByteFn_t)(void *pCtx, uint8_t byte);
 
-/** @brief ISR callback signature for UART TX-empty (TXE) events. */
+/**
+ * @brief ISR callback signature for UART TX-empty (TXE) events.
+ * @since hal 1.0.0
+ */
 typedef void (*embrHalUartTxEmptyFn_t)(void *pCtx);
 
 /** @brief Operations table for a hardware UART peripheral. @since hal 1.0.0 */
@@ -76,7 +85,7 @@ typedef struct embrHalUartObj
     alignas(8) uint8_t storage[EMBR_HAL_UART_STORAGE_SIZE];
 } embrHalUartObj_t;
 
-/** @brief Portable UART instance identifiers. */
+/** @brief Portable UART instance identifiers. @since hal 1.0.0 */
 typedef enum embrHalUartId
 {
     EMBR_HAL_UART_1 = 0U,
@@ -105,10 +114,14 @@ typedef struct embrHalUartConfig
 /**
  * @brief Factory initializing @p pObj in-place via the active
  *        `EMBR_HAL_BACKEND`.
+ * @since hal 1.0.0
  */
 bool embrHalUartCreate(embrHalUartObj_t *pObj, const embrHalUartConfig_t *pCfg);
 
-/** @brief Dispatches UART RX/error/TX interrupts for @p pObj. */
+/**
+ * @brief Dispatches UART RX/error/TX interrupts for @p pObj.
+ * @since hal 1.0.0
+ */
 void embrHalUartIrqHandler(embrHalUartObj_t *pObj);
 
 #ifdef __cplusplus

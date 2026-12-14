@@ -34,7 +34,10 @@ struct UsbHostState
     bool bSuspended  = false; ///< The host has suspended the bus (asleep).
 };
 
-/** @brief A command for the emulated USB host (`EmbrUsbOtgFs.cs (Embr)`). */
+/**
+ * @brief A command for the emulated USB host (`EmbrUsbOtgFs.cs (Embr)`).
+ * @since sim_panel 1.0.0
+ */
 enum class UsbHostCommand : uint8_t
 {
     Suspend,    ///< The computer sleeps: it suspends the bus.
@@ -46,7 +49,10 @@ enum class UsbHostCommand : uint8_t
     PowerCycle, ///< The board loses power and gets it back (RAM is lost).
 };
 
-/** @brief The command line for @p command, as the host's port takes it. */
+/**
+ * @brief The command line for @p command, as the host's port takes it.
+ * @since sim_panel 1.0.0
+ */
 [[nodiscard]] std::string_view usbHostCommandText(UsbHostCommand command);
 
 /**
@@ -55,6 +61,7 @@ enum class UsbHostCommand : uint8_t
  * @param line  The line, without its newline.
  * @param[out] out Updated with the three flags (`bConnected` is untouched).
  * @return False (and @p out untouched) unless all three flags are present.
+ * @since sim_panel 1.0.0
  */
 [[nodiscard]] bool parseUsbHostState(std::string_view line, UsbHostState &out);
 

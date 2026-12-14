@@ -100,7 +100,7 @@ def _parse(xml_dir: Path, modules: dict[str, Module], headers: set[Path]) -> lis
             ckind = comp.get("kind")
             if ckind in _COMPOUND_KINDS:
                 _add_compound(comp, modules, headers, by_id)
-            if ckind not in ("file", "namespace"):
+            if ckind not in ("file", "namespace", "group"):
                 continue
             for section in comp.findall("sectiondef"):
                 group = section.get("kind") == "user-defined"

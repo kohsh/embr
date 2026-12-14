@@ -12,6 +12,9 @@
 
 /* ==== Forward Declarations ================================================ */
 
+/** @brief The executable's vector table (the CMSIS start-up file). */
+extern const uint32_t g_pfnVectors[];
+
 static uint32_t s_mapPllP(uint32_t pllP);
 static uint32_t s_mapAhbDiv(uint32_t div);
 static uint32_t s_mapApbDiv(uint32_t div);
@@ -26,6 +29,11 @@ embrHalSystemInit
     void
 )
 {
+    /* Linked at the start of flash or into a bootloader's app slot: take
+     * this executable's interrupts either way. */
+    SCB->VTOR = (uint32_t)g_pfnVectors;
+    __DSB();
+
     if (HAL_Init() != HAL_OK)
     {
         return false;

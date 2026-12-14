@@ -54,6 +54,20 @@ jobs:
   # reads a Clang build's compile_commands.json, after a build, so every flag
   # is one Clang knows. The files are split across three jobs
   # (EMBR_LINT_SHARD); together they lint them all.
+
+  firmware:
+    uses: ./.github/workflows/_reusable-firmware.yml
+    with:
+      os: ubuntu-latest
+      upload_artifact: embr-reference-firmware-ubuntu
+
+  renode-boot:
+    needs: [ firmware ]
+    uses: ./.github/workflows/_reusable-renode.yml
+    with:
+      os: ubuntu-latest
+      firmware_artifact: embr-reference-firmware-ubuntu
+
   code-quality:
     name: ${{ matrix.shard == 1 && 'format-check + ' || '' }}clang-tidy (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest

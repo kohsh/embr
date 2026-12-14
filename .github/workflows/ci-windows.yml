@@ -48,3 +48,16 @@ jobs:
       generator: ${{ matrix.generator }}
       run_tests: true
       use_msvc_env: ${{ matrix.use_msvc_env }}
+
+  firmware:
+    uses: ./.github/workflows/_reusable-firmware.yml
+    with:
+      os: windows-latest
+      upload_artifact: embr-reference-firmware-windows
+
+  renode-boot:
+    needs: [ firmware ]
+    uses: ./.github/workflows/_reusable-renode.yml
+    with:
+      os: windows-latest
+      firmware_artifact: embr-reference-firmware-windows

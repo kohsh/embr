@@ -1,0 +1,90 @@
+name: Reusable Renode Embr Boot E2E
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        required: true
+        type: string
+      firmware_artifact:
+        required: true
+        type: string
+
+jobs:
+  e2e:
+    name: Renode Embr Boot E2E (${{ inputs.os }})
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the reference firmware
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.firmware_artifact }}
+          path: ci-artifacts/firmware
+
+      # embr_boot_tool, the test host: built here rather than downloaded, as
+      # it is the only host target the suite needs.
+      - name: Build embr_boot_tool
+        shell: bash
+        run: |
+          cmake --preset host-debug -DEMBR_BUILD_TESTS=OFF
+          cmake --build --preset host-debug --target embr_boot_tool --parallel
+
+      - name: Cache Renode v1.17.1 portable runtime
+        id: cache-renode
+        uses: actions/cache@v6
+        with:
+          path: .renode-portable
+          key: renode-1.17.1-${{ runner.os }}-${{ runner.arch }}-portable-v1
+
+      - name: Install Renode v1.17.1 portable runtime (Linux)
+        if: runner.os == 'Linux' && steps.cache-renode.outputs.cache-hit != 'true'
+        run: |
+          curl -fSL -o /tmp/renode-portable.tar.gz \
+            https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
+          mkdir -p .renode-portable
+          tar -xzf /tmp/renode-portable.tar.gz --strip-components=1 -C .renode-portable
+          rm -f /tmp/renode-portable.tar.gz
+
+      - name: Install Renode v1.17.1 portable runtime (macOS arm64)
+        if: runner.os == 'macOS' && steps.cache-renode.outputs.cache-hit != 'true'
+        run: |
+          curl -fSL -o /tmp/renode-portable.dmg \
+            https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.osx-arm64-portable.dmg
+          mkdir -p /tmp/renode-mnt .renode-portable
+          hdiutil attach /tmp/renode-portable.dmg -mountpoint /tmp/renode-mnt -nobrowse -quiet
+          cp -R /tmp/renode-mnt/Renode.app .renode-portable/Renode.app
+          hdiutil detach /tmp/renode-mnt -quiet || true
+          xattr -dr com.apple.quarantine .renode-portable/Renode.app || true
+          rm -f /tmp/renode-portable.dmg
+
+      - name: Install Renode v1.17.1 portable runtime (Windows)
+        if: runner.os == 'Windows' && steps.cache-renode.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $zip = "$env:TEMP\renode-portable.zip"
+          Invoke-WebRequest -Uri "https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.windows-portable.zip" -OutFile $zip
+          New-Item -ItemType Directory -Force -Path ".renode-portable" | Out-Null
+          Expand-Archive -Path $zip -DestinationPath ".renode-portable" -Force
+          Remove-Item -Force $zip
+          $items = Get-ChildItem ".renode-portable"
+          if ($items.Count -eq 1 -and $items[0].PSIsContainer) {
+            Get-ChildItem $items[0].FullName | Move-Item -Destination ".renode-portable"
+            Remove-Item -Force $items[0].FullName
+          }
+
+      - name: Run Embr Boot's end-to-end suite
+        shell: bash
+        run: |
+          # The artifact's layout depends on the generator: find the
+          # directory holding bootloader/ and test_app/ with the apps' .bin.
+          app=$(find ci-artifacts/firmware -path '*test_app/embr_test_app_good.bin' | head -n 1)
+          test -n "$app"
+          fw=$(dirname "$(dirname "$app")")
+          tool=$(find build/host-debug -type f \( -name embr_boot_tool -o -name embr_boot_tool.exe \) | head -n 1)
+          test -n "$tool"
+          if [[ "${{ runner.os }}" == "Windows" ]]; then py_cmd="python"; else py_cmd="python3"; fi
+          ${py_cmd} python/embr/renode/boot_e2e.py --firmware-dir "$fw" --fwtool "$tool"

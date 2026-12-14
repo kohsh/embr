@@ -384,14 +384,19 @@ run
     );
 
     std::string port;
-    int         openWaitMs = 5000;
-    const auto  addPort    = [&](CLI::App *pSub)
+    int         openWaitMs        = 5000;
+    int         responseTimeoutMs = 500;
+    const auto  addPort           = [&](CLI::App *pSub)
     {
         pSub->add_option("--port", port, "Serial port, or tcp:HOST:PORT")
             ->required();
         pSub->add_option(
             "--open-wait-ms", openWaitMs,
             "Keep trying to open the port this long"
+        );
+        pSub->add_option(
+            "--response-timeout-ms", responseTimeoutMs,
+            "How long to wait for each response (raise it for emulators)"
         );
     };
 
@@ -470,8 +475,11 @@ run
             std::cout << "result=ok\n";
             return 0;
         }
-        auto                 pTransport = openWithRetry(port, openWaitMs);
-        fu::BootloaderClient client(*pTransport);
+        auto              pTransport = openWithRetry(port, openWaitMs);
+        fu::ClientOptions clientOptions;
+        clientOptions.responseTimeout =
+            std::chrono::milliseconds(responseTimeoutMs);
+        fu::BootloaderClient client(*pTransport, clientOptions);
         if (pInfo->parsed())
         {
             return cmdInfo(client);

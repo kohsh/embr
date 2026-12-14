@@ -166,9 +166,10 @@ class Bench:
     def update(self, package: Path) -> dict[str, str]:
         return self.run("update", str(package), "--port", self.port(), *EMULATOR_TIMEOUTS)
 
-    def ask_app(self, want: str = "kind=", timeout_s: float = 15) -> str:
+    def ask_app(self, want: str = "kind=", timeout_s: float = 60) -> str:
         """The GOOD app's status line once it starts with @p want (it
-        confirms itself 500 ms after starting), else the last one seen."""
+        confirms itself 500 ms after starting, which a loaded CI runner's
+        emulator can take many seconds to reach), else the last one seen."""
         deadline = time.time() + timeout_s
         last = ""
         while time.time() < deadline:

@@ -3,6 +3,7 @@
 add_executable(embr_codec_tests
   CobsTest.cpp
   Crc16Test.cpp
+  FrameTest.cpp
   VersionTest.cpp
 )
 

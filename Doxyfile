@@ -23,7 +23,7 @@ FILTER_PATTERNS        = "*.md=python3 -B python/embr/docs/md_filter.py"
 # A README.md is a page of its own, not its directory's description.
 IMPLICIT_DIR_DOCS      = NO
 RECURSIVE              = YES
-EXCLUDE_PATTERNS       = */_deps/* */syscalls.c */tests/*.cpp */tests/*.h */tests/sim/*
+EXCLUDE_PATTERNS       = */_deps/* */config/* */syscalls.c */sysmem.c */tests/*.cpp */tests/*.h */tests/sim/*
 USE_MDFILE_AS_MAINPAGE = docs/index.md
 IMAGE_PATH             = docs
 # Renames Doxygen's "Topics" (the @defgroup index) to "API Reference", since

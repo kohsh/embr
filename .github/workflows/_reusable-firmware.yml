@@ -65,7 +65,7 @@ jobs:
           test -n "$toolchain" && test -n "$deps"
           echo "STM32_TOOLCHAIN_PATH=$toolchain" >> "$GITHUB_ENV"
           args=""
-          for dep in stm32-cmake monocypher stm32-cmsis stm32-cmsis-f4 stm32-hal-f4; do
+          for dep in stm32-cmake monocypher freertos_kernel stm32-cmsis stm32-cmsis-f4 stm32-hal-f4; do
             test -d "$deps/$dep-src"
             name=$(echo "$dep" | tr '[:lower:]' '[:upper:]')  # macOS bash 3.2: no ${dep^^}
             args="$args -DFETCHCONTENT_SOURCE_DIR_${name}=$deps/$dep-src"

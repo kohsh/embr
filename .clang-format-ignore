@@ -1,3 +1,7 @@
 # Build outputs excluded from clang-format
 build/**
 src/lite/stm32f4/syscalls.c
+src/hal/stm32f4/config/stm32f4xx_hal_conf.h
+src/os/freertos/config/FreeRTOSConfig.h
+src/board/*/syscalls.c
+src/board/*/sysmem.c

@@ -1,0 +1,43 @@
+/**
+ * @file board.h
+ * @ingroup embr_board_stm32f411ce_blackpill
+ * @brief The bare WeAct STM32F411CE Black Pill: its crystal and clock tree.
+ *
+ * @defgroup embr_board_stm32f411ce_blackpill Board: STM32F411CE Black Pill (C11 firmware)
+ * @brief The bare board a product builds on: the start-up file and linker
+ *        script (through stm32-cmake), the Cortex-M fault handlers, newlib's
+ *        system calls and heap, and the clock tree for its 25 MHz crystal.
+ *        No product pins: the product wires its peripherals itself.
+ * @{
+ */
+#pragma once
+
+/* ==== Library Includes ==================================================== */
+#include <embr/hal/system.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+/* ==== Defines ============================================================= */
+
+/** @brief The board's crystal (HSE), in Hz. */
+#define EMBR_BOARD_BLACKPILL_HSE_HZ 25000000UL
+
+/** @brief SYSCLK with embrBoardBlackPillClock, in Hz. */
+#define EMBR_BOARD_BLACKPILL_SYSCLK_HZ 96000000UL
+
+/* ==== Public Variables ==================================================== */
+
+/**
+ * @brief 25 MHz HSE -> PLL -> 96 MHz SYSCLK, with 48 MHz for APB1 and USB
+ *        (PLLQ), for embrHalSystemClockInit().
+ */
+extern const embrHalClockConfig_t embrBoardBlackPillClock;
+
+#ifdef __cplusplus
+}
+#endif
+
+/** @} */

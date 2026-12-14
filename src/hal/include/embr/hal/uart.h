@@ -1,0 +1,111 @@
+/**
+ * @file uart.h
+ * @brief Portable UART byte-stream HAL interface and opaque factory
+ *        declaration.
+ *
+ * @addtogroup embr_hal
+ * @{
+ */
+#pragma once
+
+/* ==== Library Includes ==================================================== */
+#include <embr/hal/gpio.h>
+
+/* ==== Standard Library Includes =========================================== */
+#ifndef __cplusplus
+#include <stdalign.h>
+#endif
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+/* ==== Defines ============================================================= */
+
+/** @brief Opaque byte storage size for one concrete platform UART instance. */
+#define EMBR_HAL_UART_STORAGE_SIZE (256U)
+
+/* ==== Types =============================================================== */
+
+/** @brief ISR callback signature for received UART byte events. */
+typedef void (*embrHalUartRxByteFn_t)(void *pCtx, uint8_t byte);
+
+/** @brief ISR callback signature for UART TX-empty (TXE) events. */
+typedef void (*embrHalUartTxEmptyFn_t)(void *pCtx);
+
+/** @brief Operations table for a hardware UART peripheral. */
+typedef struct embrHalUartOps
+{
+    bool (*enableRxIrq)(void *pCtx);
+    void (*setTxIrq)(void *pCtx, bool bEnable);
+    bool (*transmitBlocking)(
+        void          *pCtx,
+        const uint8_t *pData,
+        uint16_t       len,
+        uint32_t       timeoutMs
+    );
+    void (*writeByteIsr)(void *pCtx, uint8_t byte);
+} embrHalUartOps_t;
+
+/** @brief Bound UART peripheral interface (vtable + backend context). */
+typedef struct embrHalUart
+{
+    /** Operations vtable. */
+    const embrHalUartOps_t *pOps;
+    /** Concrete HAL instance pointer. */
+    void *pCtx;
+} embrHalUart_t;
+
+/**
+ * @brief Caller-owned concrete UART HAL object
+ *        (interface + opaque storage).
+ */
+typedef struct embrHalUartObj
+{
+    /** Bound polymorphic interface. */
+    embrHalUart_t iface;
+    /** Backend-private state. */
+    alignas(8) uint8_t storage[EMBR_HAL_UART_STORAGE_SIZE];
+} embrHalUartObj_t;
+
+/** @brief Portable UART instance identifiers. */
+typedef enum embrHalUartId
+{
+    EMBR_HAL_UART_1 = 0U,
+    EMBR_HAL_UART_2,
+    EMBR_HAL_UART_6,
+} embrHalUartId_t;
+
+/** @brief Platform-neutral configuration for a hardware UART peripheral. */
+typedef struct embrHalUartConfig
+{
+    embrHalUartId_t        uart;
+    uint32_t               baudrate;
+    embrHalGpioAfPin_t     pinTx;
+    embrHalGpioAfPin_t     pinRx;
+    uint32_t               irqPrio;
+    embrHalUartRxByteFn_t  rxByteCb;
+    embrHalUartTxEmptyFn_t txEmptyCb;
+    void                  *pCbCtx;
+} embrHalUartConfig_t;
+
+/* ==== Public Function Declarations ======================================== */
+
+/**
+ * @brief Factory initializing @p pObj in-place via the active
+ *        `EMBR_HAL_BACKEND`.
+ */
+bool embrHalUartCreate(embrHalUartObj_t *pObj, const embrHalUartConfig_t *pCfg);
+
+/** @brief Dispatches UART RX/error/TX interrupts for @p pObj. */
+void embrHalUartIrqHandler(embrHalUartObj_t *pObj);
+
+#ifdef __cplusplus
+}
+#endif
+
+/** @} */ /* end of embr_hal */

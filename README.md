@@ -18,15 +18,18 @@ module it needs; the configure step checks them
 
 | Module | Version | What it is |
 | :-- | :-- | :-- |
-| [`embr::codec`](src/codec/README.md) | 0.1.0 | COBS and CRC-16 for framed serial links |
+| [`embr::codec`](src/codec/README.md) | 0.1.0 | COBS, CRC-16 and the frame layer for serial links |
+| [`embr::os`](src/os/README.md), [`embr::os_freertos`](src/os/freertos/README.md) | 0.1.0 | The OS interface and its FreeRTOS backend |
+| [`embr::hal`](src/hal/README.md), [`embr::hal_stm32f4`](src/hal/stm32f4/README.md), [`embr::hal_host`](src/hal/host/README.md) | 0.1.0 | The HAL interface and its STM32F4 and host backends |
+| [Drivers](src/drv/README.md) (`embr::drv_*`) | 0.1.0 | Backlight, encoder, LED, serial over UART and USB CDC, ST7789 |
+| [`embr::board_stm32f411ce_blackpill`](src/board/stm32f411ce_blackpill/README.md) (firmware) | 0.1.0 | The bare Black Pill: start-up, faults, system calls, clock tree |
 | [`embr::lite_stm32f4`](src/lite/stm32f4/README.md) (firmware) | 0.1.0 | A small register-level STM32F4 HAL for bootloaders |
 | [Embr Boot](src/boot/README.md) (`EMBR_WITH_BOOT`) | 0.1.0 | A signed single-slot USB bootloader, its host updater and tool, and its STM32F4 port |
 
 Still in [vmx-deck](https://github.com/kohsh/vmx-deck), and coming here
 ([the plan](https://github.com/kohsh/vmx-deck/blob/main/docs/future_work/embr_framework_plan.md)):
-the OS interface and its FreeRTOS backend, the HAL interface and its STM32F4
-backend, the drivers, the bare board, the board's Renode front panel, the panel
-simulator and the Python workbench.
+the panel simulator, the front panel's Renode models and the Python
+workbench.
 
 ## Use it
 

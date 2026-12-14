@@ -22,12 +22,17 @@ endif()
 option(EMBR_WITH_BOOT "Embr Boot: the bootloader's modules, Monocypher and the update tools" ${_embr_top_level})
 option(EMBR_BUILD_TESTS "Every module's unit tests" ${_embr_top_level})
 
-# Firmware backends. A consumer sets them before it fetches Embr, and includes
-# cmake/EmbrFirmwareTarget.cmake before its own project() (see Development).
+# Backends. A consumer sets them before it fetches Embr; for firmware it also
+# includes cmake/EmbrFirmwareTarget.cmake before its own project() (see
+# Development).
 if(EMBR_TARGET STREQUAL "firmware")
-  set(EMBR_HAL_BACKEND "stm32f4" CACHE STRING "HAL backend (stm32f4)")
+  set(EMBR_HAL_BACKEND "stm32f4" CACHE STRING "HAL backend (host or stm32f4)")
+  set(EMBR_OS_BACKEND "freertos" CACHE STRING "OS backend (none or freertos)")
   set(EMBR_STM32_CHIP "STM32F411CE" CACHE STRING "STM32 chip for CMSIS and the HAL (e.g. STM32F411CE)")
   set(EMBR_STM32_DEVICE "F411xE" CACHE STRING "Its CMSIS device (the CMSIS::STM32::<device> target, e.g. F411xE)")
+else()
+  set(EMBR_HAL_BACKEND "host" CACHE STRING "HAL backend (host or stm32f4)")
+  set(EMBR_OS_BACKEND "none" CACHE STRING "OS backend (none or freertos)")
 endif()
 
 # ==== Toolchain (must precede project()) ======================================

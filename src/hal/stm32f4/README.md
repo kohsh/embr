@@ -1,0 +1,6 @@
+# HAL Backend: STM32F4
+
+**Backend** (C11, firmware; `embr::hal_stm32f4`). The [HAL](../README.md) on
+ST's STM32CubeF4 HAL, fetched through stm32-cmake. ST's headers stay private
+to this module. The product's `stm32f4xx_hal_conf.h` comes from
+`EMBR_STM32_HAL_CONF_DIR` (default: `config/`).

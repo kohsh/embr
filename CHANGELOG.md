@@ -12,6 +12,13 @@ from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
 | Module | Version |
 | :-- | :-- |
 | `codec` | 0.1.0 |
+| `os` | 0.1.0 |
+| `os_freertos` | 0.1.0 |
+| `hal` | 0.1.0 |
+| `hal_host` | 0.1.0 |
+| `hal_stm32f4` | 0.1.0 |
+| `drv_backlight`, `drv_encoder`, `drv_led`, `drv_serial_uart`, `drv_serial_usb`, `drv_st7789` | 0.1.0 |
+| `board_stm32f411ce_blackpill` | 0.1.0 |
 | `lite_stm32f4` | 0.1.0 |
 | `boot_image` | 0.1.0 |
 | `boot_protocol` | 0.1.0 |
@@ -23,11 +30,14 @@ from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
 
 ### Added
 
-- **codec:** COBS and CRC-16/CCITT-FALSE
+- **codec:** COBS, CRC-16/CCITT-FALSE and the frame layer (COBS of a packet and its CRC, with a delimiter)
 - **boot:** Embr Boot, a signed single-slot USB bootloader: the image
   format, the wire protocol, the app contract, the boot decision and update
   session, the host updater and tool, and its STM32F4 port configured by a
   board's BSP, with an opt-in status screen
+- **os, hal, drv, board:** the OS interface and its FreeRTOS backend, the
+  HAL interface and its STM32F4 and host backends, six drivers and the bare
+  Black Pill, moved from vmx-deck under Embr's names
 - **lite_stm32f4:** a small register-level STM32F4 HAL (chip, clocks, flash,
   button, USB CDC, ST7789), split out of Embr Boot's port
 - **reference:** the reference board's BSP, a reference bootloader and the

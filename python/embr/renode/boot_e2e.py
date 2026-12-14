@@ -46,16 +46,21 @@ LOAD_ADDRESS = "0x08010200"
 
 
 def find_renode(repo: Path) -> str:
-    candidates = [
+    portable = repo / ".renode-portable"
+    for c in (
         shutil.which("renode"),
-        str(repo / ".renode-portable" / "renode"),
+        shutil.which("Renode"),
+        str(portable / "renode"),
+        str(portable / "Renode.exe"),
+        str(portable / "bin" / "Renode.exe"),
+        str(portable / "Renode.app" / "Contents" / "MacOS" / "renode"),
         "/opt/homebrew/bin/renode",
         "/Applications/Renode.app/Contents/MacOS/renode",
-    ]
-    for c in candidates:
-        if c and Path(c).exists():
+        r"C:\Program Files\Renode\bin\Renode.exe",
+    ):
+        if c and Path(c).is_file():
             return c
-    raise FileNotFoundError("Renode not found")
+    raise FileNotFoundError("Renode not found on PATH, in .renode-portable/, or in standard install paths")
 
 
 class Renode:

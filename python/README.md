@@ -12,7 +12,7 @@ install; Python 3.10 or later, standard library only). A product puts
 | `embr.tour` | Narrated tours in the panel window: captions, presses and snapshots at set times |
 | `embr.board_spec` | Integer `#define`s and display geometry read from a board's C header |
 | `embr.boot.packages` | Embr Boot's set of update packages an updater has to cope with, for a board's test apps |
-| `embr.renode.boot_e2e` | Embr Boot's end-to-end suite on the reference board (`python3 embr.py --run renode-boot`) |
+| `embr.renode.boot_e2e` | Embr Boot's end-to-end suite on the reference board (`python3 embr.py --run renode-boot`); a product runs it on its own board with `run()` and a `BootBoard`, adding its own scenarios |
 | `embr.docs.build_graph` | The drawing and checking engine behind a repository's build graph; the repository keeps its layout |
 | `embr.docs.md_filter` | Doxygen's filter for Markdown written for GitHub; `configure()` for a product's repository |
 | `embr.format_code` | clang-format plus the function-definition rule; `configure()` for a product's roots |

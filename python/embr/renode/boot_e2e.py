@@ -24,6 +24,10 @@ last one left, the way a device lives through its updates:
   E9  recovery from the crash loop with GOOD 1.2.0
 
 Usage: python3 embr.py --run renode-boot  (or this file with --firmware-dir/--fwtool)
+
+A product runs the same scenarios on its own board with run() and a
+BootBoard (its Renode script, bootloader, test apps, key and board ID), and
+can add its own scenarios after E9.
 """
 
 from __future__ import annotations
@@ -36,26 +40,45 @@ import sys
 import tempfile
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from embr.e2e import find_renode  # noqa: E402
 
 DATA_PORT = 19011
 CMD_PORT = 19012
-BOARD_ID = "0x0F411E01"
-LOAD_ADDRESS = "0x08010200"
 # The emulator can run well below real time on a loaded machine (CI's macOS
 # runners): give each response longer than the tool's 500 ms default.
 EMULATOR_TIMEOUTS = ("--response-timeout-ms", "5000")
 
 
+@dataclass
+class BootBoard:
+    """A board the scenarios run on."""
+
+    #: Renode monitor commands that load @c $elf and open the USB sockets
+    #: (DATA_PORT, CMD_PORT), run from the repository root.
+    renode_script: str
+    #: The bootloader's ELF.
+    bootloader_elf: Path
+    #: The test apps' raw bodies, by kind: @c "good" -> its .bin.
+    test_app: Callable[[str], Path]
+    #: The test key's seed file (key slot 0).
+    key: Path
+    #: The board ID packages carry.
+    board_id: str
+    #: Where app bodies are linked (the slot + 0x200).
+    load_address: str = "0x08010200"
+
+
 class Renode:
     """One Renode process running the bootloader machine."""
 
-    def __init__(self, repo: Path, renode: str, elf: Path) -> None:
+    def __init__(self, repo: Path, renode: str, board: BootBoard) -> None:
         self.log: list[str] = []
-        script = f"$elf=@{elf}; include @renode/embr_stm32f411_usb.resc"
+        script = f"$elf=@{board.bootloader_elf}; {board.renode_script}"
         self.proc = subprocess.Popen(
             [renode, "--disable-xwt", "--console", "-e", script],
             cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -127,12 +150,11 @@ class Renode:
 
 
 class Bench:
-    def __init__(self, repo: Path, fwtool: Path, firmware: Path, work: Path) -> None:
-        self.repo = repo
+    def __init__(self, fwtool: Path, board: BootBoard, work: Path) -> None:
         self.fwtool = fwtool
-        self.firmware = firmware
+        self.board = board
         self.work = work
-        self.key = repo / "src/boot/tests/keys/test_signing_seed.hex"
+        self.key = board.key
         self.failures: list[str] = []
 
     def run(self, *args: str, timeout: float = 300) -> dict[str, str]:
@@ -146,12 +168,15 @@ class Bench:
         fields["_text"] = text
         return fields
 
-    def pack(self, kind: str, version: str, key: Path | None = None) -> Path:
+    def pack(self, kind: str, version: str, key: Path | None = None,
+             body: Path | None = None) -> Path:
+        """Packs test app @p kind (or the raw @p body) as @p version."""
         out = self.work / f"{kind}-{version}.embr"
         result = self.run(
-            "pack", "--in", str(self.firmware / f"test_app/embr_test_app_{kind}.bin"),
+            "pack", "--in", str(body or self.board.test_app(kind)),
             "--out", str(out), "--version", version, "--key", str(key or self.key),
-            "--key-id", "0", "--board-id", BOARD_ID, "--load-address", LOAD_ADDRESS,
+            "--key-id", "0", "--board-id", self.board.board_id,
+            "--load-address", self.board.load_address,
         )
         if "package" not in result:
             raise RuntimeError(f"pack failed: {result['_text']}")
@@ -312,27 +337,21 @@ def scenarios(bench: Bench, renode: Renode) -> None:
                 line == "kind=GOOD version=01020000 confirmed=1 crashes=0", line)
 
 
-def main() -> int:
-    repo = Path(__file__).resolve().parents[3]
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
-    parser.add_argument("--firmware-dir",
-                        default=str(repo / "build/firmware-release/reference/boot"))
-    parser.add_argument("--fwtool",
-                        default=str(repo / "build/host-debug/src/boot/tool/embr_boot_tool"))
-    args = parser.parse_args()
-
-    firmware = Path(args.firmware_dir)
-    elf = firmware / "bootloader/embr_reference_bootloader.elf"
-    for path in (elf, Path(args.fwtool)):
+def run(repo: Path, board: BootBoard, fwtool: Path,
+        extra: Optional[Callable[[Bench, Renode], None]] = None) -> int:
+    """Runs E1-E9 on @p board, then @p extra if given; 0 when all pass."""
+    for path in (board.bootloader_elf, fwtool):
         if not path.exists():
             print(f"missing: {path}", file=sys.stderr)
             return 2
 
-    renode = Renode(repo, find_renode(repo), elf)
+    renode = Renode(repo, find_renode(repo), board)
     with tempfile.TemporaryDirectory() as tmp:
-        bench = Bench(repo, Path(args.fwtool), firmware, Path(tmp))
+        bench = Bench(fwtool, board, Path(tmp))
         try:
             scenarios(bench, renode)
+            if extra is not None:
+                extra(bench, renode)
         except Exception as exc:  # noqa: BLE001 - report, then show the log
             bench.failures.append(f"exception: {exc}")
             print(f"  [FAIL] {exc}")
@@ -346,6 +365,26 @@ def main() -> int:
         return 1
     print("\nAll bootloader e2e scenarios passed.")
     return 0
+
+
+def main() -> int:
+    repo = Path(__file__).resolve().parents[3]
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    parser.add_argument("--firmware-dir",
+                        default=str(repo / "build/firmware-release/reference/boot"))
+    parser.add_argument("--fwtool",
+                        default=str(repo / "build/host-debug/src/boot/tool/embr_boot_tool"))
+    args = parser.parse_args()
+
+    firmware = Path(args.firmware_dir)
+    board = BootBoard(
+        renode_script="include @renode/embr_stm32f411_usb.resc",
+        bootloader_elf=firmware / "bootloader/embr_reference_bootloader.elf",
+        test_app=lambda kind: firmware / f"test_app/embr_test_app_{kind}.bin",
+        key=repo / "src/boot/tests/keys/test_signing_seed.hex",
+        board_id="0x0F411E01",
+    )
+    return run(repo, board, Path(args.fwtool))
 
 
 if __name__ == "__main__":

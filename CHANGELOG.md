@@ -25,6 +25,12 @@ and a boot e2e suite a product can run on its own board.
 - **Python:** `embr.renode.boot_e2e.run()` runs the boot scenarios (E1-E9)
   on any board, described by a `BootBoard`, and then a product's own.
 
+### Fixed
+
+- **Versioning:** `api_diff.py` found no API in the last release on Linux
+  (Doxygen records paths there relative to the release's export), so it
+  took every symbol for new.
+
 | Module | Version |
 | :-- | :-- |
 | `board_stm32f411ce_blackpill` | 1.1.0 |

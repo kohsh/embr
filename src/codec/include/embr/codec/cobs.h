@@ -5,7 +5,7 @@
  *
  * @defgroup embr_codec Codec (C11)
  * @brief Byte stuffing and checksums for framed serial links: COBS and
- *        CRC-16/CCITT-FALSE. No OS, no HAL, no allocation.
+ *        CRC-16/CCITT-FALSE, and the frame layer on both. No OS, no HAL, no allocation.
  */
 #pragma once
 

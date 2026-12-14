@@ -23,7 +23,7 @@ from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
 
 ### Added
 
-- **codec:** COBS and CRC-16/CCITT-FALSE
+- **codec:** COBS, CRC-16/CCITT-FALSE and the frame layer (COBS of a packet and its CRC, with a delimiter)
 - **boot:** Embr Boot, a signed single-slot USB bootloader: the image
   format, the wire protocol, the app contract, the boot decision and update
   session, the host updater and tool, and its STM32F4 port configured by a

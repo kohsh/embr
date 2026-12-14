@@ -18,7 +18,7 @@ module it needs; the configure step checks them
 
 | Module | Version | What it is |
 | :-- | :-- | :-- |
-| [`embr::codec`](src/codec/README.md) | 0.1.0 | COBS and CRC-16 for framed serial links |
+| [`embr::codec`](src/codec/README.md) | 0.1.0 | COBS, CRC-16 and the frame layer for serial links |
 | [`embr::lite_stm32f4`](src/lite/stm32f4/README.md) (firmware) | 0.1.0 | A small register-level STM32F4 HAL for bootloaders |
 | [Embr Boot](src/boot/README.md) (`EMBR_WITH_BOOT`) | 0.1.0 | A signed single-slot USB bootloader, its host updater and tool, and its STM32F4 port |
 

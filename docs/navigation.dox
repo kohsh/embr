@@ -17,6 +17,7 @@ Every module, with its page and API. Embr Boot's modules build only with
 @section modules_shared Shared
 
 - @subpage target_src_codec
+- @subpage target_src_lite_stm32f4
 
 @section modules_boot Embr Boot
 
@@ -28,9 +29,11 @@ Every module, with its page and API. Embr Boot's modules build only with
 - @subpage target_src_boot_update
 - @subpage target_src_boot_tool
 - @subpage target_src_boot_port_stm32f4
+- @subpage target_src_boot_port_stm32f4_display
 - @subpage target_src_boot_tests
 
 @section modules_reference Reference board
 
 - @subpage target_reference
+- @subpage target_renode
 */

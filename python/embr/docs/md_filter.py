@@ -34,7 +34,7 @@ def is_doxygen_page(path: Path) -> bool:
     rel = path.relative_to(REPO_ROOT).as_posix()
     if rel.startswith("docs/") and not rel.startswith(("docs/design/", "docs/future_work/")):
         return rel.endswith(".md")
-    return rel.endswith("/README.md") and rel.split("/")[0] in ("src", "reference", "tests")
+    return rel.endswith("/README.md") and rel.split("/")[0] in ("src", "reference", "renode", "tests")
 
 
 def is_relative(target: str) -> bool:

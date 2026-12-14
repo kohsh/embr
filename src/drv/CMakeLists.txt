@@ -36,3 +36,16 @@ endforeach()
 if(EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
   add_subdirectory(tests)
 endif()
+
+# embr::drv: every driver, for a product that wants them all.
+add_library(embr_drv INTERFACE)
+add_library(embr::drv ALIAS embr_drv)
+target_link_libraries(embr_drv
+  INTERFACE
+    embr::drv_backlight
+    embr::drv_encoder
+    embr::drv_led
+    embr::drv_serial_uart
+    embr::drv_serial_usb
+    embr::drv_st7789
+)

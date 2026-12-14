@@ -24,9 +24,12 @@ target_include_directories(embr_board_stm32f411ce_blackpill
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
+# The start-up file and system_stm32f4xx.c come as interface sources: they
+# compile once, in the executable that links the board.
 target_link_libraries(embr_board_stm32f411ce_blackpill
   PUBLIC
     embr::hal
+  INTERFACE
     CMSIS::STM32::F411CE
     STM32::NoSys
 )

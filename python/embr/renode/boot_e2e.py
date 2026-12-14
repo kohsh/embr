@@ -119,6 +119,18 @@ class Renode:
             time.sleep(0.5)
         raise RuntimeError("the device never enumerated")
 
+    def touch(self, timeout_s: float = 10) -> None:
+        """The 1200-baud touch, then up to @p timeout_s for the app to leave
+        the bus, so the next open_port() is less likely to find the app on
+        its way out (slow hosts take seconds to reset). A fast host may
+        re-enumerate before the first look; wait_info() retries either way."""
+        self.usb("touch")
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            if self.usb("state").get("configured") != 1:
+                return
+            time.sleep(0.2)
+
     def count(self, text: str) -> int:
         return sum(text in line for line in self.log)
 
@@ -242,8 +254,8 @@ def scenarios(bench: Bench, renode: Renode) -> None:
                 line == "kind=GOOD version=01000000 confirmed=1 crashes=0", line)
 
     print("E3 the 1200-baud touch")
-    renode.usb("touch")
-    info = wait_info(bench, renode, "requested", 30)
+    renode.touch()
+    info = wait_info(bench, renode, "requested", 90)
     bench.check("E3 update mode, requested", info.get("reason") == "requested", info["_text"])
     bench.check("E3 app still there", info.get("app_version") == "1.0.0", info["_text"])
 
@@ -255,8 +267,8 @@ def scenarios(bench: Bench, renode: Renode) -> None:
     bench.check("E4 new app runs", line.startswith("kind=GOOD version=01010000 confirmed=1"), line)
 
     print("E5 a package from an unknown key")
-    renode.usb("touch")
-    wait_info(bench, renode, "requested", 30)
+    renode.touch()
+    wait_info(bench, renode, "requested", 90)
     result = bench.update(forged)
     bench.check("E5 refused", result.get("result") == "error" and
                 "signature" in result.get("error", ""), result["_text"])
@@ -277,7 +289,7 @@ def scenarios(bench: Bench, renode: Renode) -> None:
             renode.monitor("machine Reset")
             break
     upload.wait(60)
-    info = wait_info(bench, renode, "unfinished", 30)
+    info = wait_info(bench, renode, "unfinished", 90)
     bench.check("E6 update mode, unfinished", info.get("reason") == "unfinished", info["_text"])
     erases_before = renode.count("Erased sector")
     result = bench.update(good120)
@@ -290,8 +302,8 @@ def scenarios(bench: Bench, renode: Renode) -> None:
     bench.check("E6 app runs", line.startswith("kind=GOOD version=01020000 confirmed=1"), line)
 
     print("E7 an app that hangs")
-    renode.usb("touch")
-    wait_info(bench, renode, "requested", 30)
+    renode.touch()
+    wait_info(bench, renode, "requested", 90)
     result = bench.update(hang)
     bench.check("E7 update", result.get("result") == "ok", result["_text"])
     info = wait_info(bench, renode, "failed-trials", 240)

@@ -1,12 +1,12 @@
 /**
  * @file flash.c
- * @ingroup embr_boot_port_stm32f4
+ * @ingroup embr_lite_stm32f4
  * @brief Register-level word programming and sector erase (RM0383 §3.5),
  *        limited to the slot of the board's layout.
  */
 
 /* ==== Application Includes ================================================ */
-#include <embr/boot/port/stm32f4/flash.h>
+#include <embr/lite/stm32f4/flash.h>
 
 /* ==== System Includes ===================================================== */
 #include <stm32f4xx.h>
@@ -76,16 +76,13 @@ flashFinish
 /* ==== Public Function Implementations ===================================== */
 
 bool
-embrBootPortFlashProgramWord
+embrLiteFlashProgramWord
 (
-    const embrBootLayout_t *pLayout,
-    uint32_t                address,
-    uint32_t                value
+    uint32_t address,
+    uint32_t value
 )
 {
-    if ((address < pLayout->slotAddress) ||
-        (address >= (pLayout->slotAddress + pLayout->slotSize)) ||
-        ((address & 3U) != 0U))
+    if ((address & 3U) != 0U)
     {
         return false;
     }
@@ -99,22 +96,12 @@ embrBootPortFlashProgramWord
     return flashFinish();
 }
 
-bool
-embrBootPortFlashEraseStart
+void
+embrLiteFlashEraseStart
 (
-    const embrBootLayout_t *pLayout,
-    uint8_t                 sectorNumber
+    uint8_t sectorNumber
 )
 {
-    bool bInSlot = false;
-    for (uint8_t i = pLayout->slotFirstSector; i < pLayout->sectorCount; ++i)
-    {
-        bInSlot = bInSlot || (pLayout->pSectors[i].index == sectorNumber);
-    }
-    if (!bInSlot)
-    {
-        return false;
-    }
     flashWaitIdle();
     flashUnlock();
     FLASH->SR = FLASH_ERRORS;
@@ -124,18 +111,17 @@ embrBootPortFlashEraseStart
                         ((uint32_t)sectorNumber << FLASH_CR_SNB_Pos);
     FLASH->CR         = cr;
     FLASH->CR         = cr | FLASH_CR_STRT;
-    return true;
 }
 
-embrBootEraseState_t
-embrBootPortFlashErasePoll
+embrLiteEraseState_t
+embrLiteFlashErasePoll
 (
     void
 )
 {
     if ((FLASH->SR & FLASH_SR_BSY) != 0U)
     {
-        return EMBR_BOOT_ERASE_BUSY;
+        return EMBR_LITE_ERASE_BUSY;
     }
-    return flashFinish() ? EMBR_BOOT_ERASE_DONE : EMBR_BOOT_ERASE_ERROR;
+    return flashFinish() ? EMBR_LITE_ERASE_DONE : EMBR_LITE_ERASE_ERROR;
 }

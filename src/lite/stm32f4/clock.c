@@ -1,11 +1,11 @@
 /**
  * @file clock.c
- * @ingroup embr_boot_port_stm32f4
+ * @ingroup embr_lite_stm32f4
  * @brief HSE and PLL start-up (RM0383 §6) and the SysTick millisecond.
  */
 
 /* ==== Application Includes ================================================ */
-#include <embr/boot/port/stm32f4/clock.h>
+#include <embr/lite/stm32f4/clock.h>
 
 /* ==== System Includes ===================================================== */
 #include <stm32f4xx.h>
@@ -75,7 +75,7 @@ clockApbBits
 /* ==== Public Function Implementations ===================================== */
 
 void
-embrBootPortClockStartAtReset
+embrLiteClockStartAtReset
 (
     void
 )
@@ -87,9 +87,9 @@ embrBootPortClockStartAtReset
 }
 
 bool
-embrBootPortClockInit
+embrLiteClockInit
 (
-    const embrBootClock_t *pClock
+    const embrLiteClock_t *pClock
 )
 {
     SysTick->CTRL  = 0U;
@@ -133,7 +133,7 @@ embrBootPortClockInit
 }
 
 uint32_t
-embrBootPortClockNowMs
+embrLiteClockNowMs
 (
     void
 )
@@ -146,19 +146,19 @@ embrBootPortClockNowMs
 }
 
 void
-embrBootPortClockDelayMs
+embrLiteClockDelayMs
 (
     uint32_t ms
 )
 {
-    const uint32_t start = embrBootPortClockNowMs();
-    while ((uint32_t)(embrBootPortClockNowMs() - start) < ms)
+    const uint32_t start = embrLiteClockNowMs();
+    while ((uint32_t)(embrLiteClockNowMs() - start) < ms)
     {
     }
 }
 
 void
-embrBootPortClockStop
+embrLiteClockStop
 (
     void
 )

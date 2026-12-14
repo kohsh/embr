@@ -1,15 +1,15 @@
 /**
  * @file usb_cdc.c
- * @ingroup embr_boot_port_stm32f4
+ * @ingroup embr_lite_stm32f4
  * @brief A CDC-ACM device on the OTG_FS registers (RM0383 §22.17), in the
  *        interrupt: no DMA, every packet at most 64 bytes, and FIFO data
  *        written as soon as an IN endpoint is enabled.
  */
 
 /* ==== Application Includes ================================================ */
-#include "pin.h"
-#include <embr/boot/port/stm32f4/clock.h>
-#include <embr/boot/port/stm32f4/usb_cdc.h>
+#include <embr/lite/stm32f4/clock.h>
+#include <embr/lite/stm32f4/pin.h>
+#include <embr/lite/stm32f4/usb_cdc.h>
 
 /* ==== System Includes ===================================================== */
 #include <stm32f4xx.h>
@@ -109,7 +109,7 @@ typedef enum usbEp0State
 /** @brief Everything the port keeps. */
 typedef struct usbState
 {
-    const embrBootUsbIdentity_t *pId;
+    const embrLiteUsbIdentity_t *pId;
     uint8_t                      deviceDesc[18];
     uint8_t                      setup[8];
     uint8_t                      ep0Buf[USB_EP0_SIZE];
@@ -530,8 +530,7 @@ usbClassRequest
         case CDC_REQ_SET_CONTROL_LINE_STATE:
         {
             const bool bDtr = (s_usb.setup[2] & 1U) != 0U;
-            if (s_usb.bDtr && !bDtr &&
-                (embrBootPortUsbBaud() == USB_TOUCH_BAUD))
+            if (s_usb.bDtr && !bDtr && (embrLiteUsbBaud() == USB_TOUCH_BAUD))
             {
                 s_usb.bTouch = true;
             }
@@ -791,10 +790,10 @@ OTG_FS_IRQHandler
 /* ==== Public Function Implementations ===================================== */
 
 bool
-embrBootPortUsbStart
+embrLiteUsbStart
 (
-    const embrBootUsb_t         *pUsb,
-    const embrBootUsbIdentity_t *pIdentity
+    const embrLiteUsb_t         *pUsb,
+    const embrLiteUsbIdentity_t *pIdentity
 )
 {
     static const uint8_t kDeviceDesc[18] = {
@@ -821,8 +820,8 @@ embrBootPortUsbStart
         s_usb.lineCoding, kDefaultLineCoding, sizeof(kDefaultLineCoding)
     );
 
-    embrBootPinAlternate(pUsb->dm, pUsb->af);
-    embrBootPinAlternate(pUsb->dp, pUsb->af);
+    embrLitePinAlternate(pUsb->dm, pUsb->af);
+    embrLitePinAlternate(pUsb->dp, pUsb->af);
     RCC->AHB2ENR |= RCC_AHB2ENR_OTGFSEN;
     (void)RCC->AHB2ENR;
 
@@ -844,7 +843,7 @@ embrBootPortUsbStart
     USB_CORE->GUSBCFG =
         (USB_CORE->GUSBCFG & ~(USB_OTG_GUSBCFG_FHMOD | USB_OTG_GUSBCFG_TRDT)) |
         USB_OTG_GUSBCFG_FDMOD | (6UL << USB_OTG_GUSBCFG_TRDT_Pos);
-    embrBootPortClockDelayMs(25U); /* the mode change takes up to 25 ms */
+    embrLiteClockDelayMs(25U); /* the mode change takes up to 25 ms */
     USB_PCGCCTL    = 0U;
     USB_DEV->DCFG |= USB_OTG_DCFG_DSPD; /* full speed, embedded PHY */
     USB_DEV->DCTL |= USB_OTG_DCTL_SDIS;
@@ -874,7 +873,7 @@ embrBootPortUsbStart
 }
 
 size_t
-embrBootPortUsbRead
+embrLiteUsbRead
 (
     uint8_t *pDst,
     size_t   maxLen
@@ -899,7 +898,7 @@ embrBootPortUsbRead
 }
 
 bool
-embrBootPortUsbWrite
+embrLiteUsbWrite
 (
     const uint8_t *pData,
     size_t         len
@@ -908,10 +907,10 @@ embrBootPortUsbWrite
     bool bLastFull = false;
     while ((len > 0U) || bLastFull)
     {
-        const uint32_t start = embrBootPortClockNowMs();
+        const uint32_t start = embrLiteClockNowMs();
         while (s_usb.bTxBusy)
         {
-            if ((uint32_t)(embrBootPortClockNowMs() - start) >=
+            if ((uint32_t)(embrLiteClockNowMs() - start) >=
                 USB_WRITE_TIMEOUT_MS)
             {
                 return false;
@@ -936,7 +935,7 @@ embrBootPortUsbWrite
 }
 
 uint32_t
-embrBootPortUsbBaud
+embrLiteUsbBaud
 (
     void
 )
@@ -947,7 +946,7 @@ embrBootPortUsbBaud
 }
 
 bool
-embrBootPortUsbDtr
+embrLiteUsbDtr
 (
     void
 )
@@ -956,7 +955,7 @@ embrBootPortUsbDtr
 }
 
 bool
-embrBootPortUsbTakeTouch
+embrLiteUsbTakeTouch
 (
     void
 )
@@ -967,7 +966,7 @@ embrBootPortUsbTakeTouch
 }
 
 void
-embrBootPortUsbStop
+embrLiteUsbStop
 (
     void
 )
@@ -978,7 +977,7 @@ embrBootPortUsbStop
     }
     /* Soft-disconnect so the host sees the device leave at once. */
     USB_DEV->DCTL |= USB_OTG_DCTL_SDIS;
-    embrBootPortClockDelayMs(5U);
+    embrLiteClockDelayMs(5U);
     NVIC_DisableIRQ(OTG_FS_IRQn);
     s_usb.bStarted  = false;
     RCC->AHB2RSTR  |= RCC_AHB2RSTR_OTGFSRST;

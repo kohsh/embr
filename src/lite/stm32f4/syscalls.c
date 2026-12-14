@@ -1,9 +1,9 @@
 /**
  * @file syscalls.c
- * @ingroup embr_boot_port_stm32f4
- * @brief The newlib I/O stubs the C runtime links against: there is no file
- *        I/O on the bootloader or its test apps. Compiled into each
- *        executable (an INTERFACE source of embr::boot_port_stm32f4), since an
+ * @ingroup embr_lite_stm32f4
+ * @brief The newlib I/O stubs the C runtime links against: a lite HAL
+ *        program has no file I/O. Compiled into each executable (an
+ *        INTERFACE source of embr::lite_stm32f4), since an
  *        archive member would come too late for libc's references.
  */
 

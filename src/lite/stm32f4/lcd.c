@@ -1,14 +1,14 @@
 /**
  * @file lcd.c
- * @ingroup embr_boot_port_stm32f4
+ * @ingroup embr_lite_stm32f4
  * @brief The ST7789 on SPI (RM0383 §20) with a DMA stream for pixels
- *        (RM0383 §9), configured from #embrBootLcd_t.
+ *        (RM0383 §9), configured from #embrLiteLcd_t.
  */
 
 /* ==== Application Includes ================================================ */
-#include "lcd.h"
-#include "pin.h"
-#include <embr/boot/port/stm32f4/clock.h>
+#include <embr/lite/stm32f4/clock.h>
+#include <embr/lite/stm32f4/lcd.h>
+#include <embr/lite/stm32f4/pin.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
@@ -42,7 +42,7 @@
 
 /* ==== Private Variables =================================================== */
 
-static const embrBootLcd_t *s_pLcd  = NULL;
+static const embrLiteLcd_t *s_pLcd  = NULL;
 static bool                 s_bBusy = false;
 
 /* ==== Private Function Implementations ==================================== */
@@ -149,10 +149,10 @@ lcdCommand
     uint32_t       len
 )
 {
-    embrBootPinWrite(s_pLcd->cs, false);
-    embrBootPinWrite(s_pLcd->dc, false);
+    embrLitePinWrite(s_pLcd->cs, false);
+    embrLitePinWrite(s_pLcd->dc, false);
     lcdSendPolled(&cmd, 1U);
-    embrBootPinWrite(s_pLcd->dc, true);
+    embrLitePinWrite(s_pLcd->dc, true);
     lcdSendPolled(pParams, len);
 }
 
@@ -166,7 +166,7 @@ lcdCommandDone
 )
 {
     lcdCommand(cmd, pParams, len);
-    embrBootPinWrite(s_pLcd->cs, true);
+    embrLitePinWrite(s_pLcd->cs, true);
 }
 
 /** @brief CASET or RASET for [@p from, @p to]. */
@@ -190,18 +190,18 @@ lcdRange
 /* ==== Public Function Implementations ===================================== */
 
 void
-embrBootLcdInit
+embrLiteLcdInit
 (
-    const embrBootLcd_t *pLcd
+    const embrLiteLcd_t *pLcd
 )
 {
     s_pLcd = pLcd;
-    embrBootPinOutput(pLcd->backlight, false);
-    embrBootPinOutput(pLcd->cs, true);
-    embrBootPinOutput(pLcd->dc, true);
-    embrBootPinOutput(pLcd->rst, true);
-    embrBootPinAlternate(pLcd->sck, pLcd->af);
-    embrBootPinAlternate(pLcd->mosi, pLcd->af);
+    embrLitePinOutput(pLcd->backlight, false);
+    embrLitePinOutput(pLcd->cs, true);
+    embrLitePinOutput(pLcd->dc, true);
+    embrLitePinOutput(pLcd->rst, true);
+    embrLitePinAlternate(pLcd->sck, pLcd->af);
+    embrLitePinAlternate(pLcd->mosi, pLcd->af);
     lcdSpiClockOn(pLcd->pSpi);
     RCC->AHB1ENR |=
         (lcdDma() == DMA1) ? RCC_AHB1ENR_DMA1EN : RCC_AHB1ENR_DMA2EN;
@@ -211,26 +211,26 @@ embrBootLcdInit
                       ((uint32_t)pLcd->spiBaudRate << SPI_CR1_BR_Pos) |
                       SPI_CR1_SPE;
 
-    embrBootPinWrite(pLcd->rst, false);
-    embrBootPortClockDelayMs(20U);
-    embrBootPinWrite(pLcd->rst, true);
-    embrBootPortClockDelayMs(120U);
+    embrLitePinWrite(pLcd->rst, false);
+    embrLiteClockDelayMs(20U);
+    embrLitePinWrite(pLcd->rst, true);
+    embrLiteClockDelayMs(120U);
     lcdCommandDone(LCD_CMD_SWRESET, NULL, 0U);
-    embrBootPortClockDelayMs(120U);
+    embrLiteClockDelayMs(120U);
     lcdCommandDone(LCD_CMD_SLPOUT, NULL, 0U);
-    embrBootPortClockDelayMs(120U);
+    embrLiteClockDelayMs(120U);
     const uint8_t colmod = LCD_COLMOD_RGB565;
     lcdCommandDone(LCD_CMD_COLMOD, &colmod, 1U);
     lcdCommandDone(LCD_CMD_MADCTL, &pLcd->madctl, 1U);
     lcdCommandDone(LCD_CMD_INVON, NULL, 0U);
     lcdCommandDone(LCD_CMD_NORON, NULL, 0U);
     lcdCommandDone(LCD_CMD_DISPON, NULL, 0U);
-    embrBootPortClockDelayMs(20U);
-    embrBootPinWrite(pLcd->backlight, true);
+    embrLiteClockDelayMs(20U);
+    embrLitePinWrite(pLcd->backlight, true);
 }
 
 void
-embrBootLcdWrite
+embrLiteLcdWrite
 (
     uint16_t  x0,
     uint16_t  y0,
@@ -240,7 +240,7 @@ embrBootLcdWrite
     uint32_t  count
 )
 {
-    embrBootLcdWait();
+    embrLiteLcdWait();
     for (uint32_t i = 0U; i < count; ++i)
     {
         pPixels[i] = (uint16_t)((pPixels[i] >> 8U) | (pPixels[i] << 8U));
@@ -276,7 +276,7 @@ embrBootLcdWrite
 }
 
 void
-embrBootLcdWait
+embrLiteLcdWait
 (
     void
 )
@@ -304,19 +304,19 @@ embrBootLcdWait
     {
     }
     pSpi->CR2 &= ~SPI_CR2_TXDMAEN;
-    embrBootPinWrite(s_pLcd->cs, true);
+    embrLitePinWrite(s_pLcd->cs, true);
     s_bBusy = false;
 }
 
 void
-embrBootLcdOff
+embrLiteLcdOff
 (
     void
 )
 {
     if (s_pLcd != NULL)
     {
-        embrBootLcdWait();
-        embrBootPinWrite(s_pLcd->backlight, false);
+        embrLiteLcdWait();
+        embrLitePinWrite(s_pLcd->backlight, false);
     }
 }

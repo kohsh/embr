@@ -29,5 +29,15 @@ if(EMBR_TARGET STREQUAL "host")
     add_subdirectory(tests)
   endif()
 elseif(EMBR_TARGET STREQUAL "firmware")
-  add_subdirectory(port/stm32f4)
+  # A bootloader has a size gate: its libraries build for size in every
+  # configuration.
+  foreach(_embr_target
+      monocypher monocypher_ed25519 embr_boot_image embr_boot_protocol
+      embr_boot_contract embr_boot_core embr_codec)
+    target_compile_options(${_embr_target} PRIVATE -Os)
+  endforeach()
+  if(EMBR_HAL_BACKEND STREQUAL "stm32f4")
+    add_subdirectory(port/stm32f4)
+    add_subdirectory(port/stm32f4_display)
+  endif()
 endif()

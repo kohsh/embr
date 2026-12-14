@@ -1,6 +1,6 @@
 /**
  * @file display.c
- * @ingroup embr_boot_port_stm32f4
+ * @ingroup embr_boot_port_stm32f4_display
  * @brief Text and a progress bar on the board's ST7789, drawn in 16-row
  *        bands.
  *
@@ -11,8 +11,8 @@
  */
 
 /* ==== Application Includes ================================================ */
-#include "lcd.h"
-#include <embr/boot/port/stm32f4/display.h>
+#include <embr/boot/port/stm32f4_display/display.h>
+#include <embr/lite/stm32f4/lcd.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
@@ -111,7 +111,7 @@ static const uint8_t kGlyphs[][GLYPH_W] = {
     {0x00U, 0x41U, 0x22U, 0x1CU, 0x00U}, /* rparen */
 };
 
-static const embrBootLcd_t *s_pLcd   = NULL;
+static const embrLiteLcd_t *s_pLcd   = NULL;
 static uint16_t             s_width  = 0U;
 static bool                 s_bDrawn = false;
 static embrBootScreen_t     s_shown;
@@ -317,9 +317,9 @@ bandChanged
 /* ==== Public Function Implementations ===================================== */
 
 bool
-embrBootPortDisplayInit
+embrBootDisplayInit
 (
-    const embrBootLcd_t *pLcd
+    const embrLiteLcd_t *pLcd
 )
 {
     if ((pLcd == NULL) || (pLcd->width > EMBR_BOOT_DISPLAY_MAX_WIDTH) ||
@@ -329,12 +329,12 @@ embrBootPortDisplayInit
     }
     s_pLcd  = pLcd;
     s_width = pLcd->width;
-    embrBootLcdInit(pLcd);
+    embrLiteLcdInit(pLcd);
     return true;
 }
 
 void
-embrBootPortDisplayDraw
+embrBootDisplayDraw
 (
     const embrBootScreen_t *pScreen
 )
@@ -350,9 +350,9 @@ embrBootPortDisplayDraw
         {
             continue;
         }
-        embrBootLcdWait(); /* the buffer is free again */
+        embrLiteLcdWait(); /* the buffer is free again */
         renderBand(bandY, pScreen);
-        embrBootLcdWrite(
+        embrLiteLcdWrite(
             0U, bandY, (uint16_t)(s_width - 1U),
             (uint16_t)(bandY + BAND_H - 1U), s_band, (uint32_t)s_width * BAND_H
         );
@@ -362,10 +362,10 @@ embrBootPortDisplayDraw
 }
 
 void
-embrBootPortDisplayStop
+embrBootDisplayStop
 (
     void
 )
 {
-    embrBootLcdOff();
+    embrLiteLcdOff();
 }

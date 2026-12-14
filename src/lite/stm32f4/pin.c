@@ -1,11 +1,11 @@
 /**
  * @file pin.c
- * @ingroup embr_boot_port_stm32f4
- * @brief GPIO set-up from #embrBootPin_t, on the registers (RM0383 §8).
+ * @ingroup embr_lite_stm32f4
+ * @brief GPIO set-up from #embrLitePin_t, on the registers (RM0383 §8).
  */
 
 /* ==== Application Includes ================================================ */
-#include "pin.h"
+#include <embr/lite/stm32f4/pin.h>
 
 /* ==== Private Macros ====================================================== */
 
@@ -45,7 +45,7 @@ pinField2
 static GPIO_TypeDef *
 pinSetUp
 (
-    embrBootPin_t pin,
+    embrLitePin_t pin,
     uint32_t      mode,
     uint32_t      speed,
     uint32_t      pull
@@ -53,7 +53,7 @@ pinSetUp
 {
     RCC->AHB1ENR |= 1UL << pin.port;
     (void)RCC->AHB1ENR;
-    GPIO_TypeDef *pGpio = embrBootPinGpio(pin);
+    GPIO_TypeDef *pGpio = embrLitePinGpio(pin);
     pinField2(&pGpio->OSPEEDR, pin.pin, speed);
     pinField2(&pGpio->PUPDR, pin.pin, pull);
     pinField2(&pGpio->MODER, pin.pin, mode);
@@ -63,30 +63,30 @@ pinSetUp
 /* ==== Public Function Implementations ===================================== */
 
 GPIO_TypeDef *
-embrBootPinGpio
+embrLitePinGpio
 (
-    embrBootPin_t pin
+    embrLitePin_t pin
 )
 {
     return (GPIO_TypeDef *)(GPIOA_BASE + (pin.port * PIN_PORT_STRIDE));
 }
 
 void
-embrBootPinOutput
+embrLitePinOutput
 (
-    embrBootPin_t pin,
+    embrLitePin_t pin,
     bool          bHigh
 )
 {
-    embrBootPinWrite(pin, bHigh); /* the level first: no glitch */
+    embrLitePinWrite(pin, bHigh); /* the level first: no glitch */
     (void)pinSetUp(pin, PIN_MODE_OUTPUT, PIN_SPEED_HIGH, PIN_PULL_NONE);
-    embrBootPinWrite(pin, bHigh);
+    embrLitePinWrite(pin, bHigh);
 }
 
 void
-embrBootPinAlternate
+embrLitePinAlternate
 (
-    embrBootPin_t pin,
+    embrLitePin_t pin,
     uint8_t       af
 )
 {
@@ -99,9 +99,9 @@ embrBootPinAlternate
 }
 
 void
-embrBootPinInput
+embrLitePinInput
 (
-    embrBootPin_t pin,
+    embrLitePin_t pin,
     bool          bPullUp
 )
 {
@@ -111,32 +111,32 @@ embrBootPinInput
 }
 
 void
-embrBootPinRelease
+embrLitePinRelease
 (
-    embrBootPin_t pin
+    embrLitePin_t pin
 )
 {
-    GPIO_TypeDef *pGpio = embrBootPinGpio(pin);
+    GPIO_TypeDef *pGpio = embrLitePinGpio(pin);
     pinField2(&pGpio->MODER, pin.pin, PIN_MODE_INPUT);
     pinField2(&pGpio->PUPDR, pin.pin, PIN_PULL_NONE);
 }
 
 void
-embrBootPinWrite
+embrLitePinWrite
 (
-    embrBootPin_t pin,
+    embrLitePin_t pin,
     bool          bHigh
 )
 {
-    embrBootPinGpio(pin)->BSRR =
+    embrLitePinGpio(pin)->BSRR =
         bHigh ? (1UL << pin.pin) : (1UL << (pin.pin + 16U));
 }
 
 bool
-embrBootPinRead
+embrLitePinRead
 (
-    embrBootPin_t pin
+    embrLitePin_t pin
 )
 {
-    return (embrBootPinGpio(pin)->IDR & (1UL << pin.pin)) != 0U;
+    return (embrLitePinGpio(pin)->IDR & (1UL << pin.pin)) != 0U;
 }

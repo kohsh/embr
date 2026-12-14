@@ -1,16 +1,12 @@
 /**
  * @file chip.c
- * @ingroup embr_boot_port_stm32f4
+ * @ingroup embr_lite_stm32f4
  * @brief The STM32F4's reset causes, unique ID, CRC unit, watchdog, option
  *        bytes, vector table, reset and jump, on the registers.
  */
 
 /* ==== Application Includes ================================================ */
-#include <embr/boot/port/stm32f4/chip.h>
-
-/* ==== Library Includes ==================================================== */
-#include <embr/boot/contract/mailbox.h>
-#include <embr/boot/core/bl_hal.h>
+#include <embr/lite/stm32f4/chip.h>
 
 /* ==== System Includes ===================================================== */
 #include <stm32f4xx.h>
@@ -40,7 +36,7 @@ __attribute__((aligned(512))) static uint32_t s_ramVectors[CHIP_VECTOR_COUNT];
 /* ==== Public Function Implementations ===================================== */
 
 uint32_t
-embrBootPortChipTakeResetCause
+embrLiteChipTakeResetCause
 (
     void
 )
@@ -49,27 +45,27 @@ embrBootPortChipTakeResetCause
     uint32_t       cause = 0U;
     if ((csr & (RCC_CSR_PORRSTF | RCC_CSR_BORRSTF)) != 0U)
     {
-        cause |= EMBR_BOOT_RESET_POWER;
+        cause |= EMBR_LITE_RESET_POWER;
     }
     if ((csr & RCC_CSR_SFTRSTF) != 0U)
     {
-        cause |= EMBR_BOOT_RESET_SOFTWARE;
+        cause |= EMBR_LITE_RESET_SOFTWARE;
     }
     if ((csr & (RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF)) != 0U)
     {
-        cause |= EMBR_BOOT_RESET_WATCHDOG;
+        cause |= EMBR_LITE_RESET_WATCHDOG;
     }
     if (((csr & RCC_CSR_PINRSTF) != 0U) && (cause == 0U))
     {
         /* Every reset also pulls NRST, so PIN alone means the pin. */
-        cause |= EMBR_BOOT_RESET_PIN;
+        cause |= EMBR_LITE_RESET_PIN;
     }
     RCC->CSR |= RCC_CSR_RMVF;
     return cause;
 }
 
 void
-embrBootPortChipUid
+embrLiteChipUid
 (
     uint8_t uid[12]
 )
@@ -78,7 +74,7 @@ embrBootPortChipUid
 }
 
 uint32_t
-embrBootPortChipCrc
+embrLiteChipCrc
 (
     uint32_t address,
     uint32_t len
@@ -93,7 +89,7 @@ embrBootPortChipCrc
         CRC->DR = pWord[i];
         if ((i & 0x3FFFU) == 0U)
         {
-            embrBootPortChipWatchdogKick();
+            embrLiteChipWatchdogKick();
         }
     }
     const uint32_t crc  = CRC->DR;
@@ -102,7 +98,7 @@ embrBootPortChipCrc
 }
 
 void
-embrBootPortChipWatchdogStart
+embrLiteChipWatchdogStart
 (
     uint32_t timeoutMs
 )
@@ -121,7 +117,7 @@ embrBootPortChipWatchdogStart
 }
 
 void
-embrBootPortChipWatchdogKick
+embrLiteChipWatchdogKick
 (
     void
 )
@@ -131,23 +127,23 @@ embrBootPortChipWatchdogKick
 }
 
 uint32_t
-embrBootPortChipOptionBytes
+embrLiteChipOptionBytes
 (
     void
 )
 {
     const uint32_t optcr = FLASH->OPTCR;
     const uint32_t wrp =
-        (~(optcr >> FLASH_OPTCR_nWRP_Pos)) & EMBR_BOOT_OPT_WRP_MASK;
+        (~(optcr >> FLASH_OPTCR_nWRP_Pos)) & EMBR_LITE_OPT_WRP_MASK;
     const uint32_t bor =
-        (optcr >> FLASH_OPTCR_BOR_LEV_Pos) & EMBR_BOOT_OPT_BOR_MASK;
+        (optcr >> FLASH_OPTCR_BOR_LEV_Pos) & EMBR_LITE_OPT_BOR_MASK;
     const uint32_t rdp = (optcr >> FLASH_OPTCR_RDP_Pos) & 0xFFU;
-    return wrp | (bor << EMBR_BOOT_OPT_BOR_SHIFT) |
-           (rdp << EMBR_BOOT_OPT_RDP_SHIFT);
+    return wrp | (bor << EMBR_LITE_OPT_BOR_SHIFT) |
+           (rdp << EMBR_LITE_OPT_RDP_SHIFT);
 }
 
 void
-embrBootPortChipVectorsToRam
+embrLiteChipVectorsToRam
 (
     uint32_t flashBase
 )
@@ -159,7 +155,7 @@ embrBootPortChipVectorsToRam
 }
 
 _Noreturn void
-embrBootPortChipReset
+embrLiteChipReset
 (
     void
 )
@@ -168,7 +164,7 @@ embrBootPortChipReset
 }
 
 _Noreturn void
-embrBootPortChipJump
+embrLiteChipJump
 (
     uint32_t vectorTable,
     uint32_t sp,

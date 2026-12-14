@@ -1,13 +1,17 @@
 /**
  * @file display.h
- * @ingroup embr_boot_port_stm32f4
- * @brief The status screen on the board's panel (#embrBootLcd_t): a title,
+ * @ingroup embr_boot_port_stm32f4_display
+ * @brief The status screen on the board's panel (#embrLiteLcd_t): a title,
  *        two lines, a progress bar, a notice and a footer.
+ *
+ * @defgroup embr_boot_port_stm32f4_display Embr Boot Port: STM32F4 Display (C11 firmware)
+ * @brief A bootloader's status screen on an ST7789 panel through the lite
+ *        HAL, drawn in 16-row bands with a 5x7 font. Opt-in.
  */
 #pragma once
 
 /* ==== Library Includes ==================================================== */
-#include <embr/boot/port/stm32f4/bsp.h>
+#include <embr/lite/stm32f4/types.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>
@@ -53,15 +57,15 @@ typedef struct embrBootScreen
  *        False if there is none or it is wider than
  *        #EMBR_BOOT_DISPLAY_MAX_WIDTH.
  */
-bool embrBootPortDisplayInit(const embrBootLcd_t *pLcd);
+bool embrBootDisplayInit(const embrLiteLcd_t *pLcd);
 
 /** @brief Shows @p pScreen, redrawing only the bands that changed. Texts
  *         are compared by pointer, so pass the same string for the same
  *         text. */
-void embrBootPortDisplayDraw(const embrBootScreen_t *pScreen);
+void embrBootDisplayDraw(const embrBootScreen_t *pScreen);
 
 /** @brief Waits for the last transfer and turns the backlight off. */
-void embrBootPortDisplayStop(void);
+void embrBootDisplayStop(void);
 
 #ifdef __cplusplus
 }

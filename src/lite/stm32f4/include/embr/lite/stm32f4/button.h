@@ -1,12 +1,12 @@
 /**
  * @file button.h
- * @ingroup embr_boot_port_stm32f4
- * @brief The board's update button (#embrBootButton_t).
+ * @ingroup embr_lite_stm32f4
+ * @brief The board's update button (#embrLiteButton_t).
  */
 #pragma once
 
 /* ==== Library Includes ==================================================== */
-#include <embr/boot/port/stm32f4/bsp.h>
+#include <embr/lite/stm32f4/types.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>
@@ -19,13 +19,13 @@ extern "C"
 /* ==== Public Function Declarations ======================================== */
 
 /** @brief Makes the pin an input, pulled away from its pressed level. */
-void embrBootPortButtonInit(const embrBootButton_t *pButton);
+void embrLiteButtonInit(const embrLiteButton_t *pButton);
 
 /** @brief True while the button is pressed. */
-bool embrBootPortButtonDown(const embrBootButton_t *pButton);
+bool embrLiteButtonDown(const embrLiteButton_t *pButton);
 
 /** @brief Puts the pin back as reset left it, for the app. */
-void embrBootPortButtonRelease(const embrBootButton_t *pButton);
+void embrLiteButtonRelease(const embrLiteButton_t *pButton);
 
 #ifdef __cplusplus
 }

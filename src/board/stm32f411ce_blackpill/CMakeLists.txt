@@ -1,0 +1,35 @@
+include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
+
+# Targets:
+# - embr_board_stm32f411ce_blackpill (`embr::board_stm32f411ce_blackpill`):
+#   the bare board, as objects linked into the product's executable: the
+#   fault handlers, newlib's system calls and heap, and the clock tree; with
+#   the start-up file and linker script from stm32-cmake. Firmware only.
+
+set(embr_board_blackpill_strict_sources
+  board.c
+  faults.c
+)
+
+add_library(embr_board_stm32f411ce_blackpill OBJECT
+  ${embr_board_blackpill_strict_sources}
+  syscalls.c
+  sysmem.c
+  include/embr/board/stm32f411ce_blackpill/board.h
+)
+add_library(embr::board_stm32f411ce_blackpill ALIAS embr_board_stm32f411ce_blackpill)
+
+target_include_directories(embr_board_stm32f411ce_blackpill
+  PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_link_libraries(embr_board_stm32f411ce_blackpill
+  PUBLIC
+    embr::hal
+    CMSIS::STM32::F411CE
+    STM32::NoSys
+)
+
+target_compile_features(embr_board_stm32f411ce_blackpill PUBLIC c_std_11)
+embr_enable_strict_c_warnings_on_sources(${embr_board_blackpill_strict_sources})

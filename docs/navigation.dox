@@ -17,6 +17,13 @@ Every module, with its page and API. Embr Boot's modules build only with
 @section modules_shared Shared
 
 - @subpage target_src_codec
+- @subpage target_src_os
+- @subpage target_src_os_freertos
+- @subpage target_src_hal
+- @subpage target_src_hal_host
+- @subpage target_src_hal_stm32f4
+- @subpage target_src_drv
+- @subpage target_src_board_stm32f411ce_blackpill
 - @subpage target_src_lite_stm32f4
 
 @section modules_boot Embr Boot

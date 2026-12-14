@@ -1,0 +1,24 @@
+# Unit tests of the drivers, on fake HAL objects and a fake OS (ctest label:
+# drv).
+
+add_executable(embr_drv_tests
+  DriversTest.cpp
+)
+
+target_link_libraries(embr_drv_tests
+  PRIVATE
+    embr::drv_backlight
+    embr::drv_encoder
+    embr::drv_led
+    embr::drv_serial_uart
+    embr::drv_serial_usb
+    embr::drv_st7789
+    GTest::gtest_main
+)
+
+target_compile_features(embr_drv_tests PRIVATE cxx_std_20)
+embr_enable_strict_cxx_warnings(embr_drv_tests BASIC)
+
+gtest_discover_tests(embr_drv_tests
+  PROPERTIES LABELS "drv"
+)

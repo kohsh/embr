@@ -25,7 +25,7 @@ typedef struct
 /* ==== Private Function Implementations ==================================== */
 
 static uint8_t
-sourceByte
+s_sourceByte
 (
     const frameSource_t *pSrc,
     size_t               index
@@ -36,7 +36,7 @@ sourceByte
 }
 
 static void
-processBuffer
+s_processBuffer
 (
     embrFrameDecoder_t *pDecoder,
     embrFrameCallback_t pCallback,
@@ -60,11 +60,11 @@ processBuffer
         return;
     }
 
-    const size_t   packetLen   = decodedLen - EMBR_FRAME_CRC_SIZE;
-    const uint8_t *pPacket     = pDecoder->pBuf;
-    const uint16_t expectedCrc = (uint16_t)(
-        (uint32_t)pPacket[packetLen] | ((uint32_t)pPacket[packetLen + 1U] << 8U)
-    );
+    const size_t   packetLen = decodedLen - EMBR_FRAME_CRC_SIZE;
+    const uint8_t *pPacket   = pDecoder->pBuf;
+    const uint16_t expectedCrc =
+        (uint16_t)((uint32_t)pPacket[packetLen] |
+                   ((uint32_t)pPacket[packetLen + 1U] << 8U));
     if (embrCrc16(pPacket, packetLen) != expectedCrc)
     {
         pDecoder->crcErrors++;
@@ -115,7 +115,7 @@ embrFrameEncode
     uint8_t code    = 1U;
     for (size_t inIdx = 0U; inIdx < total; ++inIdx)
     {
-        const uint8_t byte = sourceByte(&src, inIdx);
+        const uint8_t byte = s_sourceByte(&src, inIdx);
         if (byte != 0U)
         {
             if (outIdx >= outCap)
@@ -201,7 +201,7 @@ embrFrameDecoderFeed
         {
             if (!pDecoder->bOverflow && (pDecoder->len > 0U))
             {
-                processBuffer(pDecoder, pCallback, pUserData);
+                s_processBuffer(pDecoder, pCallback, pUserData);
             }
             pDecoder->bOverflow = false;
             pDecoder->len       = 0U;

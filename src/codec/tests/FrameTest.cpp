@@ -27,7 +27,8 @@ struct Received
 };
 
 void
-onPacket(
+onPacket
+(
     const uint8_t *pPacket,
     std::size_t    packetLen,
     void          *pUserData
@@ -39,7 +40,8 @@ onPacket(
 }
 
 std::vector<uint8_t>
-makePacket(
+makePacket
+(
     std::size_t len,
     uint8_t     seed
 )
@@ -56,7 +58,10 @@ makePacket(
 }
 
 std::vector<uint8_t>
-encode(const std::vector<uint8_t> &packet)
+encode
+(
+    const std::vector<uint8_t> &packet
+)
 {
     std::vector<uint8_t> frame(kMaxFrame);
     std::size_t          len = 0U;
@@ -69,24 +74,24 @@ encode(const std::vector<uint8_t> &packet)
 
 class FrameTest : public ::testing::Test
 {
-protected:
-    void
-    SetUp() override
+  protected:
+    void SetUp() override
     {
-        embrFrameDecoderInit(&decoder, buf.data(), buf.size(), 4U);
+        embrFrameDecoderInit(&m_decoder, m_buf.data(), m_buf.size(), 4U);
     }
 
-    void
-    feed(const std::vector<uint8_t> &bytes)
+    void feed(
+        const std::vector<uint8_t> &bytes
+    )
     {
         embrFrameDecoderFeed(
-            &decoder, bytes.data(), bytes.size(), &onPacket, &received
+            &m_decoder, bytes.data(), bytes.size(), &onPacket, &m_received
         );
     }
 
-    std::array<uint8_t, kMaxFrame> buf{};
-    embrFrameDecoder_t             decoder{};
-    Received                       received;
+    std::array<uint8_t, kMaxFrame> m_buf{};
+    embrFrameDecoder_t             m_decoder{};
+    Received                       m_received;
 };
 
 } // namespace
@@ -138,7 +143,9 @@ TEST(
     std::array<uint8_t, 64U>   out{};
     std::size_t                len = 0U;
     EXPECT_FALSE(embrFrameEncode(nullptr, 1U, out.data(), out.size(), &len));
-    EXPECT_FALSE(embrFrameEncode(packet.data(), 0U, out.data(), out.size(), &len));
+    EXPECT_FALSE(
+        embrFrameEncode(packet.data(), 0U, out.data(), out.size(), &len)
+    );
     EXPECT_FALSE(embrFrameEncode(packet.data(), 20U, nullptr, 0U, &len));
     EXPECT_FALSE(
         embrFrameEncode(packet.data(), 20U, out.data(), out.size(), nullptr)
@@ -161,9 +168,9 @@ TEST_F(
     {
         feed({byte});
     }
-    ASSERT_EQ(received.packets.size(), 1U);
-    EXPECT_EQ(received.packets[0], packet);
-    EXPECT_EQ(decoder.framesOk, 1U);
+    ASSERT_EQ(m_received.packets.size(), 1U);
+    EXPECT_EQ(m_received.packets[0], packet);
+    EXPECT_EQ(m_decoder.framesOk, 1U);
 }
 
 TEST_F(
@@ -177,9 +184,9 @@ TEST_F(
     const std::vector<uint8_t> second = encode(b);
     stream.insert(stream.end(), second.begin(), second.end());
     feed(stream);
-    ASSERT_EQ(received.packets.size(), 2U);
-    EXPECT_EQ(received.packets[0], a);
-    EXPECT_EQ(received.packets[1], b);
+    ASSERT_EQ(m_received.packets.size(), 2U);
+    EXPECT_EQ(m_received.packets[0], a);
+    EXPECT_EQ(m_received.packets[1], b);
 }
 
 TEST_F(
@@ -187,14 +194,14 @@ TEST_F(
     CorruptFrameIsDroppedAndTheNextOneDecodes
 )
 {
-    const std::vector<uint8_t> packet = makePacket(10U, 5U);
-    std::vector<uint8_t>       bad    = encode(packet);
-    bad[3] ^= 0x10U;
+    const std::vector<uint8_t> packet  = makePacket(10U, 5U);
+    std::vector<uint8_t>       bad     = encode(packet);
+    bad[3]                            ^= 0x10U;
     feed(bad);
     feed(encode(packet));
-    EXPECT_EQ(decoder.crcErrors + decoder.cobsErrors, 1U);
-    ASSERT_EQ(received.packets.size(), 1U);
-    EXPECT_EQ(received.packets[0], packet);
+    EXPECT_EQ(m_decoder.crcErrors + m_decoder.cobsErrors, 1U);
+    ASSERT_EQ(m_received.packets.size(), 1U);
+    EXPECT_EQ(m_received.packets[0], packet);
 }
 
 TEST_F(
@@ -208,9 +215,9 @@ TEST_F(
     const std::vector<uint8_t> good   = encode(packet);
     stream.insert(stream.end(), good.begin(), good.end());
     feed(stream);
-    EXPECT_EQ(decoder.overflowErrors, 1U);
-    ASSERT_EQ(received.packets.size(), 1U);
-    EXPECT_EQ(received.packets[0], packet);
+    EXPECT_EQ(m_decoder.overflowErrors, 1U);
+    ASSERT_EQ(m_received.packets.size(), 1U);
+    EXPECT_EQ(m_received.packets[0], packet);
 }
 
 TEST_F(
@@ -219,8 +226,8 @@ TEST_F(
 )
 {
     feed(encode(makePacket(3U, 6U)));
-    EXPECT_EQ(decoder.lengthErrors, 1U);
-    EXPECT_TRUE(received.packets.empty());
+    EXPECT_EQ(m_decoder.lengthErrors, 1U);
+    EXPECT_TRUE(m_received.packets.empty());
 }
 
 TEST_F(
@@ -231,8 +238,8 @@ TEST_F(
     const std::vector<uint8_t> packet = makePacket(12U, 7U);
     std::vector<uint8_t>       frame  = encode(packet);
     feed(std::vector<uint8_t>(frame.begin(), frame.begin() + 5));
-    embrFrameDecoderReset(&decoder);
+    embrFrameDecoderReset(&m_decoder);
     feed(frame);
-    ASSERT_EQ(received.packets.size(), 1U);
-    EXPECT_EQ(received.packets[0], packet);
+    ASSERT_EQ(m_received.packets.size(), 1U);
+    EXPECT_EQ(m_received.packets[0], packet);
 }

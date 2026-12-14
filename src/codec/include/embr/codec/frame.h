@@ -94,8 +94,10 @@ bool embrFrameEncode(
 );
 
 /**
- * @brief Sets up @p pDecoder on the caller's @p pBuf of @p cap bytes, and
- *        zeroes its counters.
+ * @brief Sets up a decoder, and zeroes its counters.
+ * @param pDecoder     The decoder.
+ * @param pBuf         The caller's buffer, kept for the decoder's life.
+ * @param cap          Its size: EMBR_FRAME_MAX_ENCODED_SIZE(the largest packet).
  * @param minPacketLen The shortest packet to accept (at least 1).
  */
 void embrFrameDecoderInit(

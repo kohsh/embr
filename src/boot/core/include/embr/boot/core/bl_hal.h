@@ -33,7 +33,7 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief The most public keys a bootloader holds. */
+/** @brief The most public keys a bootloader holds. @since boot_core 1.0.0 */
 #define EMBR_BOOT_MAX_KEYS 2U
 
 /*
@@ -42,18 +42,24 @@ extern "C"
  * (0b00 = level 3, about 2.7 V; 0b11 = off), bits 16-23 the RDP byte
  * (0xAA = level 0).
  */
-/** @brief Option-byte report: write-protected sectors field. */
+/**
+ * @brief Option-byte report: write-protected sectors field.
+ * @since boot_core 1.0.0
+ */
 #define EMBR_BOOT_OPT_WRP_MASK 0xFFUL
-/** @brief Option-byte report: raw BOR_LEV field position. */
+/**
+ * @brief Option-byte report: raw BOR_LEV field position.
+ * @since boot_core 1.0.0
+ */
 #define EMBR_BOOT_OPT_BOR_SHIFT 8U
-/** @brief Option-byte report: raw BOR_LEV field mask. */
+/** @brief Option-byte report: raw BOR_LEV field mask. @since boot_core 1.0.0 */
 #define EMBR_BOOT_OPT_BOR_MASK 0x3UL
-/** @brief Option-byte report: RDP byte position. */
+/** @brief Option-byte report: RDP byte position. @since boot_core 1.0.0 */
 #define EMBR_BOOT_OPT_RDP_SHIFT 16U
 
 /* ==== Types =============================================================== */
 
-/** @brief The state of a background erase. */
+/** @brief The state of a background erase. @since boot_core 1.0.0 */
 typedef enum embrBootEraseState
 {
     EMBR_BOOT_ERASE_DONE  = 0,
@@ -61,7 +67,7 @@ typedef enum embrBootEraseState
     EMBR_BOOT_ERASE_ERROR = 2,
 } embrBootEraseState_t;
 
-/** @brief What the bootloader's screen shows. */
+/** @brief What the bootloader's screen shows. @since boot_core 1.0.0 */
 typedef struct embrBootView
 {
     /** @brief #embrBootState_t. */
@@ -74,7 +80,10 @@ typedef struct embrBootView
     uint8_t lastError;
 } embrBootView_t;
 
-/** @brief The platform's functions. All are required unless marked optional. */
+/**
+ * @brief The platform's functions. All are required unless marked optional.
+ * @since boot_core 1.0.0
+ */
 typedef struct embrBootHal
 {
     /** @brief Passed to every function. */
@@ -108,7 +117,7 @@ typedef struct embrBootHal
     uint32_t (*optionBytes)(void *pCtx);
 } embrBootHal_t;
 
-/** @brief The bootloader's configuration. */
+/** @brief The bootloader's configuration. @since boot_core 1.0.0 */
 typedef struct embrBootConfig
 {
     /** @brief The memory map. */
@@ -141,7 +150,10 @@ typedef struct embrBootConfig
 
 /* ==== Public Function Declarations ======================================== */
 
-/** @brief Fills @p pConfig with the plan's defaults for @p pLayout (no keys). */
+/**
+ * @brief Fills @p pConfig with the plan's defaults for @p pLayout (no keys).
+ * @since boot_core 1.0.0
+ */
 void embrBootConfigDefaults(
     embrBootConfig_t       *pConfig,
     const embrBootLayout_t *pLayout

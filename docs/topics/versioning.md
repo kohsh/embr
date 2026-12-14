@@ -10,11 +10,11 @@ needs, in a `module.cmake` beside its sources:
 
 ```cmake
 embr_module(boot_core
-  VERSION 0.1.0
+  VERSION 1.0.0
   REQUIRES
-    boot_contract 0.1
-    boot_protocol 0.1
-    boot_image 0.1
+    boot_contract 1.0
+    boot_protocol 1.0
+    boot_image 1.0
 )
 ```
 
@@ -34,7 +34,7 @@ for each module (`EMBR_<MODULE>_VERSION_MAJOR`, `_MINOR`, `_PATCH`,
 
 ## Releases
 
-- A repository tag (`v0.1.0`) is a set of module versions known to work
+- A repository tag (`v1.0.0`) is a set of module versions known to work
   together; its [changelog](https://github.com/kohsh/embr/blob/main/CHANGELOG.md)
   section lists every module's version and what changed.
 - The repository's version takes the biggest bump of any module in it: a
@@ -47,7 +47,7 @@ A product pins a tag in `FetchContent_Declare`, and may state minimums for
 the modules it uses, checked when it configures:
 
 ```cmake
-embr_require(codec 0.1)
+embr_require(codec 1.0)
 ```
 
 ## Still to come

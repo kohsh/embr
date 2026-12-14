@@ -56,7 +56,10 @@ typedef enum embrDrvEncoderEventKind
     EMBR_DRV_ENCODER_EVENT_LONG_PRESS,
 } embrDrvEncoderEventKind_t;
 
-/** @brief Single event produced by `embrDrvEncoderPoll()`. */
+/**
+ * @brief Single event produced by `embrDrvEncoderPoll()`.
+ * @since drv_encoder 1.0.0
+ */
 typedef struct embrDrvEncoderEvent
 {
     /** @brief Event kind. */
@@ -65,7 +68,10 @@ typedef struct embrDrvEncoderEvent
     int16_t delta;
 } embrDrvEncoderEvent_t;
 
-/** @brief Configuration for a single rotary encoder + pushbutton instance. */
+/**
+ * @brief Configuration for a single rotary encoder + pushbutton instance.
+ * @since drv_encoder 1.0.0
+ */
 typedef struct embrDrvEncoderConfig
 {
     /** @brief Hardware timer config (used when `timer.pOps == NULL`). */
@@ -91,6 +97,7 @@ typedef struct embrDrvEncoderConfig
 /**
  * @brief Per-instance rotary encoder + debounced button device owning its HAL
  *        objects.
+ * @since drv_encoder 1.0.0
  */
 typedef struct embrDrvEncoderDev
 {

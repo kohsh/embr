@@ -30,7 +30,10 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief Configuration passed to `embrDrvSt7789Init()`. */
+/**
+ * @brief Configuration passed to `embrDrvSt7789Init()`.
+ * @since drv_st7789 1.0.0
+ */
 typedef struct embrDrvSt7789Config
 {
     /** @brief Hardware SPI + DMA config (used when `spi.pOps == NULL`). */
@@ -64,6 +67,7 @@ typedef struct embrDrvSt7789Config
 /**
  * @brief Per-instance ST7789VW display device owning its SPI + GPIO HAL
  *        objects.
+ * @since drv_st7789 1.0.0
  */
 typedef struct embrDrvSt7789Dev
 {

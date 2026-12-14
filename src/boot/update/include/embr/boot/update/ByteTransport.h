@@ -20,14 +20,20 @@
 namespace embr::boot
 {
 
-/** @brief The byte stream is gone (port closed, device unplugged). */
+/**
+ * @brief The byte stream is gone (port closed, device unplugged).
+ * @since boot_update 1.0.0
+ */
 class TransportClosed : public std::runtime_error
 {
   public:
     using std::runtime_error::runtime_error;
 };
 
-/** @brief A bidirectional byte stream to one bootloader. */
+/**
+ * @brief A bidirectional byte stream to one bootloader.
+ * @since boot_update 1.0.0
+ */
 class ByteTransport
 {
   public:

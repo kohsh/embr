@@ -25,7 +25,7 @@ namespace embr::sim
  * @{
  */
 
-/** @brief What the emulated USB host last reported. */
+/** @brief What the emulated USB host last reported. @since sim_panel 1.0.0 */
 struct UsbHostState
 {
     bool bConnected  = false; ///< The command port is reachable.
@@ -63,6 +63,7 @@ enum class UsbHostCommand : uint8_t
  *        its state and sends commands (UsbHostCommand), in order.
  *
  * A background thread does all socket work, so the UI thread never blocks.
+ * @since sim_panel 1.0.0
  */
 class UsbHostLink
 {

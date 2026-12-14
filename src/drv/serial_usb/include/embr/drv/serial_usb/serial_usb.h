@@ -71,7 +71,10 @@ typedef enum embrDrvSerialUsbEp0State
     EMBR_DRV_SERIAL_USB_EP0_STATUS_OUT,
 } embrDrvSerialUsbEp0State_t;
 
-/** @brief Configuration passed to `embrDrvSerialUsbInit()`. */
+/**
+ * @brief Configuration passed to `embrDrvSerialUsbInit()`.
+ * @since drv_serial_usb 1.0.0
+ */
 typedef struct embrDrvSerialUsbConfig
 {
     /** @brief Hardware USB PCD config (used when `pcd.pOps == NULL`). */
@@ -108,7 +111,10 @@ typedef struct embrDrvSerialUsbConfig
     const char *pSerialPrefix;
 } embrDrvSerialUsbConfig_t;
 
-/** @brief Per-instance USB CDC-ACM device owning its USB PCD HAL object. */
+/**
+ * @brief Per-instance USB CDC-ACM device owning its USB PCD HAL object.
+ * @since drv_serial_usb 1.0.0
+ */
 typedef struct embrDrvSerialUsbDev
 {
     /** @brief Owned USB PCD HAL object. */

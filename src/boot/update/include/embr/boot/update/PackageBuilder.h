@@ -20,7 +20,10 @@
 namespace embr::boot
 {
 
-/** @brief An Ed25519 key pair (Monocypher's 64-byte secret form). */
+/**
+ * @brief An Ed25519 key pair (Monocypher's 64-byte secret form).
+ * @since boot_update 1.0.0
+ */
 struct SigningKey
 {
     /** @brief The secret key (seed followed by the public key). */
@@ -35,7 +38,10 @@ struct SigningKey
     static SigningKey fromSeedHex(const std::string &hex);
 };
 
-/** @brief What goes into a package's header besides the body. */
+/**
+ * @brief What goes into a package's header besides the body.
+ * @since boot_update 1.0.0
+ */
 struct PackageInfo
 {
     uint32_t boardId     = 0;
@@ -47,7 +53,7 @@ struct PackageInfo
     std::array<uint8_t, EMBR_BOOT_IMAGE_GIT_SHA_SIZE> gitSha{};
 };
 
-/** @brief Builds packages. */
+/** @brief Builds packages. @since boot_update 1.0.0 */
 class PackageBuilder
 {
   public:

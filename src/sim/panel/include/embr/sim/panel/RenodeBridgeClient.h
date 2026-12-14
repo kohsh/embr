@@ -29,6 +29,7 @@ namespace embr::sim
 /**
  * @brief Thread-safe snapshot of the latest emulated hardware telemetry and LCD
  * pixels.
+ * @since sim_panel 1.0.0
  */
 struct PanelSnapshot
 {
@@ -46,6 +47,7 @@ struct PanelSnapshot
  * Continuously reads `VF` RGB565 frames via @ref FrameStreamParser on a
  * dedicated receiver thread while allowing the UI (or unit test) thread to send
  * 4-byte encoder and button commands safely.
+ * @since sim_panel 1.0.0
  */
 class RenodeBridgeClient
 {

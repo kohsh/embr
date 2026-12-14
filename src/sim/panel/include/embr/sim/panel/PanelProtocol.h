@@ -48,6 +48,7 @@ inline constexpr size_t kCommandPacketSize = 4U;
 
 /**
  * @brief A knob turn or press for the board, as `EmbrPanelBridge.cs` takes it.
+ * @since sim_panel 1.0.0
  */
 struct PanelCommand
 {
@@ -70,6 +71,7 @@ struct PanelCommand
 
 /**
  * @brief Parsed metadata header from a Renode `EmbrPanelBridge` frame packet.
+ * @since sim_panel 1.0.0
  */
 struct FrameHeader
 {
@@ -81,6 +83,7 @@ struct FrameHeader
 
 /**
  * @brief Complete decoded front-panel snapshot pushed by Renode.
+ * @since sim_panel 1.0.0
  */
 struct PanelFrame
 {
@@ -153,6 +156,7 @@ uint8_t backlightOverlayAlpha(uint8_t backlightPct);
  * multi-frame bursts) and resynchronizes automatically if stray bytes or
  * invalid headers appear on the stream. Frames whose header advertises a size
  * other than the one the parser was built for are dropped as invalid.
+ * @since sim_panel 1.0.0
  */
 class FrameStreamParser
 {

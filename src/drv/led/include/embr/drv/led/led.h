@@ -20,7 +20,7 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief Configuration passed to `embrDrvLedInit()`. */
+/** @brief Configuration passed to `embrDrvLedInit()`. @since drv_led 1.0.0 */
 typedef struct embrDrvLedConfig
 {
     /** @brief Hardware GPIO config (used when `gpio.pOps == NULL`). */
@@ -33,7 +33,10 @@ typedef struct embrDrvLedConfig
     bool bInitialOn;
 } embrDrvLedConfig_t;
 
-/** @brief Per-instance status LED device owning its GPIO HAL object. */
+/**
+ * @brief Per-instance status LED device owning its GPIO HAL object.
+ * @since drv_led 1.0.0
+ */
 typedef struct embrDrvLedDev
 {
     /** @brief Owned GPIO HAL object. */

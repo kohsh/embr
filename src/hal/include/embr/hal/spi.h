@@ -39,7 +39,10 @@ extern "C"
  */
 typedef void (*embrHalSpiTxCpltFn_t)(void *pCtx);
 
-/** @brief Operations table for an 8-bit SPI master transmitter. */
+/**
+ * @brief Operations table for an 8-bit SPI master transmitter.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalSpiOps
 {
     bool (*transmit)(
@@ -51,7 +54,10 @@ typedef struct embrHalSpiOps
     bool (*transmitDma)(void *pCtx, const uint8_t *pData, uint16_t len);
 } embrHalSpiOps_t;
 
-/** @brief Bound SPI bus interface (vtable + backend context pointer). */
+/**
+ * @brief Bound SPI bus interface (vtable + backend context pointer).
+ * @since hal 1.0.0
+ */
 typedef struct embrHalSpi
 {
     /** Operations vtable. */
@@ -63,6 +69,7 @@ typedef struct embrHalSpi
 /**
  * @brief Caller-owned concrete SPI + TX DMA HAL object
  *        (interface + opaque storage).
+ * @since hal 1.0.0
  */
 typedef struct embrHalSpiObj
 {
@@ -96,6 +103,7 @@ typedef enum embrHalSpiPrescaler
 /**
  * @brief Portable SPI DMA stream binding descriptor
  *        (`bEnabled == false` disables DMA).
+ * @since hal 1.0.0
  */
 typedef struct embrHalSpiDmaConfig
 {
@@ -113,6 +121,7 @@ typedef struct embrHalSpiDmaConfig
 /**
  * @brief Platform-neutral configuration for an SPI master + optional TX DMA
  *        stream.
+ * @since hal 1.0.0
  */
 typedef struct embrHalSpiConfig
 {

@@ -34,7 +34,10 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief Operations table for a single hardware PWM output channel. */
+/**
+ * @brief Operations table for a single hardware PWM output channel.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalPwmOps
 {
     /** Starts PWM waveform generation. */
@@ -43,7 +46,10 @@ typedef struct embrHalPwmOps
     void (*setCompare)(void *pCtx, uint32_t cmp);
 } embrHalPwmOps_t;
 
-/** @brief Bound PWM channel interface (vtable + backend context pointer). */
+/**
+ * @brief Bound PWM channel interface (vtable + backend context pointer).
+ * @since hal 1.0.0
+ */
 typedef struct embrHalPwm
 {
     /** Operations vtable. */
@@ -55,6 +61,7 @@ typedef struct embrHalPwm
 /**
  * @brief Caller-owned concrete PWM HAL object
  *        (portable interface + opaque storage).
+ * @since hal 1.0.0
  */
 typedef struct embrHalPwmObj
 {
@@ -73,7 +80,10 @@ typedef enum embrHalPwmChannel
     EMBR_HAL_PWM_CH_4,
 } embrHalPwmChannel_t;
 
-/** @brief Platform-neutral configuration for a timer PWM output channel. */
+/**
+ * @brief Platform-neutral configuration for a timer PWM output channel.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalPwmConfig
 {
     /** Hardware timer instance number (e.g. `2` for TIM2). */

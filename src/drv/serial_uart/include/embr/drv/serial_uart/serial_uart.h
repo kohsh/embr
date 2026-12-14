@@ -36,7 +36,10 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief Configuration passed to `embrDrvSerialUartInit()`. */
+/**
+ * @brief Configuration passed to `embrDrvSerialUartInit()`.
+ * @since drv_serial_uart 1.0.0
+ */
 typedef struct embrDrvSerialUartConfig
 {
     /** @brief Hardware UART config (used when `uart.pOps == NULL`). */
@@ -57,7 +60,10 @@ typedef struct embrDrvSerialUartConfig
     uint8_t rxWakeByte;
 } embrDrvSerialUartConfig_t;
 
-/** @brief Per-instance UART serial device owning its UART HAL object. */
+/**
+ * @brief Per-instance UART serial device owning its UART HAL object.
+ * @since drv_serial_uart 1.0.0
+ */
 typedef struct embrDrvSerialUartDev
 {
     /** @brief Owned UART HAL object. */

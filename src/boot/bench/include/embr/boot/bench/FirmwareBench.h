@@ -51,7 +51,7 @@ inline constexpr int kUpdateFaultCount = 7;
 /** @brief A short upper-case label for @p fault. */
 [[nodiscard]] const char *updateFaultLabel(UpdateFault fault);
 
-/** @brief When and how an update is disturbed. */
+/** @brief When and how an update is disturbed. @since boot_bench 1.0.0 */
 struct FaultPlan
 {
     UpdateFault fault = UpdateFault::None;
@@ -64,7 +64,10 @@ struct FaultPlan
     bool bSkipHostChecks = false;
 };
 
-/** @brief What the bench is doing and what it last found. */
+/**
+ * @brief What the bench is doing and what it last found.
+ * @since boot_bench 1.0.0
+ */
 struct BenchState
 {
     bool        bBusy = false; ///< A job is running.
@@ -85,6 +88,7 @@ struct BenchState
  * computer would), and closes the data port when done.
  * Faults that need the board or the USB host (resets, power, sleep) go
  * through @p hostAction.
+ * @since boot_bench 1.0.0
  */
 class FirmwareBench
 {

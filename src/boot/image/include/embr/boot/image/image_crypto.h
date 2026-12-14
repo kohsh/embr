@@ -26,7 +26,7 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief Size of an Ed25519 public key. */
+/** @brief Size of an Ed25519 public key. @since boot_image 1.0.0 */
 #define EMBR_BOOT_IMAGE_PUBLIC_KEY_SIZE 32U
 
 /* ==== Types =============================================================== */
@@ -34,6 +34,7 @@ extern "C"
 /**
  * @brief A running body hash. Opaque storage for Monocypher's SHA-512
  *        context, so this header doesn't expose Monocypher.
+ * @since boot_image 1.0.0
  */
 typedef struct embrBootImageHash
 {
@@ -43,17 +44,20 @@ typedef struct embrBootImageHash
 
 /* ==== Public Function Declarations ======================================== */
 
-/** @brief Starts a body hash. */
+/** @brief Starts a body hash. @since boot_image 1.0.0 */
 void embrBootImageHashInit(embrBootImageHash_t *pHash);
 
-/** @brief Adds @p len bytes to the hash. */
+/** @brief Adds @p len bytes to the hash. @since boot_image 1.0.0 */
 void embrBootImageHashUpdate(
     embrBootImageHash_t *pHash,
     const uint8_t       *pData,
     size_t               len
 );
 
-/** @brief Finishes the hash: the first 32 bytes of SHA-512. */
+/**
+ * @brief Finishes the hash: the first 32 bytes of SHA-512.
+ * @since boot_image 1.0.0
+ */
 void embrBootImageHashFinal(
     embrBootImageHash_t *pHash,
     uint8_t              pOut[EMBR_BOOT_IMAGE_BODY_HASH_SIZE]
@@ -62,6 +66,7 @@ void embrBootImageHashFinal(
 /**
  * @brief Checks the header's Ed25519 signature (over bytes 4–127) against
  *        @p pPublicKey. Returns true only for a valid signature.
+ * @since boot_image 1.0.0
  */
 bool embrBootImageSignatureCheck(
     const uint8_t pRaw[EMBR_BOOT_IMAGE_HEADER_SIZE],

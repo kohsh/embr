@@ -17,7 +17,7 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief One flash sector. */
+/** @brief One flash sector. @since boot_core 1.0.0 */
 typedef struct embrBootSector
 {
     /** @brief The sector's number, as the flash controller names it. */
@@ -28,7 +28,7 @@ typedef struct embrBootSector
     uint32_t size;
 } embrBootSector_t;
 
-/** @brief The memory map the bootloader works with. */
+/** @brief The memory map the bootloader works with. @since boot_core 1.0.0 */
 typedef struct embrBootLayout
 {
     /** @brief Every flash sector, in address order. */

@@ -26,7 +26,7 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief The fields of the `INFO` prefix. */
+/** @brief The fields of the `INFO` prefix. @since boot_protocol 1.0.0 */
 typedef struct embrBootInfo
 {
     uint16_t protocolMajor;
@@ -57,7 +57,10 @@ typedef struct embrBootInfo
     uint32_t optionBytes;
 } embrBootInfo_t;
 
-/** @brief Called for each TLV by embrBootInfoForEachTlv(). */
+/**
+ * @brief Called for each TLV by embrBootInfoForEachTlv().
+ * @since boot_protocol 1.0.0
+ */
 typedef void (*embrBootTlvHandler_t)(
     uint8_t        type,
     const uint8_t *pData,
@@ -67,7 +70,10 @@ typedef void (*embrBootTlvHandler_t)(
 
 /* ==== Public Function Declarations ======================================== */
 
-/** @brief Writes the 64-byte v1.0 prefix of @p pInfo into @p pOut. */
+/**
+ * @brief Writes the 64-byte v1.0 prefix of @p pInfo into @p pOut.
+ * @since boot_protocol 1.0.0
+ */
 void embrBootInfoEncodePrefix(
     const embrBootInfo_t *pInfo,
     uint8_t               pOut[EMBR_BOOT_INFO_PREFIX_SIZE]
@@ -76,6 +82,7 @@ void embrBootInfoEncodePrefix(
 /**
  * @brief Appends one TLV at @p *pLen in @p pOut.
  * @return False (and nothing written) if it doesn't fit in @p outCap.
+ * @since boot_protocol 1.0.0
  */
 bool embrBootInfoAppendTlv(
     uint8_t       *pOut,
@@ -92,6 +99,7 @@ bool embrBootInfoAppendTlv(
  *        bytes.
  * @return False if the body is shorter than the v1.0 prefix or its stated
  *         prefix length.
+ * @since boot_protocol 1.0.0
  */
 bool
 embrBootInfoDecode(const uint8_t *pData, size_t len, embrBootInfo_t *pInfo);
@@ -99,6 +107,7 @@ embrBootInfoDecode(const uint8_t *pData, size_t len, embrBootInfo_t *pInfo);
 /**
  * @brief Calls @p handler for each TLV after the prefix.
  * @return False if a TLV runs past the end (the ones before it were delivered).
+ * @since boot_protocol 1.0.0
  */
 bool embrBootInfoForEachTlv(
     const uint8_t       *pData,

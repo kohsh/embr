@@ -23,7 +23,10 @@ namespace embr::test_support
  * @{
  */
 
-/** @brief Move-only owner of one TCP socket (listener or connection). */
+/**
+ * @brief Move-only owner of one TCP socket (listener or connection).
+ * @since sim_test_support 1.0.0
+ */
 class TestSocket
 {
   public:

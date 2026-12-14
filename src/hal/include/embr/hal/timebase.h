@@ -26,14 +26,17 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief Caller-owned concrete timebase HAL object. */
+/** @brief Caller-owned concrete timebase HAL object. @since hal 1.0.0 */
 typedef struct embrHalTimebaseObj
 {
     /** Backend-private state. */
     alignas(8) uint8_t storage[EMBR_HAL_TIMEBASE_STORAGE_SIZE];
 } embrHalTimebaseObj_t;
 
-/** @brief Platform-neutral configuration for the dedicated HAL tick timer. */
+/**
+ * @brief Platform-neutral configuration for the dedicated HAL tick timer.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalTimebaseConfig
 {
     /** Hardware timer instance number (e.g. `11` for TIM11). */

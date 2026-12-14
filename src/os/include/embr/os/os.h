@@ -66,7 +66,7 @@ typedef struct embrOsTask embrOsTask_t;
 /** @brief Portable task entry point signature. */
 typedef void (*embrOsTaskFn_t)(void *pArg);
 
-/** @brief Portable OS heap telemetry snapshot. */
+/** @brief Portable OS heap telemetry snapshot. @since os 1.0.0 */
 typedef struct embrOsHeapStats
 {
     /** Current free OS heap in bytes. */
@@ -78,6 +78,7 @@ typedef struct embrOsHeapStats
 /**
  * @brief Operations table for OS scheduling, timing, synchronization, and
  *        telemetry.
+ * @since os 1.0.0
  */
 typedef struct embrOsOps
 {
@@ -135,7 +136,10 @@ typedef struct embrOsOps
     uint16_t (*getTaskStackHwm)(void *pCtx, embrOsTask_t *pTask);
 } embrOsOps_t;
 
-/** @brief Bound OS interface handle (vtable + optional backend context). */
+/**
+ * @brief Bound OS interface handle (vtable + optional backend context).
+ * @since os 1.0.0
+ */
 typedef struct embrOs
 {
     /** Operations vtable. */
@@ -150,6 +154,7 @@ typedef struct embrOs
  * Keeps `embr::os_freertos` completely decoupled from `embr::hal_backend` and board
  * fatal-halt routines while allowing `embrOsNowMs()` / `embrOsDelayMs()` before
  * the scheduler starts and forwarding fatal OS errors to the application.
+ * @since os 1.0.0
  */
 typedef struct embrOsConfig
 {

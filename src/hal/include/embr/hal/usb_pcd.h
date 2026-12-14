@@ -49,7 +49,10 @@ typedef enum embrHalUsbEpType
     EMBR_HAL_USB_EP_TYPE_INTR = 3U,
 } embrHalUsbEpType_t;
 
-/** @brief Event callback table dispatched from USB controller ISR context. */
+/**
+ * @brief Event callback table dispatched from USB controller ISR context.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalUsbPcdCallbacks
 {
     void (*onReset)(void *pCtx);
@@ -63,6 +66,7 @@ typedef struct embrHalUsbPcdCallbacks
 
 /**
  * @brief Operations table for a USB full-speed device peripheral controller.
+ * @since hal 1.0.0
  */
 typedef struct embrHalUsbPcdOps
 {
@@ -90,7 +94,10 @@ typedef struct embrHalUsbPcdOps
     void (*getDeviceUid)(void *pCtx, uint32_t uidOut[3]);
 } embrHalUsbPcdOps_t;
 
-/** @brief Bound USB PCD interface (vtable + backend context pointer). */
+/**
+ * @brief Bound USB PCD interface (vtable + backend context pointer).
+ * @since hal 1.0.0
+ */
 typedef struct embrHalUsbPcd
 {
     /** Operations vtable. */
@@ -102,6 +109,7 @@ typedef struct embrHalUsbPcd
 /**
  * @brief Caller-owned concrete USB PCD HAL object
  *        (interface + opaque storage).
+ * @since hal 1.0.0
  */
 typedef struct embrHalUsbPcdObj
 {
@@ -119,6 +127,7 @@ typedef enum embrHalUsbId
 
 /**
  * @brief Platform-neutral configuration for a USB device controller instance.
+ * @since hal 1.0.0
  */
 typedef struct embrHalUsbPcdConfig
 {

@@ -37,7 +37,7 @@ typedef void (*embrHalUartRxByteFn_t)(void *pCtx, uint8_t byte);
 /** @brief ISR callback signature for UART TX-empty (TXE) events. */
 typedef void (*embrHalUartTxEmptyFn_t)(void *pCtx);
 
-/** @brief Operations table for a hardware UART peripheral. */
+/** @brief Operations table for a hardware UART peripheral. @since hal 1.0.0 */
 typedef struct embrHalUartOps
 {
     bool (*enableRxIrq)(void *pCtx);
@@ -51,7 +51,10 @@ typedef struct embrHalUartOps
     void (*writeByteIsr)(void *pCtx, uint8_t byte);
 } embrHalUartOps_t;
 
-/** @brief Bound UART peripheral interface (vtable + backend context). */
+/**
+ * @brief Bound UART peripheral interface (vtable + backend context).
+ * @since hal 1.0.0
+ */
 typedef struct embrHalUart
 {
     /** Operations vtable. */
@@ -63,6 +66,7 @@ typedef struct embrHalUart
 /**
  * @brief Caller-owned concrete UART HAL object
  *        (interface + opaque storage).
+ * @since hal 1.0.0
  */
 typedef struct embrHalUartObj
 {
@@ -80,7 +84,10 @@ typedef enum embrHalUartId
     EMBR_HAL_UART_6,
 } embrHalUartId_t;
 
-/** @brief Platform-neutral configuration for a hardware UART peripheral. */
+/**
+ * @brief Platform-neutral configuration for a hardware UART peripheral.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalUartConfig
 {
     embrHalUartId_t        uart;

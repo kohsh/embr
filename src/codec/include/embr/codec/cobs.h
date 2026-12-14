@@ -25,6 +25,7 @@ extern "C"
 /**
  * @brief Worst-case COBS encoded size for @p n raw bytes (excluding the
  *        trailing delimiter).
+ * @since codec 1.0.0
  */
 #define EMBR_COBS_MAX_ENCODED_SIZE(n) ((size_t)(n) + ((size_t)(n) / 254U) + 1U)
 
@@ -43,6 +44,7 @@ extern "C"
  * @param outCap  Capacity of @p pOut in bytes.
  * @param pOutLen Receives the number of encoded bytes written.
  * @return true on success, false on invalid arguments or insufficient capacity.
+ * @since codec 1.0.0
  */
 bool embrCobsEncode(
     const uint8_t *pIn,
@@ -64,6 +66,7 @@ bool embrCobsEncode(
  * @param pOutLen Receives the number of decoded bytes written.
  * @return true on success, false if input is empty, contains a `0x00` byte, is
  *         malformed/truncated, or exceeds @p outCap.
+ * @since codec 1.0.0
  */
 bool embrCobsDecode(
     const uint8_t *pIn,

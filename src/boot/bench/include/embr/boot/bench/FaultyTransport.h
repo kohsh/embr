@@ -30,6 +30,7 @@ namespace embr::boot
  *
  * The faults may be armed from any thread (the updater's progress callback,
  * the UI); they take effect on the next write or read.
+ * @since boot_bench 1.0.0
  */
 class FaultyTransport : public embr::boot::ByteTransport
 {

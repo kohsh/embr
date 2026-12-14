@@ -25,7 +25,10 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief Static configuration passed to `embrDrvBacklightInit()`. */
+/**
+ * @brief Static configuration passed to `embrDrvBacklightInit()`.
+ * @since drv_backlight 1.0.0
+ */
 typedef struct embrDrvBacklightConfig
 {
     /** @brief Hardware PWM config (used when `pwm.pOps == NULL`). */
@@ -40,7 +43,10 @@ typedef struct embrDrvBacklightConfig
     bool bActiveLow;
 } embrDrvBacklightConfig_t;
 
-/** @brief Per-instance backlight device owning its PWM HAL object. */
+/**
+ * @brief Per-instance backlight device owning its PWM HAL object.
+ * @since drv_backlight 1.0.0
+ */
 typedef struct embrDrvBacklightDev
 {
     /** @brief Owned PWM HAL object. */

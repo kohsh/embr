@@ -23,7 +23,7 @@
 namespace embr::boot
 {
 
-/** @brief Where the update is. */
+/** @brief Where the update is. @since boot_update 1.0.0 */
 enum class UpdateStage : std::uint8_t
 {
     Checking,
@@ -35,7 +35,7 @@ enum class UpdateStage : std::uint8_t
     Done,
 };
 
-/** @brief A progress event. */
+/** @brief A progress event. @since boot_update 1.0.0 */
 struct UpdateProgress
 {
     UpdateStage stage = UpdateStage::Checking;
@@ -43,7 +43,7 @@ struct UpdateProgress
     uint32_t    total = 0;
 };
 
-/** @brief Why an update failed. */
+/** @brief Why an update failed. @since boot_update 1.0.0 */
 enum class UpdateError : std::uint8_t
 {
     None,
@@ -71,7 +71,7 @@ enum class UpdateError : std::uint8_t
     Protocol,
 };
 
-/** @brief How an update ended. */
+/** @brief How an update ended. @since boot_update 1.0.0 */
 struct UpdateResult
 {
     UpdateError error = UpdateError::None;
@@ -90,7 +90,7 @@ struct UpdateResult
     }
 };
 
-/** @brief Options. */
+/** @brief Options. @since boot_update 1.0.0 */
 struct UpdaterOptions
 {
     /** @brief Erase even if the upload could resume. */
@@ -110,7 +110,7 @@ struct UpdaterOptions
     std::chrono::milliseconds pollInterval{50};
 };
 
-/** @brief Runs updates against one bootloader. */
+/** @brief Runs updates against one bootloader. @since boot_update 1.0.0 */
 class Updater
 {
   public:

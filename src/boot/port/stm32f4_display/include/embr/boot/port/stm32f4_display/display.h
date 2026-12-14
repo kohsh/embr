@@ -25,13 +25,19 @@ extern "C"
 /* ==== Defines ============================================================= */
 
 #ifndef EMBR_BOOT_DISPLAY_MAX_WIDTH
-/** @brief The widest panel the band buffer holds (16 rows of it). */
+/**
+ * @brief The widest panel the band buffer holds (16 rows of it).
+ * @since boot_port_stm32f4_display 1.0.0
+ */
 #define EMBR_BOOT_DISPLAY_MAX_WIDTH 320U
 #endif
 
 /* ==== Types =============================================================== */
 
-/** @brief What the screen shows; NULL texts are left blank. */
+/**
+ * @brief What the screen shows; NULL texts are left blank.
+ * @since boot_port_stm32f4_display 1.0.0
+ */
 typedef struct embrBootScreen
 {
     /** @brief The heading, large. */
@@ -56,15 +62,21 @@ typedef struct embrBootScreen
  * @brief Starts the panel @p pLcd (which must outlive it; about 0.4 s).
  *        False if there is none or it is wider than
  *        #EMBR_BOOT_DISPLAY_MAX_WIDTH.
+ * @since boot_port_stm32f4_display 1.0.0
  */
 bool embrBootDisplayInit(const embrLiteLcd_t *pLcd);
 
 /** @brief Shows @p pScreen, redrawing only the bands that changed. Texts
  *         are compared by pointer, so pass the same string for the same
- *         text. */
+ *         text.
+ * @since boot_port_stm32f4_display 1.0.0
+ */
 void embrBootDisplayDraw(const embrBootScreen_t *pScreen);
 
-/** @brief Waits for the last transfer and turns the backlight off. */
+/**
+ * @brief Waits for the last transfer and turns the backlight off.
+ * @since boot_port_stm32f4_display 1.0.0
+ */
 void embrBootDisplayStop(void);
 
 #ifdef __cplusplus

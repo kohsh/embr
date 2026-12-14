@@ -72,6 +72,9 @@ function(embr_check_modules)
   foreach(name IN LISTS _modules)
     get_property(_version GLOBAL PROPERTY EMBR_MODULE_${name}_VERSION)
     get_property(_requires GLOBAL PROPERTY EMBR_MODULE_${name}_REQUIRES)
+    if(EMBR_SKIP_REQUIRES)
+      set(_requires "")  # versioning/min_builds.py mixes in older modules
+    endif()
     while(_requires)
       list(POP_FRONT _requires _dep _minimum)
       # Embr Boot stays optional: nothing outside it may need it.

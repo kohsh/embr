@@ -68,6 +68,7 @@ typedef enum embrHalGpioSpeed
 /**
  * @brief Portable alternate-function pin descriptor
  *        (pin index `0..15`, AF index `0..15`).
+ * @since hal 1.0.0
  */
 typedef struct embrHalGpioAfPin
 {
@@ -78,7 +79,7 @@ typedef struct embrHalGpioAfPin
     uint8_t            alternate;
 } embrHalGpioAfPin_t;
 
-/** @brief Operations table for a single digital GPIO pin. */
+/** @brief Operations table for a single digital GPIO pin. @since hal 1.0.0 */
 typedef struct embrHalGpioOps
 {
     /** Returns true for logic HIGH, false for LOW. */
@@ -87,7 +88,10 @@ typedef struct embrHalGpioOps
     void (*write)(void *pCtx, bool bHigh);
 } embrHalGpioOps_t;
 
-/** @brief Bound digital GPIO pin interface (vtable + backend context). */
+/**
+ * @brief Bound digital GPIO pin interface (vtable + backend context).
+ * @since hal 1.0.0
+ */
 typedef struct embrHalGpio
 {
     /** Operations vtable. */
@@ -99,6 +103,7 @@ typedef struct embrHalGpio
 /**
  * @brief Caller-owned concrete GPIO HAL object
  *        (portable interface + opaque storage).
+ * @since hal 1.0.0
  */
 typedef struct embrHalGpioObj
 {
@@ -108,7 +113,10 @@ typedef struct embrHalGpioObj
     alignas(8) uint8_t storage[EMBR_HAL_GPIO_STORAGE_SIZE];
 } embrHalGpioObj_t;
 
-/** @brief Platform-neutral configuration for a digital GPIO pin. */
+/**
+ * @brief Platform-neutral configuration for a digital GPIO pin.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalGpioConfig
 {
     embrHalGpioPort_t port;

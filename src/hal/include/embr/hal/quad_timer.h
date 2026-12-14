@@ -34,7 +34,10 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief Operations table for a 16-bit quadrature encoder timer peripheral. */
+/**
+ * @brief Operations table for a 16-bit quadrature encoder timer peripheral.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalQuadTimerOps
 {
     /** Starts quadrature counting. */
@@ -45,7 +48,10 @@ typedef struct embrHalQuadTimerOps
     void (*setCount)(void *pCtx, uint16_t count);
 } embrHalQuadTimerOps_t;
 
-/** @brief Bound quadrature timer interface (vtable + backend context). */
+/**
+ * @brief Bound quadrature timer interface (vtable + backend context).
+ * @since hal 1.0.0
+ */
 typedef struct embrHalQuadTimer
 {
     /** Operations vtable. */
@@ -57,6 +63,7 @@ typedef struct embrHalQuadTimer
 /**
  * @brief Caller-owned concrete quadrature timer HAL object
  *        (interface + opaque storage).
+ * @since hal 1.0.0
  */
 typedef struct embrHalQuadTimerObj
 {
@@ -69,6 +76,7 @@ typedef struct embrHalQuadTimerObj
 /**
  * @brief Platform-neutral configuration for a hardware quadrature encoder
  *        timer.
+ * @since hal 1.0.0
  */
 typedef struct embrHalQuadTimerConfig
 {

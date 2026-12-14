@@ -28,6 +28,7 @@ extern "C"
 /**
  * @brief Parameterized PLL and bus clock configuration using pure numeric
  *        dividers.
+ * @since hal 1.0.0
  */
 typedef struct embrHalClockConfig
 {

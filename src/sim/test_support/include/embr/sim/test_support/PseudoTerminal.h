@@ -24,6 +24,7 @@ namespace embr::test_support
 /**
  * @brief Owns a raw (no line discipline) PTY master/slave pair. The slave
  *        path can be opened as a serial port; the test drives the master.
+ * @since sim_test_support 1.0.0
  */
 class PseudoTerminal
 {

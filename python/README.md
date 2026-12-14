@@ -16,6 +16,7 @@ install; Python 3.10 or later, standard library only). A product puts
 | `embr.docs.build_graph` | The drawing and checking engine behind a repository's build graph; the repository keeps its layout |
 | `embr.docs.md_filter` | Doxygen's filter for Markdown written for GitHub; `configure()` for a product's repository |
 | `embr.format_code` | clang-format plus the function-definition rule; `configure()` for a product's roots |
+| `embr.versioning` | The versioning checks: `check_since.py`, `api_diff.py`, `min_builds.py` ([Versioning](../docs/topics/versioning.md)) |
 | `embr.workbench.tui` | The workbench's terminal: colours, raw keys, menus, checklists and forms, with numbered prompts off a TTY |
 | `embr.workbench.tools` | Finding and installing the toolchain (Arm GCC, Renode, LLVM, Doxygen, OpenOCD, Emscripten), building presets; `configure()` for a product's repository and versions |
 | `embr.workbench.recipes` | The recipe book: `--run` names as plug-ins, used by `embr.py` and a product's own script |

@@ -50,9 +50,34 @@ the modules it uses, checked when it configures:
 embr_require(codec 1.0)
 ```
 
-## Still to come
+## Since-tags
 
-`@since <module> <version>` on every public call, and CI checks that a
-module's uses of other modules' calls are no newer than its `REQUIRES`, that
-a change to public headers bumps the version enough, and that each module
-builds against its oldest supported dependencies.
+Every public function, macro, typedef, enum, variable, struct and class
+carries `@since <module> <version>` in its comment: the version of its
+module that first had it. Members of a `@name` group share the group's tag;
+a typedef of a struct or enum shares the type's.
+
+```c
+/** @brief Bound digital GPIO pin interface. @since hal 1.0.0 */
+typedef struct embrHalGpio { ... } embrHalGpio_t;
+```
+
+New symbols take the module's next version. `check_since.py --fix` tags
+every untagged symbol with its module's current version.
+
+## Checks
+
+The checks are in `python/embr/versioning/`. They read the public headers
+(each module's `include/`) through Doxygen's XML.
+
+| Check | Run | Fails when |
+| :-- | :-- | :-- |
+| Configure | every configure | a `REQUIRES` doesn't hold, or a module outside Embr Boot requires a `boot_*` one |
+| Since-tags (`check_since.py`) | `embr.py --run since`, in the gate | a public symbol has no `@since`, names another module or a newer version; or a module uses another module's symbol without requiring it, or requires an older version than the symbol's `@since` |
+| API diff (`api_diff.py`) | `embr.py --run versioning`, in CI | since the last release tag, a symbol was removed or changed without a major bump (minor before 1.0), or added without a minor one; a new symbol's `@since` isn't the new version; or the repository's version moved less than its biggest module |
+| Minimum builds (`min_builds.py`) | `embr.py --run versioning`, in CI | a module doesn't build with a dependency taken from the oldest release that has it at the declared minimum |
+
+The API diff counts members added at the end of a struct or an enum, and
+methods added to a class, as additions. The minimum builds configure with
+`EMBR_SKIP_REQUIRES`, since other modules in that mixed tree may need newer
+versions; nothing else should set it.

@@ -29,8 +29,10 @@ this file to match.
   `boot_*` module (`embr_check_modules()` fails the configure).
 - **Every module is versioned.** A change to a module's public headers bumps
   its `module.cmake` (major: removed or changed; minor: added; patch: fixes
-  only) and states its needs in `REQUIRES`. New public calls carry
-  `@since <module> <version>`.
+  only) and states its needs in `REQUIRES`. Every public symbol carries
+  `@since <module> <version>`, a new one its module's next version
+  (`embr.py --run since` checks, in the gate; CI also diffs the API against
+  the last release and builds each module against its oldest dependencies).
 - **Layout.** Module `<part>/<lib>` lives in `src/<part>/<lib>/`, is the
   target `embr_<part>_<lib>` with alias `embr::<part>_<lib>`, has public
   headers in `include/embr/<part>/<lib>/`, a `module.cmake`, a `README.md`,

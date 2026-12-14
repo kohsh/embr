@@ -8,7 +8,9 @@
   python3 embr.py --run lint           # clang-tidy over the preset's compile_commands.json
   python3 embr.py --run docs           # Doxygen, warnings are errors
   python3 embr.py --run renode-boot    # reference firmware + Embr Boot's e2e suite in Renode
-  python3 embr.py --run gate           # all of the above, in the order CI runs them
+  python3 embr.py --run since          # every public symbol's @since, and REQUIRES covering each use
+  python3 embr.py --run versioning     # ...plus the API diff and the minimum builds
+  python3 embr.py --run gate           # format-check, test, lint, docs and since, as CI runs them
 
 Options: --preset <name> picks the host preset; --list-recipes lists them;
 --no-color plain output. The recipes are a RecipeBook (embr.workbench).
@@ -175,9 +177,22 @@ def recipe_renode_boot() -> int:
     return run([sys.executable, str(REPO_ROOT / "python/embr/renode/boot_e2e.py")])
 
 
+def recipe_versioning(step: str = "all") -> int:
+    """The versioning checks (docs/topics/versioning.md): `since` alone, or all three."""
+    scripts = {"since": "check_since.py", "api-diff": "api_diff.py", "min-builds": "min_builds.py"}
+    for name, script in scripts.items():
+        if step not in ("all", name):
+            continue
+        info(f"\nVersioning: {name}...")
+        rc = run([sys.executable, str(REPO_ROOT / "python/embr/versioning" / script)])
+        if rc != 0:
+            return rc
+    return 0
+
+
 def recipe_gate(preset: str) -> int:
     for step in (lambda: recipe_format(True), lambda: recipe_test(preset),
-                 lambda: recipe_lint(preset), recipe_docs):
+                 lambda: recipe_lint(preset), recipe_docs, lambda: recipe_versioning("since")):
         rc = step()
         if rc != 0:
             return rc
@@ -195,6 +210,9 @@ def recipe_book() -> RecipeBook:
     book.add("lint", "clang-tidy over the preset's compile_commands.json", lambda a: recipe_lint(a.preset))
     book.add("docs", "Doxygen, warnings are errors", lambda a: recipe_docs())
     book.add("renode-boot", "Reference firmware + Embr Boot's e2e suite in Renode", lambda a: recipe_renode_boot())
+    book.add("since", "Every public symbol's @since, and REQUIRES covering each use", lambda a: recipe_versioning("since"))
+    book.add("versioning", "@since, the API diff against the last release, the minimum builds",
+             lambda a: recipe_versioning())
     book.add("gate", "All of the checks, in the order CI runs them", lambda a: recipe_gate(a.preset))
     return book
 

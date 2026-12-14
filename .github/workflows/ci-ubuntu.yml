@@ -68,6 +68,29 @@ jobs:
       os: ubuntu-latest
       firmware_artifact: embr-reference-firmware-ubuntu
 
+  # The versioning checks: @since and REQUIRES, the public API against the
+  # last release tag, and each module built against its oldest supported
+  # dependencies (docs/topics/versioning.md). Tags need the full history.
+  versioning:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install Doxygen
+        run: |
+          v=1.18.0
+          curl -fsSL "https://github.com/doxygen/doxygen/releases/download/Release_${v//./_}/doxygen-$v.linux.bin.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/doxygen-$v/bin" >> "$GITHUB_PATH"
+
+      - name: Versioning checks
+        run: python embr.py --run versioning --no-color
+
   code-quality:
     name: ${{ matrix.shard == 1 && 'format-check + ' || '' }}clang-tidy (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest

@@ -46,6 +46,9 @@ from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
 - **reference:** the reference board's BSP, a reference bootloader and the
   five test apps, with Renode models (STM32F4 flash, USB OTG_FS) and Embr
   Boot's end-to-end suite (`embr.py --run renode-boot`)
+- **versioning:** `@since` on every public symbol, and checks of the tags
+  against `REQUIRES`, of the API against the last release and of each
+  module against its oldest dependencies
 - **renode:** models of an ST7789 panel, quadrature knobs with switches
   and a front panel bridge that streams the panel to a desktop simulator
 - **sim:** the panel simulator's engine (`sim_panel`: the bridge client,

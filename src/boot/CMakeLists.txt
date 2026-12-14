@@ -5,6 +5,7 @@
 # - protocol (C11): the frozen wire protocol
 # - contract (C11): the mailbox and slot words the bootloader and apps share
 # - core (C11): the platform-free boot decision and upload logic
+# - app (C11): the app's side of the contract; app/stm32f4 (firmware) its port
 # - update (C++20, host): packages, the protocol client and the updater
 # - tool (host): the command-line host over those
 # - port/stm32f4 (firmware): the lite HAL for STM32F4 boards
@@ -20,6 +21,7 @@ add_subdirectory(image)
 add_subdirectory(protocol)
 add_subdirectory(contract)
 add_subdirectory(core)
+add_subdirectory(app)
 if(EMBR_TARGET STREQUAL "host")
   embr_fetch_asio()
   embr_fetch_cli11()
@@ -40,5 +42,6 @@ elseif(EMBR_TARGET STREQUAL "firmware")
   if(EMBR_HAL_BACKEND STREQUAL "stm32f4")
     add_subdirectory(port/stm32f4)
     add_subdirectory(port/stm32f4_display)
+    add_subdirectory(app/stm32f4)
   endif()
 endif()

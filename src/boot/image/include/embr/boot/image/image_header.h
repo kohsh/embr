@@ -27,15 +27,23 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief Header size in bytes (format version 1). */
+/** @brief Header size in bytes (format version 1). @since boot_image 1.0.0 */
 #define EMBR_BOOT_IMAGE_HEADER_SIZE 256U
-/** @brief Header format version written by this code. */
+/**
+ * @brief Header format version written by this code.
+ * @since boot_image 1.0.0
+ */
 #define EMBR_BOOT_IMAGE_HEADER_VERSION 1U
-/** @brief The magic, `"EMFW"` in memory order, read as a little-endian word. */
+/**
+ * @brief The magic, `"EMFW"` in memory order, read as a little-endian word.
+ * @since boot_image 1.0.0
+ */
 #define EMBR_BOOT_IMAGE_MAGIC 0x57464D45UL
 
 /** @name Field offsets
- *  @{ */
+ *  @{
+ * @since boot_image 1.0.0
+ */
 #define EMBR_BOOT_IMAGE_OFF_MAGIC              0U
 #define EMBR_BOOT_IMAGE_OFF_HEADER_VERSION     4U
 #define EMBR_BOOT_IMAGE_OFF_HEADER_SIZE        6U
@@ -58,27 +66,48 @@ extern "C"
 #define EMBR_BOOT_IMAGE_OFF_HEADER_CRC         252U
 /** @} */
 
-/** @brief Size of the body hash: the first 32 bytes of SHA-512 over the body. */
+/**
+ * @brief Size of the body hash: the first 32 bytes of SHA-512 over the body.
+ * @since boot_image 1.0.0
+ */
 #define EMBR_BOOT_IMAGE_BODY_HASH_SIZE 32U
-/** @brief Size of the git commit field (a SHA-1, raw bytes). */
+/**
+ * @brief Size of the git commit field (a SHA-1, raw bytes).
+ * @since boot_image 1.0.0
+ */
 #define EMBR_BOOT_IMAGE_GIT_SHA_SIZE 20U
-/** @brief Size of an Ed25519 signature. */
+/** @brief Size of an Ed25519 signature. @since boot_image 1.0.0 */
 #define EMBR_BOOT_IMAGE_SIGNATURE_SIZE 64U
-/** @brief First header byte the signature covers. */
+/** @brief First header byte the signature covers. @since boot_image 1.0.0 */
 #define EMBR_BOOT_IMAGE_SIGNED_BEGIN 4U
-/** @brief One past the last header byte the signature covers. */
+/**
+ * @brief One past the last header byte the signature covers.
+ * @since boot_image 1.0.0
+ */
 #define EMBR_BOOT_IMAGE_SIGNED_END 128U
-/** @brief First header byte the header CRC covers (the magic is excluded). */
+/**
+ * @brief First header byte the header CRC covers (the magic is excluded).
+ * @since boot_image 1.0.0
+ */
 #define EMBR_BOOT_IMAGE_CRC_BEGIN 4U
-/** @brief One past the last header byte the header CRC covers. */
+/**
+ * @brief One past the last header byte the header CRC covers.
+ * @since boot_image 1.0.0
+ */
 #define EMBR_BOOT_IMAGE_CRC_END 252U
 
-/** @brief `signature_scheme`: unsigned (needs consent on the device). */
+/**
+ * @brief `signature_scheme`: unsigned (needs consent on the device).
+ * @since boot_image 1.0.0
+ */
 #define EMBR_BOOT_IMAGE_SIG_NONE 0U
-/** @brief `signature_scheme`: Ed25519 (RFC 8032) over header bytes 4–127. */
+/**
+ * @brief `signature_scheme`: Ed25519 (RFC 8032) over header bytes 4–127.
+ * @since boot_image 1.0.0
+ */
 #define EMBR_BOOT_IMAGE_SIG_ED25519 1U
 
-/** @brief `flags` bit 0: a debug build. */
+/** @brief `flags` bit 0: a debug build. @since boot_image 1.0.0 */
 #define EMBR_BOOT_IMAGE_FLAG_DEBUG 0x0001U
 
 /* ==== Types =============================================================== */
@@ -86,6 +115,7 @@ extern "C"
 /**
  * @brief The header's fields, decoded. Reserved bytes are not kept here; the
  *        encoder writes them as `0xFF`.
+ * @since boot_image 1.0.0
  */
 typedef struct embrBootImageHeader
 {
@@ -123,7 +153,10 @@ typedef struct embrBootImageHeader
     uint32_t headerCrc;
 } embrBootImageHeader_t;
 
-/** @brief What a device accepts, for embrBootImageHeaderCheck(). */
+/**
+ * @brief What a device accepts, for embrBootImageHeaderCheck().
+ * @since boot_image 1.0.0
+ */
 typedef struct embrBootImageLimits
 {
     /** @brief The device's board ID. */
@@ -136,7 +169,10 @@ typedef struct embrBootImageLimits
     uint16_t protocolMinor;
 } embrBootImageLimits_t;
 
-/** @brief The verdict of embrBootImageHeaderCheck(), one reason per failure. */
+/**
+ * @brief The verdict of embrBootImageHeaderCheck(), one reason per failure.
+ * @since boot_image 1.0.0
+ */
 typedef enum embrBootImageHeaderVerdict
 {
     EMBR_BOOT_IMAGE_HEADER_OK = 0,
@@ -159,23 +195,33 @@ typedef enum embrBootImageHeaderVerdict
  * @brief Encodes @p pHeader into @p pOut, with the magic and `0xFF` in every
  *        reserved byte. The stored `headerCrc` is written as given; call
  *        embrBootImageHeaderSeal() to compute it.
+ * @since boot_image 1.0.0
  */
 void embrBootImageHeaderEncode(
     const embrBootImageHeader_t *pHeader,
     uint8_t                      pOut[EMBR_BOOT_IMAGE_HEADER_SIZE]
 );
 
-/** @brief Decodes every field of @p pRaw into @p pHeader (no checks). */
+/**
+ * @brief Decodes every field of @p pRaw into @p pHeader (no checks).
+ * @since boot_image 1.0.0
+ */
 void embrBootImageHeaderDecode(
     const uint8_t          pRaw[EMBR_BOOT_IMAGE_HEADER_SIZE],
     embrBootImageHeader_t *pHeader
 );
 
-/** @brief Computes the header CRC of @p pRaw (bytes 4–251). */
+/**
+ * @brief Computes the header CRC of @p pRaw (bytes 4–251).
+ * @since boot_image 1.0.0
+ */
 uint32_t
 embrBootImageHeaderComputeCrc(const uint8_t pRaw[EMBR_BOOT_IMAGE_HEADER_SIZE]);
 
-/** @brief Writes the header CRC of @p pRaw into its `header_crc` field. */
+/**
+ * @brief Writes the header CRC of @p pRaw into its `header_crc` field.
+ * @since boot_image 1.0.0
+ */
 void embrBootImageHeaderSeal(uint8_t pRaw[EMBR_BOOT_IMAGE_HEADER_SIZE]);
 
 /**
@@ -183,6 +229,7 @@ void embrBootImageHeaderSeal(uint8_t pRaw[EMBR_BOOT_IMAGE_HEADER_SIZE]);
  *        @p bRequireMagic is true (an upload's header has it; the slot's
  *        header gets it last). Checks run in a fixed order and the first
  *        failure is returned.
+ * @since boot_image 1.0.0
  */
 embrBootImageHeaderVerdict_t embrBootImageHeaderCheck(
     const uint8_t                pRaw[EMBR_BOOT_IMAGE_HEADER_SIZE],
@@ -190,16 +237,16 @@ embrBootImageHeaderVerdict_t embrBootImageHeaderCheck(
     bool                         bRequireMagic
 );
 
-/** @brief Reads a little-endian 16-bit value. */
+/** @brief Reads a little-endian 16-bit value. @since boot_image 1.0.0 */
 uint16_t embrBootImageReadU16(const uint8_t *pData);
 
-/** @brief Reads a little-endian 32-bit value. */
+/** @brief Reads a little-endian 32-bit value. @since boot_image 1.0.0 */
 uint32_t embrBootImageReadU32(const uint8_t *pData);
 
-/** @brief Writes a little-endian 16-bit value. */
+/** @brief Writes a little-endian 16-bit value. @since boot_image 1.0.0 */
 void embrBootImageWriteU16(uint8_t *pData, uint16_t value);
 
-/** @brief Writes a little-endian 32-bit value. */
+/** @brief Writes a little-endian 32-bit value. @since boot_image 1.0.0 */
 void embrBootImageWriteU32(uint8_t *pData, uint32_t value);
 
 #ifdef __cplusplus

@@ -26,7 +26,10 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief Everything the port needs to know about a board. */
+/**
+ * @brief Everything the port needs to know about a board.
+ * @since boot_port_stm32f4 1.0.0
+ */
 typedef struct embrBootBsp
 {
     /** @brief The flash map: the port erases and programs only the slot. */

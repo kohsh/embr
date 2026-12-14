@@ -17,7 +17,10 @@
 namespace embr::boot
 {
 
-/** @brief A serial port or TCP socket, read with timeouts. */
+/**
+ * @brief A serial port or TCP socket, read with timeouts.
+ * @since boot_update 1.0.0
+ */
 class StreamTransport : public ByteTransport
 {
   public:

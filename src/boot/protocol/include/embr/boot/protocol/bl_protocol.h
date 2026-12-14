@@ -30,35 +30,49 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief Protocol major version: 1 for ever on this serial prefix. */
+/**
+ * @brief Protocol major version: 1 for ever on this serial prefix.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_PROTOCOL_MAJOR 1U
-/** @brief Protocol minor version implemented by this code. */
+/**
+ * @brief Protocol minor version implemented by this code.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_PROTOCOL_MINOR 0U
 
-/** @brief First header byte. */
+/** @brief First header byte. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_SYNC0 0x45U
-/** @brief Second header byte. */
+/** @brief Second header byte. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_SYNC1 0x42U
-/** @brief Header size in bytes. */
+/** @brief Header size in bytes. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_HEADER_SIZE 8U
-/** @brief CRC-16 trailer size in bytes. */
+/** @brief CRC-16 trailer size in bytes. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_CRC_SIZE 2U
-/** @brief Largest payload either side sends (a device may advertise less). */
+/**
+ * @brief Largest payload either side sends (a device may advertise less).
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_MAX_PAYLOAD 1032U
-/** @brief Largest `WRITE` data block. */
+/** @brief Largest `WRITE` data block. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_MAX_WRITE_DATA 1024U
-/** @brief Largest frame before COBS encoding. */
+/** @brief Largest frame before COBS encoding. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_MAX_RAW_FRAME                                                \
     (EMBR_BOOT_HEADER_SIZE + EMBR_BOOT_MAX_PAYLOAD + EMBR_BOOT_CRC_SIZE)
-/** @brief Largest frame after COBS encoding, with its delimiter. */
+/**
+ * @brief Largest frame after COBS encoding, with its delimiter.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_MAX_ENCODED_FRAME                                            \
     (EMBR_BOOT_MAX_RAW_FRAME + (EMBR_BOOT_MAX_RAW_FRAME / 254U) + 2U)
 
-/** @brief Response bit in the type byte. */
+/** @brief Response bit in the type byte. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_RESPONSE_BIT 0x80U
 
 /** @name Header offsets
- *  @{ */
+ *  @{
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_HDR_SYNC0 0U
 #define EMBR_BOOT_HDR_SYNC1 1U
 #define EMBR_BOOT_HDR_MAJOR 2U
@@ -70,39 +84,74 @@ extern "C"
 
 /** @name Commands (frozen)
  *  @{ */
-/** @brief → nothing; ← status, `INFO` (§ INFO prefix, then TLVs). */
+/**
+ * @brief → nothing; ← status, `INFO` (§ INFO prefix, then TLVs).
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_CMD_GET_INFO 0x01U
-/** @brief → 256-byte header, u8 flags; ← status, u8 resumed. */
+/**
+ * @brief → 256-byte header, u8 flags; ← status, u8 resumed.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_CMD_BEGIN 0x02U
-/** @brief → u32 offset, data; ← status, u32 bytes accepted. */
+/**
+ * @brief → u32 offset, data; ← status, u32 bytes accepted.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_CMD_WRITE 0x03U
-/** @brief → nothing; ← status, u8 policy. */
+/** @brief → nothing; ← status, u8 policy. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_CMD_FINISH 0x04U
-/** @brief Reserved for `INSTALL` on a bootloader with a staging copy. */
+/**
+ * @brief Reserved for `INSTALL` on a bootloader with a staging copy.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_CMD_INSTALL_RESERVED 0x05U
-/** @brief → nothing; ← status, u8 state, u8 operation, u32 done, u32 total, u8 last error. */
+/**
+ * @brief → nothing; ← status, u8 state, u8 operation, u32 done, u32 total, u8 last error.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_CMD_STATUS 0x06U
-/** @brief → nothing; ← status. A running erase finishes first. */
+/**
+ * @brief → nothing; ← status. A running erase finishes first.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_CMD_ABORT 0x07U
-/** @brief → u8 mode; ← status, then a reset. */
+/** @brief → u8 mode; ← status, then a reset. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_CMD_REBOOT 0x08U
 /** @} */
 
-/** @brief `BEGIN` flags bit 0: erase even if the upload could resume. */
+/**
+ * @brief `BEGIN` flags bit 0: erase even if the upload could resume.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_BEGIN_ERASE_ANYWAY 0x01U
 
-/** @brief `REBOOT` mode: start the app if it is valid. */
+/**
+ * @brief `REBOOT` mode: start the app if it is valid.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_REBOOT_APP 0U
-/** @brief `REBOOT` mode: come back to the bootloader. */
+/**
+ * @brief `REBOOT` mode: come back to the bootloader.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_REBOOT_STAY 1U
 
-/** @brief `FINISH` policy: the image was signed by a known key. */
+/**
+ * @brief `FINISH` policy: the image was signed by a known key.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_POLICY_SIGNED 0U
-/** @brief `FINISH` policy: the user consented to an unsigned image. */
+/**
+ * @brief `FINISH` policy: the user consented to an unsigned image.
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_POLICY_CONSENTED 1U
 
 /** @name Payload sizes
- *  @{ */
+ *  @{
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_BEGIN_REQUEST_SIZE   257U
 #define EMBR_BOOT_BEGIN_RESPONSE_SIZE  2U
 #define EMBR_BOOT_WRITE_HEADER_SIZE    4U
@@ -113,7 +162,9 @@ extern "C"
 /** @} */
 
 /** @name Capability bits
- *  @{ */
+ *  @{
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_CAP_ED25519      (1UL << 0U)
 #define EMBR_BOOT_CAP_RESUME       (1UL << 1U)
 #define EMBR_BOOT_CAP_STAGING      (1UL << 2U)
@@ -123,7 +174,9 @@ extern "C"
 /** @} */
 
 /** @name INFO prefix offsets (64 bytes in v1.0)
- *  @{ */
+ *  @{
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_INFO_PROTOCOL_MAJOR     0U
 #define EMBR_BOOT_INFO_PROTOCOL_MINOR     2U
 #define EMBR_BOOT_INFO_PREFIX_LENGTH      4U
@@ -146,28 +199,40 @@ extern "C"
 #define EMBR_BOOT_INFO_PREFIX_SIZE        64U
 /** @} */
 
-/** @brief Size of the MCU unique ID in `INFO`. */
+/** @brief Size of the MCU unique ID in `INFO`. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_UID_SIZE 12U
 
 /** @name INFO TLV types (u8 type, u8 length, data; unknown types are skipped)
  *  @{ */
-/** @brief The bootloader's git commit (20 bytes). */
+/** @brief The bootloader's git commit (20 bytes). @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_TLV_GIT_SHA 0x01U
-/** @brief Reset flags of the last reset (u32, the platform's RCC_CSR bits). */
+/**
+ * @brief Reset flags of the last reset (u32, the platform's RCC_CSR bits).
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_TLV_RESET_FLAGS 0x02U
-/** @brief Crash counter (u8) and last fault address (u32). */
+/**
+ * @brief Crash counter (u8) and last fault address (u32).
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_TLV_CRASH 0x03U
-/** @brief The key IDs the bootloader holds (one byte each). */
+/**
+ * @brief The key IDs the bootloader holds (one byte each).
+ * @since boot_protocol 1.0.0
+ */
 #define EMBR_BOOT_TLV_KEY_IDS 0x04U
-/** @brief The slot's header, bytes 0–127. */
+/** @brief The slot's header, bytes 0–127. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_TLV_SLOT_HEADER_LO 0x05U
-/** @brief The slot's header, bytes 128–255. */
+/** @brief The slot's header, bytes 128–255. @since boot_protocol 1.0.0 */
 #define EMBR_BOOT_TLV_SLOT_HEADER_HI 0x06U
 /** @} */
 
 /* ==== Types =============================================================== */
 
-/** @brief Response status codes (frozen, numbered from 0). */
+/**
+ * @brief Response status codes (frozen, numbered from 0).
+ * @since boot_protocol 1.0.0
+ */
 typedef enum embrBootStatus
 {
     EMBR_BOOT_OK                         = 0,
@@ -188,7 +253,10 @@ typedef enum embrBootStatus
     EMBR_BOOT_ERR_UNSAFE_POWER           = 15,
 } embrBootStatus_t;
 
-/** @brief The upload session's state (`STATUS`, `INFO`). */
+/**
+ * @brief The upload session's state (`STATUS`, `INFO`).
+ * @since boot_protocol 1.0.0
+ */
 typedef enum embrBootState
 {
     /** @brief No upload in progress. */
@@ -203,7 +271,7 @@ typedef enum embrBootState
     EMBR_BOOT_STATE_FINISHED = 4,
 } embrBootState_t;
 
-/** @brief Why the bootloader is in update mode. */
+/** @brief Why the bootloader is in update mode. @since boot_protocol 1.0.0 */
 typedef enum embrBootEntryReason
 {
     EMBR_BOOT_REASON_NONE          = 0,
@@ -219,6 +287,7 @@ typedef enum embrBootEntryReason
 /**
  * @brief The app's status (`INFO` byte 50, low nibble). The high nibble holds
  *        the number of trial boots used (0–3).
+ * @since boot_protocol 1.0.0
  */
 typedef enum embrBootAppStatus
 {
@@ -231,7 +300,7 @@ typedef enum embrBootAppStatus
     EMBR_BOOT_APP_UNFINISHED    = 6,
 } embrBootAppStatus_t;
 
-/** @brief Upload status (`INFO` byte 51). */
+/** @brief Upload status (`INFO` byte 51). @since boot_protocol 1.0.0 */
 typedef enum embrBootUploadStatus
 {
     EMBR_BOOT_UPLOAD_NONE     = 0,
@@ -239,7 +308,7 @@ typedef enum embrBootUploadStatus
     EMBR_BOOT_UPLOAD_FINISHED = 2,
 } embrBootUploadStatus_t;
 
-/** @brief The long operation `STATUS` reports. */
+/** @brief The long operation `STATUS` reports. @since boot_protocol 1.0.0 */
 typedef enum embrBootOperation
 {
     EMBR_BOOT_OP_NONE    = 0,

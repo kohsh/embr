@@ -31,7 +31,7 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief What the platform should do after a poll. */
+/** @brief What the platform should do after a poll. @since boot_core 1.0.0 */
 typedef enum embrBootSessionAction
 {
     /** @brief Keep polling. */
@@ -43,7 +43,7 @@ typedef enum embrBootSessionAction
     EMBR_BOOT_SESSION_RESET = 1,
 } embrBootSessionAction_t;
 
-/** @brief Internal steps of BEGIN's erase sequence. */
+/** @brief Internal steps of BEGIN's erase sequence. @since boot_core 1.0.0 */
 typedef enum embrBootEraseStep
 {
     EMBR_BOOT_STEP_ZERO_MAGIC = 0,
@@ -54,7 +54,7 @@ typedef enum embrBootEraseStep
     EMBR_BOOT_STEP_MARK_OPEN,
 } embrBootEraseStep_t;
 
-/** @brief Update-mode state. Treat as opaque. */
+/** @brief Update-mode state. Treat as opaque. @since boot_core 1.0.0 */
 typedef struct embrBootSession
 {
     const embrBootHal_t    *pHal;
@@ -109,6 +109,7 @@ typedef struct embrBootSession
  * @param pConfig  The configuration; must outlive the session.
  * @param pMailbox The mailbox, kept up to date and sealed.
  * @param pBoot    The boot decision that led here.
+ * @since boot_core 1.0.0
  */
 void embrBootSessionInit(
     embrBootSession_t          *pSession,
@@ -118,14 +119,17 @@ void embrBootSessionInit(
     const embrBootBootResult_t *pBoot
 );
 
-/** @brief Feeds bytes received from the host; requests are answered at once. */
+/**
+ * @brief Feeds bytes received from the host; requests are answered at once.
+ * @since boot_core 1.0.0
+ */
 void embrBootSessionFeed(
     embrBootSession_t *pSession,
     const uint8_t     *pData,
     size_t             len
 );
 
-/** @brief Advances long work and timeouts. */
+/** @brief Advances long work and timeouts. @since boot_core 1.0.0 */
 embrBootSessionAction_t embrBootSessionPoll(embrBootSession_t *pSession);
 
 #ifdef __cplusplus

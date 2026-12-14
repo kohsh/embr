@@ -29,17 +29,25 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief GPIO port numbers for #embrLitePin_t::port. */
+/**
+ * @brief GPIO port numbers for #embrLitePin_t::port.
+ * @since lite_stm32f4 1.0.0
+ */
 #define EMBR_LITE_PORT_A 0U
+/** @since lite_stm32f4 1.0.0 */
 #define EMBR_LITE_PORT_B 1U
+/** @since lite_stm32f4 1.0.0 */
 #define EMBR_LITE_PORT_C 2U
+/** @since lite_stm32f4 1.0.0 */
 #define EMBR_LITE_PORT_D 3U
+/** @since lite_stm32f4 1.0.0 */
 #define EMBR_LITE_PORT_E 4U
+/** @since lite_stm32f4 1.0.0 */
 #define EMBR_LITE_PORT_H 7U
 
 /* ==== Types =============================================================== */
 
-/** @brief One GPIO pin. */
+/** @brief One GPIO pin. @since lite_stm32f4 1.0.0 */
 typedef struct embrLitePin
 {
     /** @brief The port, #EMBR_LITE_PORT_A to #EMBR_LITE_PORT_H. */
@@ -52,6 +60,7 @@ typedef struct embrLitePin
  * @brief The clock tree for update mode, from the HSE crystal through the
  *        PLL (RM0383 §6.3.2): SYSCLK = HSE / M * N / P, USB = HSE / M * N / Q,
  *        which must be 48 MHz.
+ * @since lite_stm32f4 1.0.0
  */
 typedef struct embrLiteClock
 {
@@ -71,7 +80,10 @@ typedef struct embrLiteClock
     uint32_t sysclkHz;
 } embrLiteClock_t;
 
-/** @brief The update button: held at reset, or pressed to accept an image. */
+/**
+ * @brief The update button: held at reset, or pressed to accept an image.
+ * @since lite_stm32f4 1.0.0
+ */
 typedef struct embrLiteButton
 {
     /** @brief Its pin. */
@@ -81,7 +93,7 @@ typedef struct embrLiteButton
     bool bActiveLow;
 } embrLiteButton_t;
 
-/** @brief The USB OTG_FS device port. */
+/** @brief The USB OTG_FS device port. @since lite_stm32f4 1.0.0 */
 typedef struct embrLiteUsb
 {
     /** @brief D- (PA11 on the F411). */
@@ -94,7 +106,7 @@ typedef struct embrLiteUsb
     uint8_t irqPriority;
 } embrLiteUsb_t;
 
-/** @brief An ST7789 panel on SPI, written by DMA. */
+/** @brief An ST7789 panel on SPI, written by DMA. @since lite_stm32f4 1.0.0 */
 typedef struct embrLiteLcd
 {
     /** @brief The SPI peripheral (SPI1-SPI5). */

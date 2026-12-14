@@ -42,9 +42,9 @@ source archive for consumers that fetch by URL.
 ```cmake
 FetchContent_Declare(
   embr
-  URL      https://github.com/kohsh/embr/releases/download/v0.1.0/embr-0.1.0.tar.gz
+  URL      https://github.com/kohsh/embr/releases/download/v1.0.0/embr-1.0.0.tar.gz
   URL_HASH SHA256=<from SHA256SUMS>
 )
 ```
 
-or `GIT_REPOSITORY https://github.com/kohsh/embr.git` with `GIT_TAG v0.1.0`.
+or `GIT_REPOSITORY https://github.com/kohsh/embr.git` with `GIT_TAG v1.0.0`.

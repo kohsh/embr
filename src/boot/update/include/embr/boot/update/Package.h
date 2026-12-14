@@ -20,14 +20,17 @@
 namespace embr::boot
 {
 
-/** @brief A package failed a check; the message says which. */
+/**
+ * @brief A package failed a check; the message says which.
+ * @since boot_update 1.0.0
+ */
 class PackageError : public std::runtime_error
 {
   public:
     using std::runtime_error::runtime_error;
 };
 
-/** @brief A checked firmware package. */
+/** @brief A checked firmware package. @since boot_update 1.0.0 */
 class Package
 {
   public:

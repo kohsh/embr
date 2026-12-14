@@ -29,12 +29,16 @@ extern "C"
 /**
  * @brief Opaque byte storage size for one concrete platform quadrature timer
  *        instance.
+ * @since hal 1.0.0
  */
 #define EMBR_HAL_QUAD_TIMER_STORAGE_SIZE (256U)
 
 /* ==== Types =============================================================== */
 
-/** @brief Operations table for a 16-bit quadrature encoder timer peripheral. */
+/**
+ * @brief Operations table for a 16-bit quadrature encoder timer peripheral.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalQuadTimerOps
 {
     /** Starts quadrature counting. */
@@ -45,7 +49,10 @@ typedef struct embrHalQuadTimerOps
     void (*setCount)(void *pCtx, uint16_t count);
 } embrHalQuadTimerOps_t;
 
-/** @brief Bound quadrature timer interface (vtable + backend context). */
+/**
+ * @brief Bound quadrature timer interface (vtable + backend context).
+ * @since hal 1.0.0
+ */
 typedef struct embrHalQuadTimer
 {
     /** Operations vtable. */
@@ -57,6 +64,7 @@ typedef struct embrHalQuadTimer
 /**
  * @brief Caller-owned concrete quadrature timer HAL object
  *        (interface + opaque storage).
+ * @since hal 1.0.0
  */
 typedef struct embrHalQuadTimerObj
 {
@@ -69,6 +77,7 @@ typedef struct embrHalQuadTimerObj
 /**
  * @brief Platform-neutral configuration for a hardware quadrature encoder
  *        timer.
+ * @since hal 1.0.0
  */
 typedef struct embrHalQuadTimerConfig
 {
@@ -85,13 +94,14 @@ typedef struct embrHalQuadTimerConfig
 /**
  * @brief Factory initializing @p pObj in-place via the active
  *        `EMBR_HAL_BACKEND`.
+ * @since hal 1.0.0
  */
 bool embrHalQuadTimerCreate(
     embrHalQuadTimerObj_t          *pObj,
     const embrHalQuadTimerConfig_t *pCfg
 );
 
-/** @brief Starts quadrature counting on a bound timer. */
+/** @brief Starts quadrature counting on a bound timer. @since hal 1.0.0 */
 static inline bool
 embrHalQuadTimerStart(
     const embrHalQuadTimer_t *pTimer
@@ -104,7 +114,10 @@ embrHalQuadTimerStart(
     return false;
 }
 
-/** @brief Reads the current 16-bit counter from a bound quadrature timer. */
+/**
+ * @brief Reads the current 16-bit counter from a bound quadrature timer.
+ * @since hal 1.0.0
+ */
 static inline uint16_t
 embrHalQuadTimerGetCount(
     const embrHalQuadTimer_t *pTimer
@@ -118,7 +131,10 @@ embrHalQuadTimerGetCount(
     return 0U;
 }
 
-/** @brief Sets the 16-bit counter on a bound quadrature timer. */
+/**
+ * @brief Sets the 16-bit counter on a bound quadrature timer.
+ * @since hal 1.0.0
+ */
 static inline void
 embrHalQuadTimerSetCount(
     const embrHalQuadTimer_t *pTimer,

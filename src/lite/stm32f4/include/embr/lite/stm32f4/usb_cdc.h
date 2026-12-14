@@ -27,7 +27,7 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief The identity the port enumerates with. */
+/** @brief The identity the port enumerates with. @since lite_stm32f4 1.0.0 */
 typedef struct embrLiteUsbIdentity
 {
     /** @brief idVendor. */
@@ -51,31 +51,48 @@ typedef struct embrLiteUsbIdentity
  * @brief Starts the port on @p pUsb's pins as @p pIdentity (both must
  *        outlive it). Needs the 48 MHz clock (embrLiteClockInit()).
  *        False if the core doesn't come out of reset.
+ * @since lite_stm32f4 1.0.0
  */
 bool embrLiteUsbStart(
     const embrLiteUsb_t         *pUsb,
     const embrLiteUsbIdentity_t *pIdentity
 );
 
-/** @brief Copies up to @p maxLen received bytes; returns how many. */
+/**
+ * @brief Copies up to @p maxLen received bytes; returns how many.
+ * @since lite_stm32f4 1.0.0
+ */
 size_t embrLiteUsbRead(uint8_t *pDst, size_t maxLen);
 
 /**
  * @brief Sends @p len bytes, in packets; false if the host isn't listening
  *        (not configured, suspended, or not taking packets).
+ * @since lite_stm32f4 1.0.0
  */
 bool embrLiteUsbWrite(const uint8_t *pData, size_t len);
 
-/** @brief The host's line-coding baud rate (115200 until it sets one). */
+/**
+ * @brief The host's line-coding baud rate (115200 until it sets one).
+ * @since lite_stm32f4 1.0.0
+ */
 uint32_t embrLiteUsbBaud(void);
 
-/** @brief True while the host holds DTR (its port is open). */
+/**
+ * @brief True while the host holds DTR (its port is open).
+ * @since lite_stm32f4 1.0.0
+ */
 bool embrLiteUsbDtr(void);
 
-/** @brief True once after the host drops DTR at 1200 baud (the touch). */
+/**
+ * @brief True once after the host drops DTR at 1200 baud (the touch).
+ * @since lite_stm32f4 1.0.0
+ */
 bool embrLiteUsbTakeTouch(void);
 
-/** @brief Leaves the bus at once and resets the controller. */
+/**
+ * @brief Leaves the bus at once and resets the controller.
+ * @since lite_stm32f4 1.0.0
+ */
 void embrLiteUsbStop(void);
 
 #ifdef __cplusplus

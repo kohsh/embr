@@ -26,16 +26,17 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief The byte that ends every frame. */
+/** @brief The byte that ends every frame. @since codec 1.0.0 */
 #define EMBR_FRAME_DELIMITER ((uint8_t)0x00U)
 
-/** @brief The CRC-16 trailer's size, in bytes. */
+/** @brief The CRC-16 trailer's size, in bytes. @since codec 1.0.0 */
 #define EMBR_FRAME_CRC_SIZE ((size_t)2U)
 
 /**
  * @brief The largest frame, delimiter included, for packets of up to
  *        @p maxPacketLen bytes: the size of an encode buffer, and of a
  *        decoder's buffer.
+ * @since codec 1.0.0
  */
 #define EMBR_FRAME_MAX_ENCODED_SIZE(maxPacketLen)                              \
     (EMBR_COBS_MAX_ENCODED_SIZE((maxPacketLen) + EMBR_FRAME_CRC_SIZE) + 1U)
@@ -45,6 +46,7 @@ extern "C"
 /**
  * @brief Called with each good packet (CRC removed). @p pPacket is valid
  *        only during the call.
+ * @since codec 1.0.0
  */
 typedef void (*embrFrameCallback_t)(
     const uint8_t *pPacket,
@@ -52,7 +54,10 @@ typedef void (*embrFrameCallback_t)(
     void          *pUserData
 );
 
-/** @brief A stream decoder. Set up with embrFrameDecoderInit(). */
+/**
+ * @brief A stream decoder. Set up with embrFrameDecoderInit().
+ * @since codec 1.0.0
+ */
 typedef struct embrFrameDecoder
 {
     /** @brief The caller's buffer, where a frame accumulates and decodes. */
@@ -84,6 +89,7 @@ typedef struct embrFrameDecoder
  *        CRC-16, then the delimiter.
  * @return false on a NULL pointer, an empty packet or too small a buffer
  *         (EMBR_FRAME_MAX_ENCODED_SIZE(packetLen) always fits).
+ * @since codec 1.0.0
  */
 bool embrFrameEncode(
     const uint8_t *pPacket,
@@ -99,6 +105,7 @@ bool embrFrameEncode(
  * @param pBuf         The caller's buffer, kept for the decoder's life.
  * @param cap          Its size: EMBR_FRAME_MAX_ENCODED_SIZE(the largest packet).
  * @param minPacketLen The shortest packet to accept (at least 1).
+ * @since codec 1.0.0
  */
 void embrFrameDecoderInit(
     embrFrameDecoder_t *pDecoder,
@@ -107,12 +114,16 @@ void embrFrameDecoderInit(
     size_t              minPacketLen
 );
 
-/** @brief Drops a partly received frame; the counters stay. */
+/**
+ * @brief Drops a partly received frame; the counters stay.
+ * @since codec 1.0.0
+ */
 void embrFrameDecoderReset(embrFrameDecoder_t *pDecoder);
 
 /**
  * @brief Feeds received bytes; calls @p pCallback once for each good packet
  *        they complete.
+ * @since codec 1.0.0
  */
 void embrFrameDecoderFeed(
     embrFrameDecoder_t *pDecoder,

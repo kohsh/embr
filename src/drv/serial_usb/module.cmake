@@ -1,8 +1,8 @@
 # The module's version and what it needs (cmake/EmbrModule.cmake).
 
 embr_module(drv_serial_usb
-  VERSION 0.1.0
+  VERSION 1.0.0
   REQUIRES
-    hal 0.1
-    os 0.1
+    hal 1.0
+    os 1.0
 )

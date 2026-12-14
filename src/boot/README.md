@@ -12,6 +12,7 @@ its signing keys; nothing here names a product or a board.
 | [Embr Boot Contract](contract/README.md) | The slot words, mailbox and info block the bootloader and apps share |
 | [Embr Boot Core](core/README.md) | The boot decision and the update session, with no platform |
 | [Embr Boot Update](update/README.md) (host) | Packages, the protocol client, the updater |
+| [Embr Boot Firmware Bench](bench/README.md) (host) | Updates an emulated board from a desktop simulator, with faults injected |
 | [Embr Boot Tool](tool/README.md) (host) | The command-line host: pack, info, update, touch |
 | [Embr Boot Port: STM32F4](port/stm32f4/README.md) (firmware) | The lite HAL, configured by a board's BSP |
 

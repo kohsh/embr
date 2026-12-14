@@ -22,6 +22,18 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GITHUB = "https://github.com/kohsh/embr"
+DOCS_SKIPPED: tuple[str, ...] = ("docs/design/", "docs/future_work/")
+README_ROOTS: tuple[str, ...] = ("src", "reference", "renode", "python", "tests")
+
+
+def configure(repo_root: Path, github: str, docs_skipped: tuple[str, ...], readme_roots: tuple[str, ...]) -> None:
+    """For a product's own filter: its repository, its GitHub URL, the docs/
+    folders that aren't Doxygen pages, and the folders whose READMEs are."""
+    global REPO_ROOT, GITHUB, DOCS_SKIPPED, README_ROOTS
+    REPO_ROOT = repo_root
+    GITHUB = github
+    DOCS_SKIPPED = docs_skipped
+    README_ROOTS = readme_roots
 IMAGE_EXTENSIONS = (".png", ".gif", ".svg", ".jpg", ".jpeg")
 
 MD_IMAGE = re.compile(r"(!\[[^\]]*\]\()([^)\s]+)(\))")
@@ -32,9 +44,9 @@ MD_LINK = re.compile(r"((?<!!)\[[^\]]*\]\()([^)\s]+)(\))")
 def is_doxygen_page(path: Path) -> bool:
     """True for the Markdown files the Doxyfile takes as pages."""
     rel = path.relative_to(REPO_ROOT).as_posix()
-    if rel.startswith("docs/") and not rel.startswith(("docs/design/", "docs/future_work/")):
+    if rel.startswith("docs/") and not rel.startswith(DOCS_SKIPPED):
         return rel.endswith(".md")
-    return rel.endswith("/README.md") and rel.split("/")[0] in ("src", "reference", "renode", "tests")
+    return rel.endswith("/README.md") and rel.split("/")[0] in README_ROOTS
 
 
 def is_relative(target: str) -> bool:

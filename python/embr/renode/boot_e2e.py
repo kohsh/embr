@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import shutil
 import socket
 import subprocess
 import sys
@@ -39,6 +38,9 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from embr.e2e import find_renode  # noqa: E402
+
 DATA_PORT = 19011
 CMD_PORT = 19012
 BOARD_ID = "0x0F411E01"
@@ -46,24 +48,6 @@ LOAD_ADDRESS = "0x08010200"
 # The emulator can run well below real time on a loaded machine (CI's macOS
 # runners): give each response longer than the tool's 500 ms default.
 EMULATOR_TIMEOUTS = ("--response-timeout-ms", "5000")
-
-
-def find_renode(repo: Path) -> str:
-    portable = repo / ".renode-portable"
-    for c in (
-        shutil.which("renode"),
-        shutil.which("Renode"),
-        str(portable / "renode"),
-        str(portable / "Renode.exe"),
-        str(portable / "bin" / "Renode.exe"),
-        str(portable / "Renode.app" / "Contents" / "MacOS" / "renode"),
-        "/opt/homebrew/bin/renode",
-        "/Applications/Renode.app/Contents/MacOS/renode",
-        r"C:\Program Files\Renode\bin\Renode.exe",
-    ):
-        if c and Path(c).is_file():
-            return c
-    raise FileNotFoundError("Renode not found on PATH, in .renode-portable/, or in standard install paths")
 
 
 class Renode:
@@ -182,9 +166,10 @@ class Bench:
     def update(self, package: Path) -> dict[str, str]:
         return self.run("update", str(package), "--port", self.port(), *EMULATOR_TIMEOUTS)
 
-    def ask_app(self, want: str = "kind=", timeout_s: float = 15) -> str:
+    def ask_app(self, want: str = "kind=", timeout_s: float = 60) -> str:
         """The GOOD app's status line once it starts with @p want (it
-        confirms itself 500 ms after starting), else the last one seen."""
+        confirms itself 500 ms after starting, which a loaded CI runner's
+        emulator can take many seconds to reach), else the last one seen."""
         deadline = time.time() + timeout_s
         last = ""
         while time.time() < deadline:

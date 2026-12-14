@@ -28,6 +28,7 @@ extern "C"
 
 /**
  * @brief Opaque byte storage size for one concrete platform USB PCD instance.
+ * @since hal 1.0.0
  */
 #define EMBR_HAL_USB_PCD_STORAGE_SIZE (1536U)
 
@@ -36,6 +37,7 @@ extern "C"
 /**
  * @brief Portable USB endpoint transfer types matching USB 2.0 `bmAttributes`
  *        values.
+ * @since hal 1.0.0
  */
 typedef enum embrHalUsbEpType
 {
@@ -49,7 +51,10 @@ typedef enum embrHalUsbEpType
     EMBR_HAL_USB_EP_TYPE_INTR = 3U,
 } embrHalUsbEpType_t;
 
-/** @brief Event callback table dispatched from USB controller ISR context. */
+/**
+ * @brief Event callback table dispatched from USB controller ISR context.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalUsbPcdCallbacks
 {
     void (*onReset)(void *pCtx);
@@ -63,6 +68,7 @@ typedef struct embrHalUsbPcdCallbacks
 
 /**
  * @brief Operations table for a USB full-speed device peripheral controller.
+ * @since hal 1.0.0
  */
 typedef struct embrHalUsbPcdOps
 {
@@ -90,7 +96,10 @@ typedef struct embrHalUsbPcdOps
     void (*getDeviceUid)(void *pCtx, uint32_t uidOut[3]);
 } embrHalUsbPcdOps_t;
 
-/** @brief Bound USB PCD interface (vtable + backend context pointer). */
+/**
+ * @brief Bound USB PCD interface (vtable + backend context pointer).
+ * @since hal 1.0.0
+ */
 typedef struct embrHalUsbPcd
 {
     /** Operations vtable. */
@@ -102,6 +111,7 @@ typedef struct embrHalUsbPcd
 /**
  * @brief Caller-owned concrete USB PCD HAL object
  *        (interface + opaque storage).
+ * @since hal 1.0.0
  */
 typedef struct embrHalUsbPcdObj
 {
@@ -111,7 +121,7 @@ typedef struct embrHalUsbPcdObj
     alignas(8) uint8_t storage[EMBR_HAL_USB_PCD_STORAGE_SIZE];
 } embrHalUsbPcdObj_t;
 
-/** @brief Portable USB device controller identifiers. */
+/** @brief Portable USB device controller identifiers. @since hal 1.0.0 */
 typedef enum embrHalUsbId
 {
     EMBR_HAL_USB_OTG_FS = 0U,
@@ -119,6 +129,7 @@ typedef enum embrHalUsbId
 
 /**
  * @brief Platform-neutral configuration for a USB device controller instance.
+ * @since hal 1.0.0
  */
 typedef struct embrHalUsbPcdConfig
 {
@@ -135,13 +146,17 @@ typedef struct embrHalUsbPcdConfig
 /**
  * @brief Factory binding USB controller config inside @p pObj via
  *        `EMBR_HAL_BACKEND`.
+ * @since hal 1.0.0
  */
 bool embrHalUsbPcdCreate(
     embrHalUsbPcdObj_t          *pObj,
     const embrHalUsbPcdConfig_t *pCfg
 );
 
-/** @brief Dispatches the USB controller interrupt for @p pObj. */
+/**
+ * @brief Dispatches the USB controller interrupt for @p pObj.
+ * @since hal 1.0.0
+ */
 void embrHalUsbPcdIrqHandler(embrHalUsbPcdObj_t *pObj);
 
 #ifdef __cplusplus

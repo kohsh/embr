@@ -18,7 +18,7 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief The state of a background erase. */
+/** @brief The state of a background erase. @since lite_stm32f4 1.0.0 */
 typedef enum embrLiteEraseState
 {
     /** @brief Finished without error. */
@@ -34,16 +34,18 @@ typedef enum embrLiteEraseState
 /**
  * @brief Programs one aligned word (clearing bits only); false if
  *        @p address isn't word aligned or on a flash error.
+ * @since lite_stm32f4 1.0.0
  */
 bool embrLiteFlashProgramWord(uint32_t address, uint32_t value);
 
 /**
  * @brief Starts erasing the sector the flash controller numbers
  *        @p sectorNumber, and returns at once.
+ * @since lite_stm32f4 1.0.0
  */
 void embrLiteFlashEraseStart(uint8_t sectorNumber);
 
-/** @brief Whether the erase finished. */
+/** @brief Whether the erase finished. @since lite_stm32f4 1.0.0 */
 embrLiteEraseState_t embrLiteFlashErasePoll(void);
 
 #ifdef __cplusplus

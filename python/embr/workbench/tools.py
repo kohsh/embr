@@ -1,0 +1,729 @@
+"""The workbench's tools: finding the Arm toolchain, Renode, LLVM, Doxygen,
+Graphviz, OpenOCD and Emscripten; installing portable copies of Renode,
+OpenOCD and Emscripten into the repository; building CMake presets; and the
+network and serial helpers recipes share.
+
+A product calls configure() once with its repository and pinned versions.
+Standard library only (Python 3.9+).
+"""
+
+from __future__ import annotations
+
+import glob
+import os
+import platform
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import urllib.request
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+from embr.workbench.tui import c_bold, c_cyan, c_dim, c_green, c_red, c_yellow
+
+IS_MACOS = sys.platform == "darwin"
+IS_LINUX = sys.platform.startswith("linux")
+IS_WINDOWS = os.name == "nt"
+ARCH = platform.machine().lower()
+
+# Set by configure(): the product's repository and the versions it pins.
+REPO_ROOT = Path.cwd()
+RENODE_VERSION = "1.17.1"
+OPENOCD_VERSION = "0.12.0-7"
+EMSDK_VERSION = "7.0.5"
+RENODE_PORTABLE_DIR = REPO_ROOT / ".renode-portable"
+OPENOCD_PORTABLE_DIR = REPO_ROOT / ".openocd-portable"
+EMSDK_PORTABLE_DIR = REPO_ROOT / ".emsdk"
+
+
+def configure(
+    repo_root: Path,
+    renode_version: str = RENODE_VERSION,
+    openocd_version: str = OPENOCD_VERSION,
+    emsdk_version: str = EMSDK_VERSION,
+) -> None:
+    """Point the tools at a repository: its build/ tree and its portable installs."""
+    global REPO_ROOT, RENODE_VERSION, OPENOCD_VERSION, EMSDK_VERSION
+    global RENODE_PORTABLE_DIR, OPENOCD_PORTABLE_DIR, EMSDK_PORTABLE_DIR
+    REPO_ROOT = Path(repo_root)
+    RENODE_VERSION, OPENOCD_VERSION, EMSDK_VERSION = renode_version, openocd_version, emsdk_version
+    RENODE_PORTABLE_DIR = REPO_ROOT / ".renode-portable"
+    OPENOCD_PORTABLE_DIR = REPO_ROOT / ".openocd-portable"
+    EMSDK_PORTABLE_DIR = REPO_ROOT / ".emsdk"
+
+
+@dataclass
+class PrereqStatus:
+    key: str
+    name: str
+    category: str  # "core", "firmware", "emulation", "optional"
+    found: bool
+    path: str = ""
+    version: str = ""
+    note: str = ""
+
+
+def cmd_version(cmd: list[str], env: Optional[dict[str, str]] = None) -> str:
+    try:
+        res = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=5,
+            env=env,
+        )
+        for line in res.stdout.splitlines():
+            line = line.strip()
+            if line:
+                return line[:72]
+    except Exception:
+        pass
+    return ""
+
+
+def find_brew_prefix() -> Optional[str]:
+    if not IS_MACOS:
+        return None
+    for candidate in ("/opt/homebrew", "/usr/local"):
+        if (Path(candidate) / "bin" / "brew").exists():
+            return candidate
+    brew = shutil.which("brew")
+    if brew:
+        try:
+            return subprocess.check_output([brew, "--prefix"], text=True, timeout=5).strip()
+        except Exception:
+            pass
+    return None
+
+
+def find_arm_toolchain() -> tuple[Optional[str], Optional[str]]:
+    gcc = shutil.which("arm-none-eabi-gcc")
+    if gcc:
+        p = Path(gcc).resolve()
+        root = str(p.parent.parent) if p.parent.name == "bin" else None
+        return str(p), root
+
+    search_globs: list[str] = []
+    if IS_MACOS:
+        search_globs += [
+            "/Applications/ArmGNUToolchain/*/arm-none-eabi/bin/arm-none-eabi-gcc",
+            "/opt/homebrew/bin/arm-none-eabi-gcc",
+            "/usr/local/bin/arm-none-eabi-gcc",
+        ]
+    elif IS_WINDOWS:
+        search_globs += [
+            r"C:\Program Files (x86)\Arm GNU Toolchain *\*\bin\arm-none-eabi-gcc.exe",
+            r"C:\Program Files\Arm GNU Toolchain *\*\bin\arm-none-eabi-gcc.exe",
+            r"C:\Program Files (x86)\Arm GNU Toolchain *\bin\arm-none-eabi-gcc.exe",
+            r"C:\Program Files\Arm GNU Toolchain *\bin\arm-none-eabi-gcc.exe",
+            r"C:\Program Files (x86)\GNU Arm Embedded Toolchain\*\bin\arm-none-eabi-gcc.exe",
+        ]
+    else:
+        search_globs += [
+            "/usr/bin/arm-none-eabi-gcc",
+            "/opt/arm-gnu-toolchain*/bin/arm-none-eabi-gcc",
+        ]
+
+    for pattern in search_globs:
+        matches = sorted(glob.glob(pattern), reverse=True)
+        if matches:
+            p = Path(matches[0])
+            root = str(p.parent.parent) if p.parent.name == "bin" else None
+            return str(p), root
+
+    # Also check toolchains already fetched by CMake FetchContent under build/.
+    exe_name = "arm-none-eabi-gcc.exe" if IS_WINDOWS else "arm-none-eabi-gcc"
+    for fetched in sorted(
+        glob.glob(str(REPO_ROOT / "build" / "firmware-*" / "_deps" / "arm_gnu_toolchain-src" / "bin" / exe_name)),
+        reverse=True,
+    ):
+        p = Path(fetched)
+        return str(p), str(p.parent.parent)
+    return None, None
+
+
+def find_renode() -> Optional[str]:
+    candidates: list[Optional[str]] = [
+        shutil.which("renode"),
+        str(RENODE_PORTABLE_DIR / ("Renode.exe" if IS_WINDOWS else "renode")),
+        str(RENODE_PORTABLE_DIR / "bin" / "Renode.exe") if IS_WINDOWS else None,
+    ]
+    if IS_MACOS:
+        candidates += [
+            "/opt/homebrew/bin/renode",
+            "/usr/local/bin/renode",
+            "/Applications/Renode.app/Contents/MacOS/renode",
+        ]
+    elif IS_WINDOWS:
+        candidates += [r"C:\Program Files\Renode\bin\Renode.exe"]
+    for c in candidates:
+        if c and Path(c).is_file():
+            return c
+    return None
+
+
+def find_llvm_tool(tool_name: str, search_path: Optional[str] = None) -> Optional[str]:
+    """Locate a modern LLVM tool (clang-format / clang-tidy), preferring Homebrew LLVM on macOS."""
+    exe = f"{tool_name}.exe" if IS_WINDOWS else tool_name
+    if IS_MACOS:
+        for cand in (
+            f"/opt/homebrew/opt/llvm/bin/{exe}",
+            f"/usr/local/opt/llvm/bin/{exe}",
+            f"/opt/homebrew/bin/{exe}",
+            f"/usr/local/bin/{exe}",
+        ):
+            if Path(cand).is_file():
+                return cand
+    p = shutil.which(tool_name, path=search_path)
+    if p:
+        return p
+    if IS_WINDOWS:
+        local = os.environ.get("LOCALAPPDATA", "")
+        prog_data = os.environ.get("ProgramData", "")
+        candidates = [
+            rf"C:\Program Files\LLVM\bin\{exe}",
+            rf"C:\Program Files (x86)\LLVM\bin\{exe}",
+        ]
+        if local:
+            candidates.append(str(Path(local) / "Programs/LLVM/bin" / exe))
+        if prog_data:
+            candidates.append(str(Path(prog_data) / "chocolatey/bin" / exe))
+        for cand in candidates:
+            if Path(cand).is_file():
+                return cand
+    return None
+
+
+def find_doxygen(search_path: Optional[str] = None) -> Optional[str]:
+    p = shutil.which("doxygen", path=search_path)
+    if p:
+        return p
+    if IS_MACOS:
+        for cand in ("/opt/homebrew/bin/doxygen", "/usr/local/bin/doxygen"):
+            if Path(cand).is_file():
+                return cand
+    elif IS_WINDOWS:
+        local = os.environ.get("LOCALAPPDATA", "")
+        prog_data = os.environ.get("ProgramData", "")
+        candidates = [
+            r"C:\Program Files\doxygen\bin\doxygen.exe",
+            r"C:\Program Files (x86)\doxygen\bin\doxygen.exe",
+        ]
+        if local:
+            candidates.append(str(Path(local) / "Programs/doxygen/bin/doxygen.exe"))
+        if prog_data:
+            candidates.append(str(Path(prog_data) / "chocolatey/bin/doxygen.exe"))
+        for cand in candidates:
+            if Path(cand).is_file():
+                return cand
+    return None
+
+
+def find_graphviz_dot(search_path: Optional[str] = None) -> Optional[str]:
+    p = shutil.which("dot", path=search_path)
+    if p:
+        return p
+    if IS_MACOS:
+        for cand in ("/opt/homebrew/bin/dot", "/usr/local/bin/dot"):
+            if Path(cand).is_file():
+                return cand
+    elif IS_WINDOWS:
+        local = os.environ.get("LOCALAPPDATA", "")
+        prog_data = os.environ.get("ProgramData", "")
+        candidates = [
+            r"C:\Program Files\Graphviz\bin\dot.exe",
+            r"C:\Program Files (x86)\Graphviz\bin\dot.exe",
+        ]
+        if local:
+            candidates.append(str(Path(local) / "Programs/Graphviz/bin/dot.exe"))
+        if prog_data:
+            candidates.append(str(Path(prog_data) / "chocolatey/bin/dot.exe"))
+        for cand in candidates:
+            if Path(cand).is_file():
+                return cand
+        for pattern in (
+            r"C:\Program Files\Graphviz*\bin\dot.exe",
+            r"C:\Program Files (x86)\Graphviz*\bin\dot.exe",
+        ):
+            matches = sorted(glob.glob(pattern), reverse=True)
+            if matches:
+                return matches[0]
+    return None
+
+
+def get_windows_registry_path() -> list[str]:
+    """Read Machine + User PATH entries from the Windows Registry (picks up freshly installed tools)."""
+    if not IS_WINDOWS:
+        return []
+    import winreg
+    dirs: list[str] = []
+    seen: set[str] = set()
+    reg_locations = (
+        (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+        (winreg.HKEY_CURRENT_USER, r"Environment"),
+    )
+    for hive, subkey in reg_locations:
+        try:
+            with winreg.OpenKey(hive, subkey) as key:
+                val, _ = winreg.QueryValueEx(key, "Path")
+                for raw in str(val).split(os.pathsep):
+                    expanded = os.path.expandvars(raw.strip())
+                    if expanded and expanded.lower() not in seen and Path(expanded).is_dir():
+                        seen.add(expanded.lower())
+                        dirs.append(expanded)
+        except OSError:
+            pass
+    return dirs
+
+
+def find_flash_tools(search_path: Optional[str] = None) -> dict[str, str]:
+    """Discover installed STM32 flashing backends (OpenOCD, probe-rs, pyocd, dfu-util)."""
+    env_path = search_path if search_path is not None else os.environ.get("PATH", "")
+    if IS_MACOS:
+        prefix = find_brew_prefix()
+        if prefix:
+            env_path = f"{prefix}/bin{os.pathsep}{env_path}"
+    elif IS_WINDOWS:
+        extra: list[str] = [
+            str(OPENOCD_PORTABLE_DIR / "bin"),
+            r"C:\Program Files\OpenOCD\bin",
+            r"C:\Program Files (x86)\OpenOCD\bin",
+        ]
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            extra.append(str(Path(local) / "Microsoft/WinGet/Links"))
+        env_path = os.pathsep.join([*[d for d in extra if Path(d).is_dir()], env_path])
+    found: dict[str, str] = {}
+    for tool in ("openocd", "probe-rs", "pyocd", "dfu-util"):
+        p = shutil.which(tool, path=env_path)
+        if p:
+            found[tool] = p
+    return found
+
+
+def find_arm_objcopy() -> Optional[str]:
+    objcopy = shutil.which("arm-none-eabi-objcopy")
+    if objcopy:
+        return objcopy
+    arm_gcc, _ = find_arm_toolchain()
+    if arm_gcc:
+        cand = Path(arm_gcc).parent / ("arm-none-eabi-objcopy.exe" if IS_WINDOWS else "arm-none-eabi-objcopy")
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
+def find_cxx_compiler() -> tuple[Optional[str], str]:
+    for cand in ("clang++", "g++", "c++", "cl"):
+        p = shutil.which(cand)
+        if p:
+            ver = cmd_version([p, "--version"]) if cand != "cl" else "MSVC cl.exe"
+            return p, ver
+    if IS_WINDOWS:
+        vswhere = Path(r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe")
+        if vswhere.exists():
+            try:
+                out = subprocess.check_output(
+                    [str(vswhere), "-latest", "-property", "displayName"], text=True, timeout=5
+                ).strip()
+                if out:
+                    return str(vswhere), out
+            except Exception:
+                pass
+    return None, ""
+
+
+def find_emscripten(search_path: Optional[str] = None) -> Optional[str]:
+    """Locate emcc: on PATH (Homebrew, distro packages), in an emsdk install ($EMSDK),
+    or in the repo-local emsdk that install_emsdk_portable() puts in .emsdk/."""
+    emcc = shutil.which("emcc", path=search_path)
+    if emcc:
+        return emcc
+    roots = [Path(e) for e in [os.environ.get("EMSDK")] if e] + [EMSDK_PORTABLE_DIR]
+    # Windows emsdk ships emcc.exe (Emscripten 4+) or emcc.bat (older releases).
+    names = ("emcc.exe", "emcc.bat") if IS_WINDOWS else ("emcc",)
+    for root in roots:
+        for name in names:
+            cand = root / "upstream" / "emscripten" / name
+            if cand.is_file():
+                return str(cand)
+    return None
+
+
+def detect_linux_pkg_manager() -> Optional[str]:
+    if not IS_LINUX:
+        return None
+    for mgr in ("apt-get", "dnf", "pacman"):
+        if shutil.which(mgr):
+            return mgr
+    return None
+
+
+def build_child_env() -> dict[str, str]:
+    env = os.environ.copy()
+    extra_paths: list[str] = []
+    if RENODE_PORTABLE_DIR.exists():
+        extra_paths.append(str(RENODE_PORTABLE_DIR))
+        if (RENODE_PORTABLE_DIR / "bin").exists():
+            extra_paths.append(str(RENODE_PORTABLE_DIR / "bin"))
+    if IS_MACOS:
+        prefix = find_brew_prefix()
+        if prefix:
+            extra_paths.append(str(Path(prefix) / "bin"))
+    if IS_WINDOWS:
+        openocd_bin = OPENOCD_PORTABLE_DIR / "bin"
+        if openocd_bin.is_dir():
+            extra_paths.append(str(openocd_bin))
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            wg_links = Path(local) / "Microsoft/WinGet/Links"
+            if wg_links.is_dir():
+                extra_paths.append(str(wg_links))
+        for reg_dir in get_windows_registry_path():
+            extra_paths.append(reg_dir)
+    arm_gcc, _ = find_arm_toolchain()
+    if arm_gcc:
+        extra_paths.append(str(Path(arm_gcc).parent))
+    dox_p = find_doxygen()
+    if dox_p:
+        extra_paths.append(str(Path(dox_p).parent))
+    dot_p = find_graphviz_dot()
+    if dot_p:
+        extra_paths.append(str(Path(dot_p).parent))
+    for llvm_tool in ("clang-tidy", "clang-format"):
+        lt_p = find_llvm_tool(llvm_tool)
+        if lt_p:
+            extra_paths.append(str(Path(lt_p).parent))
+    if extra_paths:
+        sep = os.pathsep
+        existing = env.get("PATH", "")
+        existing_lower = {p.lower() for p in existing.split(sep) if p}
+        deduped: list[str] = []
+        for p in extra_paths:
+            if p and p.lower() not in existing_lower:
+                existing_lower.add(p.lower())
+                deduped.append(p)
+        if deduped:
+            env["PATH"] = sep.join(deduped) + (sep + existing if existing else "")
+    return env
+
+
+def run_cmd_live(cmd: list[str], cwd: Optional[Path] = None, env: Optional[dict[str, str]] = None) -> int:
+    print(c_dim(f"  $ {' '.join(cmd)}"))
+    return subprocess.run(cmd, cwd=cwd or REPO_ROOT, env=env).returncode
+
+
+def download_file(url: str, dst: Path, label: str) -> None:
+    print(f"  Downloading {c_bold(label)}...")
+    print(f"  {c_dim(url)}")
+
+    def reporthook(blocks: int, block_size: int, total_size: int) -> None:
+        if total_size > 0:
+            done = min(blocks * block_size, total_size)
+            pct = int(done * 100 / total_size)
+            sys.stdout.write(f"\r  Progress: {pct:3d}% ({done / (1024*1024):.1f} / {total_size / (1024*1024):.1f} MB)")
+            sys.stdout.flush()
+
+    urllib.request.urlretrieve(url, dst, reporthook=reporthook)
+    print()
+
+
+def install_renode_portable() -> bool:
+    if IS_LINUX:
+        asset = (
+            f"renode-{RENODE_VERSION}.linux-arm64-portable.tar.gz"
+            if ARCH in ("aarch64", "arm64")
+            else f"renode-{RENODE_VERSION}.linux-portable.tar.gz"
+        )
+        url = f"https://github.com/renode/renode/releases/download/v{RENODE_VERSION}/{asset}"
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / asset
+            download_file(url, archive, asset)
+            if RENODE_PORTABLE_DIR.exists():
+                shutil.rmtree(RENODE_PORTABLE_DIR)
+            RENODE_PORTABLE_DIR.mkdir(parents=True, exist_ok=True)
+            print(f"  Extracting into {RENODE_PORTABLE_DIR}...")
+            with tarfile.open(archive, "r:gz") as tf:
+                for m in tf.getmembers():
+                    parts = Path(m.name).parts
+                    if len(parts) <= 1:
+                        continue
+                    m.name = str(Path(*parts[1:]))
+                    tf.extract(m, RENODE_PORTABLE_DIR)
+        renode_bin = RENODE_PORTABLE_DIR / "renode"
+        if renode_bin.exists():
+            renode_bin.chmod(renode_bin.stat().st_mode | 0o111)
+            print(c_green(f"  Installed portable Renode to {renode_bin}"))
+            return True
+        return False
+
+    if IS_WINDOWS:
+        asset = f"renode-{RENODE_VERSION}.windows-portable.zip"
+        url = f"https://github.com/renode/renode/releases/download/v{RENODE_VERSION}/{asset}"
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / asset
+            download_file(url, archive, asset)
+            if RENODE_PORTABLE_DIR.exists():
+                shutil.rmtree(RENODE_PORTABLE_DIR)
+            RENODE_PORTABLE_DIR.mkdir(parents=True, exist_ok=True)
+            print(f"  Extracting into {RENODE_PORTABLE_DIR}...")
+            with zipfile.ZipFile(archive, "r") as zf:
+                zf.extractall(RENODE_PORTABLE_DIR)
+            children = list(RENODE_PORTABLE_DIR.iterdir())
+            if len(children) == 1 and children[0].is_dir():
+                nested = children[0]
+                for item in nested.iterdir():
+                    shutil.move(str(item), str(RENODE_PORTABLE_DIR / item.name))
+                nested.rmdir()
+        print(c_green(f"  Installed portable Renode to {RENODE_PORTABLE_DIR}"))
+        return True
+
+    if IS_MACOS:
+        if ARCH in ("arm64", "aarch64"):
+            asset = f"renode-{RENODE_VERSION}.osx-arm64-portable.dmg"
+            url = f"https://github.com/renode/renode/releases/download/v{RENODE_VERSION}/{asset}"
+            with tempfile.TemporaryDirectory() as tmp:
+                dmg = Path(tmp) / asset
+                mount_pt = Path(tmp) / "mnt"
+                mount_pt.mkdir()
+                download_file(url, dmg, asset)
+                print("  Mounting DMG and copying Renode.app to /Applications...")
+                subprocess.run(["hdiutil", "attach", str(dmg), "-mountpoint", str(mount_pt), "-nobrowse", "-quiet"], check=True)
+                try:
+                    src_app = mount_pt / "Renode.app"
+                    dst_app = Path("/Applications/Renode.app")
+                    if src_app.exists():
+                        if dst_app.exists():
+                            shutil.rmtree(dst_app)
+                        shutil.copytree(src_app, dst_app, symlinks=True)
+                        print(c_green("  Installed /Applications/Renode.app"))
+                        return True
+                finally:
+                    subprocess.run(["hdiutil", "detach", str(mount_pt), "-quiet"], check=False)
+        brew = shutil.which("brew")
+        if brew:
+            subprocess.run([brew, "install", "--cask", "renode"], check=False)
+            return find_renode() is not None
+    return False
+
+
+def install_openocd_portable_windows() -> bool:
+    """Download and extract xPack OpenOCD into .openocd-portable/ on Windows."""
+    if not IS_WINDOWS:
+        return False
+    asset = f"xpack-openocd-{OPENOCD_VERSION}-win32-x64.zip"
+    url = f"https://github.com/xpack-dev-tools/openocd-xpack/releases/download/v{OPENOCD_VERSION}/{asset}"
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / asset
+        try:
+            download_file(url, archive, asset)
+        except Exception as exc:
+            print(c_red(f"  Failed to download {asset}: {exc}"))
+            return False
+        if OPENOCD_PORTABLE_DIR.exists():
+            shutil.rmtree(OPENOCD_PORTABLE_DIR)
+        OPENOCD_PORTABLE_DIR.mkdir(parents=True, exist_ok=True)
+        print(f"  Extracting into {OPENOCD_PORTABLE_DIR}...")
+        with zipfile.ZipFile(archive, "r") as zf:
+            zf.extractall(OPENOCD_PORTABLE_DIR)
+        children = list(OPENOCD_PORTABLE_DIR.iterdir())
+        if len(children) == 1 and children[0].is_dir():
+            nested = children[0]
+            for item in nested.iterdir():
+                shutil.move(str(item), str(OPENOCD_PORTABLE_DIR / item.name))
+            nested.rmdir()
+    exe = OPENOCD_PORTABLE_DIR / "bin/openocd.exe"
+    if exe.is_file():
+        print(c_green(f"  Installed portable OpenOCD {OPENOCD_VERSION} to {exe}"))
+        return True
+    print(c_red(f"  Extracted {asset}, but bin/openocd.exe was not found under {OPENOCD_PORTABLE_DIR}"))
+    return False
+
+
+def install_emsdk_portable() -> bool:
+    """Install Emscripten (EMSDK_VERSION) with emsdk into .emsdk/, as CI does.
+
+    The product's CMake and find_emscripten() both look there,
+    so no EMSDK variable or `emsdk_env` is needed afterwards.
+    """
+    git = shutil.which("git")
+    if not git:
+        print(c_red("  Emscripten: git is needed to fetch emsdk; install Git and run again."))
+        return False
+    if (EMSDK_PORTABLE_DIR / ".git").is_dir():
+        run_cmd_live([git, "pull", "--ff-only"], cwd=EMSDK_PORTABLE_DIR)
+    else:
+        if EMSDK_PORTABLE_DIR.exists():
+            shutil.rmtree(EMSDK_PORTABLE_DIR)
+        rc = run_cmd_live([git, "clone", "--depth", "1",
+                           "https://github.com/emscripten-core/emsdk.git", str(EMSDK_PORTABLE_DIR)])
+        if rc != 0:
+            print(c_red("  Emscripten: cloning emsdk failed."))
+            return False
+    if IS_WINDOWS:
+        emsdk = [os.environ.get("COMSPEC", "cmd.exe"), "/c", str(EMSDK_PORTABLE_DIR / "emsdk.bat")]
+    else:
+        emsdk = [str(EMSDK_PORTABLE_DIR / "emsdk")]
+    for step in ("install", "activate"):
+        rc = run_cmd_live([*emsdk, step, EMSDK_VERSION], cwd=EMSDK_PORTABLE_DIR)
+        if rc != 0:
+            print(c_red(f"  Emscripten: `emsdk {step} {EMSDK_VERSION}` failed (exit {rc})."))
+            return False
+    emcc = find_emscripten()
+    if emcc:
+        print(c_green(f"  Installed Emscripten {EMSDK_VERSION} to {EMSDK_PORTABLE_DIR}"))
+        return True
+    print(c_red(f"  emsdk finished, but emcc was not found under {EMSDK_PORTABLE_DIR}"))
+    return False
+
+
+def find_free_tcp_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def wait_tcp(host: str, port: int, timeout_s: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection((host, port), timeout=0.25):
+                return True
+        except OSError:
+            time.sleep(0.08)
+    return False
+
+
+def list_serial_ports() -> list[str]:
+    if IS_MACOS:
+        return sorted(glob.glob("/dev/cu.usb*") + glob.glob("/dev/cu.SLAB*") + glob.glob("/dev/cu.wch*"))
+    if IS_LINUX:
+        return sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))
+    if IS_WINDOWS:
+        return [f"COM{i}" for i in range(1, 13)]
+    return []
+
+
+class PosixPtyBridge:
+    """Pure-Python bidirectional POSIX PTY pair (no external `socat` required)."""
+
+    def __init__(self) -> None:
+        if IS_WINDOWS:
+            raise RuntimeError("POSIX PTY bridge is only supported on macOS and Linux.")
+        import pty
+        import termios
+        import tty
+
+        self.master_a, self.slave_a = pty.openpty()
+        self.master_b, self.slave_b = pty.openpty()
+        for fd in (self.slave_a, self.slave_b):
+            tty.setraw(fd, termios.TCSANOW)
+        self.path_a = os.ttyname(self.slave_a)
+        self.path_b = os.ttyname(self.slave_b)
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._pump, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def _pump(self) -> None:
+        import select
+        while not self._stop.is_set():
+            try:
+                r, _, _ = select.select([self.master_a, self.master_b], [], [], 0.05)
+            except OSError:
+                break
+            for fd in r:
+                try:
+                    data = os.read(fd, 4096)
+                except OSError:
+                    continue
+                if not data:
+                    continue
+                dst = self.master_b if fd == self.master_a else self.master_a
+                try:
+                    os.write(dst, data)
+                except OSError:
+                    pass
+
+    def close(self) -> None:
+        self._stop.set()
+        if self._thread.is_alive():
+            self._thread.join(timeout=1.0)
+        for fd in (self.master_a, self.slave_a, self.master_b, self.slave_b):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
+def find_built_binary(preset: str, rel_dir: str, name: str) -> Optional[Path]:
+    base = REPO_ROOT / "build" / preset / rel_dir
+    exe_names = [f"{name}.exe", name] if IS_WINDOWS else [name]
+    for d in (base, base / "Debug", base / "Release", base / "RelWithDebInfo"):
+        for en in exe_names:
+            cand = d / en
+            if cand.is_file():
+                return cand
+    return None
+
+
+def configure_and_build_preset(preset: str) -> bool:
+    print(f"\n{c_cyan('--- Building CMake Preset: ' + preset + ' ---')}")
+    env = build_child_env()
+    cfg_cmd = ["cmake", "--preset", preset]
+
+    if preset.startswith("host-") and IS_MACOS:
+        prefix = find_brew_prefix()
+        if prefix:
+            cfg_cmd.append(f"-DCMAKE_PREFIX_PATH={prefix}")
+
+    if preset == "web" and IS_WINDOWS:
+        # CMake defaults to Visual Studio on Windows, which ignores the
+        # Emscripten toolchain and compiles with cl; Emscripten needs Ninja.
+        ninja = shutil.which("ninja", path=env.get("PATH"))
+        if not ninja:
+            print(c_red("  The web preset needs Ninja on Windows (winget install Ninja-build.Ninja)."))
+            return False
+        cache = REPO_ROOT / "build" / "web" / "CMakeCache.txt"
+        if cache.is_file() and "CMAKE_GENERATOR:INTERNAL=Ninja\n" not in cache.read_text(errors="replace"):
+            shutil.rmtree(cache.parent)  # configured earlier with another generator
+        cfg_cmd += ["-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={ninja}"]
+
+    if run_cmd_live(cfg_cmd, env=env) != 0:
+        print(c_red(f"  Configure failed for {preset}"))
+        return False
+
+    if run_cmd_live(["cmake", "--build", "--preset", preset, "--parallel"], env=env) != 0:
+        print(c_red(f"  Build failed for {preset}"))
+        return False
+
+    print(c_green(f"  Successfully built {preset}!"))
+    return True
+
+
+def print_prereq_table(statuses: list[PrereqStatus]) -> None:
+    print()
+    print(f"  {'STATUS':<8} {'PREREQUISITE':<40} {'DETAILS'}")
+    print(f"  {'-'*6:<8} {'-'*38:<40} {'-'*36}")
+    for s in statuses:
+        if s.found:
+            badge = c_green("[OK]  ")
+        elif s.category == "optional":
+            badge = c_yellow("[OPT] ")
+        else:
+            badge = c_red("[MISS]")
+        detail = s.version or s.path or s.note or "not installed"
+        if s.note and detail != s.note:
+            # Something was found but is not enough (or is worth a remark): say why.
+            detail = f"{detail} ({s.note})"
+        print(f"  {badge}   {s.name:<40} {c_dim(detail)}")

@@ -26,7 +26,10 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief A decoded frame; its `pPayload` points into the decoder's buffer. */
+/**
+ * @brief A decoded frame; its `pPayload` points into the decoder's buffer.
+ * @since boot_protocol 1.0.0
+ */
 typedef struct embrBootFrame
 {
     /** @brief Type (a command, with #EMBR_BOOT_RESPONSE_BIT for responses). */
@@ -41,13 +44,13 @@ typedef struct embrBootFrame
     const uint8_t *pPayload;
 } embrBootFrame_t;
 
-/** @brief Called for each valid frame. */
+/** @brief Called for each valid frame. @since boot_protocol 1.0.0 */
 typedef void (*embrBootFrameHandler_t)(
     const embrBootFrame_t *pFrame,
     void                  *pUserData
 );
 
-/** @brief Streaming decoder state. */
+/** @brief Streaming decoder state. @since boot_protocol 1.0.0 */
 typedef struct embrBootDecoder
 {
     /** @brief Encoded bytes of the frame being received. */
@@ -70,6 +73,7 @@ typedef struct embrBootDecoder
  * @brief Encodes one frame into @p pOut, delimiter included.
  * @return False if @p payloadLen exceeds #EMBR_BOOT_MAX_PAYLOAD or @p outCap
  *         is too small.
+ * @since boot_protocol 1.0.0
  */
 bool embrBootFrameEncode(
     uint8_t        type,
@@ -81,10 +85,13 @@ bool embrBootFrameEncode(
     size_t        *pOutLen
 );
 
-/** @brief Resets @p pDecoder to an empty state. */
+/** @brief Resets @p pDecoder to an empty state. @since boot_protocol 1.0.0 */
 void embrBootDecoderInit(embrBootDecoder_t *pDecoder);
 
-/** @brief Feeds received bytes; calls @p handler for each valid frame. */
+/**
+ * @brief Feeds received bytes; calls @p handler for each valid frame.
+ * @since boot_protocol 1.0.0
+ */
 void embrBootDecoderFeed(
     embrBootDecoder_t     *pDecoder,
     const uint8_t         *pData,

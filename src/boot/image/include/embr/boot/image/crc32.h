@@ -23,7 +23,7 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief The CRC unit's reset value. */
+/** @brief The CRC unit's reset value. @since boot_image 1.0.0 */
 #define EMBR_BOOT_IMAGE_CRC32_INIT 0xFFFFFFFFUL
 
 /* ==== Public Function Declarations ======================================== */
@@ -32,11 +32,15 @@ extern "C"
  * @brief Continues @p crc over @p len bytes of @p pData, taken as 32-bit
  *        little-endian words. @p len must be a multiple of 4; a trailing
  *        partial word is ignored.
+ * @since boot_image 1.0.0
  */
 uint32_t
 embrBootImageCrc32Update(uint32_t crc, const uint8_t *pData, size_t len);
 
-/** @brief Continues @p crc over one 32-bit word, as the CRC unit does. */
+/**
+ * @brief Continues @p crc over one 32-bit word, as the CRC unit does.
+ * @since boot_image 1.0.0
+ */
 uint32_t embrBootImageCrc32Word(uint32_t crc, uint32_t word);
 
 #ifdef __cplusplus

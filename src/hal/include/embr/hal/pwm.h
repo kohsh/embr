@@ -29,12 +29,16 @@ extern "C"
 /**
  * @brief Opaque byte storage size for one concrete platform PWM channel
  *        instance.
+ * @since hal 1.0.0
  */
 #define EMBR_HAL_PWM_STORAGE_SIZE (256U)
 
 /* ==== Types =============================================================== */
 
-/** @brief Operations table for a single hardware PWM output channel. */
+/**
+ * @brief Operations table for a single hardware PWM output channel.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalPwmOps
 {
     /** Starts PWM waveform generation. */
@@ -43,7 +47,10 @@ typedef struct embrHalPwmOps
     void (*setCompare)(void *pCtx, uint32_t cmp);
 } embrHalPwmOps_t;
 
-/** @brief Bound PWM channel interface (vtable + backend context pointer). */
+/**
+ * @brief Bound PWM channel interface (vtable + backend context pointer).
+ * @since hal 1.0.0
+ */
 typedef struct embrHalPwm
 {
     /** Operations vtable. */
@@ -55,6 +62,7 @@ typedef struct embrHalPwm
 /**
  * @brief Caller-owned concrete PWM HAL object
  *        (portable interface + opaque storage).
+ * @since hal 1.0.0
  */
 typedef struct embrHalPwmObj
 {
@@ -64,7 +72,7 @@ typedef struct embrHalPwmObj
     alignas(8) uint8_t storage[EMBR_HAL_PWM_STORAGE_SIZE];
 } embrHalPwmObj_t;
 
-/** @brief Portable PWM output channel identifiers. */
+/** @brief Portable PWM output channel identifiers. @since hal 1.0.0 */
 typedef enum embrHalPwmChannel
 {
     EMBR_HAL_PWM_CH_1 = 0U,
@@ -73,7 +81,10 @@ typedef enum embrHalPwmChannel
     EMBR_HAL_PWM_CH_4,
 } embrHalPwmChannel_t;
 
-/** @brief Platform-neutral configuration for a timer PWM output channel. */
+/**
+ * @brief Platform-neutral configuration for a timer PWM output channel.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalPwmConfig
 {
     /** Hardware timer instance number (e.g. `2` for TIM2). */
@@ -89,10 +100,11 @@ typedef struct embrHalPwmConfig
 /**
  * @brief Factory initializing @p pObj in-place via the active
  *        `EMBR_HAL_BACKEND`.
+ * @since hal 1.0.0
  */
 bool embrHalPwmCreate(embrHalPwmObj_t *pObj, const embrHalPwmConfig_t *pCfg);
 
-/** @brief Starts PWM generation on a bound channel. */
+/** @brief Starts PWM generation on a bound channel. @since hal 1.0.0 */
 static inline bool
 embrHalPwmStart(
     const embrHalPwm_t *pPwm
@@ -105,7 +117,10 @@ embrHalPwmStart(
     return false;
 }
 
-/** @brief Sets the raw compare value on a bound PWM channel. */
+/**
+ * @brief Sets the raw compare value on a bound PWM channel.
+ * @since hal 1.0.0
+ */
 static inline void
 embrHalPwmSetCompare(
     const embrHalPwm_t *pPwm,

@@ -4,29 +4,35 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 0.1.0 - Unreleased
+## 1.0.0 - 2026-12-13
 
-The first release from this repository: Embr Boot and the codec, moved
-from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
+The first release: the firmware modules, Embr Boot, the Renode models, the
+panel simulator's engine and the Python tooling, moved from
+[vmx-deck](https://github.com/kohsh/vmx-deck) (Embr Boot and the codec with
+their history). Every module starts at 1.0.0, and every public symbol
+carries `@since`.
 
 | Module | Version |
 | :-- | :-- |
-| `codec` | 0.1.0 |
-| `os` | 0.1.0 |
-| `os_freertos` | 0.1.0 |
-| `hal` | 0.1.0 |
-| `hal_host` | 0.1.0 |
-| `hal_stm32f4` | 0.1.0 |
-| `drv_backlight`, `drv_encoder`, `drv_led`, `drv_serial_uart`, `drv_serial_usb`, `drv_st7789` | 0.1.0 |
-| `board_stm32f411ce_blackpill` | 0.1.0 |
-| `lite_stm32f4` | 0.1.0 |
-| `boot_image` | 0.1.0 |
-| `boot_protocol` | 0.1.0 |
-| `boot_contract` | 0.1.0 |
-| `boot_core` | 0.1.0 |
-| `boot_update` | 0.1.0 |
-| `boot_port_stm32f4` | 0.1.0 |
-| `boot_port_stm32f4_display` | 0.1.0 |
+| `codec` | 1.0.0 |
+| `os` | 1.0.0 |
+| `os_freertos` | 1.0.0 |
+| `hal` | 1.0.0 |
+| `hal_host` | 1.0.0 |
+| `hal_stm32f4` | 1.0.0 |
+| `drv_backlight`, `drv_encoder`, `drv_led`, `drv_serial_uart`, `drv_serial_usb`, `drv_st7789` | 1.0.0 |
+| `board_stm32f411ce_blackpill` | 1.0.0 |
+| `lite_stm32f4` | 1.0.0 |
+| `sim_panel` | 1.0.0 |
+| `sim_test_support` | 1.0.0 |
+| `boot_image` | 1.0.0 |
+| `boot_protocol` | 1.0.0 |
+| `boot_contract` | 1.0.0 |
+| `boot_core` | 1.0.0 |
+| `boot_update` | 1.0.0 |
+| `boot_bench` | 1.0.0 |
+| `boot_port_stm32f4` | 1.0.0 |
+| `boot_port_stm32f4_display` | 1.0.0 |
 
 ### Added
 
@@ -43,5 +49,18 @@ from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
 - **reference:** the reference board's BSP, a reference bootloader and the
   five test apps, with Renode models (STM32F4 flash, USB OTG_FS) and Embr
   Boot's end-to-end suite (`embr.py --run renode-boot`)
+- **versioning:** `@since` on every public symbol, and checks of the tags
+  against `REQUIRES`, of the API against the last release and of each
+  module against its oldest dependencies
+- **renode:** models of an ST7789 panel, quadrature knobs with switches
+  and a front panel bridge that streams the panel to a desktop simulator
+- **sim:** the panel simulator's engine (`sim_panel`: the bridge client,
+  its wire format and the emulated computer's command port) and test
+  helpers (`sim_test_support`); **boot:** the firmware bench
+  (`boot_bench`), updating an emulated board with faults injected
+- **python:** end-to-end helpers, the emulator launcher, tours, board
+  specs from C headers, Embr Boot's test packages, the build graph
+  engine, and the workbench (terminal UI, toolchain finders and
+  installers, and the recipe book `embr.py` now runs on)
 - Module versions with configure-time requirement checks and generated
   version headers

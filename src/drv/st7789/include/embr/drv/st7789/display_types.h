@@ -28,6 +28,7 @@ extern "C"
  * `LANDSCAPE` and `PORTRAIT` are the panel's natural landscape and portrait
  * scan directions. The `_INVERTED` variants rotate the image by 180 degrees
  * (e.g. for a panel mounted upside down).
+ * @since drv_st7789 1.0.0
  */
 typedef enum embrDrvDisplayOrientation
 {
@@ -37,7 +38,10 @@ typedef enum embrDrvDisplayOrientation
     EMBR_DRV_DISPLAY_ORIENTATION_LANDSCAPE_INVERTED = 4, /**< 270 degrees. */
 } embrDrvDisplayOrientation_t;
 
-/** @brief Pixel format of the frame data the caller flushes to the panel. */
+/**
+ * @brief Pixel format of the frame data the caller flushes to the panel.
+ * @since drv_st7789 1.0.0
+ */
 typedef enum embrDrvDisplayPixelFormat
 {
     EMBR_DRV_DISPLAY_PIXEL_FORMAT_RGB565 = 1, /**< 16 bits per pixel, 5-6-5. */

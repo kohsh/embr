@@ -18,7 +18,10 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief Initial accumulator seed for CRC-16/CCITT-FALSE. */
+/**
+ * @brief Initial accumulator seed for CRC-16/CCITT-FALSE.
+ * @since codec 1.0.0
+ */
 #define EMBR_CRC16_INIT ((uint16_t)0xFFFFU)
 
 /* ==== Public Function Declarations ======================================== */
@@ -30,6 +33,7 @@ extern "C"
  * @param pData Pointer to input bytes (no-op if NULL or @p len is 0).
  * @param len   Number of bytes to fold into @p crc.
  * @return Updated 16-bit CRC value.
+ * @since codec 1.0.0
  */
 uint16_t embrCrc16Update(uint16_t crc, const uint8_t *pData, size_t len);
 
@@ -40,6 +44,7 @@ uint16_t embrCrc16Update(uint16_t crc, const uint8_t *pData, size_t len);
  *              empty).
  * @param len   Number of input bytes.
  * @return Computed 16-bit CRC value.
+ * @since codec 1.0.0
  */
 uint16_t embrCrc16(const uint8_t *pData, size_t len);
 

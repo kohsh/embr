@@ -28,6 +28,7 @@ extern "C"
 /**
  * @brief Parameterized PLL and bus clock configuration using pure numeric
  *        dividers.
+ * @since hal 1.0.0
  */
 typedef struct embrHalClockConfig
 {
@@ -56,20 +57,31 @@ typedef struct embrHalClockConfig
 /**
  * @brief Performs base platform MCU initialization (flash prefetch, IRQ
  *        grouping, tick).
+ * @since hal 1.0.0
  */
 bool embrHalSystemInit(void);
 
-/** @brief Configures system oscillator, PLL, and bus clocks from @p pCfg. */
+/**
+ * @brief Configures system oscillator, PLL, and bus clocks from @p pCfg.
+ * @since hal 1.0.0
+ */
 bool embrHalSystemClockInit(const embrHalClockConfig_t *pCfg);
 
-/** @brief Returns millisecond uptime counter from the hardware tick timer. */
+/**
+ * @brief Returns millisecond uptime counter from the hardware tick timer.
+ * @since hal 1.0.0
+ */
 uint32_t embrHalSystemGetTickMs(void);
 
-/** @brief Blocking millisecond delay using the hardware tick timer. */
+/**
+ * @brief Blocking millisecond delay using the hardware tick timer.
+ * @since hal 1.0.0
+ */
 void embrHalSystemDelayMs(uint32_t ms);
 
 /**
  * @brief Disables interrupts and halts the CPU indefinitely (fatal error path).
+ * @since hal 1.0.0
  */
 void embrHalSystemHalt(void);
 

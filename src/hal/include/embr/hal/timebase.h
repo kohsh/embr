@@ -21,19 +21,25 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief Opaque byte storage size for one platform timebase HAL instance. */
+/**
+ * @brief Opaque byte storage size for one platform timebase HAL instance.
+ * @since hal 1.0.0
+ */
 #define EMBR_HAL_TIMEBASE_STORAGE_SIZE (256U)
 
 /* ==== Types =============================================================== */
 
-/** @brief Caller-owned concrete timebase HAL object. */
+/** @brief Caller-owned concrete timebase HAL object. @since hal 1.0.0 */
 typedef struct embrHalTimebaseObj
 {
     /** Backend-private state. */
     alignas(8) uint8_t storage[EMBR_HAL_TIMEBASE_STORAGE_SIZE];
 } embrHalTimebaseObj_t;
 
-/** @brief Platform-neutral configuration for the dedicated HAL tick timer. */
+/**
+ * @brief Platform-neutral configuration for the dedicated HAL tick timer.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalTimebaseConfig
 {
     /** Hardware timer instance number (e.g. `11` for TIM11). */
@@ -50,13 +56,17 @@ typedef struct embrHalTimebaseConfig
  * @param pObj Caller-owned opaque timebase storage (must remain valid for the
  *             lifetime of the firmware).
  * @param pCfg Timer selection and tick rate configuration (copied internally).
+ * @since hal 1.0.0
  */
 void embrHalTimebaseBind(
     embrHalTimebaseObj_t          *pObj,
     const embrHalTimebaseConfig_t *pCfg
 );
 
-/** @brief Handles the hardware timer update interrupt for @p pObj. */
+/**
+ * @brief Handles the hardware timer update interrupt for @p pObj.
+ * @since hal 1.0.0
+ */
 void embrHalTimebaseIrqHandler(embrHalTimebaseObj_t *pObj);
 
 #ifdef __cplusplus

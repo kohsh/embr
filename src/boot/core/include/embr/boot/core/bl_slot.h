@@ -24,7 +24,7 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief What the slot holds, as read now. */
+/** @brief What the slot holds, as read now. @since boot_core 1.0.0 */
 typedef struct embrBootSlot
 {
     /** @brief The header as read (magic included). */
@@ -45,23 +45,29 @@ typedef struct embrBootSlot
 
 /* ==== Public Function Declarations ======================================== */
 
-/** @brief Address of the body. */
+/** @brief Address of the body. @since boot_core 1.0.0 */
 uint32_t embrBootBodyAddress(const embrBootConfig_t *pConfig);
 
-/** @brief The largest body the slot holds. */
+/** @brief The largest body the slot holds. @since boot_core 1.0.0 */
 uint32_t embrBootMaxBodySize(const embrBootConfig_t *pConfig);
 
-/** @brief The limits uploads are checked against. */
+/** @brief The limits uploads are checked against. @since boot_core 1.0.0 */
 embrBootImageLimits_t embrBootLimits(const embrBootConfig_t *pConfig);
 
-/** @brief Reads the header and state words (not the body). */
+/**
+ * @brief Reads the header and state words (not the body).
+ * @since boot_core 1.0.0
+ */
 void embrBootSlotRead(
     const embrBootHal_t    *pHal,
     const embrBootConfig_t *pConfig,
     embrBootSlot_t         *pSlot
 );
 
-/** @brief Reads one state word at slot offset @p offset. */
+/**
+ * @brief Reads one state word at slot offset @p offset.
+ * @since boot_core 1.0.0
+ */
 uint32_t embrBootSlotReadWord(
     const embrBootHal_t    *pHal,
     const embrBootConfig_t *pConfig,
@@ -72,6 +78,7 @@ uint32_t embrBootSlotReadWord(
  * @brief Programs @p value at slot offset @p offset and reads it back. Also
  *        used to solidify a word that already reads its value.
  * @return False on a flash error or a read-back mismatch.
+ * @since boot_core 1.0.0
  */
 bool embrBootSlotProgramWord(
     const embrBootHal_t    *pHal,
@@ -80,7 +87,10 @@ bool embrBootSlotProgramWord(
     uint32_t                value
 );
 
-/** @brief True if the body's CRC matches the header's `body_crc`. */
+/**
+ * @brief True if the body's CRC matches the header's `body_crc`.
+ * @since boot_core 1.0.0
+ */
 bool embrBootSlotBodyCrcMatches(
     const embrBootHal_t    *pHal,
     const embrBootConfig_t *pConfig,
@@ -90,6 +100,7 @@ bool embrBootSlotBodyCrcMatches(
 /**
  * @brief The signature policy of a header: 0 signed by a known key,
  *        1 needs consent, or -1 a bad signature from a known key.
+ * @since boot_core 1.0.0
  */
 int embrBootSignaturePolicy(
     const embrBootConfig_t *pConfig,

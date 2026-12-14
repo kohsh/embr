@@ -22,7 +22,7 @@ Checks: >
   -readability-identifier-length,
   -readability-magic-numbers
 
-HeaderFilterRegex: '[\\/](src[\\/]boot[\\/](update|tool)|tests)[\\/]'
+HeaderFilterRegex: '[\\/](src[\\/]boot[\\/](update|tool|bench)|src[\\/]sim|tests)[\\/]'
 FormatStyle: file
 WarningsAsErrors: '*'
 

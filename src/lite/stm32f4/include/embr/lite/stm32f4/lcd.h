@@ -17,7 +17,9 @@
 /* ==== Public Function Declarations ======================================== */
 
 /** @brief Sets up the pins, SPI and DMA, resets and wakes the panel, and
- *         turns the backlight on (about 0.4 s). */
+ *         turns the backlight on (about 0.4 s).
+ * @since lite_stm32f4 1.0.0
+ */
 void embrLiteLcdInit(const embrLiteLcd_t *pLcd);
 
 /**
@@ -25,6 +27,7 @@ void embrLiteLcdInit(const embrLiteLcd_t *pLcd);
  *        the wire) to the window (x0, y0)-(x1, y1); returns at once while
  *        the DMA runs. @p pPixels must stay untouched until
  *        embrLiteLcdWait().
+ * @since lite_stm32f4 1.0.0
  */
 void embrLiteLcdWrite(
     uint16_t  x0,
@@ -35,8 +38,11 @@ void embrLiteLcdWrite(
     uint32_t  count
 );
 
-/** @brief Waits for the last embrLiteLcdWrite() to leave the SPI. */
+/**
+ * @brief Waits for the last embrLiteLcdWrite() to leave the SPI.
+ * @since lite_stm32f4 1.0.0
+ */
 void embrLiteLcdWait(void);
 
-/** @brief Waits, then turns the backlight off. */
+/** @brief Waits, then turns the backlight off. @since lite_stm32f4 1.0.0 */
 void embrLiteLcdOff(void);

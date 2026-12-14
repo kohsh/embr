@@ -25,7 +25,10 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief Static configuration passed to `embrDrvBacklightInit()`. */
+/**
+ * @brief Static configuration passed to `embrDrvBacklightInit()`.
+ * @since drv_backlight 1.0.0
+ */
 typedef struct embrDrvBacklightConfig
 {
     /** @brief Hardware PWM config (used when `pwm.pOps == NULL`). */
@@ -40,7 +43,10 @@ typedef struct embrDrvBacklightConfig
     bool bActiveLow;
 } embrDrvBacklightConfig_t;
 
-/** @brief Per-instance backlight device owning its PWM HAL object. */
+/**
+ * @brief Per-instance backlight device owning its PWM HAL object.
+ * @since drv_backlight 1.0.0
+ */
 typedef struct embrDrvBacklightDev
 {
     /** @brief Owned PWM HAL object. */
@@ -64,6 +70,7 @@ typedef struct embrDrvBacklightDev
  * @param pCfg Configuration binding PWM HAL handle, scale, polarity, and
  *             initial brightness.
  * @return true on success.
+ * @since drv_backlight 1.0.0
  */
 bool embrDrvBacklightInit(
     embrDrvBacklightDev_t          *pDev,
@@ -75,6 +82,7 @@ bool embrDrvBacklightInit(
  *        to 100).
  * @param pDev    Backlight device instance pointer.
  * @param percent Desired brightness percentage.
+ * @since drv_backlight 1.0.0
  */
 void embrDrvBacklightSet(embrDrvBacklightDev_t *pDev, uint8_t percent);
 
@@ -82,6 +90,7 @@ void embrDrvBacklightSet(embrDrvBacklightDev_t *pDev, uint8_t percent);
  * @brief Returns the last applied brightness percentage [0..100].
  * @param pDev Backlight device instance pointer.
  * @return Current brightness percentage, or 0 if @p pDev is NULL.
+ * @since drv_backlight 1.0.0
  */
 uint8_t embrDrvBacklightGet(const embrDrvBacklightDev_t *pDev);
 

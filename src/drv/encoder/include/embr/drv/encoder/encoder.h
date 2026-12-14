@@ -31,19 +31,25 @@ extern "C"
 /**
  * @brief Default quadrature counts per mechanical detent (4 for full-cycle EC11
  *        encoders).
+ * @since drv_encoder 1.0.0
  */
 #define EMBR_DRV_ENCODER_DEFAULT_COUNTS_PER_DETENT (4)
 
 /**
  * @brief Default pushbutton debounce duration and long-press threshold in
  *        milliseconds.
+ * @since drv_encoder 1.0.0
  */
-#define EMBR_DRV_ENCODER_BTN_DEFAULT_DEBOUNCE_MS   (20U)
+#define EMBR_DRV_ENCODER_BTN_DEFAULT_DEBOUNCE_MS (20U)
+/** @since drv_encoder 1.0.0 */
 #define EMBR_DRV_ENCODER_BTN_DEFAULT_LONG_PRESS_MS (700U)
 
 /* ==== Types =============================================================== */
 
-/** @brief Hardware-level events emitted by a rotary encoder switch. */
+/**
+ * @brief Hardware-level events emitted by a rotary encoder switch.
+ * @since drv_encoder 1.0.0
+ */
 typedef enum embrDrvEncoderEventKind
 {
     /** @brief No event. */
@@ -56,7 +62,10 @@ typedef enum embrDrvEncoderEventKind
     EMBR_DRV_ENCODER_EVENT_LONG_PRESS,
 } embrDrvEncoderEventKind_t;
 
-/** @brief Single event produced by `embrDrvEncoderPoll()`. */
+/**
+ * @brief Single event produced by `embrDrvEncoderPoll()`.
+ * @since drv_encoder 1.0.0
+ */
 typedef struct embrDrvEncoderEvent
 {
     /** @brief Event kind. */
@@ -65,7 +74,10 @@ typedef struct embrDrvEncoderEvent
     int16_t delta;
 } embrDrvEncoderEvent_t;
 
-/** @brief Configuration for a single rotary encoder + pushbutton instance. */
+/**
+ * @brief Configuration for a single rotary encoder + pushbutton instance.
+ * @since drv_encoder 1.0.0
+ */
 typedef struct embrDrvEncoderConfig
 {
     /** @brief Hardware timer config (used when `timer.pOps == NULL`). */
@@ -91,6 +103,7 @@ typedef struct embrDrvEncoderConfig
 /**
  * @brief Per-instance rotary encoder + debounced button device owning its HAL
  *        objects.
+ * @since drv_encoder 1.0.0
  */
 typedef struct embrDrvEncoderDev
 {
@@ -123,6 +136,7 @@ typedef struct embrDrvEncoderDev
  * @param pDev Encoder device instance pointer.
  * @param pCfg Encoder HAL bindings and behavior configuration.
  * @return true on success.
+ * @since drv_encoder 1.0.0
  */
 bool embrDrvEncoderInit(
     embrDrvEncoderDev_t          *pDev,
@@ -138,6 +152,7 @@ bool embrDrvEncoderInit(
  * @param pOutEvents Destination event array.
  * @param maxEvents  Capacity of @p pOutEvents.
  * @return Number of events written to @p pOutEvents.
+ * @since drv_encoder 1.0.0
  */
 size_t embrDrvEncoderPoll(
     embrDrvEncoderDev_t   *pDev,

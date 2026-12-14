@@ -19,12 +19,12 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief Info block magic, `"EMBL"`. */
+/** @brief Info block magic, `"EMBL"`. @since boot_contract 1.0.0 */
 #define EMBR_BOOT_INFO_BLOCK_MAGIC 0x4C424D45UL
 
 /* ==== Types =============================================================== */
 
-/** @brief The info block (32 bytes). */
+/** @brief The info block (32 bytes). @since boot_contract 1.0.0 */
 typedef struct embrBootInfoBlock
 {
     /** @brief #EMBR_BOOT_INFO_BLOCK_MAGIC. */
@@ -45,10 +45,16 @@ typedef struct embrBootInfoBlock
 
 /* ==== Public Function Declarations ======================================== */
 
-/** @brief True if @p pBlock has its magic and a matching CRC. */
+/**
+ * @brief True if @p pBlock has its magic and a matching CRC.
+ * @since boot_contract 1.0.0
+ */
 bool embrBootInfoBlockIsValid(const embrBootInfoBlock_t *pBlock);
 
-/** @brief Computes the CRC a block with these fields must carry. */
+/**
+ * @brief Computes the CRC a block with these fields must carry.
+ * @since boot_contract 1.0.0
+ */
 uint32_t embrBootInfoBlockComputeCrc(const embrBootInfoBlock_t *pBlock);
 
 #ifdef __cplusplus

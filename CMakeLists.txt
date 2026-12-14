@@ -21,6 +21,7 @@ else()
 endif()
 option(EMBR_WITH_BOOT "Embr Boot: the bootloader's modules, Monocypher and the update tools" ${_embr_top_level})
 option(EMBR_BUILD_TESTS "Every module's unit tests" ${_embr_top_level})
+option(EMBR_SKIP_REQUIRES "Skip the REQUIRES checks (python/embr/versioning/min_builds.py only)" OFF)
 
 # Backends. A consumer sets them before it fetches Embr; for firmware it also
 # includes cmake/EmbrFirmwareTarget.cmake before its own project() (see
@@ -66,7 +67,7 @@ endif()
 
 project(
   embr
-  VERSION 0.1.0
+  VERSION 1.0.0
   DESCRIPTION "Embedded reuse: firmware modules and their host tooling"
   HOMEPAGE_URL "https://github.com/kohsh/embr"
   LANGUAGES ${_embr_languages}

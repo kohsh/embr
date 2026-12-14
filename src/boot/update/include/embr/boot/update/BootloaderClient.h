@@ -28,21 +28,24 @@
 namespace embr::boot
 {
 
-/** @brief No response came after every retry. */
+/** @brief No response came after every retry. @since boot_update 1.0.0 */
 class ResponseTimeout : public std::runtime_error
 {
   public:
     using std::runtime_error::runtime_error;
 };
 
-/** @brief A response that doesn't parse (too short for its command). */
+/**
+ * @brief A response that doesn't parse (too short for its command).
+ * @since boot_update 1.0.0
+ */
 class BadResponse : public std::runtime_error
 {
   public:
     using std::runtime_error::runtime_error;
 };
 
-/** @brief `GET_INFO`'s answer. */
+/** @brief `GET_INFO`'s answer. @since boot_update 1.0.0 */
 struct BootloaderInfo
 {
     embrBootInfo_t prefix{};
@@ -57,7 +60,7 @@ struct BootloaderInfo
     uint32_t resetCause = 0;
 };
 
-/** @brief `STATUS`'s answer. */
+/** @brief `STATUS`'s answer. @since boot_update 1.0.0 */
 struct BootloaderStatus
 {
     embrBootState_t     state     = EMBR_BOOT_STATE_IDLE;
@@ -68,7 +71,7 @@ struct BootloaderStatus
     embrBootStatus_t lastError = EMBR_BOOT_OK;
 };
 
-/** @brief A status plus a command's extra value. */
+/** @brief A status plus a command's extra value. @since boot_update 1.0.0 */
 template <typename T> struct Reply
 {
     embrBootStatus_t status = EMBR_BOOT_OK;
@@ -80,7 +83,7 @@ template <typename T> struct Reply
     }
 };
 
-/** @brief Timeouts and retries. */
+/** @brief Timeouts and retries. @since boot_update 1.0.0 */
 struct ClientOptions
 {
     /** @brief How long to wait for a response. */
@@ -91,7 +94,7 @@ struct ClientOptions
     int attempts = 5;
 };
 
-/** @brief Typed requests to one bootloader. */
+/** @brief Typed requests to one bootloader. @since boot_update 1.0.0 */
 class BootloaderClient
 {
   public:

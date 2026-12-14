@@ -20,6 +20,17 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+ROOTS: tuple[str, ...] = ("src", "reference", "tests")
+PROJECT = "Embr"
+
+
+def configure(repo_root: Path, roots: tuple[str, ...], project: str) -> None:
+    """For a product's own wrapper: format @p roots of @p repo_root (its
+    .clang-format and .clang-format-ignore) instead of Embr's."""
+    global REPO_ROOT, ROOTS, PROJECT
+    REPO_ROOT = repo_root
+    ROOTS = roots
+    PROJECT = project
 IS_MACOS = platform.system() == "Darwin"
 IS_WINDOWS = platform.system() == "Windows"
 
@@ -120,7 +131,7 @@ def collect_project_files(explicit: list[str]) -> list[Path]:
         return files
 
     files = []
-    for root_name in ("src", "reference", "tests"):
+    for root_name in ROOTS:
         root_dir = REPO_ROOT / root_name
         if not root_dir.is_dir():
             continue
@@ -271,7 +282,7 @@ def format_text(cf_bin: str, text: str, assume_filename: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Format or check Embr C/C++ files."
+        description=f"Format or check {PROJECT} C/C++ files."
     )
     parser.add_argument(
         "--check",

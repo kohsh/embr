@@ -27,7 +27,7 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief What the platform should do next. */
+/** @brief What the platform should do next. @since boot_core 1.0.0 */
 typedef enum embrBootBootAction
 {
     /** @brief Jump to the app (embrBootBootResult_t::stackPointer and ::entry). */
@@ -36,7 +36,7 @@ typedef enum embrBootBootAction
     EMBR_BOOT_BOOT_UPDATE_MODE = 1,
 } embrBootBootAction_t;
 
-/** @brief The boot decision. */
+/** @brief The boot decision. @since boot_core 1.0.0 */
 typedef struct embrBootBootResult
 {
     embrBootBootAction_t action;
@@ -61,12 +61,14 @@ typedef struct embrBootBootResult
 /**
  * @brief Prepares the mailbox for this boot: an invalid one is replaced by an
  *        empty one, and @p resetCause (`EMBR_BOOT_RESET_*`) is recorded.
+ * @since boot_core 1.0.0
  */
 void embrBootMailboxOnReset(embrBootMailbox_t *pMailbox, uint32_t resetCause);
 
 /**
  * @brief True if the update button is down now and stays down for the
  *        configured hold time (refreshing the watchdog while it waits).
+ * @since boot_core 1.0.0
  */
 bool
 embrBootButtonHeld(const embrBootHal_t *pHal, const embrBootConfig_t *pConfig);
@@ -74,6 +76,7 @@ embrBootButtonHeld(const embrBootHal_t *pHal, const embrBootConfig_t *pConfig);
 /**
  * @brief Decides this boot. @p pMailbox must have been prepared by
  *        embrBootMailboxOnReset(); it is updated and sealed.
+ * @since boot_core 1.0.0
  */
 void embrBootBoot(
     const embrBootHal_t    *pHal,

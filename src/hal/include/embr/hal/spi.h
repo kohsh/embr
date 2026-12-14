@@ -29,6 +29,7 @@ extern "C"
 /**
  * @brief Opaque byte storage size for one concrete platform SPI + TX DMA
  *        instance.
+ * @since hal 1.0.0
  */
 #define EMBR_HAL_SPI_STORAGE_SIZE (320U)
 
@@ -36,10 +37,14 @@ extern "C"
 
 /**
  * @brief Callback invoked in ISR context when an SPI DMA TX transfer completes.
+ * @since hal 1.0.0
  */
 typedef void (*embrHalSpiTxCpltFn_t)(void *pCtx);
 
-/** @brief Operations table for an 8-bit SPI master transmitter. */
+/**
+ * @brief Operations table for an 8-bit SPI master transmitter.
+ * @since hal 1.0.0
+ */
 typedef struct embrHalSpiOps
 {
     bool (*transmit)(
@@ -51,7 +56,10 @@ typedef struct embrHalSpiOps
     bool (*transmitDma)(void *pCtx, const uint8_t *pData, uint16_t len);
 } embrHalSpiOps_t;
 
-/** @brief Bound SPI bus interface (vtable + backend context pointer). */
+/**
+ * @brief Bound SPI bus interface (vtable + backend context pointer).
+ * @since hal 1.0.0
+ */
 typedef struct embrHalSpi
 {
     /** Operations vtable. */
@@ -63,6 +71,7 @@ typedef struct embrHalSpi
 /**
  * @brief Caller-owned concrete SPI + TX DMA HAL object
  *        (interface + opaque storage).
+ * @since hal 1.0.0
  */
 typedef struct embrHalSpiObj
 {
@@ -72,7 +81,7 @@ typedef struct embrHalSpiObj
     alignas(8) uint8_t storage[EMBR_HAL_SPI_STORAGE_SIZE];
 } embrHalSpiObj_t;
 
-/** @brief Portable SPI bus instance identifiers. */
+/** @brief Portable SPI bus instance identifiers. @since hal 1.0.0 */
 typedef enum embrHalSpiId
 {
     EMBR_HAL_SPI_1 = 0U,
@@ -80,7 +89,7 @@ typedef enum embrHalSpiId
     EMBR_HAL_SPI_3,
 } embrHalSpiId_t;
 
-/** @brief Portable SPI clock divider prescaler options. */
+/** @brief Portable SPI clock divider prescaler options. @since hal 1.0.0 */
 typedef enum embrHalSpiPrescaler
 {
     EMBR_HAL_SPI_PRESCALER_2 = 0U,
@@ -96,6 +105,7 @@ typedef enum embrHalSpiPrescaler
 /**
  * @brief Portable SPI DMA stream binding descriptor
  *        (`bEnabled == false` disables DMA).
+ * @since hal 1.0.0
  */
 typedef struct embrHalSpiDmaConfig
 {
@@ -113,6 +123,7 @@ typedef struct embrHalSpiDmaConfig
 /**
  * @brief Platform-neutral configuration for an SPI master + optional TX DMA
  *        stream.
+ * @since hal 1.0.0
  */
 typedef struct embrHalSpiConfig
 {
@@ -130,16 +141,26 @@ typedef struct embrHalSpiConfig
 /**
  * @brief Factory initializing @p pObj in-place via the active
  *        `EMBR_HAL_BACKEND`.
+ * @since hal 1.0.0
  */
 bool embrHalSpiCreate(embrHalSpiObj_t *pObj, const embrHalSpiConfig_t *pCfg);
 
-/** @brief Dispatches the TX DMA stream interrupt for @p pObj. */
+/**
+ * @brief Dispatches the TX DMA stream interrupt for @p pObj.
+ * @since hal 1.0.0
+ */
 void embrHalSpiDmaTxIrqHandler(embrHalSpiObj_t *pObj);
 
-/** @brief Dispatches the SPI peripheral interrupt for @p pObj. */
+/**
+ * @brief Dispatches the SPI peripheral interrupt for @p pObj.
+ * @since hal 1.0.0
+ */
 void embrHalSpiIrqHandler(embrHalSpiObj_t *pObj);
 
-/** @brief Performs a blocking SPI transmit on a bound SPI bus. */
+/**
+ * @brief Performs a blocking SPI transmit on a bound SPI bus.
+ * @since hal 1.0.0
+ */
 static inline bool
 embrHalSpiTransmit(
     const embrHalSpi_t *pSpi,
@@ -158,6 +179,7 @@ embrHalSpiTransmit(
 /**
  * @brief Starts an asynchronous DMA SPI transmit (returns false if unavailable
  *        or busy).
+ * @since hal 1.0.0
  */
 static inline bool
 embrHalSpiTransmitDma(

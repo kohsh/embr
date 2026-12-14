@@ -22,7 +22,10 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief A status screen: shows @p pView (see #embrBootHal_t::display). */
+/**
+ * @brief A status screen: shows @p pView (see #embrBootHal_t::display).
+ * @since boot_port_stm32f4 1.0.0
+ */
 typedef void (*embrBootPortDisplayFn_t)(
     void                 *pCtx,
     const embrBootView_t *pView
@@ -34,6 +37,7 @@ typedef void (*embrBootPortDisplayFn_t)(
  * @brief The platform for @p pBsp's board, its screen drawn by @p display
  *        (NULL for none). One board per program: the table and @p pBsp are
  *        kept for the program's life.
+ * @since boot_port_stm32f4 1.0.0
  */
 const embrBootHal_t *
 embrBootPortHal(const embrBootBsp_t *pBsp, embrBootPortDisplayFn_t display);
@@ -41,6 +45,7 @@ embrBootPortHal(const embrBootBsp_t *pBsp, embrBootPortDisplayFn_t display);
 /**
  * @brief Programs one word inside the app slot; false outside it or on a
  *        flash error.
+ * @since boot_port_stm32f4 1.0.0
  */
 bool embrBootPortFlashProgramWord(
     const embrBootLayout_t *pLayout,
@@ -51,6 +56,7 @@ bool embrBootPortFlashProgramWord(
 /**
  * @brief Starts erasing the slot sector the flash controller numbers
  *        @p sectorNumber; false if it isn't one of the slot's.
+ * @since boot_port_stm32f4 1.0.0
  */
 bool embrBootPortFlashEraseStart(
     const embrBootLayout_t *pLayout,

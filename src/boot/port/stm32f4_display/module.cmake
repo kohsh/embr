@@ -1,7 +1,7 @@
 # The module's version and what it needs (cmake/EmbrModule.cmake).
 
 embr_module(boot_port_stm32f4_display
-  VERSION 0.1.0
+  VERSION 1.0.0
   REQUIRES
-    lite_stm32f4 0.1
+    lite_stm32f4 1.0
 )

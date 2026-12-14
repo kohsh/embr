@@ -25,29 +25,36 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief Offset of the image header in the slot. */
+/** @brief Offset of the image header in the slot. @since boot_contract 1.0.0 */
 #define EMBR_BOOT_SLOT_OFF_HEADER 0x000U
-/** @brief Offset of the state area in the slot. */
+/** @brief Offset of the state area in the slot. @since boot_contract 1.0.0 */
 #define EMBR_BOOT_SLOT_OFF_STATE 0x100U
-/** @brief Offset of the body (the app's vector table) in the slot. */
+/**
+ * @brief Offset of the body (the app's vector table) in the slot.
+ * @since boot_contract 1.0.0
+ */
 #define EMBR_BOOT_SLOT_OFF_BODY 0x200U
 
 /** @name State word offsets in the slot
- *  @{ */
+ *  @{
+ * @since boot_contract 1.0.0
+ */
 #define EMBR_BOOT_SLOT_OFF_UPLOAD_OPEN 0x100U
 #define EMBR_BOOT_SLOT_OFF_CONSENTED   0x104U
 #define EMBR_BOOT_SLOT_OFF_TRIAL0      0x108U
 #define EMBR_BOOT_SLOT_OFF_CONFIRMED   0x114U
 /** @} */
 
-/** @brief Number of trial boots a new app gets. */
+/** @brief Number of trial boots a new app gets. @since boot_contract 1.0.0 */
 #define EMBR_BOOT_SLOT_TRIALS 3U
 
-/** @brief An erased (unset) state word. */
+/** @brief An erased (unset) state word. @since boot_contract 1.0.0 */
 #define EMBR_BOOT_SLOT_WORD_ERASED 0xFFFFFFFFUL
 
 /** @name Set values (each programmable from erased, each distinct)
- *  @{ */
+ *  @{
+ * @since boot_contract 1.0.0
+ */
 #define EMBR_BOOT_SLOT_SET_UPLOAD_OPEN 0x4E45504FUL
 #define EMBR_BOOT_SLOT_SET_CONSENTED   0x534E4F43UL
 #define EMBR_BOOT_SLOT_SET_TRIAL       0x4C525400UL
@@ -56,7 +63,7 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief How a state word reads. */
+/** @brief How a state word reads. @since boot_contract 1.0.0 */
 typedef enum embrBootSlotWord
 {
     /** @brief Erased. */
@@ -69,7 +76,10 @@ typedef enum embrBootSlotWord
 
 /* ==== Public Function Declarations ======================================== */
 
-/** @brief Classifies @p value against the word's @p setValue. */
+/**
+ * @brief Classifies @p value against the word's @p setValue.
+ * @since boot_contract 1.0.0
+ */
 embrBootSlotWord_t embrBootSlotClassify(uint32_t value, uint32_t setValue);
 
 #ifdef __cplusplus

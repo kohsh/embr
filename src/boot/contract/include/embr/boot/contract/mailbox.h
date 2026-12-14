@@ -22,16 +22,24 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief Mailbox magic, `"EMMB"`. */
+/** @brief Mailbox magic, `"EMMB"`. @since boot_contract 1.0.0 */
 #define EMBR_BOOT_MAILBOX_MAGIC 0x424D4D45UL
 
-/** @brief Request: enter update mode at the next boot (the 1200-baud touch). */
+/**
+ * @brief Request: enter update mode at the next boot (the 1200-baud touch).
+ * @since boot_contract 1.0.0
+ */
 #define EMBR_BOOT_MAILBOX_REQ_ENTER_BOOTLOADER 0x00000001UL
-/** @brief Note: this is the first boot after a host-driven update (D9). */
+/**
+ * @brief Note: this is the first boot after a host-driven update (D9).
+ * @since boot_contract 1.0.0
+ */
 #define EMBR_BOOT_MAILBOX_REQ_FIRST_BOOT_AFTER_UPDATE 0x00000002UL
 
 /** @name Reset causes (platform-independent; the bootloader maps RCC_CSR)
- *  @{ */
+ *  @{
+ * @since boot_contract 1.0.0
+ */
 #define EMBR_BOOT_RESET_POWER    0x01UL
 #define EMBR_BOOT_RESET_PIN      0x02UL
 #define EMBR_BOOT_RESET_SOFTWARE 0x04UL
@@ -39,12 +47,18 @@ extern "C"
 #define EMBR_BOOT_RESET_LOCKUP   0x10UL
 /** @} */
 
-/** @brief The number of crashes in a row that stop a confirmed app. */
+/**
+ * @brief The number of crashes in a row that stop a confirmed app.
+ * @since boot_contract 1.0.0
+ */
 #define EMBR_BOOT_MAILBOX_CRASH_LIMIT 5U
 
 /* ==== Types =============================================================== */
 
-/** @brief The mailbox. Every field is a 32-bit word; the CRC covers the rest. */
+/**
+ * @brief The mailbox. Every field is a 32-bit word; the CRC covers the rest.
+ * @since boot_contract 1.0.0
+ */
 typedef struct embrBootMailbox
 {
     /** @brief #EMBR_BOOT_MAILBOX_MAGIC. */
@@ -73,13 +87,19 @@ typedef struct embrBootMailbox
 
 /* ==== Public Function Declarations ======================================== */
 
-/** @brief True if @p pMailbox has its magic and a matching CRC. */
+/**
+ * @brief True if @p pMailbox has its magic and a matching CRC.
+ * @since boot_contract 1.0.0
+ */
 bool embrBootMailboxIsValid(const embrBootMailbox_t *pMailbox);
 
-/** @brief Clears @p pMailbox to an empty, valid mailbox. */
+/**
+ * @brief Clears @p pMailbox to an empty, valid mailbox.
+ * @since boot_contract 1.0.0
+ */
 void embrBootMailboxReset(embrBootMailbox_t *pMailbox);
 
-/** @brief Recomputes the CRC after a change. */
+/** @brief Recomputes the CRC after a change. @since boot_contract 1.0.0 */
 void embrBootMailboxSeal(embrBootMailbox_t *pMailbox);
 
 #ifdef __cplusplus

@@ -31,10 +31,6 @@ Beside them: [Renode models](renode/README.md) (flash, USB, the ST7789,
 quadrature knobs and a front panel bridge) and [Python modules](python/README.md)
 for end-to-end tests, the emulator, tours, docs and releases.
 
-Still in [vmx-deck](https://github.com/kohsh/vmx-deck), and coming here
-([the plan](https://github.com/kohsh/vmx-deck/blob/main/docs/future_work/embr_framework_plan.md)):
-the Python workbench (the recipes runner).
-
 ## Use it
 
 ```cmake

@@ -10,7 +10,8 @@
   python3 embr.py --run renode-boot    # reference firmware + Embr Boot's e2e suite in Renode
   python3 embr.py --run gate           # all of the above, in the order CI runs them
 
-Options: --preset <name> picks the host preset; --no-color plain output.
+Options: --preset <name> picks the host preset; --list-recipes lists them;
+--no-color plain output. The recipes are a RecipeBook (embr.workbench).
 EMBR_LINT_SHARD=K/N lints every Nth file from the Kth (CI splits lint that way).
 Standard library only, so it runs from a fresh checkout or a consumer's fetch.
 """
@@ -30,6 +31,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 REPO_ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(REPO_ROOT / "python"))
+from embr.workbench.recipes import RecipeBook  # noqa: E402
 IS_WINDOWS = platform.system() == "Windows"
 IS_MACOS = platform.system() == "Darwin"
 LINT_ROOTS = ("src", "reference", "tests")
@@ -172,36 +175,45 @@ def recipe_renode_boot() -> int:
     return run([sys.executable, str(REPO_ROOT / "python/embr/renode/boot_e2e.py")])
 
 
-def main(argv: list[str] | None = None) -> int:
-    global USE_COLOR
-    recipes = ("build", "test", "format", "format-check", "lint", "docs", "renode-boot", "gate")
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--run", choices=recipes, required=True, help="the recipe to run")
-    parser.add_argument("--preset", default="host-debug", help="host preset (default host-debug)")
-    parser.add_argument("--no-color", action="store_true", help="plain output")
-    args = parser.parse_args(argv)
-    if args.no_color:
-        USE_COLOR = False
-
-    if args.run == "build":
-        return recipe_build(args.preset)
-    if args.run == "test":
-        return recipe_test(args.preset)
-    if args.run in ("format", "format-check"):
-        return recipe_format(args.run == "format-check")
-    if args.run == "lint":
-        return recipe_lint(args.preset)
-    if args.run == "docs":
-        return recipe_docs()
-    if args.run == "renode-boot":
-        return recipe_renode_boot()
-    for step in (lambda: recipe_format(True), lambda: recipe_test(args.preset),
-                 lambda: recipe_lint(args.preset), recipe_docs):
+def recipe_gate(preset: str) -> int:
+    for step in (lambda: recipe_format(True), lambda: recipe_test(preset),
+                 lambda: recipe_lint(preset), recipe_docs):
         rc = step()
         if rc != 0:
             return rc
     ok("The gate passed.")
     return 0
+
+
+def recipe_book() -> RecipeBook:
+    """Embr's recipes; a product's script builds its own book the same way."""
+    book = RecipeBook("python3 embr.py")
+    book.add("build", "Configure and build a preset", lambda a: recipe_build(a.preset))
+    book.add("test", "Build and run the unit tests", lambda a: recipe_test(a.preset))
+    book.add("format", "clang-format every C/C++ file in place", lambda a: recipe_format(False))
+    book.add("format-check", "Fail if any file needs formatting", lambda a: recipe_format(True))
+    book.add("lint", "clang-tidy over the preset's compile_commands.json", lambda a: recipe_lint(a.preset))
+    book.add("docs", "Doxygen, warnings are errors", lambda a: recipe_docs())
+    book.add("renode-boot", "Reference firmware + Embr Boot's e2e suite in Renode", lambda a: recipe_renode_boot())
+    book.add("gate", "All of the checks, in the order CI runs them", lambda a: recipe_gate(a.preset))
+    return book
+
+
+def main(argv: list[str] | None = None) -> int:
+    global USE_COLOR
+    book = recipe_book()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--run", choices=book.names(), help="the recipe to run")
+    parser.add_argument("--list-recipes", action="store_true", help="list the recipes")
+    parser.add_argument("--preset", default="host-debug", help="host preset (default host-debug)")
+    parser.add_argument("--no-color", action="store_true", help="plain output")
+    args = parser.parse_args(argv)
+    if args.no_color:
+        USE_COLOR = False
+    if args.list_recipes or not args.run:
+        print(book.listing())
+        return 0 if args.list_recipes else 2
+    return book.run(args.run, args)
 
 
 if __name__ == "__main__":

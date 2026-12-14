@@ -53,7 +53,8 @@ from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
   helpers (`sim_test_support`); **boot:** the firmware bench
   (`boot_bench`), updating an emulated board with faults injected
 - **python:** end-to-end helpers, the emulator launcher, tours, board
-  specs from C headers, Embr Boot's test packages and the build graph
-  engine
+  specs from C headers, Embr Boot's test packages, the build graph
+  engine, and the workbench (terminal UI, toolchain finders and
+  installers, and the recipe book `embr.py` now runs on)
 - Module versions with configure-time requirement checks and generated
   version headers

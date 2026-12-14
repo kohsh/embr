@@ -43,6 +43,9 @@ DATA_PORT = 19011
 CMD_PORT = 19012
 BOARD_ID = "0x0F411E01"
 LOAD_ADDRESS = "0x08010200"
+# The emulator can run well below real time on a loaded machine (CI's macOS
+# runners): give each response longer than the tool's 500 ms default.
+EMULATOR_TIMEOUTS = ("--response-timeout-ms", "5000")
 
 
 def find_renode(repo: Path) -> str:
@@ -162,10 +165,10 @@ class Bench:
         return f"tcp:127.0.0.1:{DATA_PORT}"
 
     def info(self) -> dict[str, str]:
-        return self.run("info", "--port", self.port(), timeout=60)
+        return self.run("info", "--port", self.port(), *EMULATOR_TIMEOUTS, timeout=60)
 
     def update(self, package: Path) -> dict[str, str]:
-        return self.run("update", str(package), "--port", self.port())
+        return self.run("update", str(package), "--port", self.port(), *EMULATOR_TIMEOUTS)
 
     def ask_app(self, want: str = "kind=", timeout_s: float = 15) -> str:
         """The GOOD app's status line once it starts with @p want (it
@@ -264,7 +267,7 @@ def scenarios(bench: Bench, renode: Renode) -> None:
     print("E6 a reset in the middle of the upload")
     erases = renode.count("Erased sector")
     upload = subprocess.Popen(
-        [str(bench.fwtool), "update", str(good120), "--port", bench.port()],
+        [str(bench.fwtool), "update", str(good120), "--port", bench.port(), *EMULATOR_TIMEOUTS],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )
     assert upload.stdout

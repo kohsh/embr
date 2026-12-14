@@ -67,7 +67,7 @@ endif()
 
 project(
   embr
-  VERSION 1.0.0
+  VERSION 1.1.0
   DESCRIPTION "Embedded reuse: firmware modules and their host tooling"
   HOMEPAGE_URL "https://github.com/kohsh/embr"
   LANGUAGES ${_embr_languages}
@@ -90,6 +90,7 @@ include(EmbrHostDeps)
 if(EMBR_TARGET STREQUAL "firmware" AND EMBR_HAL_BACKEND STREQUAL "stm32f4")
   include(EmbrStm32)
   embr_find_stm32()
+  include(EmbrBootApp)
 endif()
 
 if(EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")

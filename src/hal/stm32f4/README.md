@@ -4,3 +4,7 @@
 ST's STM32CubeF4 HAL, fetched through stm32-cmake. ST's headers stay private
 to this module. The product's `stm32f4xx_hal_conf.h` comes from
 `EMBR_STM32_HAL_CONF_DIR` (default: `config/`).
+
+`embrHalSystemInit()` first points `VTOR` at the executable's own vector
+table (`g_pfnVectors`), so the same code runs from the start of flash or
+from an [Embr Boot](../../boot/README.md) app slot.

@@ -15,8 +15,12 @@ foreach(kind IN LISTS _embr_test_app_kinds)
       CMSIS::STM32::${EMBR_STM32_DEVICE}
       STM32::NoSys
   )
-  stm32_add_linker_script(${target} PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/test_app.ld)
+  # The reference board's slot (EMBR_REF_SLOT_ADDRESS, EMBR_REF_SLOT_SIZE).
+  embr_boot_app_link(${target}
+    SLOT_ADDRESS 0x08010000 SLOT_SIZE 0x70000
+    RAM_ADDRESS 0x20000000 RAM_SIZE 0x20000
+    HEAP_SIZE 0 STACK_SIZE 0x1000
+  )
   target_compile_definitions(${target} PRIVATE EMBR_TEST_APP_KIND=${kind_id})
   target_compile_features(${target} PRIVATE c_std_11)
   embr_enable_strict_c_warnings(${target})

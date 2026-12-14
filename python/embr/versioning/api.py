@@ -87,10 +87,10 @@ def extract(root: Path, modules: dict[str, Module], doxygen: str | None = None) 
             *_doxyfile_settings(root),
         ]) + "\n")
         subprocess.run([doxygen, str(cfg)], cwd=root, check=True, stdout=subprocess.DEVNULL)
-        return _parse(Path(tmp) / "xml", modules, {h.resolve() for h in headers})
+        return _parse(Path(tmp) / "xml", root, modules, {h.resolve() for h in headers})
 
 
-def _parse(xml_dir: Path, modules: dict[str, Module], headers: set[Path]) -> list[Symbol]:
+def _parse(xml_dir: Path, root: Path, modules: dict[str, Module], headers: set[Path]) -> list[Symbol]:
     by_id: dict[str, Symbol] = {}
     typedef_refs: dict[str, str] = {}
     for xml in sorted(xml_dir.glob("*.xml")):
@@ -99,7 +99,7 @@ def _parse(xml_dir: Path, modules: dict[str, Module], headers: set[Path]) -> lis
         for comp in ET.parse(xml).getroot().iter("compounddef"):
             ckind = comp.get("kind")
             if ckind in _COMPOUND_KINDS:
-                _add_compound(comp, modules, headers, by_id)
+                _add_compound(comp, root, modules, headers, by_id)
             if ckind not in ("file", "namespace", "group"):
                 continue
             for section in comp.findall("sectiondef"):
@@ -107,7 +107,7 @@ def _parse(xml_dir: Path, modules: dict[str, Module], headers: set[Path]) -> lis
                 for mem in section.findall("memberdef"):
                     if mem.get("kind") not in _MEMBER_KINDS or mem.get("id") in by_id:
                         continue
-                    sym = _add_member(mem, modules, headers, by_id, typedef_refs)
+                    sym = _add_member(mem, root, modules, headers, by_id, typedef_refs)
                     if sym and group:
                         sym.group = f"{xml.name}:{section.findtext('header')}"
                         sym.since = sym.since or _group_since(section)
@@ -121,19 +121,23 @@ def _parse(xml_dir: Path, modules: dict[str, Module], headers: set[Path]) -> lis
     return sorted(by_id.values(), key=lambda s: (s.module, str(s.file), s.line, s.name))
 
 
-def _located(el: ET.Element, modules: dict[str, Module], headers: set[Path]):
+def _located(el: ET.Element, root: Path, modules: dict[str, Module], headers: set[Path]):
     loc = el.find("location")
     if loc is None:
         return None
-    path = Path(loc.get("file", "")).resolve()
+    # Doxygen strips the directory it ran in (root) from the paths it
+    # records (STRIP_FROM_PATH's default) when they start with it: on Linux
+    # they do; on macOS the temporary directories' /var -> /private/var link
+    # keeps them absolute.
+    path = (root / loc.get("file", "")).resolve()
     if path not in headers:
         return None
     mod = owner(path, modules)
     return (path, int(loc.get("line", "0")), mod.name) if mod else None
 
 
-def _add_compound(comp, modules, headers, by_id) -> None:
-    where = _located(comp, modules, headers)
+def _add_compound(comp, root, modules, headers, by_id) -> None:
+    where = _located(comp, root, modules, headers)
     if not where:
         return
     members = []
@@ -145,8 +149,8 @@ def _add_compound(comp, modules, headers, by_id) -> None:
                                    "; ".join(members))
 
 
-def _add_member(mem, modules, headers, by_id, typedef_refs) -> Symbol | None:
-    where = _located(mem, modules, headers)
+def _add_member(mem, root, modules, headers, by_id, typedef_refs) -> Symbol | None:
+    where = _located(mem, root, modules, headers)
     if not where:
         return None
     kind, name = mem.get("kind"), mem.findtext("name") or ""

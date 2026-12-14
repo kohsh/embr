@@ -20,5 +20,27 @@ Its tests are in [Embr Boot Tests](tests/README.md); the design it was built
 from, with the decision and test IDs the code refers to, is
 [`docs/design/embr_boot_design.md`](../../docs/design/embr_boot_design.md).
 
+## Building an app for the slot
+
+An app the bootloader starts is linked 0x200 into the app slot, behind the
+image header, with the mailbox in the top 64 bytes of RAM. In a firmware
+build, `cmake/EmbrBootApp.cmake` does both halves:
+
+```cmake
+embr_boot_app_link(my_app
+  SLOT_ADDRESS 0x08010000 SLOT_SIZE 0x70000
+  RAM_ADDRESS 0x20000000 RAM_SIZE 0x20000)
+embr_boot_app_package(my_app BOARD_ID 0x0F411E01 VERSION 1.2.0
+  KEY ${CMAKE_SOURCE_DIR}/keys/dev.seed KEY_ID 0)
+```
+
+`embr_boot_app_link()` generates the app's linker script and marks the
+target, so a bare board such as `embr::board_stm32f411ce_blackpill` leaves
+out its default script. `embr_boot_app_package()` makes `my_app.embr` with
+[Embr Boot Tool](tool/README.md); as that is a host program, the firmware
+build takes it from `EMBR_BOOT_TOOL` (a host build's `embr_boot_tool`) and
+skips the package without one. The reference test apps
+(`reference/boot/test_app`) are linked this way.
+
 Embr Boot is optional and stays so: no module outside `src/boot/` may
 require a `boot_*` module, and the configure step enforces it.

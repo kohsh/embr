@@ -81,7 +81,7 @@
 
 /* ==== Shared Memory ======================================================= */
 
-/** @brief The bootloader's mailbox (test_app.ld: the top of RAM). */
+/** @brief The bootloader's mailbox (embr_boot_app_link(): the top of RAM). */
 __attribute__((
     section(".embr_boot_mailbox"),
     used

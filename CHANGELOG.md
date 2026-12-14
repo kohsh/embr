@@ -4,6 +4,33 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 1.1.0 - 2026-12-13
+
+Apps for the Embr Boot app slot: the build helpers to link and package them,
+and a boot e2e suite a product can run on its own board.
+
+### Added
+
+- **boot:** `cmake/EmbrBootApp.cmake`: `embr_boot_app_link()` links an app
+  into the app slot (a generated linker script: the body 0x200 into the
+  slot, the mailbox in the top 64 bytes of RAM), and
+  `embr_boot_app_package()` packs it into a `.embr` with `embr_boot_tool`.
+  The reference test apps now link this way.
+- **board_stm32f411ce_blackpill:** an executable that sets
+  `EMBR_OWN_LINKER_SCRIPT` (as `embr_boot_app_link()` does) doesn't get
+  stm32-cmake's default linker script.
+- **hal_stm32f4:** `embrHalSystemInit()` points `VTOR` at the executable's
+  own vector table, so the same code runs from the start of flash or from
+  the app slot.
+- **Python:** `embr.renode.boot_e2e.run()` runs the boot scenarios (E1-E9)
+  on any board, described by a `BootBoard`, and then a product's own.
+
+| Module | Version |
+| :-- | :-- |
+| `board_stm32f411ce_blackpill` | 1.1.0 |
+| `hal_stm32f4` | 1.1.0 |
+| Every other module | 1.0.0 |
+
 ## 1.0.0 - 2026-12-13
 
 The first release: the firmware modules, Embr Boot, the Renode models, the

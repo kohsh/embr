@@ -43,4 +43,5 @@ Every module, with its page and API. Embr Boot's modules build only with
 
 - @subpage target_reference
 - @subpage target_renode
+- @subpage target_python
 */

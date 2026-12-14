@@ -4,6 +4,36 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 1.2.0 - 2026-12-14
+
+The app's side of the Embr Boot contract, so an app the bootloader starts can
+keep its watchdog fed, confirm itself, report crashes and ask for update
+mode.
+
+### Added
+
+- **boot_app** (new, 1.0.0): `embr::boot_app`, platform-free. It detects
+  whether the app runs from the slot under a valid bootloader (otherwise
+  every call is a no-op). It feeds the watchdog only once every task has
+  checked in, confirms the image, clears the crash count, records a fault
+  and resets, asks for update mode (the 1200-baud touch), and reads the
+  bootloader's info block and the reset cause. Host tests A01-A14.
+- **boot_app_stm32f4** (new, 1.0.0): its STM32F4 port, on the lite HAL's
+  register code.
+- **board_stm32f411ce_blackpill:** `embrBoardBlackPillSetFaultHook()`: the
+  fault handlers call the hook with the fault status (`CFSR`) before they
+  stop.
+- **drv_serial_usb:** `embrDrvSerialUsbLineCodingBaud()`, the host's
+  line-coding baud rate, to recognize the 1200-baud touch.
+
+| Module | Version |
+| :-- | :-- |
+| `boot_app`, `boot_app_stm32f4` | 1.0.0 (new) |
+| `board_stm32f411ce_blackpill` | 1.2.0 |
+| `drv_serial_usb` | 1.1.0 |
+| `hal_stm32f4` | 1.1.0 |
+| Every other module | 1.0.0 |
+
 ## 1.1.0 - 2026-12-13
 
 Apps for the Embr Boot app slot: the build helpers to link and package them,

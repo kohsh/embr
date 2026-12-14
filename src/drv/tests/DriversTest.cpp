@@ -1488,6 +1488,7 @@ TEST(
     embrDrvSerialUsbOnDataInIsr(&dev, 0U);
 
     // 3. GET_LINE_CODING + SET_LINE_CODING (7 bytes) via EP0 DATA OUT stage.
+    EXPECT_EQ(embrDrvSerialUsbLineCodingBaud(&dev), 115200U);
     pcd.txLog.clear();
     const uint8_t getLineCoding[8] = {
         0xA1U, 0x21U, 0x00U, 0x00U, 0x00U, 0x00U, 0x07U, 0x00U,
@@ -1512,6 +1513,7 @@ TEST(
     embrDrvSerialUsbOnDataOutIsr(&dev, 0U);
     ASSERT_FALSE(pcd.txLog.empty());
     EXPECT_TRUE(pcd.txLog.back().data.empty()); // Status ZLP sent on EP0 IN
+    EXPECT_EQ(embrDrvSerialUsbLineCodingBaud(&dev), 9600U);
 
     // Verify updated line coding is returned by subsequent GET_LINE_CODING.
     pcd.txLog.clear();

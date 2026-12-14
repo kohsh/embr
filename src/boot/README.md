@@ -11,6 +11,8 @@ its signing keys; nothing here names a product or a board.
 | [Embr Boot Protocol](protocol/README.md) | The frozen wire protocol |
 | [Embr Boot Contract](contract/README.md) | The slot words, mailbox and info block the bootloader and apps share |
 | [Embr Boot Core](core/README.md) | The boot decision and the update session, with no platform |
+| [Embr Boot App](app/README.md) | The app's side of the contract: watchdog, confirmation, crashes, the touch |
+| [Embr Boot App Port: STM32F4](app/stm32f4/README.md) (firmware) | The app side's platform on STM32F4 |
 | [Embr Boot Update](update/README.md) (host) | Packages, the protocol client, the updater |
 | [Embr Boot Firmware Bench](bench/README.md) (host) | Updates an emulated board from a desktop simulator, with faults injected |
 | [Embr Boot Tool](tool/README.md) (host) | The command-line host: pack, info, update, touch |

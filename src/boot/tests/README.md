@@ -13,6 +13,9 @@ flash map:
 - `PowerCutTest` (X01-X04): a power cut at every flash operation of an
   update; the device must stay safe and converge
 - `StreamTransportTest` (H16-H17): an update over TCP
+- `BootAppTest` (A01-A14): [Embr Boot App](../app/README.md) on a fake
+  port: managed or not, watchdog rounds, confirmation, the crash count,
+  fault records and the touch
 
 `keys/test_signing_seed.hex` is the test-only signing key: it signs nothing
 that ships.

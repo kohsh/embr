@@ -43,6 +43,21 @@ extern "C"
  */
 extern const embrHalClockConfig_t embrBoardBlackPillClock;
 
+/**
+ * @brief Called by the HardFault, MemManage, BusFault and UsageFault handlers
+ *        with the fault status (`SCB->CFSR`). If it returns, the handler
+ *        stops the core.
+ * @since board_stm32f411ce_blackpill 1.2.0
+ */
+typedef void (*embrBoardBlackPillFaultHook_t)(uint32_t faultStatus);
+
+/**
+ * @brief Sets the fault hook (NULL for none): a product records the fault
+ *        or resets, an Embr Boot app through embrBootAppFaultReset().
+ * @since board_stm32f411ce_blackpill 1.2.0
+ */
+void embrBoardBlackPillSetFaultHook(embrBoardBlackPillFaultHook_t hook);
+
 #ifdef __cplusplus
 }
 #endif

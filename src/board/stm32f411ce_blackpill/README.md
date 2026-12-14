@@ -11,6 +11,12 @@ app the Embr Boot bootloader starts links into its slot instead, with
 `embr_boot_app_link()` (see [Embr Boot](../../boot/README.md)), and the board
 then leaves its default script out.
 
+The fault handlers stop the core where a debugger can find it. A product that
+would rather record the fault and reset sets a hook first with
+`embrBoardBlackPillSetFaultHook()`; it gets the fault status (`CFSR`). An
+Embr Boot app passes it to `embrBootAppFaultReset()`
+([Embr Boot App](../../boot/app/README.md)), so the bootloader counts the crash.
+
 No product pins: the product wires its peripherals, and their interrupt
 handlers, in its own board code.
 

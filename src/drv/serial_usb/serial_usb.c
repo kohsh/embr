@@ -368,6 +368,22 @@ embrDrvSerialUsbIsDtrActive
 }
 
 uint32_t
+embrDrvSerialUsbLineCodingBaud
+(
+    const embrDrvSerialUsbDev_t *pDev
+)
+{
+    if (pDev == NULL)
+    {
+        return 0U;
+    }
+    return (uint32_t)pDev->lineCoding[0] |
+           ((uint32_t)pDev->lineCoding[1] << 8U) |
+           ((uint32_t)pDev->lineCoding[2] << 16U) |
+           ((uint32_t)pDev->lineCoding[3] << 24U);
+}
+
+uint32_t
 embrDrvSerialUsbTakeEvents
 (
     embrDrvSerialUsbDev_t *pDev

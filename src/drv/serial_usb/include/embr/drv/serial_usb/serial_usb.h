@@ -227,6 +227,14 @@ bool embrDrvSerialUsbIsReady(const embrDrvSerialUsbDev_t *pDev);
 bool embrDrvSerialUsbIsDtrActive(const embrDrvSerialUsbDev_t *pDev);
 
 /**
+ * @brief The baud rate in the host's last CDC SET_LINE_CODING (115200 until
+ *        it sends one). A port closed (DTR dropped) at 1200 baud is the
+ *        "1200-baud touch" that asks a device for its bootloader.
+ * @since drv_serial_usb 1.1.0
+ */
+uint32_t embrDrvSerialUsbLineCodingBaud(const embrDrvSerialUsbDev_t *pDev);
+
+/**
  * @brief Atomically reads and clears latched `EMBR_DRV_SERIAL_USB_EVENT_*` lifecycle flags.
  * @since drv_serial_usb 1.0.0
  */

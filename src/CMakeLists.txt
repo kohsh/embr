@@ -5,6 +5,7 @@
 # - boot: Embr Boot, a signed single-slot USB bootloader (EMBR_WITH_BOOT)
 
 add_subdirectory(codec)
+add_subdirectory(lite)
 if(EMBR_WITH_BOOT)
   add_subdirectory(boot)
 endif()

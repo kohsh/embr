@@ -37,3 +37,16 @@ jobs:
       os: macos-latest
       preset: ${{ matrix.preset }}
       run_tests: true
+
+  firmware:
+    uses: ./.github/workflows/_reusable-firmware.yml
+    with:
+      os: macos-latest
+      upload_artifact: embr-reference-firmware-macos
+
+  renode-boot:
+    needs: [ firmware ]
+    uses: ./.github/workflows/_reusable-renode.yml
+    with:
+      os: macos-latest
+      firmware_artifact: embr-reference-firmware-macos

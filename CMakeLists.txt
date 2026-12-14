@@ -12,9 +12,6 @@ set_property(CACHE EMBR_TARGET PROPERTY STRINGS "host" "firmware")
 if(NOT EMBR_TARGET MATCHES "^(host|firmware)$")
   message(FATAL_ERROR "EMBR_TARGET must be 'host' or 'firmware' (got '${EMBR_TARGET}').")
 endif()
-if(EMBR_TARGET STREQUAL "firmware")
-  message(FATAL_ERROR "EMBR_TARGET=firmware is not supported yet: the firmware build comes with the reference board's firmware")
-endif()
 
 # Embr's own builds turn everything on; a consumer opts in.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -25,6 +22,41 @@ endif()
 option(EMBR_WITH_BOOT "Embr Boot: the bootloader's modules, Monocypher and the update tools" ${_embr_top_level})
 option(EMBR_BUILD_TESTS "Every module's unit tests" ${_embr_top_level})
 
+# Firmware backends. A consumer sets them before it fetches Embr, and includes
+# cmake/EmbrFirmwareTarget.cmake before its own project() (see Development).
+if(EMBR_TARGET STREQUAL "firmware")
+  set(EMBR_HAL_BACKEND "stm32f4" CACHE STRING "HAL backend (stm32f4)")
+  set(EMBR_STM32_CHIP "STM32F411CE" CACHE STRING "STM32 chip for CMSIS and the HAL (e.g. STM32F411CE)")
+  set(EMBR_STM32_DEVICE "F411xE" CACHE STRING "Its CMSIS device (the CMSIS::STM32::<device> target, e.g. F411xE)")
+endif()
+
+# ==== Toolchain (must precede project()) ======================================
+
+set(_embr_languages C CXX)
+if(_embr_top_level AND EMBR_TARGET STREQUAL "firmware")
+  list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+  if(CMAKE_GENERATOR MATCHES "Visual Studio")
+    include(EmbrFirmwareVsBridge)
+    embr_configure_firmware_vs_bridge(embr
+      STAGE
+        reference/boot/bootloader/embr_reference_bootloader.elf
+        reference/boot/test_app/embr_test_app_good.elf
+      SOURCES "${CMAKE_SOURCE_DIR}/src/*.c" "${CMAKE_SOURCE_DIR}/src/*.h" "${CMAKE_SOURCE_DIR}/reference/*.c"
+    )
+    return()
+  endif()
+  include(EmbrFirmwareTarget)
+  embr_configure_firmware_toolchain()
+  set(_embr_languages ${_embr_languages_fw})
+  # The Arm binutils' ar/ranlib on Windows name their temporary files so
+  # that parallel runs in one directory collide: archive and link one at a
+  # time there. Compiles still run in parallel.
+  if(CMAKE_HOST_WIN32)
+    set_property(GLOBAL APPEND PROPERTY JOB_POOLS embr_archive=1)
+    set(CMAKE_JOB_POOL_LINK embr_archive)
+  endif()
+endif()
+
 # ==== Project =================================================================
 
 project(
@@ -32,8 +64,12 @@ project(
   VERSION 0.1.0
   DESCRIPTION "Embedded reuse: firmware modules and their host tooling"
   HOMEPAGE_URL "https://github.com/kohsh/embr"
-  LANGUAGES C CXX
+  LANGUAGES ${_embr_languages}
 )
+
+if(_embr_top_level AND EMBR_TARGET STREQUAL "firmware")
+  embr_configure_firmware_target_abi()
+endif()
 
 if(MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio")
   string(APPEND CMAKE_C_FLAGS " /MP")
@@ -44,6 +80,11 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(EmbrWarnings)
 include(EmbrModule)
 include(EmbrHostDeps)
+
+if(EMBR_TARGET STREQUAL "firmware" AND EMBR_HAL_BACKEND STREQUAL "stm32f4")
+  include(EmbrStm32)
+  embr_find_stm32()
+endif()
 
 if(EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
   enable_testing()

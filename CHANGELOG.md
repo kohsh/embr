@@ -12,6 +12,7 @@ from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
 | Module | Version |
 | :-- | :-- |
 | `codec` | 0.1.0 |
+| `lite_stm32f4` | 0.1.0 |
 | `boot_image` | 0.1.0 |
 | `boot_protocol` | 0.1.0 |
 | `boot_contract` | 0.1.0 |
@@ -25,7 +26,12 @@ from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
 - **codec:** COBS and CRC-16/CCITT-FALSE
 - **boot:** Embr Boot, a signed single-slot USB bootloader: the image
   format, the wire protocol, the app contract, the boot decision and update
-  session, the host updater and tool, and a lite STM32F4 port configured by
-  a board's BSP
+  session, the host updater and tool, and its STM32F4 port configured by a
+  board's BSP, with an opt-in status screen
+- **lite_stm32f4:** a small register-level STM32F4 HAL (chip, clocks, flash,
+  button, USB CDC, ST7789), split out of Embr Boot's port
+- **reference:** the reference board's BSP, a reference bootloader and the
+  five test apps, with Renode models (STM32F4 flash, USB OTG_FS) and Embr
+  Boot's end-to-end suite (`embr.py --run renode-boot`)
 - Module versions with configure-time requirement checks and generated
   version headers

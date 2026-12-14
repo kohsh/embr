@@ -7,6 +7,7 @@
   python3 embr.py --run format-check   # fail if any file needs formatting
   python3 embr.py --run lint           # clang-tidy over the preset's compile_commands.json
   python3 embr.py --run docs           # Doxygen, warnings are errors
+  python3 embr.py --run renode-boot    # reference firmware + Embr Boot's e2e suite in Renode
   python3 embr.py --run gate           # all of the above, in the order CI runs them
 
 Options: --preset <name> picks the host preset; --no-color plain output.
@@ -160,9 +161,20 @@ def recipe_docs() -> int:
     return rc
 
 
+def recipe_renode_boot() -> int:
+    """Builds the reference firmware (firmware-release) and the host tool
+    (host-debug), then runs Embr Boot's end-to-end suite in Renode."""
+    for preset in ("firmware-release", "host-debug"):
+        rc = recipe_build(preset)
+        if rc != 0:
+            return rc
+    info("\nRunning Embr Boot's end-to-end suite in Renode...")
+    return run([sys.executable, str(REPO_ROOT / "python/embr/renode/boot_e2e.py")])
+
+
 def main(argv: list[str] | None = None) -> int:
     global USE_COLOR
-    recipes = ("build", "test", "format", "format-check", "lint", "docs", "gate")
+    recipes = ("build", "test", "format", "format-check", "lint", "docs", "renode-boot", "gate")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run", choices=recipes, required=True, help="the recipe to run")
     parser.add_argument("--preset", default="host-debug", help="host preset (default host-debug)")
@@ -181,6 +193,8 @@ def main(argv: list[str] | None = None) -> int:
         return recipe_lint(args.preset)
     if args.run == "docs":
         return recipe_docs()
+    if args.run == "renode-boot":
+        return recipe_renode_boot()
     for step in (lambda: recipe_format(True), lambda: recipe_test(args.preset),
                  lambda: recipe_lint(args.preset), recipe_docs):
         rc = step()

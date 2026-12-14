@@ -1,0 +1,111 @@
+name: Reusable Firmware Build
+
+# Every firmware variant, in one job: firmware-debug and firmware-release with
+# the preset's generator, and firmware-debug again with Ninja. Each build is
+# about a minute, most of a separate job would be runner start-up, and one job
+# leaves the runners (macOS ones especially) to the host builds.
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        required: true
+        type: string
+      upload_artifact:
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  build:
+    name: firmware (debug, release, debug Ninja)
+    runs-on: ${{ inputs.os }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ensure Ninja is installed
+        shell: bash
+        run: |
+          if ! command -v ninja >/dev/null 2>&1; then
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              sudo apt-get update
+              sudo apt-get install -y ninja-build
+            elif [[ "$RUNNER_OS" == macOS ]]; then
+              brew install ninja
+            else
+              choco install -y ninja
+            fi
+          fi
+          ninja --version
+
+      - name: Build firmware-debug
+        shell: bash
+        run: |
+          cmake --preset firmware-debug
+          cmake --build --preset firmware-debug --parallel
+
+      # The debug build fetched the toolchain and every source dependency (so
+      # the fetch path is exercised on every run); the other two builds reuse
+      # those downloads instead of fetching them twice more.
+      - name: Reuse firmware-debug's downloads
+        shell: bash
+        run: |
+          # On Windows the Visual Studio build drives an inner Ninja build,
+          # which is the one that fetched.
+          cache=build/firmware-debug/CMakeCache.txt
+          if [[ -f build/firmware-debug/ninja/CMakeCache.txt ]]; then
+            cache=build/firmware-debug/ninja/CMakeCache.txt
+          fi
+          toolchain=$(sed -n 's/^STM32_TOOLCHAIN_PATH:[A-Z]*=//p' "$cache")
+          deps=$(sed -n 's/^FETCHCONTENT_BASE_DIR:[A-Z]*=//p' "$cache")
+          test -n "$toolchain" && test -n "$deps"
+          echo "STM32_TOOLCHAIN_PATH=$toolchain" >> "$GITHUB_ENV"
+          args=""
+          for dep in stm32-cmake monocypher stm32-cmsis stm32-cmsis-f4 stm32-hal-f4; do
+            test -d "$deps/$dep-src"
+            name=$(echo "$dep" | tr '[:lower:]' '[:upper:]')  # macOS bash 3.2: no ${dep^^}
+            args="$args -DFETCHCONTENT_SOURCE_DIR_${name}=$deps/$dep-src"
+          done
+          echo "EMBR_FW_REUSE_ARGS=$args" >> "$GITHUB_ENV"
+
+      - name: Build firmware-release
+        shell: bash
+        run: |
+          cmake --preset firmware-release $EMBR_FW_REUSE_ARGS
+          cmake --build --preset firmware-release --parallel
+
+      - name: Build firmware-debug (Ninja)
+        shell: bash
+        run: |
+          cmake --preset firmware-debug -G Ninja -B build/firmware-debug-ninja $EMBR_FW_REUSE_ARGS
+          cmake --build build/firmware-debug-ninja --parallel
+
+      - name: Verify the reference bootloader and test apps (every variant)
+        shell: bash
+        run: |
+          for dir in firmware-debug firmware-release firmware-debug-ninja; do
+            for elf in bootloader/embr_reference_bootloader.elf test_app/embr_test_app_good.elf; do
+              test -s "build/${dir}/reference/boot/${elf}"
+              ls -lh "build/${dir}/reference/boot/${elf}"
+            done
+          done
+
+      # The Renode suite takes the release images (.elf and the apps' .bin).
+      # On Windows the Visual Studio build stages only two .elf files, so the
+      # images come from its inner Ninja build.
+      - name: Upload the reference firmware for Renode
+        if: inputs.upload_artifact != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.upload_artifact }}
+          path: |
+            build/firmware-release/reference/boot/**/*.elf
+            build/firmware-release/reference/boot/**/*.bin
+            build/firmware-release/ninja/reference/boot/**/*.elf
+            build/firmware-release/ninja/reference/boot/**/*.bin
+          if-no-files-found: error
+          retention-days: 1

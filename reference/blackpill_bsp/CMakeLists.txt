@@ -34,3 +34,22 @@ target_link_libraries(embr_reference_blackpill_board
 
 target_compile_features(embr_reference_blackpill_board PUBLIC c_std_11)
 embr_enable_strict_c_warnings(embr_reference_blackpill_board)
+
+# ==== Firmware BSP ============================================================
+
+# - embr_reference_blackpill_bsp (`embr::reference_blackpill_bsp`): the
+#   board's embrBootBsp_t (clocks, KEY button, USB; no panel). Firmware only.
+if(EMBR_TARGET STREQUAL "firmware")
+  add_library(embr_reference_blackpill_bsp STATIC
+    bsp.c
+    include/embr/reference/blackpill/bsp.h
+  )
+  add_library(embr::reference_blackpill_bsp ALIAS embr_reference_blackpill_bsp)
+  target_link_libraries(embr_reference_blackpill_bsp
+    PUBLIC
+      embr::reference_blackpill_board
+      embr::boot_port_stm32f4
+  )
+  target_compile_options(embr_reference_blackpill_bsp PRIVATE -Os)
+  embr_enable_strict_c_warnings(embr_reference_blackpill_bsp)
+endif()

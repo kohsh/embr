@@ -1,30 +1,22 @@
 # Embr Boot Port: STM32F4
 
-**Component** (C11, firmware). Embr Boot's lite HAL for the STM32F4, on the
-registers through CMSIS: no ST HAL, no USB stack, no registered callbacks.
-It has no pin, clock or peripheral of its own: the product links in its
-board's support package, an `embrBootBsp_t` (`bsp.h`), and passes each
-module its part.
+**Component** (C11, firmware). Embr Boot's platform, an `embrBootHal_t`,
+on [Embr Lite: STM32F4](../../../lite/stm32f4/README.md). A product describes
+its board in an `embrBootBsp_t` (`bsp.h`): the slot layout, clocks, the
+update button, USB and, optionally, a panel. `embrBootPortHal()` (`hal.h`)
+turns that into the platform the core runs on:
 
-| Module | What it does | From the BSP |
-| :-- | :-- | :-- |
-| `chip.h` | reset causes, unique ID, CRC unit, watchdog, option bytes, vector table, reset, jump to the app | nothing |
-| `flash.h` | word programming and sector erase, refused outside the slot | the flash map |
-| `clock.h` | SysTick polled at the reset clock; HSE and PLL for update mode, with a 1 ms tick | the PLL settings |
-| `button.h` | the update button | its pin and level |
-| `usb_cdc.h` | a CDC-ACM serial port on OTG_FS, served from its interrupt, with the 1200-baud touch | D-/D+ pins, priority |
-| `display.h` | the status screen, drawn in 16-row bands with a 5x7 font; ST7789 over SPI, pixels by DMA, completion polled | the panel's SPI, DMA stream, pins and size |
+- flash writes and erases are refused outside the app slot;
+- the CRC unit, the 1 ms tick, the watchdog, USB CDC and the option bytes
+  come from the lite HAL, whose reset-cause and option-byte bits are checked
+  at compile time against the boot contract's;
+- the status screen is the product's choice: NULL for none, or a function
+  drawing with the display target below.
 
-The display is its own target, `embr::boot_port_stm32f4_display`: a product
-opts in by linking it, and one that doesn't links no display code and keeps
-the 10 KB band buffer out of RAM (`pLcd` in its BSP can be NULL). It costs
-about 3 KB of flash.
+The status screen is its own target, `embr::boot_port_stm32f4_display`
+([its page](../stm32f4_display/README.md)).
 
-Interrupt handlers are defined by name (`OTG_FS_IRQHandler`,
-`SysTick_Handler`), replacing the startup file's weak ones; the display
-needs none, so a board can wire any SPI and DMA stream.
-
-The [reference board](../../../../reference/README.md) is the example to
-copy when writing a board's BSP.
+The [reference board](../../../../reference/README.md) and its bootloader
+are the example to copy when writing a board's BSP and bootloader.
 
 API: [`embr_boot_port_stm32f4`](https://kohsh.github.io/embr/group__embr__boot__port__stm32f4.html).

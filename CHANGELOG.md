@@ -20,11 +20,14 @@ from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
 | `drv_backlight`, `drv_encoder`, `drv_led`, `drv_serial_uart`, `drv_serial_usb`, `drv_st7789` | 0.1.0 |
 | `board_stm32f411ce_blackpill` | 0.1.0 |
 | `lite_stm32f4` | 0.1.0 |
+| `sim_panel` | 0.1.0 |
+| `sim_test_support` | 0.1.0 |
 | `boot_image` | 0.1.0 |
 | `boot_protocol` | 0.1.0 |
 | `boot_contract` | 0.1.0 |
 | `boot_core` | 0.1.0 |
 | `boot_update` | 0.1.0 |
+| `boot_bench` | 0.1.0 |
 | `boot_port_stm32f4` | 0.1.0 |
 | `boot_port_stm32f4_display` | 0.1.0 |
 
@@ -43,5 +46,14 @@ from [vmx-deck](https://github.com/kohsh/vmx-deck) with their history.
 - **reference:** the reference board's BSP, a reference bootloader and the
   five test apps, with Renode models (STM32F4 flash, USB OTG_FS) and Embr
   Boot's end-to-end suite (`embr.py --run renode-boot`)
+- **renode:** models of an ST7789 panel, quadrature knobs with switches
+  and a front panel bridge that streams the panel to a desktop simulator
+- **sim:** the panel simulator's engine (`sim_panel`: the bridge client,
+  its wire format and the emulated computer's command port) and test
+  helpers (`sim_test_support`); **boot:** the firmware bench
+  (`boot_bench`), updating an emulated board with faults injected
+- **python:** end-to-end helpers, the emulator launcher, tours, board
+  specs from C headers, Embr Boot's test packages and the build graph
+  engine
 - Module versions with configure-time requirement checks and generated
   version headers

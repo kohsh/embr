@@ -24,12 +24,16 @@ module it needs; the configure step checks them
 | [Drivers](src/drv/README.md) (`embr::drv_*`) | 0.1.0 | Backlight, encoder, LED, serial over UART and USB CDC, ST7789 |
 | [`embr::board_stm32f411ce_blackpill`](src/board/stm32f411ce_blackpill/README.md) (firmware) | 0.1.0 | The bare Black Pill: start-up, faults, system calls, clock tree |
 | [`embr::lite_stm32f4`](src/lite/stm32f4/README.md) (firmware) | 0.1.0 | A small register-level STM32F4 HAL for bootloaders |
-| [Embr Boot](src/boot/README.md) (`EMBR_WITH_BOOT`) | 0.1.0 | A signed single-slot USB bootloader, its host updater and tool, and its STM32F4 port |
+| [`embr::sim_panel`](src/sim/panel/README.md), [`embr::sim_test_support`](src/sim/test_support/README.md) (host) | 0.1.0 | The panel simulator's engine, and helpers for unit tests |
+| [Embr Boot](src/boot/README.md) (`EMBR_WITH_BOOT`) | 0.1.0 | A signed single-slot USB bootloader, its host updater, tool and firmware bench, and its STM32F4 port |
+
+Beside them: [Renode models](renode/README.md) (flash, USB, the ST7789,
+quadrature knobs and a front panel bridge) and [Python modules](python/README.md)
+for end-to-end tests, the emulator, tours, docs and releases.
 
 Still in [vmx-deck](https://github.com/kohsh/vmx-deck), and coming here
 ([the plan](https://github.com/kohsh/vmx-deck/blob/main/docs/future_work/embr_framework_plan.md)):
-the panel simulator, the front panel's Renode models and the Python
-workbench.
+the Python workbench (the recipes runner).
 
 ## Use it
 

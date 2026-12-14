@@ -25,6 +25,8 @@ Every module, with its page and API. Embr Boot's modules build only with
 - @subpage target_src_drv
 - @subpage target_src_board_stm32f411ce_blackpill
 - @subpage target_src_lite_stm32f4
+- @subpage target_src_sim_panel
+- @subpage target_src_sim_test_support
 
 @section modules_boot Embr Boot
 
@@ -34,6 +36,7 @@ Every module, with its page and API. Embr Boot's modules build only with
 - @subpage target_src_boot_contract
 - @subpage target_src_boot_core
 - @subpage target_src_boot_update
+- @subpage target_src_boot_bench
 - @subpage target_src_boot_tool
 - @subpage target_src_boot_port_stm32f4
 - @subpage target_src_boot_port_stm32f4_display

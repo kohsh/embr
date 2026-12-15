@@ -19,23 +19,23 @@ on:
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
-# A new push to a pull request cancels that PR's older, superseded run. Every
-# push to main runs in full (its group is the commit), so no commit there
-# goes untested.
+# macOS runners are scarce: 5 at a time for the whole account (embr,
+# vmx-deck and vmx share them), and GitHub's own arm64 pool runs short at
+# times. A new push to a pull request cancels that PR's older run; runs on
+# main queue one behind another instead of overlapping (queue: max keeps
+# every one), and host-debug and host-release share one job.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
 
 jobs:
   host:
-    strategy:
-      fail-fast: false
-      matrix:
-        preset: [ host-debug, host-release ]
     uses: ./.github/workflows/_reusable-host.yml
     with:
       os: macos-latest
-      preset: ${{ matrix.preset }}
+      preset: host-debug
+      extra_presets: host-release
       run_tests: true
 
   firmware:

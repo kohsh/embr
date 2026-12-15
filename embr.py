@@ -95,6 +95,22 @@ def recipe_test(preset: str) -> int:
     return run(["ctest", "--preset", preset])
 
 
+def recipe_ninja(preset: str) -> int:
+    """@p preset again with Ninja, in build/<preset>-ninja, and its tests, as
+    CI does; skipped (with a note) when Ninja isn't installed."""
+    if not shutil.which("ninja"):
+        info("\nNinja not found: skipping the Ninja build (CI runs it).")
+        return 0
+    build_dir = str(REPO_ROOT / "build" / f"{preset}-ninja")
+    info(f"\nBuilding {preset} with Ninja...")
+    for cmd in (["cmake", "--preset", preset, "-G", "Ninja", "-B", build_dir],
+                ["cmake", "--build", build_dir, "--parallel"],
+                ["ctest", "--test-dir", build_dir, "--output-on-failure", "--parallel"]):
+        if run(cmd) != 0:
+            return 1
+    return 0
+
+
 def recipe_format(check_only: bool) -> int:
     cf = find_tool("clang-format")
     if not cf:
@@ -191,7 +207,7 @@ def recipe_versioning(step: str = "all") -> int:
 
 
 def recipe_gate(preset: str) -> int:
-    for step in (lambda: recipe_format(True), lambda: recipe_test(preset),
+    for step in (lambda: recipe_format(True), lambda: recipe_test(preset), lambda: recipe_ninja(preset),
                  lambda: recipe_lint(preset), recipe_docs, lambda: recipe_versioning("all")):
         rc = step()
         if rc != 0:

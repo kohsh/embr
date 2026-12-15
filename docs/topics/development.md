@@ -45,7 +45,7 @@ the order CI does:
 | `format-check` | Fail if any file needs `format` |
 | `lint` | clang-tidy over every translation unit in the preset's `compile_commands.json` (`EMBR_LINT_SHARD=K/N` takes every Nth from the Kth) |
 | `docs` | Doxygen into `build/docs/html`, failing on any warning |
-| `gate` | `format-check`, `test`, `lint`, `docs`, `versioning` |
+| `gate` | `format-check`, `test` (and again with Ninja, in `build/<preset>-ninja`, when it is installed), `lint`, `docs`, `versioning` |
 
 ## CI
 
@@ -53,7 +53,10 @@ the order CI does:
   host-asan, host-tsan, host-release, and format-check plus clang-tidy in
   three shards.
 - **macOS CI** and **Windows CI**: host-debug and host-release (Windows also
-  with Ninja and MSVC).
+  with Ninja and MSVC). On macOS, where runners are scarce (five at a time
+  for the account, shared with vmx-deck and vmx), both run in one job
+  (`_reusable-host.yml`'s `extra_presets`), and runs on `main` queue one
+  behind another instead of overlapping.
 - **Docs** (`docs.yml`): Doxygen on every pull request; on `main` it
   publishes to [kohsh.github.io/embr](https://kohsh.github.io/embr/).
 

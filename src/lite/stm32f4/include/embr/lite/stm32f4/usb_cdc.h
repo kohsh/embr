@@ -85,6 +85,10 @@ bool embrLiteUsbDtr(void);
 
 /**
  * @brief True once after the host drops DTR at 1200 baud (the touch).
+ *
+ * Safe to call from the main loop while the port's interrupt runs: a touch
+ * that arrives during the call is kept for the next one (before
+ * lite_stm32f4 1.0.1 it could be lost).
  * @since lite_stm32f4 1.0.0
  */
 bool embrLiteUsbTakeTouch(void);

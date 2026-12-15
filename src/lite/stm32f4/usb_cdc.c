@@ -960,8 +960,14 @@ embrLiteUsbTakeTouch
     void
 )
 {
+    /* Read and clear in one step: the interrupt that sets the flag must not
+     * land between the two, or the touch is lost. PRIMASK, not the NVIC, so
+     * a stopped port's interrupt stays off. */
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
     const bool bTouch = s_usb.bTouch;
     s_usb.bTouch      = false;
+    __set_PRIMASK(primask);
     return bTouch;
 }
 

@@ -10,12 +10,18 @@ Test and CI tooling that holds up on slow CI runners. No module changed.
 
 ### Added
 
+- **e2e:** `RenodeClock` reads Renode's emulated time through its console
+  monitor; `speed()` says how fast the host ran the machine (CI runners
+  manage about a third of real time), for a suite's log. `wait_until()` and
+  `PanelClient` can also budget their waits in emulated time, with a cap in
+  the host's; each reading pauses the machine briefly, so they read it at
+  most once a second. `Processes.tap()` keeps the clock's answers out of the
+  Renode log.
 - **e2e:** `PanelClient.wait_stable()` waits until a part of the frame (a
-  header, a row) holds over several frames in a row. The panel bridge sends
-  the frame buffer on a wall-clock tick, so a slow host can show a redraw
-  halfway through. `wait_for()` and `wait_stable()` now print the panel's
-  last state on a timeout, and the boot e2e ends with Renode's time-source
-  report (how fast the host ran the emulator).
+  header, a row) is new and has held for a quiet time: the bridge can send a
+  frame halfway through a redraw. `wait_for()` and `wait_stable()` print
+  the panel's last state on a timeout, and the boot e2e ends with Renode's
+  time-source report (how fast the host ran the emulator).
 - **workbench:** `EMBR_CLANG_FORMAT` and `EMBR_CLANG_TIDY` name the exact
   binaries `format` and `lint` use, so a local run can match CI's versions.
 - **CI:** `rerun-unacquired.yml` reruns a CI run, at most twice, when GitHub
@@ -28,6 +34,8 @@ Test and CI tooling that holds up on slow CI runners. No module changed.
 
 ### Fixed
 
+- **Renode models:** `EmbrPanelBridge` sends a frame when only the LED
+  changed; before, the panel saw the change only at the next redraw.
 - **CI:** on Windows, the MSVC step reversed `PATH`, so a bash step could
   start the WSL launcher instead of Git's bash. It now adds only vcvars' new
   directories, and a guard step fails the job if `bash` is the launcher.

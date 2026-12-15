@@ -224,11 +224,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             int h = display.LcdHeight;
             byte[] packet = new byte[8 + w * h * 2];
             byte lastBacklight = 255;
+            bool lastLed = false;
             while (running)
             {
                 Thread.Sleep(33);
                 byte bl = ReadBacklightPercent();
-                if (!display.Dirty && !forceSend && bl == lastBacklight)
+                bool led = ledOn;
+                // A frame goes out when anything in it changed: the pixels,
+                // the backlight or the LED (an LED-only change would
+                // otherwise wait for the next redraw).
+                if (!display.Dirty && !forceSend && bl == lastBacklight && led == lastLed)
                 {
                     continue;
                 }
@@ -242,10 +247,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     continue;
                 }
                 lastBacklight = bl;
+                lastLed = led;
                 forceSend = false;
                 packet[0] = (byte)'V';
                 packet[1] = (byte)'F';
-                packet[2] = ledOn ? (byte)1 : (byte)0;
+                packet[2] = led ? (byte)1 : (byte)0;
                 packet[3] = bl;
                 packet[4] = (byte)(w & 0xFF);
                 packet[5] = (byte)((w >> 8) & 0xFF);

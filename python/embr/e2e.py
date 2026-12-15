@@ -6,6 +6,9 @@ A product's suite runs its own checks with these:
   waiting on it.
 - Processes: starts programs (Renode, a host server) and keeps the tail of
   their output to search.
+- RenodeClock: Renode's emulated time, so a wait can be budgeted in the
+  machine's time instead of the host's: the same test then passes on a fast
+  laptop and a slow CI runner.
 - PanelClient: the panel window's side of EmbrPanelBridge.cs: frames, the
   LED and backlight, and knob turns and presses; wait_stable() waits out a
   redraw in progress.
@@ -18,6 +21,7 @@ A product's suite runs its own checks with these:
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 import socket
 import struct
@@ -71,12 +75,38 @@ def wait_tcp(host: str, port: int, timeout_s: float = 20.0) -> bool:
     return False
 
 
-def wait_until(pred: Callable[[], bool], timeout_s: float, poll_s: float = 0.05) -> bool:
-    """Polls @p pred until it holds or @p timeout_s passes; its last answer."""
-    deadline = time.monotonic() + timeout_s
-    while time.monotonic() < deadline:
+def wall_cap(virtual_s: float) -> float:
+    """The host time a wait of @p virtual_s emulated seconds may take at
+    most: room for an emulator running ten times slower than real time,
+    while a Renode that stopped still fails the test."""
+    return 10.0 * virtual_s + 60.0
+
+
+def wait_until(
+    pred: Callable[[], bool], timeout_s: float, poll_s: float = 0.05, clock: "RenodeClock | None" = None
+) -> bool:
+    """Polls @p pred until it holds or @p timeout_s passes; its last answer.
+
+    With @p clock, @p timeout_s is emulated time (at most wall_cap() of the
+    host's); without, the host's."""
+    if clock is None or (start := clock.now()) is None:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if pred():
+                return True
+            time.sleep(poll_s)
+        return pred()
+    wall_deadline = time.monotonic() + wall_cap(timeout_s)
+    next_look = 0.0
+    while time.monotonic() < wall_deadline:
         if pred():
             return True
+        if time.monotonic() >= next_look:
+            now = clock.now()
+            if now is not None and now - start >= timeout_s:
+                break
+            # Each answer pauses the machine a little: look rarely.
+            next_look = time.monotonic() + 1.0
         time.sleep(poll_s)
     return pred()
 
@@ -99,7 +129,9 @@ class Processes:
         self.cwd = cwd
         self.keep_lines = keep_lines
         self.procs: list[subprocess.Popen] = []
+        self.by_name: dict[str, subprocess.Popen] = {}
         self.logs: dict[str, list[str]] = {}
+        self.taps: dict[str, Callable[[str], bool]] = {}
         self.lock = threading.Lock()
 
     def start(self, name: str, cmd: list[str]) -> subprocess.Popen:
@@ -110,8 +142,14 @@ class Processes:
             text=True, encoding="utf-8", errors="replace", bufsize=1,
         )
         self.procs.append(p)
-        threading.Thread(target=self._collect, args=(p, dst), daemon=True).start()
+        self.by_name[name] = p
+        threading.Thread(target=self._collect, args=(p, name, dst), daemon=True).start()
         return p
+
+    def tap(self, name: str, take: Callable[[str], bool]) -> None:
+        """Shows @p take each line of @p name's output first; a line it
+        returns True for is kept out of the log (RenodeClock's answers)."""
+        self.taps[name] = take
 
     def count(self, name: str, text: str) -> int:
         """How many kept lines of @p name contain @p text."""
@@ -132,18 +170,91 @@ class Processes:
             except subprocess.TimeoutExpired:
                 p.kill()
 
-    def _collect(self, proc: subprocess.Popen, dst: list[str]) -> None:
+    def _collect(self, proc: subprocess.Popen, name: str, dst: list[str]) -> None:
         assert proc.stdout is not None
         for line in proc.stdout:
+            line = line.rstrip()
+            take = self.taps.get(name)
+            if take is not None and take(line):
+                continue
             with self.lock:
-                dst.append(line.rstrip())
+                dst.append(line)
                 del dst[: -self.keep_lines]
+
+
+class RenodeClock:
+    """Renode's emulated time, read through its console monitor (a Renode
+    that Processes started with --console).
+
+    Renode never runs a machine ahead of real time, only behind it when the
+    host is busy, so a budget in emulated time is what the firmware needed
+    on any host. Its answers stay out of the Renode log."""
+
+    _QUERY = "emulation GetTimeSourceInfo"
+    _FIELDS = ("GetTimeSourceInfo", "Elapsed Virtual Time", "Elapsed Host Time", "Current load",
+               "Cumulative load", "State:", "Advance immediately", "Quantum:")
+    _TIME = re.compile(r"Elapsed (Virtual|Host) Time: (\d+):(\d+):(\d+(?:\.\d+)?)")
+
+    def __init__(self, procs: Processes, name: str = "renode") -> None:
+        self.proc = procs.by_name[name]
+        self.cond = threading.Condition()
+        self.pending = False
+        self.answers = 0
+        self.virtual_s: float | None = None
+        self.host_s: float | None = None
+        procs.tap(name, self._take)
+
+    def _take(self, line: str) -> bool:
+        with self.cond:
+            if not self.pending or not (any(f in line for f in self._FIELDS) or not line.strip()):
+                return False
+            match = self._TIME.search(line)
+            if match:
+                h, m, sec = int(match.group(2)), int(match.group(3)), float(match.group(4))
+                value = h * 3600 + m * 60 + sec
+                if match.group(1) == "Virtual":
+                    self.virtual_s = value
+                else:
+                    self.host_s = value
+            if "Quantum:" in line:
+                self.pending = False
+                self.answers += 1
+                self.cond.notify_all()
+            return True
+
+    def now(self, timeout_s: float = 30.0) -> float | None:
+        """Emulated seconds since the emulation started; None if Renode
+        doesn't answer within @p timeout_s of the host's time."""
+        with self.cond:
+            answers = self.answers
+            self.pending = True
+            try:
+                assert self.proc.stdin is not None
+                self.proc.stdin.write(self._QUERY + "\n")
+                self.proc.stdin.flush()
+            except (OSError, ValueError):
+                self.pending = False
+                return None
+            if not self.cond.wait_for(lambda: self.answers > answers, timeout_s):
+                self.pending = False
+                return None
+            return self.virtual_s
+
+    def speed(self) -> str:
+        """Emulated against host time so far, for a log ("0.31x real time")."""
+        if self.now() is None or not self.host_s:
+            return "unknown"
+        return f"{self.virtual_s / self.host_s:.2f}x real time ({self.virtual_s:.1f} s in {self.host_s:.1f} s)"
 
 
 class PanelClient:
     """The panel window's end of EmbrPanelBridge.cs, without a window."""
 
-    def __init__(self, host: str, port: int, width: int, height: int) -> None:
+    def __init__(
+        self, host: str, port: int, width: int, height: int, clock: RenodeClock | None = None
+    ) -> None:
+        #: With a clock, the waits' budgets are emulated time.
+        self.clock = clock
         self.width = width
         self.height = height
         self.frame_bytes = width * height * 2
@@ -186,10 +297,10 @@ class PanelClient:
     def wait_for(
         self, predicate: Callable[[int, bool, int, bytes], bool], timeout_s: float = 10.0, desc: str = ""
     ) -> bool:
-        """Waits until @p predicate(*snapshot()) holds; on a timeout, says
-        what it waited for (@p desc) and what the panel last showed on
-        stderr."""
-        if wait_until(lambda: predicate(*self.snapshot()), timeout_s):
+        """Waits until @p predicate(*snapshot()) holds, for @p timeout_s
+        (emulated time with a clock); on a timeout, says what it waited for
+        (@p desc) and what the panel last showed on stderr."""
+        if wait_until(lambda: predicate(*self.snapshot()), timeout_s, clock=self.clock):
             return True
         print(f"[e2e] TIMEOUT waiting for: {desc} (last: {self.describe()})", file=sys.stderr)
         return False
@@ -198,33 +309,51 @@ class PanelClient:
         self,
         key: Callable[[bytes], object],
         accept: Callable[[object], bool] = lambda _k: True,
-        frames: int = 8,
+        quiet_s: float = 0.3,
         timeout_s: float = 15.0,
         desc: str = "",
     ) -> bytes | None:
-        """Waits until @p key(frame) has been the same over @p frames frames
-        in a row and @p accept(key) holds, and returns that frame (None on a
-        timeout, which is reported like wait_for()).
+        """Waits until @p key(frame) is one @p accept takes and has not
+        changed for @p quiet_s of the host's time, and returns the latest
+        frame (None on a timeout, which is reported like wait_for()). With a
+        clock, @p timeout_s is emulated time.
 
-        The bridge sends the frame buffer as it stands on a wall-clock tick,
-        so one snapshot can catch the firmware halfway through a redraw,
-        more often the slower the host runs the emulator. Keying on the part
-        of the screen under test (a header, a row) and asking for it to hold
-        still skips half-drawn frames without waiting on the rest of the
-        screen, which may animate."""
-        deadline = time.monotonic() + timeout_s
+        The bridge sends the frame buffer whenever it changed since its last
+        look, on a wall-clock tick, so a frame can catch the firmware
+        halfway through a redraw, more often the slower the host runs the
+        emulator. Keying on the part of the screen under test (a header, a
+        row) and asking for it to hold still skips half-drawn frames without
+        waiting on the rest of the screen, which may animate."""
+
+        # The quiet time is the host's (never shorter than the machine's);
+        # the budget is the machine's with a clock, checked once a second.
+        start = time.monotonic()
+        wall_deadline = start + (wall_cap(timeout_s) if self.clock else timeout_s)
+        v_start = self.clock.now() if self.clock else None
+        next_look = start + 1.0
+        changed_at = start
         last_n = -1
         last_key: object = None
-        same = 0
-        while time.monotonic() < deadline:
+        last_fb = b""
+        while time.monotonic() < wall_deadline:
+            t = time.monotonic()
             n, _led, _bl, fb = self.snapshot()
             if n != last_n:
                 k = key(fb)
-                same = same + 1 if (last_n >= 0 and k == last_key) else 1
-                last_n, last_key = n, k
-                if same >= frames and accept(k):
-                    return fb
-            time.sleep(0.01)
+                if last_n < 0 or k != last_key:
+                    changed_at = t
+                last_n, last_key, last_fb = n, k, fb
+            if last_n >= 0 and accept(last_key) and t - changed_at >= quiet_s:
+                return last_fb
+            if v_start is None:
+                if t - start >= timeout_s:
+                    break
+            elif t >= next_look:
+                v = self.clock.now()
+                if v is not None and v - v_start >= timeout_s:
+                    break
+                next_look = t + 1.0
+            time.sleep(0.02)
         print(f"[e2e] TIMEOUT waiting for a stable frame: {desc} (last: {self.describe()})", file=sys.stderr)
         return None
 

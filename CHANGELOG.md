@@ -4,6 +4,45 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 1.3.0 - 2026-12-15
+
+Test and CI tooling that holds up on slow CI runners. No module changed.
+
+### Added
+
+- **e2e:** `PanelClient.wait_stable()` waits until a part of the frame (a
+  header, a row) holds over several frames in a row. The panel bridge sends
+  the frame buffer on a wall-clock tick, so a slow host can show a redraw
+  halfway through. `wait_for()` and `wait_stable()` now print the panel's
+  last state on a timeout, and the boot e2e ends with Renode's time-source
+  report (how fast the host ran the emulator).
+- **workbench:** `EMBR_CLANG_FORMAT` and `EMBR_CLANG_TIDY` name the exact
+  binaries `format` and `lint` use, so a local run can match CI's versions.
+- **CI:** `rerun-unacquired.yml` reruns a CI run, at most twice, when GitHub
+  never gave one of its jobs a runner (its macOS arm64 runners ran short).
+
+### Changed
+
+- **workbench:** `--run gate` runs every versioning check (the API diff and
+  the minimum builds as well as `@since`), not only `@since`.
+
+### Fixed
+
+- **CI:** on Windows, the MSVC step reversed `PATH`, so a bash step could
+  start the WSL launcher instead of Git's bash. It now adds only vcvars' new
+  directories, and a guard step fails the job if `bash` is the launcher.
+  `apt-get update` no longer fails a job when a third-party package source
+  in the image is down.
+
+| Module | Version |
+| :-- | :-- |
+| `boot_app`, `boot_app_stm32f4` | 1.0.0 |
+| `board_stm32f411ce_blackpill` | 1.2.0 |
+| `drv_serial_usb` | 1.1.0 |
+| `hal_stm32f4` | 1.1.0 |
+| `lite_stm32f4` | 1.0.1 |
+| Every other module | 1.0.0 |
+
 ## 1.2.1 - 2026-12-14
 
 A fix to the lite USB driver's 1200-baud touch.

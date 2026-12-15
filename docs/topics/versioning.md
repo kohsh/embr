@@ -74,8 +74,8 @@ The checks are in `python/embr/versioning/`. They read the public headers
 | :-- | :-- | :-- |
 | Configure | every configure | a `REQUIRES` doesn't hold, or a module outside Embr Boot requires a `boot_*` one |
 | Since-tags (`check_since.py`) | `embr.py --run since`, in the gate | a public symbol has no `@since`, names another module or a newer version; or a module uses another module's symbol without requiring it, or requires an older version than the symbol's `@since` |
-| API diff (`api_diff.py`) | `embr.py --run versioning`, in CI | since the last release tag, a symbol was removed or changed without a major bump (minor before 1.0), or added without a minor one; a new symbol's `@since` isn't the new version; or the repository's version moved less than its biggest module |
-| Minimum builds (`min_builds.py`) | `embr.py --run versioning`, in CI | a module doesn't build with a dependency taken from the oldest release that has it at the declared minimum |
+| API diff (`api_diff.py`) | `embr.py --run versioning`, in the gate and CI | since the last release tag, a symbol was removed or changed without a major bump (minor before 1.0), or added without a minor one; a new symbol's `@since` isn't the new version; or the repository's version moved less than its biggest module |
+| Minimum builds (`min_builds.py`) | `embr.py --run versioning`, in the gate and CI | a module doesn't build with a dependency taken from the oldest release that has it at the declared minimum |
 
 The API diff counts members added at the end of a struct or an enum, and
 methods added to a class, as additions. The minimum builds configure with

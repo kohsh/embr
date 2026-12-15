@@ -192,7 +192,7 @@ def recipe_versioning(step: str = "all") -> int:
 
 def recipe_gate(preset: str) -> int:
     for step in (lambda: recipe_format(True), lambda: recipe_test(preset),
-                 lambda: recipe_lint(preset), recipe_docs, lambda: recipe_versioning("since")):
+                 lambda: recipe_lint(preset), recipe_docs, lambda: recipe_versioning("all")):
         rc = step()
         if rc != 0:
             return rc

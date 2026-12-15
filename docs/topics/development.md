@@ -6,7 +6,7 @@
 | :-- | :-- | :-- |
 | CMake 3.21+ and a C/C++ compiler | everything | CI uses CMake 4.5; GCC, Clang, AppleClang and MSVC are all built |
 | Python 3.10+ | `embr.py` and the tools in `python/` | standard library only |
-| clang-format and clang-tidy 23 | `format`, `lint` | `pip install clang-format==23.1.5 clang-tidy==23.1.6`, or Homebrew's `llvm` |
+| clang-format and clang-tidy 23 | `format`, `lint` | CI's versions: `pip install clang-format==23.1.5 clang-tidy==23.1.6` (in a virtual environment, then point `EMBR_CLANG_FORMAT` and `EMBR_CLANG_TIDY` at its binaries; otherwise Homebrew's `llvm` comes first on macOS) |
 | Doxygen 1.18 and Graphviz | `docs` | |
 
 Dependencies are fetched by CMake (see
@@ -45,7 +45,7 @@ the order CI does:
 | `format-check` | Fail if any file needs `format` |
 | `lint` | clang-tidy over every translation unit in the preset's `compile_commands.json` (`EMBR_LINT_SHARD=K/N` takes every Nth from the Kth) |
 | `docs` | Doxygen into `build/docs/html`, failing on any warning |
-| `gate` | `format-check`, `test`, `lint`, `docs` |
+| `gate` | `format-check`, `test`, `lint`, `docs`, `versioning` |
 
 ## CI
 
@@ -59,3 +59,11 @@ the order CI does:
 
 All run on pull requests to `main` and on pushes to it; a newer push to a
 pull request cancels its older run.
+
+When GitHub runs short of macOS arm64 runners it cancels a queued job after
+about 15 minutes ("The job was not acquired by Runner of type hosted").
+`rerun-unacquired.yml` runs after each CI workflow that ends failed or
+cancelled and reruns it, at most twice, only if one of its jobs never got a
+runner (`.github/scripts/rerun_unacquired.py`, which takes `--dry-run`). On
+Windows, the MSVC step adds only vcvars' new directories to `PATH`, and a
+guard fails the job if `bash` would be the WSL launcher in `WindowsApps`.

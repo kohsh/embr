@@ -4,6 +4,27 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 1.2.1 - 2026-12-14
+
+A fix to the lite USB driver's 1200-baud touch.
+
+### Fixed
+
+- **lite_stm32f4:** `embrLiteUsbTakeTouch()` could lose a touch that
+  arrived while it ran: the USB interrupt could set the flag between its
+  read and its clear. The app then never reset into update mode. It now
+  reads and clears the flag with interrupts masked. This was the flaky "no
+  response to command 1" in the Renode bootloader e2e.
+
+| Module | Version |
+| :-- | :-- |
+| `boot_app`, `boot_app_stm32f4` | 1.0.0 |
+| `board_stm32f411ce_blackpill` | 1.2.0 |
+| `drv_serial_usb` | 1.1.0 |
+| `hal_stm32f4` | 1.1.0 |
+| `lite_stm32f4` | 1.0.1 |
+| Every other module | 1.0.0 |
+
 ## 1.2.0 - 2026-12-14
 
 The app's side of the Embr Boot contract, so an app the bootloader starts can

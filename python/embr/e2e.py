@@ -7,7 +7,8 @@ A product's suite runs its own checks with these:
 - Processes: starts programs (Renode, a host server) and keeps the tail of
   their output to search.
 - PanelClient: the panel window's side of EmbrPanelBridge.cs: frames, the
-  LED and backlight, and knob turns and presses.
+  LED and backlight, and knob turns and presses; wait_stable() waits out a
+  redraw in progress.
 - TcpRelay: joins two TCP ports, such as an emulated UART and a host
   server.
 - UsbHostControl: the emulated computer's command port (EmbrUsbOtgFs.cs).
@@ -16,6 +17,7 @@ A product's suite runs its own checks with these:
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import socket
 import struct
@@ -185,11 +187,51 @@ class PanelClient:
         self, predicate: Callable[[int, bool, int, bytes], bool], timeout_s: float = 10.0, desc: str = ""
     ) -> bool:
         """Waits until @p predicate(*snapshot()) holds; on a timeout, says
-        what it waited for (@p desc) on stderr."""
+        what it waited for (@p desc) and what the panel last showed on
+        stderr."""
         if wait_until(lambda: predicate(*self.snapshot()), timeout_s):
             return True
-        print(f"[e2e] TIMEOUT waiting for: {desc}", file=sys.stderr)
+        print(f"[e2e] TIMEOUT waiting for: {desc} (last: {self.describe()})", file=sys.stderr)
         return False
+
+    def wait_stable(
+        self,
+        key: Callable[[bytes], object],
+        accept: Callable[[object], bool] = lambda _k: True,
+        frames: int = 8,
+        timeout_s: float = 15.0,
+        desc: str = "",
+    ) -> bytes | None:
+        """Waits until @p key(frame) has been the same over @p frames frames
+        in a row and @p accept(key) holds, and returns that frame (None on a
+        timeout, which is reported like wait_for()).
+
+        The bridge sends the frame buffer as it stands on a wall-clock tick,
+        so one snapshot can catch the firmware halfway through a redraw,
+        more often the slower the host runs the emulator. Keying on the part
+        of the screen under test (a header, a row) and asking for it to hold
+        still skips half-drawn frames without waiting on the rest of the
+        screen, which may animate."""
+        deadline = time.monotonic() + timeout_s
+        last_n = -1
+        last_key: object = None
+        same = 0
+        while time.monotonic() < deadline:
+            n, _led, _bl, fb = self.snapshot()
+            if n != last_n:
+                k = key(fb)
+                same = same + 1 if (last_n >= 0 and k == last_key) else 1
+                last_n, last_key = n, k
+                if same >= frames and accept(k):
+                    return fb
+            time.sleep(0.01)
+        print(f"[e2e] TIMEOUT waiting for a stable frame: {desc} (last: {self.describe()})", file=sys.stderr)
+        return None
+
+    def describe(self) -> str:
+        """The panel's state in one line, for failure messages."""
+        n, led, bl, fb = self.snapshot()
+        return f"frames={n} led={int(led)} backlight={bl}% frame={hashlib.sha256(fb).hexdigest()[:12]}"
 
     def turn_encoder(self, enc_id: int, detents: int) -> None:
         self.sock.sendall(struct.pack("<BBbB", ord("E"), enc_id, detents, 0))

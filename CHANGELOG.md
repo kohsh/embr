@@ -29,6 +29,9 @@ Test and CI tooling that holds up on slow CI runners. No module changed.
 
 ### Changed
 
+- **Build:** Clang builds add `-Wimplicit-int-conversion`, the closest check
+  to MSVC's C4244 (a conversion that can lose data), which fails CI's
+  Windows builds; Embr's own sources already pass it.
 - **workbench:** `--run gate` runs every versioning check (the API diff and
   the minimum builds as well as `@since`), not only `@since`.
 

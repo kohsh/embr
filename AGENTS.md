@@ -35,8 +35,9 @@ this file to match.
   its `module.cmake` (major: removed or changed; minor: added; patch: fixes
   only) and states its needs in `REQUIRES`. Every public symbol carries
   `@since <module> <version>`, a new one its module's next version
-  (`embr.py --run since` checks, in the gate; CI also diffs the API against
-  the last release and builds each module against its oldest dependencies).
+  (`embr.py --run versioning` checks, in the gate: the `@since` tags, the API
+  diff against the last release, and each module built against its oldest
+  dependencies).
 - **Layout.** Module `<part>/<lib>` lives in `src/<part>/<lib>/`, is the
   target `embr_<part>_<lib>` with alias `embr::<part>_<lib>`, has public
   headers in `include/embr/<part>/<lib>/`, a `module.cmake`, a `README.md`,
@@ -56,7 +57,7 @@ Run before every commit; CI runs the same:
 
 ```sh
 python3 embr.py --run format       # then commit the result
-python3 embr.py --run gate         # format-check, build + ctest, lint, docs
+python3 embr.py --run gate         # format-check, build + ctest, lint, docs, versioning
 ```
 
 ## Git

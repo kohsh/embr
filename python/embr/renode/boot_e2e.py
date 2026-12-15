@@ -141,6 +141,21 @@ class Renode:
     def count(self, text: str) -> int:
         return sum(text in line for line in self.log)
 
+    def timing(self, timeout_s: float = 5) -> str:
+        """Renode's time-source report (virtual against host time), so a
+        log shows how fast the host ran the emulator; empty if Renode
+        doesn't answer within @p timeout_s."""
+        start = len(self.log)
+        self.monitor("emulation GetTimeSourceInfo")
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            lines = self.log[start:]
+            if any("Elapsed Host Time" in line for line in lines):
+                time.sleep(0.2)
+                return "".join(line for line in self.log[start:] if "Time" in line or "load" in line)
+            time.sleep(0.1)
+        return ""
+
     def close(self) -> None:
         try:
             self.monitor("quit")
@@ -356,6 +371,7 @@ def run(repo: Path, board: BootBoard, fwtool: Path,
             bench.failures.append(f"exception: {exc}")
             print(f"  [FAIL] {exc}")
         finally:
+            print("\nEmulator timing:\n" + (renode.timing() or "  (no answer)"))
             renode.close()
 
     if bench.failures:

@@ -172,7 +172,14 @@ def find_renode() -> Optional[str]:
 
 
 def find_llvm_tool(tool_name: str, search_path: Optional[str] = None) -> Optional[str]:
-    """Locate a modern LLVM tool (clang-format / clang-tidy), preferring Homebrew LLVM on macOS."""
+    """Locate a modern LLVM tool (clang-format / clang-tidy), preferring Homebrew LLVM on macOS.
+
+    EMBR_CLANG_FORMAT / EMBR_CLANG_TIDY (the tool's name in capitals, dashes
+    as underscores) name the exact binary to use instead, such as CI's
+    pinned version from a Python virtual environment."""
+    override = os.environ.get("EMBR_" + tool_name.upper().replace("-", "_"))
+    if override:
+        return override if Path(override).is_file() else None
     exe = f"{tool_name}.exe" if IS_WINDOWS else tool_name
     if IS_MACOS:
         for cand in (

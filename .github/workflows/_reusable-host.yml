@@ -21,10 +21,16 @@ on:
         required: false
         type: boolean
         default: false
+      # More presets (space-separated) to build and test after the first, in
+      # the same job: saves runners where they are scarce (macOS).
+      extra_presets:
+        required: false
+        type: string
+        default: ""
 
 jobs:
   build:
-    name: ${{ inputs.preset }}${{ inputs.generator != '' && format(' ({0})', inputs.generator) || '' }}
+    name: ${{ inputs.preset }}${{ inputs.generator != '' && format(' ({0})', inputs.generator) || '' }}${{ inputs.extra_presets != '' && format(' + {0}', inputs.extra_presets) || '' }}
     runs-on: ${{ inputs.os }}
     env:
       # ccache: the fetched dependencies and unchanged sources compile once,
@@ -117,9 +123,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .ccache
-          key: ccache2-${{ inputs.os }}-${{ steps.toolchain.outputs.id }}-${{ inputs.preset }}-${{ inputs.generator }}-${{ github.sha }}
+          key: ccache2-${{ inputs.os }}-${{ steps.toolchain.outputs.id }}-${{ inputs.preset }}-${{ inputs.generator }}${{ inputs.extra_presets != '' && '-multi' || '' }}-${{ github.sha }}
           restore-keys: |
-            ccache2-${{ inputs.os }}-${{ steps.toolchain.outputs.id }}-${{ inputs.preset }}-${{ inputs.generator }}-
+            ccache2-${{ inputs.os }}-${{ steps.toolchain.outputs.id }}-${{ inputs.preset }}-${{ inputs.generator }}${{ inputs.extra_presets != '' && '-multi' || '' }}-
 
       - name: Reset ccache statistics
         run: ccache --zero-stats
@@ -203,3 +209,15 @@ jobs:
       - name: Test (${{ inputs.preset }})
         if: inputs.run_tests
         run: ctest --preset ${{ inputs.preset }}
+
+      - name: Build and test (${{ inputs.extra_presets }})
+        if: inputs.extra_presets != ''
+        shell: bash
+        run: |
+          for preset in ${{ inputs.extra_presets }}; do
+            echo "::group::$preset"
+            cmake --preset "$preset"
+            cmake --build --preset "$preset" --parallel
+            if [[ "${{ inputs.run_tests }}" == true ]]; then ctest --preset "$preset"; fi
+            echo "::endgroup::"
+          done

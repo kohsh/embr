@@ -1,20 +1,34 @@
-# Embr Link: byte streams between a host program and a device (EMBR_WITH_LINK).
-# Host only, on Standalone Asio.
+# Embr Link: byte streams between a host program and a device, and the
+# secure channel and pairing over them (EMBR_WITH_LINK).
 #
+# - channel (C11): the encrypted channel under a product's protocol; host and
+#   WebAssembly (the only module an Emscripten build gets)
 # - transport: ITransport, TCP (client, server, a listener for many clients)
 #   and an in-memory pair for tests
 # - serial: serial ports (listing, watching, picking a product's port by its
 #   USB identity), a serial ITransport and the 1200-baud touch
+# - pairing: pairing codes, paired clients' tokens and the host's key
+# - secure: the secure channel's transports around any ITransport
 
 # ==== Dependencies (FetchContent / find_package) ==============================
+
+include(EmbrMonocypher)
+embr_fetch_monocypher()
+
+# ==== Subdirectories ==========================================================
+
+add_subdirectory(channel)
+if(EMSCRIPTEN)
+  return()
+endif()
 
 embr_fetch_asio()
 find_package(Threads REQUIRED)
 
-# ==== Subdirectories ==========================================================
-
 add_subdirectory(transport)
 add_subdirectory(serial)
+add_subdirectory(pairing)
+add_subdirectory(secure)
 if(EMBR_BUILD_TESTS)
   add_subdirectory(tests)
 endif()

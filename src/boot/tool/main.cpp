@@ -10,6 +10,7 @@
 #include <embr/boot/update/PackageBuilder.h>
 #include <embr/boot/update/StreamTransport.h>
 #include <embr/boot/update/Updater.h>
+#include <embr/link/serial/SerialDiscovery.h>
 
 #include <CLI/CLI.hpp>
 
@@ -22,6 +23,7 @@
 #include <iterator>
 #include <random>
 #include <sstream>
+#include <stdexcept>
 #include <thread>
 
 namespace fu = embr::boot;
@@ -104,6 +106,51 @@ stageName
         case fu::UpdateStage::Done: return "done";
     }
     return "?";
+}
+
+/**
+ * @brief @p port if given, else the port that best matches @p identity,
+ *        waiting up to @p waitMs for one to appear (a device re-enumerates
+ *        after a reset).
+ */
+std::string
+resolvePort
+(
+    const std::string                     &port,
+    const embr::link::SerialMatchCriteria &identity,
+    int                                    waitMs
+)
+{
+    if (!port.empty())
+    {
+        return port;
+    }
+    if (identity.manufacturer.empty() && identity.product.empty() &&
+        identity.serialPrefix.empty())
+    {
+        throw std::runtime_error(
+            "give --port, or the device's USB identity (--usb-manufacturer, "
+            "--usb-product, --usb-serial-prefix)"
+        );
+    }
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(waitMs);
+    while (true)
+    {
+        const auto found = embr::link::detectSerialPort(identity);
+        if (found)
+        {
+            std::cout << "port=" << found->port << "\n";
+            return found->port;
+        }
+        if (std::chrono::steady_clock::now() >= deadline)
+        {
+            throw std::runtime_error(
+                "no serial port matches that USB identity"
+            );
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
 }
 
 /** @brief Opens @p spec, retrying while a device re-enumerates. */
@@ -383,13 +430,30 @@ run
         "--key", inspectKey, "Also check the signature against this seed's key"
     );
 
-    std::string port;
-    int         openWaitMs        = 5000;
-    int         responseTimeoutMs = 500;
-    const auto  addPort           = [&](CLI::App *pSub)
+    std::string                     port;
+    embr::link::SerialMatchCriteria identity;
+    int                             openWaitMs        = 5000;
+    int                             responseTimeoutMs = 500;
+    const auto addIdentity = [&](CLI::App *pSub, const char *pWhose)
     {
-        pSub->add_option("--port", port, "Serial port, or tcp:HOST:PORT")
-            ->required();
+        pSub->add_option(
+            "--usb-manufacturer", identity.manufacturer,
+            std::string("Find the port by ") + pWhose +
+                " USB manufacturer string (instead of --port)"
+        );
+        pSub->add_option(
+            "--usb-product", identity.product,
+            std::string("... its USB product string")
+        );
+        pSub->add_option(
+            "--usb-serial-prefix", identity.serialPrefix,
+            std::string("... the start of its USB serial number")
+        );
+    };
+    const auto addPort = [&](CLI::App *pSub)
+    {
+        pSub->add_option("--port", port, "Serial port, or tcp:HOST:PORT");
+        addIdentity(pSub, "the bootloader's");
         pSub->add_option(
             "--open-wait-ms", openWaitMs,
             "Keep trying to open the port this long"
@@ -435,12 +499,15 @@ run
     addPort(pReboot);
     pReboot->add_flag("--stay", bStay, "Restart into the bootloader");
 
-    std::string touchPort;
-    auto       *pEnter = cli.add_subcommand(
+    auto *pEnter = cli.add_subcommand(
         "enter", "Ask a running app to restart into its bootloader"
     );
-    pEnter->add_option("--port", touchPort, "The app's serial port")
-        ->required();
+    pEnter->add_option("--port", port, "The app's serial port");
+    addIdentity(pEnter, "the app's");
+    pEnter->add_option(
+        "--open-wait-ms", openWaitMs,
+        "Wait this long for a port that matches the identity"
+    );
 
     try
     {
@@ -471,11 +538,14 @@ run
         }
         if (pEnter->parsed())
         {
-            fu::StreamTransport::touch1200(touchPort);
+            fu::StreamTransport::touch1200(
+                resolvePort(port, identity, openWaitMs)
+            );
             std::cout << "result=ok\n";
             return 0;
         }
-        auto              pTransport = openWithRetry(port, openWaitMs);
+        auto pTransport =
+            openWithRetry(resolvePort(port, identity, openWaitMs), openWaitMs);
         fu::ClientOptions clientOptions;
         clientOptions.responseTimeout =
             std::chrono::milliseconds(responseTimeoutMs);

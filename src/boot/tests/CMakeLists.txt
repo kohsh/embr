@@ -2,7 +2,8 @@
 # protocol (U-*, P-*), the boot decision (B-*), the app's side of the
 # contract (A-*) and the host updater (H-*)
 # on a simulated device running the real core over a strict flash model
-# (sim/), and power cuts at every flash operation (X-*). Test IDs follow
+# (sim/), the updater's transports on Embr Link (H-16, H-20), and power cuts
+# at every flash operation (X-*). Test IDs follow
 # docs/design/embr_boot_design.md §7.
 
 # ==== Sources =================================================================
@@ -12,6 +13,7 @@ set(embr_boot_test_sources
   BootDecisionTest.cpp
   BootloaderProtocolTest.cpp
   FirmwareImageTest.cpp
+  LinkByteTransportTest.cpp
   PowerCutTest.cpp
   StreamTransportTest.cpp
   TestKeys.h
@@ -37,6 +39,8 @@ add_executable(embr_boot_tests ${embr_boot_test_sources})
 target_link_libraries(embr_boot_tests
   PRIVATE embr::reference_blackpill_board
   PRIVATE embr::boot_update
+  PRIVATE embr::link_serial
+  PRIVATE embr::sim_test_support
   PRIVATE embr::boot_app
   PRIVATE asio_standalone
   PRIVATE GTest::gtest_main

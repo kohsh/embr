@@ -17,6 +17,7 @@ add_executable(embr_boot_tool ${embr_boot_tool_sources})
 
 target_link_libraries(embr_boot_tool
   PRIVATE embr::boot_update
+  PRIVATE embr::link_serial
   PRIVATE CLI11::CLI11
 )
 

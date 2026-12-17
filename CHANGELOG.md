@@ -4,6 +4,47 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 1.4.0 - 2026-12-16
+
+Embr Link: the host byte streams VMX Deck's host programs use, now
+reusable, and Embr Boot's updater on them.
+
+### Added
+
+- **link:** `embr::link_transport`: `ITransport`, TCP on Standalone Asio
+  (`TcpClientTransport`, `TcpServerTransport`, and `TcpListener`, which hands
+  out one transport per client) and `InMemoryTransport`, a connected pair
+  for tests.
+- **link:** `embr::link_serial`: serial ports listed with their USB strings
+  (macOS, Windows, Linux), picked by a product's USB identity
+  (`SerialMatchCriteria`), watched as they come and go
+  (`SerialPortWatcher`), `SerialTransport`, and the 1200-baud touch
+  (`touchSerialPort()`). Both modules build with the new `EMBR_WITH_LINK`
+  option, or with `EMBR_WITH_BOOT`.
+- **boot:** `LinkByteTransport`: the updater's `ByteTransport` over any Embr
+  Link transport.
+- **boot:** `embr_boot_tool` finds a device by its USB identity
+  (`--usb-manufacturer`, `--usb-product`, `--usb-serial-prefix`) when
+  `--port` isn't given, waiting `--open-wait-ms` for it to appear; it prints
+  the port it found.
+
+### Changed
+
+- **boot:** `StreamTransport` and `touch1200()` run on Embr Link. A serial
+  port is claimed for the process while open, so the updater refuses a port
+  another host program holds, with a clear message (H-16).
+
+| Module | Version |
+| :-- | :-- |
+| `link_transport`, `link_serial` | 1.0.0 (new) |
+| `boot_update` | 1.1.0 |
+| `boot_app`, `boot_app_stm32f4` | 1.0.0 |
+| `board_stm32f411ce_blackpill` | 1.2.0 |
+| `drv_serial_usb` | 1.1.0 |
+| `hal_stm32f4` | 1.1.0 |
+| `lite_stm32f4` | 1.0.1 |
+| Every other module | 1.0.0 |
+
 ## 1.3.0 - 2026-12-15
 
 Test and CI tooling that holds up on slow CI runners. No module changed.

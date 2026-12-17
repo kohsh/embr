@@ -25,6 +25,7 @@ module it needs; the configure step checks them
 | [`embr::board_stm32f411ce_blackpill`](src/board/stm32f411ce_blackpill/README.md) (firmware) | 1.0.0 | The bare Black Pill: start-up, faults, system calls, clock tree |
 | [`embr::lite_stm32f4`](src/lite/stm32f4/README.md) (firmware) | 1.0.0 | A small register-level STM32F4 HAL for bootloaders |
 | [`embr::sim_panel`](src/sim/panel/README.md), [`embr::sim_test_support`](src/sim/test_support/README.md) (host) | 1.0.0 | The panel simulator's engine, and helpers for unit tests |
+| [Embr Link](src/link/README.md) (`embr::link_transport`, `embr::link_serial`; host, `EMBR_WITH_LINK`) | 1.0.0 | Byte streams to a device: TCP, serial ports found by their USB identity, and the 1200-baud touch |
 | [Embr Boot](src/boot/README.md) (`EMBR_WITH_BOOT`) | 1.0.0 | A signed single-slot USB bootloader, its host updater, tool and firmware bench, and its STM32F4 port |
 
 Beside them: [Renode models](renode/README.md) (flash, USB, the ST7789,
@@ -40,6 +41,7 @@ FetchContent_Declare(
   GIT_REPOSITORY https://github.com/kohsh/embr.git
   GIT_TAG        v1.0.0
 )
+set(EMBR_WITH_LINK ON)            # only if you want the host byte streams
 set(EMBR_WITH_BOOT ON)            # only if you want the bootloader
 FetchContent_MakeAvailable(embr)
 
@@ -48,7 +50,8 @@ target_link_libraries(my_firmware PRIVATE embr::codec)
 ```
 
 A consumer gets every module's targets but fetches and configures only what
-its options turn on: Embr Boot (and Monocypher) only with `EMBR_WITH_BOOT`.
+its options turn on: Embr Link (and Asio) only with `EMBR_WITH_LINK` or
+`EMBR_WITH_BOOT`, Embr Boot (and Monocypher) only with `EMBR_WITH_BOOT`.
 
 ## Work on it
 

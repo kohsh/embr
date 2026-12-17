@@ -18,7 +18,10 @@ namespace embr::boot
 {
 
 /**
- * @brief A serial port or TCP socket, read with timeouts.
+ * @brief A serial port or TCP socket, read with timeouts: an
+ *        `embr::link::SerialTransport` or `embr::link::TcpClientTransport`
+ *        under a `LinkByteTransport`. A serial port is claimed for this
+ *        process while open.
  * @since boot_update 1.0.0
  */
 class StreamTransport : public ByteTransport
@@ -33,8 +36,10 @@ class StreamTransport : public ByteTransport
 
     /**
      * @brief The "1200-baud touch": opens @p port at 1200 baud and closes it,
-     *        which asks a running app to restart into its bootloader.
-     * @throws TransportClosed when the port can't be opened.
+     *        which asks a running app to restart into its bootloader
+     *        (`embr::link::touchSerialPort()`).
+     * @throws TransportClosed when the port can't be opened, or another
+     *         process holds it.
      */
     static void touch1200(const std::string &port);
 

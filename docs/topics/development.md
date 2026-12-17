@@ -29,7 +29,8 @@ cmake --build --preset host-debug
 ctest --preset host-debug
 ```
 
-Embr's own builds turn on every option (`EMBR_WITH_BOOT`, `EMBR_BUILD_TESTS`);
+Embr's own builds turn on every option (`EMBR_WITH_LINK`, `EMBR_WITH_BOOT`,
+`EMBR_BUILD_TESTS`);
 a product that fetches Embr gets them off unless it sets them.
 
 ## The workbench

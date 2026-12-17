@@ -11,8 +11,8 @@ How Embr works across its modules.
 /**
 @page project_modules Modules
 
-Every module, with its page and API. Embr Boot's modules build only with
-`EMBR_WITH_BOOT`.
+Every module, with its page and API. Embr Link's modules build only with
+`EMBR_WITH_LINK` or `EMBR_WITH_BOOT`, Embr Boot's only with `EMBR_WITH_BOOT`.
 
 @section modules_shared Shared
 
@@ -27,6 +27,12 @@ Every module, with its page and API. Embr Boot's modules build only with
 - @subpage target_src_lite_stm32f4
 - @subpage target_src_sim_panel
 - @subpage target_src_sim_test_support
+
+@section modules_link Embr Link
+
+- @subpage target_src_link
+- @subpage target_src_link_transport
+- @subpage target_src_link_serial
 
 @section modules_boot Embr Boot
 

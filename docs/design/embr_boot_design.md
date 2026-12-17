@@ -897,6 +897,7 @@ emulation.
 | H-17 | Unsigned package | The host tells the user to press the knob on the deck; consent timeout reported |
 | H-18 | Downgrade | Warning; proceeds when the user confirms |
 | H-19 | A deck reporting "update not finished": with the kept package / on a host that never sent it | Resumes / starts afresh with the bundled package and "erase anyway"; both complete |
+| H-20 | The updater over any Embr Link transport (`LinkByteTransport`): replies split and buffered, the link dropping, a link that never connects or fails to | Bytes in order, then `TransportClosed` with the reason; a failed open throws at once |
 
 ### 7.7 Compatibility (the stable interface): `C-*`
 

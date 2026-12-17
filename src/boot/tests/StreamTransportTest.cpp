@@ -10,9 +10,14 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/boot/update/StreamTransport.h>
+#include <embr/link/serial/SerialTransport.h>
+#include <embr/sim/test_support/PseudoTerminal.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <gtest/gtest.h>
+
+#include <chrono>
+#include <thread>
 
 using namespace embr::boot::test;
 
@@ -61,4 +66,43 @@ TEST(
     EXPECT_THROW(
         (void)fu::StreamTransport::open("tcp:nonsense"), fu::TransportClosed
     );
+}
+
+TEST(
+    StreamTransport,
+    H16_APortHeldElsewhereIsRefused
+)
+{
+    if (!embr::test_support::PseudoTerminal::isSupported())
+    {
+        GTEST_SKIP() << "No pseudo-terminal support on this platform";
+    }
+    embr::test_support::PseudoTerminal pty;
+    ASSERT_TRUE(pty.open());
+
+    // Another host program serves the port (an app's SerialTransport).
+    embr::link::SerialConfig config;
+    config.port           = pty.slavePath();
+    config.bAutoReconnect = false;
+    embr::link::SerialTransport holder(config);
+    ASSERT_TRUE(holder.start());
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!holder.isConnected() &&
+           (std::chrono::steady_clock::now() < deadline))
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_TRUE(holder.isConnected());
+
+    EXPECT_THROW(
+        (void)fu::StreamTransport::open(pty.slavePath()), fu::TransportClosed
+    );
+    EXPECT_THROW(
+        fu::StreamTransport::touch1200(pty.slavePath()), fu::TransportClosed
+    );
+    holder.stop();
+
+    // Once it lets go, the updater gets it.
+    EXPECT_NO_THROW((void)fu::StreamTransport::open(pty.slavePath()));
 }

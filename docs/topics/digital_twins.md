@@ -1,0 +1,89 @@
+# Digital Twins
+
+Every device driver in Embr (`src/drv/`) has a 1:1 digital twin in
+[Renode](../../renode/README.md) (`renode/models/` or a built-in Renode
+peripheral) and a matching toolkit-free host simulator counterpart in
+[`embr::sim_panel`](../../src/sim/panel/README.md),
+[`embr::boot_bench`](../../src/boot/bench/README.md), or
+[Embr Link](../../src/link/README.md).
+
+If your product links an `embr::drv_*` driver in firmware, you do not have to
+invent an emulator model or reimplement its host simulator state machine: wire
+the matching Renode model in your board's `.repl`, then drop the matching host
+simulator component into your SDL2 (or other GUI / headless) simulator.
+
+## 1:1 Driver-to-Twin Matrix
+
+| Firmware Driver | Renode Digital Twin | Host Simulator Drop-In |
+| :-- | :-- | :-- |
+| `embr::drv_st7789` (`src/drv/st7789/`) | `renode/models/EmbrSt7789.cs` wired to `EmbrPanelBridge.cs` (`display:`) | `embr::sim::RenodeBridgeClient` (`PanelSnapshot::framebuffer`, RGB565) + `computePanelLayout()` (`PanelLayout::lcd`) |
+| `embr::drv_encoder` (`src/drv/encoder/`) | `renode/models/EmbrQuadEncoder.cs` wired to `EmbrPanelBridge.cs` (`encoder1:`, `encoder2:`) | `embr::sim::KnobController` + `KnobWidget` (wheel, click-or-drag-to-detent, timed long-press -> `PanelCommand`) |
+| `embr::drv_backlight` (`src/drv/backlight/`) | `renode/models/EmbrPanelBridge.cs` (`backlightAddress:`, PWM CCR 0..100) | `embr::sim::PanelSnapshot::backlightPct` + `backlightOverlayAlpha()` |
+| `embr::drv_led` (`src/drv/led/`) | `renode/models/EmbrPanelBridge.cs` (`led:`) | `embr::sim::PanelSnapshot::bLedOn` |
+| `embr::drv_serial_usb` (`src/drv/serial_usb/`) | `renode/models/EmbrUsbOtgFs.cs` (command + data TCP ports) | `embr::sim::UsbHostLink` (sleep, DTR, 1200-baud touch, reset, power cycle); with Embr Boot: `embr::boot::BenchHost`, `BenchSidebar`, `FirmwareBench` |
+| `embr::drv_serial_uart` (`src/drv/serial_uart/`) | Renode built-in UART (`usart1` / `CreateServerSocketTerminal`) | `embr::link::TcpClientTransport` / `embr::link::SerialTransport` |
+| STM32F411 flash (`embr::lite_stm32f4` / Embr Boot) | `renode/models/EmbrStm32F4Flash.cs` | `embr::boot::FirmwareBench` + `FaultyTransport` (fault-injected updates over `EmbrUsbOtgFs`) |
+
+## Drop-In Pattern for a Product
+
+A product's simulator uses three layers, keeping only board wiring, knob/label
+configuration, and window drawing in the product repository:
+
+### 1. Firmware: link the Embr drivers
+
+Link the `embr::drv_*` targets your board wires (`embr::drv_st7789`,
+`embr::drv_encoder`, `embr::drv_backlight`, `embr::drv_led`,
+`embr::drv_serial_usb`, `embr::drv_serial_uart`).
+
+### 2. Renode: compose the matching digital twins in `.repl`
+
+Start from Embr's bare board (`renode/boards/stm32f411ce_blackpill.repl`) and
+attach one Renode twin per driver instance:
+
+```text
+using "renode/boards/stm32f411ce_blackpill.repl"
+
+panel: Miscellaneous.EmbrSt7789 @ spi1
+    width: 320
+    height: 240
+
+knob1: Miscellaneous.EmbrQuadEncoder @ none
+    counterAddress: 0x40000824  // TIM4->CNT
+    2 -> gpioPortB@8
+
+bridge: Miscellaneous.EmbrPanelBridge @ none
+    display: panel
+    encoder1: knob1
+    backlightAddress: 0x40000038  // TIM2->CCR2
+```
+
+### 3. Host UI simulator (SDL2 or any toolkit): drop in Embr's engine
+
+1. Parse CLI options and scripted steps with `embr::sim::parsePanelSimOptions()`
+   and `takeDueSteps()` (`PanelCli.h`).
+2. Compute window, LCD, knob and optional sidebar rectangles with
+   `embr::sim::computePanelLayout()` (`PanelLayout.h`).
+3. Connect to `EmbrPanelBridge.cs` with `embr::sim::RenodeBridgeClient`
+   (`RenodeBridgeClient.h`).
+4. Instantiate one `embr::sim::KnobWidget` per `EmbrQuadEncoder` inside
+   `embr::sim::KnobController` (`KnobController.h`), forwarding mouse/key/tick
+   outputs straight to `client.sendCommands(...)`.
+5. If your board uses `embr::drv_serial_usb` and Embr Boot, drop in
+   `embr::boot::BenchHost` (`BenchHost.h`) for the USB host controls, package
+   chooser, fault injection and bootloader actions; draw its `widgets()` and
+   forward clicks to `benchHost.handleClick(...)`.
+6. Draw the RGB565 `PanelSnapshot::framebuffer`, apply
+   `backlightOverlayAlpha(snap.backlightPct)`, draw the LED indicator from
+   `snap.bLedOn`, and draw each `KnobWidget` and `SidebarWidget` in your window
+   toolkit (such as SDL2).
+
+## Contributor Rule
+
+When adding a new device driver in `src/drv/`:
+
+- Add its matching Renode digital twin under `renode/models/` (or document the
+  built-in Renode peripheral that models it).
+- Add or extend its toolkit-free host simulator counterpart in
+  `embr::sim_panel` (or `embr::boot_bench` / `embr::link_*` where appropriate).
+- Update the matrix on this page, `src/drv/README.md`, `renode/README.md`, and
+  `src/sim/panel/README.md`.

@@ -16,6 +16,7 @@ this file to match.
 | [`README.md`](README.md) | What Embr is, the modules, how a product fetches it |
 | [`docs/index.md`](docs/index.md) | The documentation site: topics in `docs/topics/`, and a `README.md` beside each module, arranged in `docs/navigation.dox` |
 | [`docs/topics/versioning.md`](docs/topics/versioning.md) | Module versions, requirements, releases; **read before changing any public header** |
+| [`docs/topics/digital_twins.md`](docs/topics/digital_twins.md) | 1:1 mapping of `embr::drv_*` drivers to Renode models and `embr::sim_panel` / `embr::boot_bench` host simulator drop-ins |
 | [`docs/topics/development.md`](docs/topics/development.md) | Prerequisites, presets, `embr.py` and the gate |
 | [`docs/topics/releasing.md`](docs/topics/releasing.md) | The changelog, the Release workflow, tags |
 | [`docs/design/`](docs/design/) | Design records the code refers to by ID |
@@ -29,6 +30,11 @@ this file to match.
 - **Strict layering.** Firmware: HAL ⟂ OS ⟂ drivers ⟂ app. No vendor
   (STM32Cube, CMSIS) or RTOS types above the HAL and OS interfaces, no
   headers leaking across layers, no global state in drivers.
+- **1:1 drivers and digital twins.** Every device driver in `src/drv/` has a
+  documented Renode twin (`renode/models/` or a built-in Renode peripheral) and
+  host simulator drop-in (`embr::sim_panel`, `embr::boot_bench`, or
+  `embr::link_*`) in `docs/topics/digital_twins.md`. When adding a driver, add
+  its twin and update the matrix.
 - **Embr Boot stays optional.** No module outside `src/boot/` may require a
   `boot_*` module (`embr_check_modules()` fails the configure).
 - **Every module is versioned.** A change to a module's public headers bumps

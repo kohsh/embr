@@ -13,9 +13,14 @@ flash map:
 - `PowerCutTest` (X01-X04): a power cut at every flash operation of an
   update; the device must stay safe and converge
 - `StreamTransportTest` (H16-H17): an update over TCP
+- `DeviceUpdaterTest`: `embr::boot::DeviceUpdater` end-to-end orchestration
+  (1200-baud touch, matching the bootloader by chip ID, running `Updater`,
+  and waiting for the app to come back)
 - `BootAppTest` (A01-A14): [Embr Boot App](../app/README.md) on a fake
   port: managed or not, watchdog rounds, confirmation, the crash count,
   fault records and the touch
+- `test_boot_tools.py` (`BootTools.Python`): `embr.boot.full_image` and
+  `embr.boot.install_bootloader`
 
 `keys/test_signing_seed.hex` is the test-only signing key: it signs nothing
 that ships.

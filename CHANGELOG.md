@@ -4,6 +4,39 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 1.8.0 - 2026-12-16
+
+End-to-end host device updater in `embr::boot_update` and reusable SWD
+full-image / bootloader-install tools in `embr.boot`: products pass their USB
+serial prefixes and flash layout instead of owning update orchestration or
+OpenOCD scripts.
+
+### Added
+
+- **boot_update:** `DeviceUpdater`, `DeviceUpdaterConfig`,
+  `DeviceSerialIdentity`, `DeviceUpdateStage`, `DeviceUpdateProgress` and
+  `DeviceUpdateResult` (`DeviceUpdater.h`): touches the app port at 1200 baud,
+  matches the bootloader port by shared chip UID, runs `Updater`, and waits for
+  the app port to return, plus `findDevicePort()` for port discovery.
+- **python:** `embr.boot.full_image` (`FlashLayout`, `segments()`,
+  `to_intel_hex()`, `make_full_hex()`, `parse_cmake_hex_vars()`, CLI) and
+  `embr.boot.install_bootloader` (`openocd_script()`, `openocd_command()`,
+  `program_options()`, CLI) with unit tests in `BootTools.Python`.
+
+| Module | Version |
+| :-- | :-- |
+| `boot_update` | 1.3.0 |
+| `sim_panel` | 1.1.0 |
+| `boot_bench` | 1.1.0 |
+| `link_channel`, `link_pairing`, `link_secure` | 1.0.0 |
+| `link_transport`, `link_serial` | 1.0.0 |
+| `boot_app`, `boot_app_stm32f4` | 1.0.0 |
+| `board_stm32f411ce_blackpill` | 1.2.0 |
+| `drv_serial_usb` | 1.1.0 |
+| `hal_stm32f4` | 1.1.0 |
+| `lite_stm32f4` | 1.0.1 |
+| Every other module | 1.0.0 |
+
 ## 1.7.0 - 2026-12-16
 
 Toolkit-free front-panel layout, multi-knob input, CLI scripting and firmware

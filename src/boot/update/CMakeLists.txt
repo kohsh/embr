@@ -6,13 +6,16 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 #   signing), BootloaderClient (typed protocol v1 requests over a
 #   ByteTransport), LinkByteTransport (a ByteTransport over any Embr Link
 #   transport), StreamTransport (a serial port or TCP socket, on Embr Link),
-#   ReleaseCatalog (release lists, board filtering and SHA256SUMS checks)
-#   and Updater (the whole update procedure). Host only.
+#   ReleaseCatalog (release lists, board filtering and SHA256SUMS checks),
+#   Updater (the whole update procedure) and DeviceUpdater (end-to-end host
+#   update: touch, bootloader port discovery, Updater, and app return).
+#   Host only.
 
 # ==== Sources =================================================================
 
 set(embr_boot_update_sources
   BootloaderClient.cpp
+  DeviceUpdater.cpp
   JsonValue.cpp
   JsonValue.h
   LinkByteTransport.cpp
@@ -23,6 +26,7 @@ set(embr_boot_update_sources
   Updater.cpp
   include/embr/boot/update/BootloaderClient.h
   include/embr/boot/update/ByteTransport.h
+  include/embr/boot/update/DeviceUpdater.h
   include/embr/boot/update/LinkByteTransport.h
   include/embr/boot/update/Package.h
   include/embr/boot/update/PackageBuilder.h
@@ -46,8 +50,8 @@ target_include_directories(embr_boot_update
 # ==== Link Libraries ==========================================================
 
 target_link_libraries(embr_boot_update
-  PUBLIC embr::boot_protocol embr::boot_image embr::link_transport monocypher_ed25519
-  PRIVATE embr::link_pairing embr::link_serial
+  PUBLIC embr::boot_protocol embr::boot_image embr::link_transport embr::link_serial monocypher_ed25519
+  PRIVATE embr::link_pairing
 )
 
 # ==== Compile Features & Options ==============================================

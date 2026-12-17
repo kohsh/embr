@@ -509,8 +509,6 @@ class Parser
 
 JsonValue::JsonValue()                                 = default;
 JsonValue::~JsonValue()                                = default;
-JsonValue::JsonValue(const JsonValue &)                = default;
-JsonValue &JsonValue::operator=(const JsonValue &)     = default;
 JsonValue::JsonValue(JsonValue &&) noexcept            = default;
 JsonValue &JsonValue::operator=(JsonValue &&) noexcept = default;
 

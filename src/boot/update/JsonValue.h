@@ -40,8 +40,8 @@ class JsonValue
 
     JsonValue();
     ~JsonValue();
-    JsonValue(const JsonValue &other);
-    JsonValue &operator=(const JsonValue &other);
+    JsonValue(const JsonValue &)            = delete;
+    JsonValue &operator=(const JsonValue &) = delete;
     JsonValue(JsonValue &&other) noexcept;
     JsonValue &operator=(JsonValue &&other) noexcept;
 

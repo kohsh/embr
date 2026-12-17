@@ -4,6 +4,41 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 1.5.0 - 2026-12-16
+
+Embr Link's secure channel and pairing: an encrypted channel for a host's
+network clients (browser included), pairing codes and access tokens, and
+the channel's transports. A product names its own protocol and files, so
+two products never accept each other's clients.
+
+### Added
+
+- **link:** `embr::link_channel` (C11, host and WebAssembly): the encrypted
+  channel (X25519, XChaCha20-Poly1305, BLAKE2b on Monocypher). The product
+  names its protocol with an `embrLinkChannelIdentity_t` (the magic its
+  hellos start with and a label mixed into the keys). It is the one Embr
+  Link module an Emscripten build gets.
+- **link:** `embr::link_pairing`: `PairingStore` (six-digit pairing codes,
+  paired clients, access tokens kept as SHA-256 hashes), `HostKey` (the
+  host's long-term key), `Sha256`, `Hex` and `SecureRandom`. Each file
+  starts with a tag the product passes in.
+- **link:** `embr::link_secure`: `SecureHostTransport` (the host's end;
+  plain clients allowed unless encryption is required) and
+  `SecureClientTransport` (a client's end, pinning the host key's
+  fingerprint), around any `ITransport`.
+
+| Module | Version |
+| :-- | :-- |
+| `link_channel`, `link_pairing`, `link_secure` | 1.0.0 (new) |
+| `link_transport`, `link_serial` | 1.0.0 |
+| `boot_update` | 1.1.0 |
+| `boot_app`, `boot_app_stm32f4` | 1.0.0 |
+| `board_stm32f411ce_blackpill` | 1.2.0 |
+| `drv_serial_usb` | 1.1.0 |
+| `hal_stm32f4` | 1.1.0 |
+| `lite_stm32f4` | 1.0.1 |
+| Every other module | 1.0.0 |
+
 ## 1.4.0 - 2026-12-16
 
 Embr Link: the host byte streams VMX Deck's host programs use, now

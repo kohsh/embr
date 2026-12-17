@@ -33,6 +33,9 @@ Every module, with its page and API. Embr Link's modules build only with
 - @subpage target_src_link
 - @subpage target_src_link_transport
 - @subpage target_src_link_serial
+- @subpage target_src_link_channel
+- @subpage target_src_link_pairing
+- @subpage target_src_link_secure
 
 @section modules_boot Embr Boot
 

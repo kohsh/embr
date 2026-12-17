@@ -20,6 +20,7 @@ else()
   set(_embr_top_level OFF)
 endif()
 option(EMBR_WITH_BOOT "Embr Boot: the bootloader's modules, Monocypher and the update tools" ${_embr_top_level})
+option(EMBR_WITH_LINK "Embr Link: host byte streams (TCP, serial) on Standalone Asio; Embr Boot's update tools turn it on" ${_embr_top_level})
 option(EMBR_BUILD_TESTS "Every module's unit tests" ${_embr_top_level})
 option(EMBR_SKIP_REQUIRES "Skip the REQUIRES checks (python/embr/versioning/min_builds.py only)" OFF)
 

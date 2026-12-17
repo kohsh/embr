@@ -4,6 +4,41 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 1.7.0 - 2026-12-16
+
+Toolkit-free front-panel layout, multi-knob input, CLI scripting and firmware
+bench sidebar in `embr::sim_panel` and `embr::boot_bench`: products keep only
+their panel configuration and window drawing.
+
+### Added
+
+- **sim_panel:** `computePanelLayout()` (`PanelLayout.h`), `KnobController` and
+  `KnobWidget` (`KnobController.h`, supporting any number of knobs with
+  per-knob wheel/drag polarity and timed long-press holds), `PanelCli.h`
+  (`parsePanelSimOptions()`, `parsePortArg()`, `parseTimedArg()`,
+  `takeDueSteps()`, `wrapPanelText()`), and `RenodeBridgeClient::sendCommands()`.
+- **boot_bench:** `BenchSidebar` and `sidebarActionFromName()`
+  (`BenchSidebar.h`), and drop-in `BenchHost` (`BenchHost.h`) wiring
+  `UsbHostLink`, `FirmwareBench`, `BenchSidebar` and timed reset-button holds
+  together with customizable labels (`BenchSidebarLabels`).
+- **docs:** `docs/topics/digital_twins.md` documenting the 1:1 mapping between
+  `embr::drv_*` firmware drivers, `renode/models/` digital twins, and
+  `embr::sim_panel` / `embr::boot_bench` host simulator drop-ins.
+
+| Module | Version |
+| :-- | :-- |
+| `sim_panel` | 1.1.0 |
+| `boot_bench` | 1.1.0 |
+| `boot_update` | 1.2.0 |
+| `link_channel`, `link_pairing`, `link_secure` | 1.0.0 |
+| `link_transport`, `link_serial` | 1.0.0 |
+| `boot_app`, `boot_app_stm32f4` | 1.0.0 |
+| `board_stm32f411ce_blackpill` | 1.2.0 |
+| `drv_serial_usb` | 1.1.0 |
+| `hal_stm32f4` | 1.1.0 |
+| `lite_stm32f4` | 1.0.1 |
+| Every other module | 1.0.0 |
+
 ## 1.6.0 - 2026-12-16
 
 Firmware release catalog in `embr::boot_update`: discover published

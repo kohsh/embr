@@ -6,8 +6,12 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 find_package(Threads REQUIRED)
 
 set(embr_boot_bench_sources
+  BenchHost.cpp
+  BenchSidebar.cpp
   FaultyTransport.cpp
   FirmwareBench.cpp
+  include/embr/boot/bench/BenchHost.h
+  include/embr/boot/bench/BenchSidebar.h
   include/embr/boot/bench/FaultyTransport.h
   include/embr/boot/bench/FirmwareBench.h
 )
@@ -26,7 +30,10 @@ target_compile_features(embr_boot_bench PUBLIC cxx_std_20)
 embr_enable_strict_cxx_warnings(embr_boot_bench)
 
 if(EMBR_BUILD_TESTS)
-  add_executable(embr_boot_bench_tests tests/BenchTest.cpp)
+  add_executable(embr_boot_bench_tests
+    tests/BenchSidebarTest.cpp
+    tests/BenchTest.cpp
+  )
   target_link_libraries(embr_boot_bench_tests
     PRIVATE embr::boot_bench GTest::gtest_main
   )

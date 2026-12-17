@@ -169,6 +169,18 @@ RenodeBridgeClient::frameCount() const
 
 /* ==== Private Function Implementations ==================================== */
 
+void
+RenodeBridgeClient::sendCommands
+(
+    std::span<const PanelCommand> cmds
+)
+{
+    for (const PanelCommand &cmd : cmds)
+    {
+        (void)sendCommand(cmd);
+    }
+}
+
 bool
 RenodeBridgeClient::sendRaw
 (

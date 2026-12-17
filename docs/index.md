@@ -6,7 +6,7 @@ board. A product fetches Embr with CMake, supplies its board's wiring and
 memory map, and keeps only its own application code.
 
 - **@ref project_topics**: how Embr works across its modules: versioning,
-  development, releasing.
+  digital twins, development, releasing.
 - **@ref project_modules**: every module's page, with what it is, what it
   needs and its API.
 

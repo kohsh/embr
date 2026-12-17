@@ -10,6 +10,14 @@ from a desktop simulator, on the emulated computer's port:
   `UsbHostLink`.
 - `FaultyTransport`: a `ByteTransport` that corrupts one write's data
   byte, or drops the link, at a chosen point.
+- `BenchSidebar`: toolkit-free layout and selection state for a host USB,
+  board reset/power and fault-injected firmware update sidebar, with
+  customizable labels (`BenchSidebarLabels`).
+- `BenchHost`: drop-in controller wiring `UsbHostLink`, `FirmwareBench`,
+  `BenchSidebar` and reset-while-holding-button timers together for any
+  front-panel simulator (host counterpart to `embr::drv_serial_usb` +
+  `EmbrUsbOtgFs.cs` + Embr Boot; see
+  [Digital Twins](../../../docs/topics/digital_twins.md)).
 
 The consent prompt is the product's to name (`consentPrompt`).
 

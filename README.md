@@ -29,7 +29,9 @@ module it needs; the configure step checks them
 | [Embr Boot](src/boot/README.md) (`EMBR_WITH_BOOT`) | 1.0.0 | A signed single-slot USB bootloader, its host updater, tool and firmware bench, and its STM32F4 port |
 
 Beside them: [Renode models](renode/README.md) (flash, USB, the ST7789,
-quadrature knobs and a front panel bridge) and [Python modules](python/README.md)
+quadrature knobs and a front panel bridge — see
+[Digital Twins](docs/topics/digital_twins.md) for the 1:1 driver-to-simulator
+mapping) and [Python modules](python/README.md)
 for end-to-end tests, the emulator, tours, docs and releases.
 
 ## Use it

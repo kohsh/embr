@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cstdint>
 #include <mutex>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -109,6 +110,12 @@ class RenodeBridgeClient
      * @return `true` if the command was written to the socket.
      */
     bool sendCommand(const PanelCommand &cmd);
+
+    /**
+     * @brief Dispatches every command in @p cmds in order.
+     * @since sim_panel 1.1.0
+     */
+    void sendCommands(std::span<const PanelCommand> cmds);
 
     /**
      * @brief Copy latest telemetry and (if dirty) framebuffer pixels into @p

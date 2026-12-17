@@ -15,6 +15,7 @@ set(embr_boot_test_sources
   FirmwareImageTest.cpp
   LinkByteTransportTest.cpp
   PowerCutTest.cpp
+  ReleaseCatalogTest.cpp
   StreamTransportTest.cpp
   TestKeys.h
   UpdateFlowTest.cpp

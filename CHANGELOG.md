@@ -4,6 +4,35 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 1.6.0 - 2026-12-16
+
+Firmware release catalog in `embr::boot_update`: discover published
+`<product>-firmware-<version>-<board>.embr` packages from a host-agnostic
+release list (or GitHub Releases via the built-in adapter), filter them by
+board, and verify downloads against `SHA256SUMS`.
+
+### Added
+
+- **boot_update:** `ReleaseCatalog` (`ReleaseCatalog.h`), with host-agnostic
+  `ReleaseEntry` / `ReleaseAsset` / `FirmwareRelease` types, a small JSON
+  release list parser (`parseReleaseListJson()` / `parseReleaseList()`), a
+  GitHub Releases adapter (`parseGitHubReleasesJson()` /
+  `parseGitHubReleases()`), board filtering (`filterForBoard()`), packed
+  version parsing (`parseVersionCode()`), and `SHA256SUMS` lookup and download
+  verification (`checksumFor()`, `verifyDownload()` on `embr::link::Sha256`).
+
+| Module | Version |
+| :-- | :-- |
+| `boot_update` | 1.2.0 |
+| `link_channel`, `link_pairing`, `link_secure` | 1.0.0 |
+| `link_transport`, `link_serial` | 1.0.0 |
+| `boot_app`, `boot_app_stm32f4` | 1.0.0 |
+| `board_stm32f411ce_blackpill` | 1.2.0 |
+| `drv_serial_usb` | 1.1.0 |
+| `hal_stm32f4` | 1.1.0 |
+| `lite_stm32f4` | 1.0.1 |
+| Every other module | 1.0.0 |
+
 ## 1.5.0 - 2026-12-16
 
 Embr Link's secure channel and pairing: an encrypted channel for a host's

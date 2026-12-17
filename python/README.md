@@ -11,6 +11,8 @@ install; Python 3.10 or later, standard library only). A product puts
 | `embr.emulator` | Running firmware in Renode for people: starting Renode quietly, a serial bridge that reconnects across resets, opening the USB serial port |
 | `embr.tour` | Narrated tours in the panel window: captions, presses and snapshots at set times |
 | `embr.board_spec` | Integer `#define`s and display geometry read from a board's C header |
+| `embr.boot.full_image` | Builds a full flash Intel HEX image (bootloader + signed `.embr` package in the slot, with state words left erased) |
+| `embr.boot.install_bootloader` | One-time SWD bootloader install over OpenOCD (unprotect, mass erase, program+verify, lock STM32F4 option bytes) |
 | `embr.boot.packages` | Embr Boot's set of update packages an updater has to cope with, for a board's test apps |
 | `embr.renode.boot_e2e` | Embr Boot's end-to-end suite on the reference board (`python3 embr.py --run renode-boot`); a product runs it on its own board with `run()` and a `BootBoard`, adding its own scenarios |
 | `embr.docs.build_graph` | The drawing and checking engine behind a repository's build graph; the repository keeps its layout |

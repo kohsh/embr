@@ -12,6 +12,7 @@ set(embr_boot_test_sources
   BootAppTest.cpp
   BootDecisionTest.cpp
   BootloaderProtocolTest.cpp
+  DeviceUpdaterTest.cpp
   FirmwareImageTest.cpp
   LinkByteTransportTest.cpp
   PowerCutTest.cpp
@@ -59,3 +60,15 @@ gtest_discover_tests(embr_boot_tests
     LABELS "boot"
     TIMEOUT 600
 )
+
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(
+    NAME BootTools.Python
+    COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/test_boot_tools.py
+  )
+  set_tests_properties(BootTools.Python PROPERTIES
+    LABELS "boot"
+    TIMEOUT 30
+  )
+endif()

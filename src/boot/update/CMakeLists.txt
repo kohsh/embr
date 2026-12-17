@@ -5,16 +5,20 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 #   firmware updates: Package / PackageBuilder (.embr files, Ed25519
 #   signing), BootloaderClient (typed protocol v1 requests over a
 #   ByteTransport), LinkByteTransport (a ByteTransport over any Embr Link
-#   transport), StreamTransport (a serial port or TCP socket, on Embr Link)
+#   transport), StreamTransport (a serial port or TCP socket, on Embr Link),
+#   ReleaseCatalog (release lists, board filtering and SHA256SUMS checks)
 #   and Updater (the whole update procedure). Host only.
 
 # ==== Sources =================================================================
 
 set(embr_boot_update_sources
   BootloaderClient.cpp
+  JsonValue.cpp
+  JsonValue.h
   LinkByteTransport.cpp
   Package.cpp
   PackageBuilder.cpp
+  ReleaseCatalog.cpp
   StreamTransport.cpp
   Updater.cpp
   include/embr/boot/update/BootloaderClient.h
@@ -22,6 +26,7 @@ set(embr_boot_update_sources
   include/embr/boot/update/LinkByteTransport.h
   include/embr/boot/update/Package.h
   include/embr/boot/update/PackageBuilder.h
+  include/embr/boot/update/ReleaseCatalog.h
   include/embr/boot/update/StreamTransport.h
   include/embr/boot/update/Updater.h
 )
@@ -42,7 +47,7 @@ target_include_directories(embr_boot_update
 
 target_link_libraries(embr_boot_update
   PUBLIC embr::boot_protocol embr::boot_image embr::link_transport monocypher_ed25519
-  PRIVATE embr::link_serial
+  PRIVATE embr::link_pairing embr::link_serial
 )
 
 # ==== Compile Features & Options ==============================================

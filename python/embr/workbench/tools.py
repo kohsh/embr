@@ -27,6 +27,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+from embr.workbench.config import (
+    DEFAULT_EMSDK_VERSION,
+    DEFAULT_OPENOCD_VERSION,
+    DEFAULT_RENODE_VERSION,
+    WorkbenchConfig,
+)
 from embr.workbench.tui import c_bold, c_cyan, c_dim, c_green, c_red, c_yellow
 
 IS_MACOS = sys.platform == "darwin"
@@ -34,14 +40,34 @@ IS_LINUX = sys.platform.startswith("linux")
 IS_WINDOWS = os.name == "nt"
 ARCH = platform.machine().lower()
 
-# Set by configure(): the product's repository and the versions it pins.
-REPO_ROOT = Path.cwd()
-RENODE_VERSION = "1.17.1"
-OPENOCD_VERSION = "0.12.0-7"
-EMSDK_VERSION = "7.0.5"
-RENODE_PORTABLE_DIR = REPO_ROOT / ".renode-portable"
-OPENOCD_PORTABLE_DIR = REPO_ROOT / ".openocd-portable"
-EMSDK_PORTABLE_DIR = REPO_ROOT / ".emsdk"
+# Set by set_config() / configure(): the product's repository and the versions it pins.
+_CONFIG = WorkbenchConfig(repo_root=Path.cwd())
+REPO_ROOT = _CONFIG.repo_root
+RENODE_VERSION = DEFAULT_RENODE_VERSION
+OPENOCD_VERSION = DEFAULT_OPENOCD_VERSION
+EMSDK_VERSION = DEFAULT_EMSDK_VERSION
+RENODE_PORTABLE_DIR = _CONFIG.renode_portable_dir
+OPENOCD_PORTABLE_DIR = _CONFIG.openocd_portable_dir
+EMSDK_PORTABLE_DIR = _CONFIG.emsdk_portable_dir
+
+
+def set_config(config: WorkbenchConfig) -> None:
+    """Bind the active `WorkbenchConfig` used by tool discovery and installers."""
+    global _CONFIG, REPO_ROOT, RENODE_VERSION, OPENOCD_VERSION, EMSDK_VERSION
+    global RENODE_PORTABLE_DIR, OPENOCD_PORTABLE_DIR, EMSDK_PORTABLE_DIR
+    _CONFIG = config
+    REPO_ROOT = config.repo_root
+    RENODE_VERSION = config.renode_version
+    OPENOCD_VERSION = config.openocd_version
+    EMSDK_VERSION = config.emsdk_version
+    RENODE_PORTABLE_DIR = config.renode_portable_dir
+    OPENOCD_PORTABLE_DIR = config.openocd_portable_dir
+    EMSDK_PORTABLE_DIR = config.emsdk_portable_dir
+
+
+def current_config() -> WorkbenchConfig:
+    """Return the active `WorkbenchConfig`."""
+    return _CONFIG
 
 
 def configure(
@@ -51,13 +77,21 @@ def configure(
     emsdk_version: str = EMSDK_VERSION,
 ) -> None:
     """Point the tools at a repository: its build/ tree and its portable installs."""
-    global REPO_ROOT, RENODE_VERSION, OPENOCD_VERSION, EMSDK_VERSION
-    global RENODE_PORTABLE_DIR, OPENOCD_PORTABLE_DIR, EMSDK_PORTABLE_DIR
-    REPO_ROOT = Path(repo_root)
-    RENODE_VERSION, OPENOCD_VERSION, EMSDK_VERSION = renode_version, openocd_version, emsdk_version
-    RENODE_PORTABLE_DIR = REPO_ROOT / ".renode-portable"
-    OPENOCD_PORTABLE_DIR = REPO_ROOT / ".openocd-portable"
-    EMSDK_PORTABLE_DIR = REPO_ROOT / ".emsdk"
+    set_config(
+        WorkbenchConfig(
+            repo_root=Path(repo_root),
+            renode_version=renode_version,
+            openocd_version=openocd_version,
+            emsdk_version=emsdk_version,
+        )
+    )
+
+
+def find_windows_sdk_lib() -> Optional[Path]:
+    """Return the Windows SDK's x64 kernel32.lib (required by MSVC links), or None."""
+    kits = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Windows Kits" / "10" / "Lib"
+    libs = sorted(kits.glob("*/um/x64/kernel32.lib")) if kits.is_dir() else []
+    return libs[-1] if libs else None
 
 
 @dataclass

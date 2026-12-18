@@ -280,7 +280,7 @@ def format_text(cf_bin: str, text: str, assume_filename: str) -> str:
     return formatted
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=f"Format or check {PROJECT} C/C++ files."
     )
@@ -314,7 +314,7 @@ def main() -> int:
         nargs="*",
         help="Optional file paths (default: all tracked C/C++ files under src/ and tests/).",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cf_bin = find_clang_format(args.clang_format)
     if not cf_bin:

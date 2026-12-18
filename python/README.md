@@ -19,9 +19,13 @@ install; Python 3.10 or later, standard library only). A product puts
 | `embr.docs.md_filter` | Doxygen's filter for Markdown written for GitHub; `configure()` for a product's repository |
 | `embr.format_code` | clang-format plus the function-definition rule; `configure()` for a product's roots |
 | `embr.versioning` | The versioning checks: `check_since.py`, `api_diff.py`, `min_builds.py` ([Versioning](../docs/topics/versioning.md)) |
+| `embr.workbench.config` | Immutable `WorkbenchConfig` describing a product's repository, presets, pinned tool versions, and quality roots |
 | `embr.workbench.tui` | The workbench's terminal: colours, raw keys, menus, checklists and forms, with numbered prompts off a TTY |
-| `embr.workbench.tools` | Finding and installing the toolchain (Arm GCC, Renode, LLVM, Doxygen, OpenOCD, Emscripten), building presets; `configure()` for a product's repository and versions |
-| `embr.workbench.recipes` | The recipe book: `--run` names as plug-ins, used by `embr.py` and a product's own script |
+| `embr.workbench.tools` | Finding and installing the toolchain (Arm GCC, Renode, LLVM, Doxygen, Graphviz, OpenOCD, Emscripten), building presets, and network/serial helpers |
+| `embr.workbench.prereqs` | Declarative `PrereqRegistry` and `PrereqSpec` with Embr's standard toolchain checks, batched OS installers, and interactive prerequisite manager |
+| `embr.workbench.recipes` | `RecipeBook`, `WorkbenchItem`, `PresetSpec`, `interactive_build_checklist()`, `status_pill()`, and fail-fast timed `run_gate()` |
+| `embr.workbench.packs` | Composable recipe packs: `cmake` (`build`, `ctest`, Ninja parity, bundle expansion) and `quality` (`format`, `format-check`, sharded `lint`, Doxygen `docs`) |
+| `embr.workbench.app` | Reusable `WorkbenchApp`: standard CLI flags, scrollable alternate-screen TUI with on-demand build/install remediation, and plain-text fallback |
 | `embr.release.changelog` | Keeps `CHANGELOG.md` from conventional commit subjects |
 
 The Renode models these drive are in [renode/](../renode/README.md).

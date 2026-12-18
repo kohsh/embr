@@ -68,7 +68,7 @@ endif()
 
 project(
   embr
-  VERSION 1.8.0
+  VERSION 1.9.0
   DESCRIPTION "Embedded reuse: firmware modules and their host tooling"
   HOMEPAGE_URL "https://github.com/kohsh/embr"
   LANGUAGES ${_embr_languages}
@@ -105,6 +105,20 @@ endif()
 add_subdirectory(src)
 if(_embr_top_level AND EMBR_WITH_BOOT)
   add_subdirectory(reference)
+endif()
+
+if(_embr_top_level AND EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_FOUND)
+    add_test(
+      NAME Workbench.Python
+      COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/python/embr/workbench/test_workbench.py
+    )
+    set_tests_properties(Workbench.Python PROPERTIES
+      LABELS "workbench"
+      TIMEOUT 30
+    )
+  endif()
 endif()
 
 embr_check_modules()

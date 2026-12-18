@@ -4,6 +4,39 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 1.9.0 - 2026-12-17
+
+Reusable Python workbench framework in `embr.workbench` (`WorkbenchConfig`,
+`PrereqRegistry`, `WorkbenchItem`, `WorkbenchApp`, and composable `cmake` /
+`quality` recipe packs): `embr.py` dogfoods it directly, and Embr-based
+products plug their own presets, prerequisites, and recipes into the shared
+TUI + CLI shell.
+
+### Added
+
+- **python:** `embr.workbench.config` (`WorkbenchConfig`),
+  `embr.workbench.prereqs` (`PrereqRegistry`, `PrereqSpec`, standard Embr
+  toolchain checks and batched cross-platform installers),
+  `embr.workbench.recipes` (`WorkbenchItem`, `PresetSpec`, `status_pill()`,
+  `interactive_build_checklist()`, `run_gate()`), `embr.workbench.packs`
+  (`cmake` and `quality` recipe packs), and `embr.workbench.app`
+  (`WorkbenchApp` with scrollable TUI, on-demand build/install remediation,
+  plain-text fallback, and standard CLI), with unit tests in `Workbench.Python`.
+
+| Module | Version |
+| :-- | :-- |
+| `boot_update` | 1.3.0 |
+| `sim_panel` | 1.1.0 |
+| `boot_bench` | 1.1.0 |
+| `link_channel`, `link_pairing`, `link_secure` | 1.0.0 |
+| `link_transport`, `link_serial` | 1.0.0 |
+| `boot_app`, `boot_app_stm32f4` | 1.0.0 |
+| `board_stm32f411ce_blackpill` | 1.2.0 |
+| `drv_serial_usb` | 1.1.0 |
+| `hal_stm32f4` | 1.1.0 |
+| `lite_stm32f4` | 1.0.1 |
+| Every other module | 1.0.0 |
+
 ## 1.8.0 - 2026-12-16
 
 End-to-end host device updater in `embr::boot_update` and reusable SWD

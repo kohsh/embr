@@ -9,6 +9,7 @@ STM32F4 option bytes the bootloader expects (docs/design/embr_boot_design.md):
     starts it
 
   python3 -m embr.boot.install_bootloader --image full.hex
+  python3 -m embr.boot.install_bootloader --image full.hex --mcu stm32g4
   python3 -m embr.boot.install_bootloader --image full.hex --probe stlink
   python3 -m embr.boot.install_bootloader --image full.hex --dry-run
 """
@@ -21,6 +22,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+#: Supported target MCUs.
+MCUS = ("stm32f4", "stm32g4")
 
 #: OpenOCD interface script and SWD transport for each probe. OpenOCD drives
 #: an ST-Link through its high-level adapter, whose SWD is `hla_swd`.
@@ -51,6 +55,29 @@ OPTCR_UNPROTECTED = 0x0FFFAAEC
 #: `INFO` reports these as option_bytes=0xaa0007.
 OPTCR_INSTALLED = 0x0FF8AAE0
 
+# STM32G4 flash interface (RM0440 §3.7).
+G4_FLASH_KEYR = 0x40022008
+G4_FLASH_OPTKEYR = 0x4002200C
+G4_FLASH_SR = 0x40022010
+G4_FLASH_CR = 0x40022014
+G4_FLASH_OPTR = 0x40022020
+G4_FLASH_WRP1AR = 0x4002202C
+G4_FLASH_KEYS = (0x45670123, 0xCDEF89AB)
+G4_CR_OPTSTRT = 1 << 17
+G4_CR_OPTLOCK = 1 << 30
+G4_CR_LOCK = 1 << 31
+#: Checkable OPTR fields: RDP (0xAA), BOR_LEV (bits 10:8), IWDG_SW (bit 16), DBANK (bit 22).
+G4_OPTR_CHECK_MASK = 0x004107FF
+#: Factory defaults: RDP 0, BOR_LEV 0, IWDG_SW=1, DBANK=1.
+G4_OPTR_UNPROTECTED = 0xFFEFF8AA
+#: Installed: RDP 0, BOR_LEV 3 (bits 10:8 = 0b011, ~2.5 V), IWDG_SW=1, DBANK=1.
+G4_OPTR_INSTALLED = 0xFFEFFBAA
+#: WRP1AR disabled (STRT=0x7F > END=0x00).
+G4_WRP1AR_UNPROTECTED = 0x0000007F
+#: WRP1AR protecting pages 0..23 (48 KB bootloader: STRT=0, END=23).
+G4_WRP1AR_INSTALLED = (23 << 16) | 0
+G4_WRP1AR_MASK = 0x007F007F
+
 
 def program_options(value: int, *, wait_proc: str = "embr_wait_flash") -> list[str]:
     """OpenOCD commands that commit @p value's option fields, wait, and lock."""
@@ -62,6 +89,82 @@ def program_options(value: int, *, wait_proc: str = "embr_wait_flash") -> list[s
         wait_proc,
         f"mww 0x{FLASH_OPTCR:08X} 0x{value | OPTCR_LOCK:08X}",
     ]
+
+
+def program_g4_options(
+    optr: int,
+    wrp1ar: int,
+    *,
+    wait_proc: str = "embr_wait_flash",
+) -> list[str]:
+    """OpenOCD commands that commit STM32G4 OPTR and WRP1AR, wait, and lock."""
+    return [
+        f"mww 0x{G4_FLASH_KEYR:08X} 0x{G4_FLASH_KEYS[0]:08X}",
+        f"mww 0x{G4_FLASH_KEYR:08X} 0x{G4_FLASH_KEYS[1]:08X}",
+        f"mww 0x{FLASH_OPTKEYR - FLASH_OPTKEYR + G4_FLASH_OPTKEYR:08X} 0x{OPT_KEYS[0]:08X}",
+        f"mww 0x{G4_FLASH_OPTKEYR:08X} 0x{OPT_KEYS[1]:08X}",
+        f"mww 0x{G4_FLASH_OPTR:08X} 0x{optr:08X}",
+        f"mww 0x{G4_FLASH_WRP1AR:08X} 0x{wrp1ar:08X}",
+        f"mww 0x{G4_FLASH_CR:08X} 0x{G4_CR_OPTSTRT:08X}",
+        wait_proc,
+        f"mww 0x{G4_FLASH_CR:08X} 0x{G4_CR_OPTLOCK | G4_CR_LOCK:08X}",
+    ]
+
+
+def openocd_g4_script(
+    image: Path,
+    speed_khz: int,
+    *,
+    optr_unprotected: int = G4_OPTR_UNPROTECTED,
+    optr_installed: int = G4_OPTR_INSTALLED,
+    wrp1ar_unprotected: int = G4_WRP1AR_UNPROTECTED,
+    wrp1ar_installed: int = G4_WRP1AR_INSTALLED,
+    proc_prefix: str = "embr",
+    device_label: str = "device",
+) -> str:
+    """The Tcl the install runs on STM32G4 once OpenOCD has the probe and target."""
+    path = image.resolve().as_posix()
+    wait_proc = f"{proc_prefix}_wait_flash"
+    check_proc = f"{proc_prefix}_check_options"
+    lines = [
+        f"adapter speed {speed_khz}",
+        f"proc {wait_proc} {{}} {{",
+        "    for {set i 0} {$i < 500} {incr i} {",
+        f"        if {{([mrw 0x{G4_FLASH_SR:08X}] & 0x{SR_BSY:X}) == 0}} {{ return }}",
+        "        sleep 10",
+        "    }",
+        '    echo "The flash stayed busy"; shutdown error',
+        "}",
+        f"proc {check_proc} {{want_optr want_wrp what}} {{",
+        f"    set got_optr [expr {{[mrw 0x{G4_FLASH_OPTR:08X}] & 0x{G4_OPTR_CHECK_MASK:08X}}}]",
+        f"    set got_wrp [expr {{[mrw 0x{G4_FLASH_WRP1AR:08X}] & 0x{G4_WRP1AR_MASK:08X}}}]",
+        "    if {$got_optr != $want_optr || $got_wrp != $want_wrp} {",
+        '        echo [format "Option bytes %s: OPTR=0x%08X (want 0x%08X) WRP1AR=0x%08X (want 0x%08X)" $what $got_optr $want_optr $got_wrp $want_wrp]',
+        "        shutdown error",
+        "    }",
+        "}",
+        "init",
+        "reset halt",
+        f"if {{([mrw 0x{G4_FLASH_OPTR:08X}] & 0xFF) != 0x{RDP_LEVEL_0:02X}}} {{",
+        '    echo "This chip has read protection (RDP not level 0): not installing"',
+        "    shutdown error",
+        "}",
+        'echo "Removing write protection"',
+        *program_g4_options(optr_unprotected, wrp1ar_unprotected, wait_proc=wait_proc),
+        f"{check_proc} 0x{optr_unprotected & G4_OPTR_CHECK_MASK:08X} 0x{wrp1ar_unprotected & G4_WRP1AR_MASK:08X} unprotected",
+        "flash probe 0",
+        'echo "Erasing and writing the full image"',
+        "stm32l4x mass_erase 0",
+        f"program {{{path}}} verify",
+        'echo "Setting the option bytes: WRP 0-23, BOR 3, RDP 0, DBANK, software watchdog"',
+        "reset halt",
+        *program_g4_options(optr_installed, wrp1ar_installed, wait_proc=wait_proc),
+        f"{check_proc} 0x{optr_installed & G4_OPTR_CHECK_MASK:08X} 0x{wrp1ar_installed & G4_WRP1AR_MASK:08X} installed",
+        f'echo "Installed. Starting the {device_label}."',
+        "reset run",
+        "shutdown",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def openocd_script(
@@ -140,6 +243,13 @@ def openocd_command(
     ]
 
 
+def target_cfg_for_mcu(mcu: str, default_cfg: str = "target/stm32f4x.cfg") -> str:
+    """Return the OpenOCD target config path for @p mcu."""
+    if mcu == "stm32g4":
+        return "target/stm32g4x.cfg"
+    return default_cfg
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -149,9 +259,11 @@ def main(
     proc_prefix: str = "embr",
     temp_prefix: str = "embr-install-",
     target_cfg: str = "target/stm32f4x.cfg",
+    default_mcu: str = "stm32f4",
 ) -> int:
     parser = argparse.ArgumentParser(description=description or __doc__.splitlines()[0])
     parser.add_argument("--image", required=True, help=image_help)
+    parser.add_argument("--mcu", choices=MCUS, default=default_mcu, help="Target MCU family")
     parser.add_argument("--probe", choices=sorted(PROBES), default="cmsis-dap")
     parser.add_argument("--openocd", default=None, help="OpenOCD (default: the one on PATH)")
     parser.add_argument("--speed", type=int, default=1000, help="SWD clock in kHz")
@@ -162,17 +274,26 @@ def main(
     if not image.is_file() or image.suffix.lower() != ".hex":
         print(f"install_bootloader: not a .hex file: {image}", file=sys.stderr)
         return 2
-    script_text = openocd_script(
-        image,
-        args.speed,
-        proc_prefix=proc_prefix,
-        device_label=device_label,
-    )
+    if args.mcu == "stm32g4":
+        script_text = openocd_g4_script(
+            image,
+            args.speed,
+            proc_prefix=proc_prefix,
+            device_label=device_label,
+        )
+    else:
+        script_text = openocd_script(
+            image,
+            args.speed,
+            proc_prefix=proc_prefix,
+            device_label=device_label,
+        )
+    resolved_cfg = target_cfg_for_mcu(args.mcu, target_cfg)
     openocd = args.openocd or shutil.which("openocd") or "openocd"
     with tempfile.TemporaryDirectory(prefix=temp_prefix) as work:
         script = Path(work) / "install.tcl"
         script.write_text(script_text, encoding="utf-8")
-        command = openocd_command(openocd, args.probe, script, target_cfg=target_cfg)
+        command = openocd_command(openocd, args.probe, script, target_cfg=resolved_cfg)
         if args.dry_run:
             print(" ".join(command))
             print(script_text, end="")

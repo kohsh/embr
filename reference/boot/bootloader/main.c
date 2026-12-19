@@ -24,6 +24,18 @@
 #include <embr/boot/contract/mailbox.h>
 #include <embr/boot/core/bl_boot.h>
 #include <embr/boot/core/bl_session.h>
+#if defined(EMBR_REF_BOARD_STM32G474CE_WEACT)
+#include <embr/boot/port/stm32g4/hal.h>
+#include <embr/boot/protocol/bl_protocol.h>
+#include <embr/lite/stm32g4/button.h>
+#include <embr/lite/stm32g4/chip.h>
+#include <embr/lite/stm32g4/clock.h>
+#include <embr/lite/stm32g4/usb_cdc.h>
+#include <embr/reference/weact_g474/board.h>
+#include <embr/reference/weact_g474/bsp.h>
+#include <embr/reference/weact_g474/usb_identity.h>
+#define embrRefBoardBspFn() embrRefG4Bsp()
+#else
 #include <embr/boot/port/stm32f4/hal.h>
 #include <embr/boot/protocol/bl_protocol.h>
 #include <embr/lite/stm32f4/button.h>
@@ -33,6 +45,8 @@
 #include <embr/reference/blackpill/board.h>
 #include <embr/reference/blackpill/bsp.h>
 #include <embr/reference/blackpill/usb_identity.h>
+#define embrRefBoardBspFn() embrRefBsp()
+#endif
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>
@@ -185,7 +199,7 @@ main
     embrLiteChipVectorsToRam(EMBR_REF_FLASH_BASE);
     embrLiteClockStartAtReset();
 
-    s_pBsp = embrRefBsp();
+    s_pBsp = embrRefBoardBspFn();
     s_pHal = embrBootPortHal(s_pBsp, NULL);
     blConfigure();
     embrBootMailboxOnReset(&s_mailbox, embrLiteChipTakeResetCause());

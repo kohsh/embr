@@ -39,7 +39,7 @@ embr_enable_strict_c_warnings(embr_reference_blackpill_board)
 
 # - embr_reference_blackpill_bsp (`embr::reference_blackpill_bsp`): the
 #   board's embrBootBsp_t (clocks, KEY button, USB; no panel). Firmware only.
-if(EMBR_TARGET STREQUAL "firmware")
+if(EMBR_TARGET STREQUAL "firmware" AND EMBR_HAL_BACKEND STREQUAL "stm32f4")
   add_library(embr_reference_blackpill_bsp STATIC
     bsp.c
     include/embr/reference/blackpill/bsp.h

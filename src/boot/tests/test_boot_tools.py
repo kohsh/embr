@@ -131,6 +131,46 @@ class InstallBootloaderTest(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(install_bootloader.main(["--image", str(Path(work) / "x.bin")]), 2)
 
+    def test_stm32g4_script_and_dry_run(self) -> None:
+        image = Path("/tmp/full_g4.hex")
+        script = install_bootloader.openocd_g4_script(image, 1000)
+        order = [
+            script.index(s)
+            for s in (
+                "0x0000007F",
+                "stm32l4x mass_erase 0",
+                f"program {{{image.resolve().as_posix()}}} verify",
+                "0x00170000",
+                "embr_check_options 0x004103AA 0x00170000 installed",
+                "reset run",
+            )
+        ]
+        self.assertEqual(order, sorted(order))
+        self.assertLess(script.index("read protection"), script.index("0x45670123"))
+
+        optr = install_bootloader.G4_OPTR_INSTALLED
+        wrp = install_bootloader.G4_WRP1AR_INSTALLED
+        self.assertEqual(optr & 0xFF, 0xAA)             # RDP level 0
+        self.assertEqual((optr >> 8) & 0x7, 3)          # BOR level 3
+        self.assertTrue(optr & (1 << 16))               # software watchdog
+        self.assertTrue(optr & (1 << 22))               # DBANK
+        self.assertEqual(wrp & 0x7F, 0)                 # WRP1A_STRT = 0
+        self.assertEqual((wrp >> 16) & 0x7F, 23)        # WRP1A_END = 23 (pages 0..23)
+
+        with tempfile.TemporaryDirectory() as work:
+            hex_path = Path(work) / "full_g4.hex"
+            hex_path.write_text(":00000001FF\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(
+                    install_bootloader.main(
+                        ["--image", str(hex_path), "--mcu", "stm32g4", "--dry-run"]
+                    ),
+                    0,
+                )
+            self.assertIn("target/stm32g4x.cfg", out.getvalue())
+            self.assertIn("0x4002202C", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

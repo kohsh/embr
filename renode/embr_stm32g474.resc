@@ -1,0 +1,68 @@
+#
+# embr_stm32g474.resc - WeAct STM32G474CEU6 digital twin without firmware:
+#   - EmbrStm32G4Flash.cs at 0x40022000 (256 x 2 KB dual-bank pages + strict ECC)
+#   - resets restart from flash with RAM preserved and RM0440 RCC_CSR reset flags
+#   - option bytes (BOR_LEV=3, WRP1AR pages 0..23, DBANK=1) and UID at 0x1FFF7590
+#
+
+mach create "embr_stm32g474"
+
+include @renode/models/EmbrStm32G4Flash.cs
+
+machine LoadPlatformDescription @renode/boards/stm32g474ce_weact.repl
+
+machine LoadPlatformDescriptionFromString "flash_ctl: MTD.EmbrStm32G4Flash @ sysbus 0x40022000 { flash: flash; cpu: cpu }"
+
+logLevel 3 sysbus.dma1
+logLevel 1 sysbus.flash_ctl
+logLevel 3 sysbus.rcc
+logLevel 3 sysbus.timer2
+
+sysbus.cpu VectorTableOffset 0x08000000
+
+# RM0440 RCC_CSR reset causes in scratch memory (0x60000000):
+#   +0x00: latched CSR[31:23] flags (default BOR | PIN = 0x0C000000)
+#   +0x04: pending next reset cause written by NVIC SYSRESETREQ / host / test
+#   +0x08: non-zero when a reset occurred
+sysbus WriteDoubleWord 0x60000000 0x0C000000
+sysbus SetHookAfterPeripheralRead sysbus.rcc """
+if offset == 0x94:
+    bus = self.GetMachine().SystemBus
+    flags = bus.ReadDoubleWord(0x60000000)
+    if bus.ReadDoubleWord(0x60000008) != 0:
+        cause = bus.ReadDoubleWord(0x60000004)
+        flags = flags | 0x04000000 | (cause if cause != 0 else 0x20000000)
+        bus.WriteDoubleWord(0x60000000, flags)
+        bus.WriteDoubleWord(0x60000004, 0)
+        bus.WriteDoubleWord(0x60000008, 0)
+    value = (value & 0x00FFFFFF) | flags
+"""
+sysbus SetHookBeforePeripheralWrite sysbus.rcc """
+if offset == 0x94 and (value & 0x00800000) != 0:
+    self.GetMachine().SystemBus.WriteDoubleWord(0x60000000, 0)
+"""
+sysbus SetHookBeforePeripheralWrite sysbus.nvic """
+if offset == 0xD0C and (value >> 16) == 0x05FA and (value & 4) != 0:
+    self.GetMachine().SystemBus.WriteDoubleWord(0x60000004, 0x10000000)
+"""
+macro reset
+"""
+    sysbus.cpu VectorTableOffset 0x08000000
+    sysbus WriteDoubleWord 0x60000008 1
+"""
+
+# Option bytes matching a one-time bootloader install:
+#   FLASH_OPTR   = 0xFFEFFBAA (RDP=0xAA level 0, BOR_LEV=3 ~2.5V, IWDG_SW=1, DBANK=1)
+#   FLASH_WRP1AR = 0x00170000 (write-protect Bank 1 pages 0..23 = 48 KB)
+sysbus WriteDoubleWord 0x40022008 0x45670123
+sysbus WriteDoubleWord 0x40022008 0xCDEF89AB
+sysbus WriteDoubleWord 0x4002200C 0x08192A3B
+sysbus WriteDoubleWord 0x4002200C 0x4C5D6E7F
+sysbus WriteDoubleWord 0x40022020 0xFFEFFBAA
+sysbus WriteDoubleWord 0x4002202C 0x00170000
+sysbus WriteDoubleWord 0x40022014 0xC0020000
+
+# Simulated STM32G474CE 96-bit Unique Device ID at UID_BASE (0x1FFF7590).
+sysbus WriteDoubleWord 0x1FFF7590 0x00474001
+sysbus WriteDoubleWord 0x1FFF7594 0x52454E4F
+sysbus WriteDoubleWord 0x1FFF7598 0x44454734

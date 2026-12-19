@@ -77,6 +77,32 @@
         "EMBR_TARGET": "firmware",
         "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "firmware-g474-debug",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "firmware",
+        "EMBR_HAL_BACKEND": "stm32g4",
+        "EMBR_OS_BACKEND": "freertos",
+        "EMBR_STM32_CHIP": "STM32G474CE",
+        "EMBR_STM32_DEVICE": "G474xx",
+        "EMBR_REF_BOARD": "stm32g474ce_weact",
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "firmware-g474-release",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "firmware",
+        "EMBR_HAL_BACKEND": "stm32g4",
+        "EMBR_OS_BACKEND": "freertos",
+        "EMBR_STM32_CHIP": "STM32G474CE",
+        "EMBR_STM32_DEVICE": "G474xx",
+        "EMBR_REF_BOARD": "stm32g474ce_weact",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
     }
   ],
   "buildPresets": [
@@ -108,6 +134,16 @@
     {
       "name": "firmware-release",
       "configurePreset": "firmware-release",
+      "configuration": "Release"
+    },
+    {
+      "name": "firmware-g474-debug",
+      "configurePreset": "firmware-g474-debug",
+      "configuration": "Debug"
+    },
+    {
+      "name": "firmware-g474-release",
+      "configurePreset": "firmware-g474-release",
       "configuration": "Release"
     }
   ],

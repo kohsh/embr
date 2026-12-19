@@ -123,6 +123,15 @@ BOARD_PROFILES: dict[str, BootBoardProfile] = {
         expected_option_bytes="0xaa0007",
         reset_cause_address="0x60000004",
     ),
+    "stm32g474ce_weact": BootBoardProfile(
+        name="stm32g474ce_weact",
+        renode_script="include @renode/embr_stm32g474_usb.resc",
+        board_id="0x04740E01",
+        load_address="0x0800C200",
+        default_firmware_rel="build/firmware-g474-release/reference/boot",
+        expected_option_bytes="0x3aa00ff",
+        reset_cause_address="0x60000004",
+    ),
 }
 
 
@@ -423,6 +432,71 @@ def scenarios(bench: Bench, renode: Renode) -> None:
                 line == "kind=GOOD version=01020000 confirmed=1 crashes=0", line)
 
 
+def _verify_stm32g4_strict_ecc(bench: Bench, renode: Renode) -> None:
+    """Verify G4 dual-bank strict 64-bit ECC protection in Renode."""
+    print("G4 strict 64-bit ECC verification")
+    bench.check(
+        "G4 no ECC errors during E1-E9",
+        renode.count("ECC ") == 0,
+        f"unexpected ECC violations: {renode.count('ECC ')}",
+    )
+
+    renode.monitor("pause")
+    renode.monitor(
+        'python "'
+        "from Antmicro.Renode.Peripherals.CPU import RegisterValue; "
+        "bus = self.Machine.SystemBus; "
+        "cpu = self.Machine['sysbus.cpu']; "
+        "orig0 = bus.ReadDoubleWord(0x0800C000); "
+        "orig1 = bus.ReadDoubleWord(0x0800C004); "
+        "bus.WriteDoubleWord(0x40022008, 0x45670123); "
+        "bus.WriteDoubleWord(0x40022008, 0xCDEF89AB); "
+        "bus.WriteDoubleWord(0x40022010, 0x0000C3FB); "
+        "bus.WriteDoubleWord(0x40022014, 0x00000001); "
+        "bus.WriteDoubleWord(0x2001E000, 0x60426001); "
+        "bus.WriteDoubleWord(0x2001E004, 0xE7FEE7FE); "
+        "cpu.PC = RegisterValue.Create(0x2001E001, 32); "
+        "cpu.R[0] = RegisterValue.Create(0x0800C000, 32); "
+        "cpu.R[1] = RegisterValue.Create(0xDEAD1234, 32); "
+        "cpu.R[2] = RegisterValue.Create(0xBEEF5678, 32); "
+        'print(\'G4_ECC_ARMED orig=\' + hex(orig0))"'
+    )
+    renode.monitor('emulation RunFor "0.001"')
+    renode.monitor(
+        'python "'
+        "bus = self.Machine.SystemBus; "
+        "sr = bus.ReadDoubleWord(0x40022010); "
+        "cur0 = bus.ReadDoubleWord(0x0800C000); "
+        "cur1 = bus.ReadDoubleWord(0x0800C004); "
+        'print(\'G4_ECC_PROBE sr=\' + hex(sr) + \' cur0=\' + hex(cur0) + \' cur1=\' + hex(cur1))"'
+    )
+
+    deadline = time.time() + 10.0
+    armed_line = ""
+    probe_line = ""
+    while time.time() < deadline:
+        for line in renode.log:
+            if "G4_ECC_ARMED " in line:
+                armed_line = line
+            if "G4_ECC_PROBE " in line:
+                probe_line = line
+        if armed_line and probe_line:
+            break
+        time.sleep(0.1)
+
+    m_orig = re.search(r"orig=(0x[0-9a-fA-F]+)", armed_line)
+    m_sr = re.search(r"sr=(0x[0-9a-fA-F]+)", probe_line)
+    m_cur = re.search(r"cur0=(0x[0-9a-fA-F]+)", probe_line)
+    sr_val = int(m_sr.group(1), 16) if m_sr else 0
+    preserved = bool(m_orig and m_cur and int(m_orig.group(1), 16) == int(m_cur.group(1), 16))
+    # PROGERR (1 << 3 = 0x08) | PGSERR (1 << 7 = 0x80) = 0x88
+    bench.check(
+        "G4 illegal overwrite raises PROGERR/PGSERR and preserves flash",
+        (sr_val & 0x88) == 0x88 and preserved and renode.count("ECC PROGERR/PGSERR") >= 1,
+        f"armed={armed_line!r} probe={probe_line!r}",
+    )
+
+
 def run(repo: Path, board: BootBoard, fwtool: Path,
         extra: Optional[Callable[[Bench, Renode], None]] = None) -> int:
     """Runs E1-E9 on @p board, then @p extra if given; 0 when all pass."""
@@ -438,6 +512,8 @@ def run(repo: Path, board: BootBoard, fwtool: Path,
             scenarios(bench, renode)
             if extra is not None:
                 extra(bench, renode)
+            elif board.name == "stm32g474ce_weact":
+                _verify_stm32g4_strict_ecc(bench, renode)
         except Exception as exc:  # noqa: BLE001 - report, then show the log
             bench.failures.append(f"exception: {exc}")
             print(f"  [FAIL] {exc}")

@@ -46,6 +46,7 @@ jobs:
                       group__embr__boot__port__stm32f4; do
             test -f "build/docs/html/$page.html" || { echo "::error::missing $page.html"; exit 1; }
           done
+          test -f build/docs/html/logo.svg
           test -f build/docs/html/doxygen-awesome.css
           test -f build/docs/html/embr-theme.css
           touch build/docs/html/.nojekyll

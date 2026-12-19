@@ -186,9 +186,14 @@ Because bring-up happens in simulation first, every Renode/QEMU model and build 
   - **ESP32-P4 & ESP32-S3:** run `esptool image_info` and `gen_esp32part.py` validation on built bootloader, `factory`, `ota_0`, and `-full.bin` images to verify chip ID, entry point, SHA-256 append digest, and partition alignment.
 - **Static register & pinmux assertions:** every board package includes compile-time `_Static_assert` checks for `EMBR_HAL_*_STORAGE_SIZE`, flash slot boundaries, and conflict-free GPIO assignments (no strapping/USB/flash pin collisions).
 
-### 6.2 CI & Release Sequencing
-1. **Versioning & API checks:** `embr.py --run since` and `--run versioning` verify all `2.0.0` `@since` tags, API diffs, and minimum-version builds after Phase 0, and minor bumps (`2.1.0` G4, `2.2.0` RP2350, `2.3.0` ESP-IDF/P4, `2.4.0` ESP32-S3) for each MCU release.
-2. **CI cost control:**
-   - **Ubuntu CI (every PR):** Builds all enabled MCU reference boards + runs `embr_boot_tests` (granule 4/8/256 power-cut matrix) + runs binary/ROM validators + runs `renode-boot` (E1–E9) on every simulated MCU with cached toolchains/SDKs.
-   - **macOS & Windows CI (every PR):** Builds `stm32f4` reference firmware + full host suites; builds all MCU targets on `main` pushes and nightly schedules.
-3. **Reference board parity:** Every MCU family gets a minimal `reference/<board>/` target in Embr so Embr's own CI verifies HAL + Boot + Renode/QEMU independently of any downstream product.
+### 6.2 First-Class Testing Infrastructure Parity (`embr`)
+Every new MCU target (`stm32g474ce_weact`, `rp2350_pico2_arm`, `rp2350_pico2_riscv`, `esp32p4_pico`, `esp32s3_feather`) must achieve full parity with `stm32f411ce_blackpill` across every Embr testing layer:
+
+| Testing Layer | Scope Required for Every New MCU Target |
+| :--- | :--- |
+| **Reference Board & Boot Test Apps (`reference/`)** | Dedicated `reference/<board>_bsp/` + parameterized `reference/boot/{bootloader,test_app}` building `embr_reference_bootloader.elf` and every reference test app (`good`, `crash`, `unconfirmed`) across `debug`, `release`, and `debug (Ninja)`. |
+| **Host Unit & Fault Suites (`ctest`)** | `embr_boot_tests` (`SimFlash` + `PowerCut.X01..X04`) parameterized over all flash geometries (`4`/`8`/`256`-byte granules, strict G4 ECC double-write `PGSERR`, QSPI strided state sector, ESP-IDF `factory`/`ota_0` semantics); `embr_drv_tests` covering `lite_dwc2`, flat GPIO ports, and backend-neutral clock config. |
+| **Python Boot & Workbench Tests (`BootTools.Python`, `embr.workbench`)** | Unit tests covering `full_image.py` (Intel HEX, UF2, ESP `-full.bin`), `install_bootloader.py` (`stm32f4`, `stm32g4`, `rp2350`), `install_esp.py` (`esp32p4`, `esp32s3`) `--dry-run` generation, and `embr.workbench` `--board` selection + new toolchain prereqs. |
+| **Tier 5 Emulator Boot E2E (`python/embr/renode/boot_e2e.py`)** | First-class `--board <board>` and `--board all` flags (`embr.py --run renode-boot --board <board>`) running the full **E1–E9** suite on every MCU target (Renode for F4/G4/RP2350-ARM/RP2350-RISC-V/ESP32-P4; Renode or `qemu-system-xtensa` adapter for ESP32-S3). |
+| **CI Reusable Workflows (`.github/workflows/`)** | Parameterize `_reusable-firmware.yml` (`board`, `debug` + `release` + `debug Ninja` + binary/ROM validation) and `_reusable-renode.yml` (`board`, full E1–E9). `ci-ubuntu.yml` runs the full board matrix on every PR; `ci-macos.yml` and `ci-windows.yml` keep fast `stm32f4` on PRs and run the full matrix on `main` and nightly schedules. |
+| **Quality & Versioning Gates (`embr.py --run gate`)** | `format-check`, `lint` (`clang-tidy`), `docs` (0 warnings), `since`, and `versioning` (`api_diff.py`, `min_builds.py`) cover every new backend cleanly — `2.0.0` for Phase 0, then minor bumps (`2.1.0` G4, `2.2.0` RP2350, `2.3.0` ESP-IDF/P4, `2.4.0` ESP32-S3). |

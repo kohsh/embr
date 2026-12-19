@@ -2,7 +2,7 @@
  * @file FirmwareBench.h
  * @brief The computer's side of firmware updates, for the front panel: asks
  *        the bootloader what it holds, updates it, and injects faults on
- *        the way, through the firmware_update library the host apps use.
+ *        the way, through the `embr::boot_update` library the host apps use.
  * @ingroup embr_boot_bench
  */
 #pragma once
@@ -27,9 +27,10 @@ namespace embr::boot
 /**
  * @defgroup embr_boot_bench Firmware Bench (C++20)
  * @brief Updates an emulated board through Embr Boot from a desktop
- * simulator, on the emulated computer's port, with faults on the way: a
+ * simulator, on the emulated computer's port, with faults on the way
+ * (`FirmwareBench`, `FaultyTransport`, `BenchSidebar`, `BenchHost`): a
  * corrupted write, a dropped link, a reset or power cut mid-update.
- * Built on embr::boot_update and @ref embr_sim_panel's USB host link.
+ * Built on `embr::boot_update` and @ref embr_sim_panel's USB host link.
  * @{
  */
 

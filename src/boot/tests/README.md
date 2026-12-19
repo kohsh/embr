@@ -13,6 +13,10 @@ flash map:
 - `PowerCutTest` (X01-X04): a power cut at every flash operation of an
   update; the device must stay safe and converge
 - `StreamTransportTest` (H16-H17): an update over TCP
+- `LinkByteTransportTest`: `embr::boot::LinkByteTransport` framing and timeouts
+  over Embr Link transports
+- `ReleaseCatalogTest`: `embr::boot::ReleaseCatalog` release-list parsing,
+  GitHub Releases adaptation, board filtering, and `SHA256SUMS` verification
 - `DeviceUpdaterTest`: `embr::boot::DeviceUpdater` end-to-end orchestration
   (1200-baud touch, matching the bootloader by chip ID, running `Updater`,
   and waiting for the app to come back)

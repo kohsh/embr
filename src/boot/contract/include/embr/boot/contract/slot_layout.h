@@ -7,7 +7,7 @@
  * The slot holds the image header (256 bytes), the state area (256 bytes) and
  * the body. Each state word reads `0xFFFFFFFF` after an erase (unset), is
  * programmed at most once to its own value (set), and any other value is torn:
- * a program was cut short. See `docs/future_work/usb_bootloader_plan.md` §4.3.
+ * a program was cut short. See `docs/design/embr_boot_design.md` §4.3.
  *
  * @defgroup embr_boot_contract Boot Contract (C11)
  * @brief What the bootloader and apps share: the app slot's state words, the RAM mailbox and the bootloader's info block.

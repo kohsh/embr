@@ -21,4 +21,6 @@ from a desktop simulator, on the emulated computer's port:
 
 The consent prompt is the product's to name (`consentPrompt`).
 
+Unit tests live in `tests/` (`BenchTest.cpp`, `BenchSidebarTest.cpp`).
+
 API: [`embr_boot_bench`](https://kohsh.github.io/embr/group__embr__boot__bench.html).

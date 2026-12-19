@@ -19,8 +19,8 @@ on:
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
-# macOS runners are scarce: 5 at a time for the whole account (embr,
-# vmx-deck and vmx share them), and GitHub's own arm64 pool runs short at
+# macOS runners are scarce: 5 at a time for the whole account (shared across
+# repositories), and GitHub's own arm64 pool runs short at
 # times. A new push to a pull request cancels that PR's older run; runs on
 # main queue one behind another instead of overlapping (queue: max keeps
 # every one), and host-debug and host-release share one job.

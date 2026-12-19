@@ -1,8 +1,8 @@
 /**
  * @file TcpSimServer.h
  * @brief Serves a SimDevice's bootloader on a local TCP port, the way an
- *        emulator bridges a UART or USB, so the real StreamTransport and the
- *        fwtool can drive it.
+ *        emulator bridges a UART or USB, so the real StreamTransport and
+ *        `embr_boot_tool` can drive it.
  */
 #pragma once
 

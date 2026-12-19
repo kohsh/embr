@@ -12,7 +12,7 @@
  *
  * Codes are never reused or renumbered. A minor version only adds commands,
  * TLVs, capability bits and `INFO` prefix bytes. See
- * `docs/future_work/usb_bootloader_plan.md` §4.12.
+ * `docs/design/embr_boot_design.md` §4.12.
  *
  * @defgroup embr_boot_protocol Bootloader Protocol (C11)
  * @brief The frozen wire protocol between the host and the bootloader: COBS frames with a CRC-16, commands, status codes and the INFO record.

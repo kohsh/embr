@@ -7,7 +7,7 @@
  * The platform feeds received bytes to embrBootSessionFeed() and calls
  * embrBootSessionPoll() from its main loop. Long work (erases, the blank
  * check, the consent wait) advances a step per poll, so `GET_INFO` and
- * `STATUS` keep answering. See `docs/future_work/usb_bootloader_plan.md` §4.5.
+ * `STATUS` keep answering. See `docs/design/embr_boot_design.md` §4.5.
  */
 #pragma once
 

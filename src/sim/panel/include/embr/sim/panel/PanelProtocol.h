@@ -20,9 +20,11 @@ namespace embr::sim
 /**
  * @defgroup embr_sim_panel Panel Simulator Engine (C++20)
  * @brief The host side of a board's front panel in Renode: the TCP bridge to
- * `EmbrPanelBridge.cs` (frames in, knob turns and presses out), the emulated
- * computer's command port (`EmbrUsbOtgFs.cs`). Embr Boot's
- * @ref embr_boot_bench updates the board from the same simulator.
+ * `EmbrPanelBridge.cs` (frames in, knob turns and presses out), rotary knob
+ * widgets (`KnobController`), panel layout (`PanelLayout`), scripted CLI
+ * options (`PanelCli`), and the emulated computer's command port
+ * (`EmbrUsbOtgFs.cs`). Embr Boot's @ref embr_boot_bench updates the board from
+ * the same simulator.
  *
  * No window: a product draws its own panel (SDL2 or anything else) on
  * these, and its unit tests drive them headless.

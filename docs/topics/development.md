@@ -6,9 +6,12 @@
 | :-- | :-- | :-- |
 | CMake 3.21+ and a C/C++ compiler | everything | CI uses CMake 4.5; GCC, Clang, AppleClang and MSVC are all built |
 | Python 3.10+ | `embr.py` and the tools in `python/` | standard library only |
+| Arm GNU Toolchain (`arm-none-eabi-gcc`) | `firmware-*` presets | optional locally: CMake auto-fetches `13.2.rel1` via `EmbrArmToolchain.cmake` when absent |
+| Renode 1.17+ | `renode-boot` | optional; `embr.py --menu` / `embr.workbench.tools` can install a portable copy into `.renode-portable/` |
 | clang-format and clang-tidy 23 | `format`, `lint` | CI's versions: `pip install clang-format==23.1.5 clang-tidy==23.1.6` (in a virtual environment, then point `EMBR_CLANG_FORMAT` and `EMBR_CLANG_TIDY` at its binaries; otherwise Homebrew's `llvm` comes first on macOS) |
 | Doxygen 1.18 and Graphviz | `docs` | |
 
+Run `python3 embr.py --check` to inspect what this machine has installed.
 Dependencies are fetched by CMake (see
 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)).
 
@@ -16,12 +19,14 @@ Dependencies are fetched by CMake (see
 
 | Preset | What it builds |
 | :-- | :-- |
-| `host-debug` | Every host module and its tests, Debug, with `compile_commands.json` (lint reads it) |
+| `host-debug` | Every host module and its tests (including `Workbench.Python` and `BootTools.Python`), Debug, with `compile_commands.json` (lint reads it) |
 | `host-release` | The same, Release |
 | `host-asan` | Debug with AddressSanitizer and UndefinedBehaviorSanitizer |
 | `host-tsan` | Debug with ThreadSanitizer |
+| `firmware-debug` | Reference STM32F411CE bootloader and test apps (`EMBR_TARGET=firmware`), Debug (build-only; no CTest) |
+| `firmware-release` | The same, Release (`-Os`) |
 
-Each has a build and a test preset of the same name:
+Each host preset has a build and a test preset of the same name:
 
 ```sh
 cmake --preset host-debug
@@ -31,33 +36,44 @@ ctest --preset host-debug
 
 Embr's own builds turn on every option (`EMBR_WITH_LINK`, `EMBR_WITH_BOOT`,
 `EMBR_BUILD_TESTS`);
-a product that fetches Embr gets them off unless it sets them.
+a product that fetches Embr gets them off unless it sets them. For firmware
+builds, a consumer sets `EMBR_TARGET=firmware` (plus its HAL/OS/chip variables)
+and includes `cmake/EmbrFirmwareTarget.cmake` before `project()`, calling
+`embr_configure_firmware_toolchain()` before `project()` and
+`embr_configure_firmware_target_abi()` after `project()`.
 
 ## The workbench
 
-`embr.py` runs each check with one command; `--run gate` runs them all in
-the order CI does:
+`embr.py` is built directly on `embr.workbench` (`WorkbenchApp`,
+`PrereqRegistry`, and the `cmake` / `quality` recipe packs). Run any recipe
+with `--run <recipe>`, inspect prerequisites with `--check`, build preset
+bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
+(`--plain` falls back to numbered prompts):
 
 | Recipe | What it does |
 | :-- | :-- |
-| `build` | Configure and build `--preset` (default `host-debug`) |
-| `test` | `build`, then its tests |
-| `format` | clang-format every C/C++ file in `src/`, `reference/` and `tests/`, with the signature layout of `python/embr/format_code.py` |
+| `build` | Configure and build `--preset` (`host-debug` or `host-release`, default `host-debug`) |
+| `test` | `build`, then its CTest suite (C/C++ tests plus `Workbench.Python` and `BootTools.Python`) |
+| `format` | clang-format every C/C++ file in `src/` and `reference/`, with the signature layout of `python/embr/format_code.py` |
 | `format-check` | Fail if any file needs `format` |
 | `lint` | clang-tidy over every translation unit in the preset's `compile_commands.json` (`EMBR_LINT_SHARD=K/N` takes every Nth from the Kth) |
 | `docs` | Doxygen into `build/docs/html`, failing on any warning |
-| `gate` | `format-check`, `test` (and again with Ninja, in `build/<preset>-ninja`, when it is installed), `lint`, `docs`, `versioning` |
+| `renode-boot` | Build `firmware-release` + `host-debug` and run Embr Boot's end-to-end suite in Renode (`python/embr/renode/boot_e2e.py`) |
+| `since` | Check every public symbol's `@since` tag and module `REQUIRES` (`check_since.py`) |
+| `versioning` | Run `since`, `api_diff.py`, and `min_builds.py` ([Versioning](versioning.md)) |
+| `gate` | `format-check`, `build` + `ctest` (and again with Ninja, in `build/<preset>-ninja`, when it is installed), `lint`, `docs`, `versioning` |
 
 ## CI
 
 - **Ubuntu CI** (`ci-ubuntu.yml`): host-debug (Makefiles and Ninja),
-  host-asan, host-tsan, host-release, and format-check plus clang-tidy in
-  three shards.
-- **macOS CI** and **Windows CI**: host-debug and host-release (Windows also
-  with Ninja and MSVC). On macOS, where runners are scarce (five at a time
-  for the account, shared with vmx-deck and vmx), both run in one job
-  (`_reusable-host.yml`'s `extra_presets`), and runs on `main` queue one
-  behind another instead of overlapping.
+  host-asan, host-tsan, host-release, firmware (`firmware-debug`,
+  `firmware-release`, and `firmware-debug` with Ninja), `renode-boot` in
+  Renode, `versioning`, and `format-check` plus `clang-tidy` in three shards.
+- **macOS CI** and **Windows CI** (`ci-macos.yml`, `ci-windows.yml`):
+  host-debug, host-release (Windows also with Ninja and MSVC), firmware
+  builds, and `renode-boot`. On macOS, where hosted runners are scarce, both
+  host presets run in one job (`_reusable-host.yml`'s `extra_presets`), and
+  runs on `main` queue one behind another instead of overlapping.
 - **Docs** (`docs.yml`): Doxygen on every pull request; on `main` it
   publishes to [kohsh.github.io/embr](https://kohsh.github.io/embr/).
 

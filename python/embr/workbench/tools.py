@@ -3,8 +3,9 @@ Graphviz, OpenOCD and Emscripten; installing portable copies of Renode,
 OpenOCD and Emscripten into the repository; building CMake presets; and the
 network and serial helpers recipes share.
 
-A product calls configure() once with its repository and pinned versions.
-Standard library only (Python 3.9+).
+A product builds a WorkbenchConfig (usually passed to WorkbenchApp, or installed
+directly with set_config() / configure()) for its repository and pinned versions.
+Standard library only (Python 3.10+).
 """
 
 from __future__ import annotations

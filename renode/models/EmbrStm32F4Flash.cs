@@ -13,7 +13,7 @@
 //   write-protected sector sets WRPERR and leaves it intact.
 //
 // Word programming goes straight to the flash memory on the bus, as with the
-// stock model; the host simulator (tests/bootloader/sim) checks that bits are
+// stock model; the host simulator (src/boot/tests/sim) checks that bits are
 // only ever cleared.
 //
 using System;

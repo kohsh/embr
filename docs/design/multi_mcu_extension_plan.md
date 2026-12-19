@@ -17,6 +17,7 @@ This document specifies the framework-level extensions to Embr required to suppo
 | **M3** | Keep **USB-OTG (`embrHalUsbPcdOps_t`) out of the box** on every target; defer Wi-Fi transports to a separate follow-up plan. | `embr::drv_serial_usb` already implements a portable CDC-ACM stack over `embrHalUsbPcdOps_t` (custom descriptors, serial prefixes, 1200-baud DTR touch, suspend/resume). Implementing the PCD backend per MCU avoids pulling TinyUSB into `drv_serial_usb` and keeps host discovery identical across all five families. |
 | **M4** | Share a single **ESP-IDF backend** (`embr::hal_espidf` + `embr::boot_port_espidf`) across ESP32-P4 and ESP32-S3, using an ESP-IDF **`factory` recovery partition** running `embr::boot_core`. | Reuses ESP-IDF's verified ROM/MMU/flash-cache/FreeRTOS SMP bring-up while exposing the exact same Embr Boot wire protocol, Ed25519 `.embr` packages, 1200-baud touch, and `DeviceUpdater` flow to host apps. |
 | **M5** | **Renode first** for STM32G4, RP2350 (ARM & RISC-V), and ESP32-P4; **spike Renode Xtensa** for ESP32-S3 with **Espressif `qemu-system-xtensa`** integrated behind `embr.e2e` / `embr.emulator` as the approved Tier 5 fallback. | Renode's Cortex-M4/M33 and RISC-V32 CPU cores are mature; Xtensa LX7 SMP + ESP-IDF ROM assumptions carry known risk, so having a clean `embr.e2e` emulator abstraction avoids blocking CI on Xtensa tlib gaps. |
+| **M6** | **Simulation-first, zero-hardware automated gates:** every MCU phase must be fully verifiable end-to-end without physical boards attached. | Implementation and CI run autonomously against Renode (and QEMU fallback for Xtensa), host fault-injection suites, and vendor binary validators (`picotool info`, `esptool image_info`). Physical bench checks are tracked separately as post-delivery bring-up rather than blocking phase completion. |
 
 ---
 
@@ -168,10 +169,26 @@ Refactor `cmake/EmbrFirmwareTarget.cmake` into modular backend handlers:
 
 ---
 
-## 6. Verification & Release Sequencing in Embr
+## 6. Verification, Sim-to-Silicon Hardening & Release Sequencing in Embr
 
+All phases are gated strictly on **automated, zero-hardware verification** so the entire plan can be implemented and validated before physical boards are on hand.
+
+### 6.1 Sim-to-Silicon Fidelity Rules (Mandatory for Every New Backend)
+Because bring-up happens in simulation first, every Renode/QEMU model and build pipeline must enforce hardware constraints rather than stubbing them away:
+- **Strict flash & ECC modeling:**
+  - `EmbrStm32G4Flash.cs` must enforce 64-bit aligned double-word programming and raise `PGSERR` on any write to a non-erased (`!= 0xFFFFFFFFFFFFFFFF`) double-word.
+  - `EmbrRp2350Flash.cs` and `EmbrEspFlash.cs` must enforce 4 KB sector erase, 256-byte page programming, and fail on unaligned writes or out-of-range accesses; RP2350 must verify flash routines execute from SRAM rather than XIP flash.
+- **Real USB descriptor & protocol inspection:**
+  - `EmbrUsbHostServer.cs` (shared by `EmbrUsbOtgFs.cs`, `EmbrStm32UsbFs.cs`, and `EmbrRp2350Usb.cs`) must capture and assert the actual USB Device/Config/String descriptors served by firmware (VID/PID, product string, `<prefix><UID>` serial string derived from `getDeviceUid()`, CDC-ACM `SET_LINE_CODING` 1200-baud + DTR deassert touch, and bus suspend/resume).
+- **ROM & binary structural validation (catching what emulators skip):**
+  - **STM32 F4/G4:** verify ELF vector table alignment, `.embr` header CRC + Ed25519 signature, non-overlapping flash map, and option-byte WRP page range math.
+  - **RP2350 (ARM & RISC-V):** run `picotool info -a` on built `.elf` and `.uf2` artifacts in CI to assert valid `PICOBIN` `IMAGE_DEF` metadata with the exact expected architecture (`ARM-S` vs `RISC-V`) and flash addresses.
+  - **ESP32-P4 & ESP32-S3:** run `esptool image_info` and `gen_esp32part.py` validation on built bootloader, `factory`, `ota_0`, and `-full.bin` images to verify chip ID, entry point, SHA-256 append digest, and partition alignment.
+- **Static register & pinmux assertions:** every board package includes compile-time `_Static_assert` checks for `EMBR_HAL_*_STORAGE_SIZE`, flash slot boundaries, and conflict-free GPIO assignments (no strapping/USB/flash pin collisions).
+
+### 6.2 CI & Release Sequencing
 1. **Versioning & API checks:** `embr.py --run since` and `--run versioning` verify all `2.0.0` `@since` tags, API diffs, and minimum-version builds after Phase 0, and minor bumps (`2.1.0` G4, `2.2.0` RP2350, `2.3.0` ESP-IDF/P4, `2.4.0` ESP32-S3) for each MCU release.
 2. **CI cost control:**
-   - **Ubuntu CI (every PR):** Builds all enabled MCU reference boards + runs `embr_boot_tests` (granule 4/8/256 power-cut matrix) + runs `renode-boot` (E1–E9) on every simulated MCU with cached toolchains/SDKs.
+   - **Ubuntu CI (every PR):** Builds all enabled MCU reference boards + runs `embr_boot_tests` (granule 4/8/256 power-cut matrix) + runs binary/ROM validators + runs `renode-boot` (E1–E9) on every simulated MCU with cached toolchains/SDKs.
    - **macOS & Windows CI (every PR):** Builds `stm32f4` reference firmware + full host suites; builds all MCU targets on `main` pushes and nightly schedules.
-3. **Reference board parity:** Every MCU family gets a minimal `reference/<board>/` target in Embr so Embr's own CI verifies HAL + Boot + Renode independently of any downstream product.
+3. **Reference board parity:** Every MCU family gets a minimal `reference/<board>/` target in Embr so Embr's own CI verifies HAL + Boot + Renode/QEMU independently of any downstream product.

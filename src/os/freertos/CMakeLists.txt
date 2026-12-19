@@ -21,7 +21,14 @@ set(FREERTOS_HEAP "4" CACHE STRING "FreeRTOS heap implementation" FORCE)
 
 # ==== Dependencies ============================================================
 
-include(FetchContent)
+if(COMMAND cmake_diagnostic AND CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+  cmake_diagnostic(PUSH)
+  cmake_diagnostic(SET CMD_STRICT IGNORE RECURSE)
+  include(FetchContent)
+  cmake_diagnostic(POP)
+else()
+  include(FetchContent)
+endif()
 
 # The kernel's build needs a `freertos_config` target exposing
 # FreeRTOSConfig.h before it is fetched.
@@ -39,7 +46,76 @@ FetchContent_Declare(
   GIT_TAG        V11.3.3
   GIT_SHALLOW    TRUE
 )
-embr_make_third_party_available(freertos_kernel)
+
+if(EMBR_HAL_BACKEND STREQUAL "rp2350")
+  cmake_policy(PUSH)
+  if(POLICY CMP0169)
+    cmake_policy(SET CMP0169 OLD)
+  endif()
+  if(POLICY CMP0218)
+    cmake_policy(SET CMP0218 NEW)
+    cmake_diagnostic(PUSH)
+    cmake_diagnostic(SET CMD_DEPRECATED IGNORE)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+      cmake_diagnostic(SET CMD_STRICT IGNORE RECURSE)
+    endif()
+  else()
+    set(_embr_prev_warn_deprecated "${CMAKE_WARN_DEPRECATED}")
+    set(CMAKE_WARN_DEPRECATED OFF)
+  endif()
+
+  FetchContent_GetProperties(freertos_kernel)
+  if(NOT freertos_kernel_POPULATED)
+    FetchContent_Populate(freertos_kernel)
+  endif()
+
+  if(POLICY CMP0218)
+    cmake_diagnostic(POP)
+  else()
+    set(CMAKE_WARN_DEPRECATED "${_embr_prev_warn_deprecated}")
+    unset(_embr_prev_warn_deprecated)
+  endif()
+  cmake_policy(POP)
+
+  set(FREERTOS_KERNEL_PATH "${freertos_kernel_SOURCE_DIR}" CACHE PATH "FreeRTOS Kernel root" FORCE)
+  set(FREERTOS_CONFIG_FILE_DIRECTORY "${EMBR_FREERTOS_CONFIG_DIR}" CACHE PATH "FreeRTOSConfig.h dir" FORCE)
+  include("${freertos_kernel_SOURCE_DIR}/portable/ThirdParty/Community-Supported-Ports/GCC/${EMBR_FREERTOS_PORT}/library.cmake")
+
+  # Compile FreeRTOS kernel sources into a separate third-party archive so
+  # Embr's strict compiler warnings apply only to os_freertos.c and kernel
+  # sources are compiled once (not propagated via INTERFACE_SOURCES).
+  add_library(embr_freertos_rp2350_port STATIC "${freertos_kernel_SOURCE_DIR}/include/FreeRTOS.h")
+  set_source_files_properties("${freertos_kernel_SOURCE_DIR}/include/FreeRTOS.h" PROPERTIES HEADER_FILE_ONLY TRUE)
+  target_link_libraries(embr_freertos_rp2350_port PRIVATE FreeRTOS-Kernel-Heap4)
+  if(EMBR_FREERTOS_PORT STREQUAL "RP2350_RISC-V")
+    set(_embr_rtos_port_inc "${freertos_kernel_SOURCE_DIR}/portable/ThirdParty/Community-Supported-Ports/GCC/RP2350_RISC-V/include")
+  else()
+    set(_embr_rtos_port_inc "${freertos_kernel_SOURCE_DIR}/portable/ThirdParty/Community-Supported-Ports/GCC/RP2350_ARM_NTZ/non_secure")
+  endif()
+  target_include_directories(embr_freertos_rp2350_port
+    SYSTEM PUBLIC
+      "${freertos_kernel_SOURCE_DIR}/include"
+      "${_embr_rtos_port_inc}"
+      "${EMBR_FREERTOS_CONFIG_DIR}"
+  )
+  target_link_libraries(embr_freertos_rp2350_port
+    PUBLIC
+      pico_base_headers
+      hardware_clocks
+      hardware_exception
+      pico_multicore
+  )
+  target_compile_definitions(embr_freertos_rp2350_port
+    PUBLIC
+      LIB_FREERTOS_KERNEL=1
+      FREE_RTOS_KERNEL_SMP=1
+      PICO_CONFIG_RTOS_ADAPTER_HEADER=${_embr_rtos_port_inc}/freertos_sdk_config.h
+  )
+  set(_embr_freertos_target embr_freertos_rp2350_port)
+else()
+  embr_make_third_party_available(freertos_kernel)
+  set(_embr_freertos_target freertos_kernel)
+endif()
 
 # ==== Target Definition =======================================================
 
@@ -55,8 +131,13 @@ target_link_libraries(embr_os_freertos
   PUBLIC
     embr::os
   PRIVATE
-    freertos_kernel
+    ${_embr_freertos_target}
 )
 
 target_compile_features(embr_os_freertos PUBLIC c_std_11)
-embr_enable_strict_c_warnings(embr_os_freertos)
+if(EMBR_HAL_BACKEND STREQUAL "rp2350")
+  embr_enable_strict_c_warnings_on_sources(os_freertos.c)
+  embr_enable_fatal_link_warnings(embr_os_freertos)
+else()
+  embr_enable_strict_c_warnings(embr_os_freertos)
+endif()

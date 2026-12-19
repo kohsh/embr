@@ -103,6 +103,54 @@
         "EMBR_REF_BOARD": "stm32g474ce_weact",
         "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "firmware-pico2-arm-debug",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "firmware",
+        "EMBR_HAL_BACKEND": "rp2350",
+        "EMBR_RP2350_ISA": "arm",
+        "EMBR_OS_BACKEND": "freertos",
+        "EMBR_REF_BOARD": "rp2350_pico2_arm",
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "firmware-pico2-arm-release",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "firmware",
+        "EMBR_HAL_BACKEND": "rp2350",
+        "EMBR_RP2350_ISA": "arm",
+        "EMBR_OS_BACKEND": "freertos",
+        "EMBR_REF_BOARD": "rp2350_pico2_arm",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "firmware-pico2-riscv-debug",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "firmware",
+        "EMBR_HAL_BACKEND": "rp2350",
+        "EMBR_RP2350_ISA": "riscv",
+        "EMBR_OS_BACKEND": "freertos",
+        "EMBR_REF_BOARD": "rp2350_pico2_riscv",
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "firmware-pico2-riscv-release",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "firmware",
+        "EMBR_HAL_BACKEND": "rp2350",
+        "EMBR_RP2350_ISA": "riscv",
+        "EMBR_OS_BACKEND": "freertos",
+        "EMBR_REF_BOARD": "rp2350_pico2_riscv",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
     }
   ],
   "buildPresets": [
@@ -144,6 +192,26 @@
     {
       "name": "firmware-g474-release",
       "configurePreset": "firmware-g474-release",
+      "configuration": "Release"
+    },
+    {
+      "name": "firmware-pico2-arm-debug",
+      "configurePreset": "firmware-pico2-arm-debug",
+      "configuration": "Debug"
+    },
+    {
+      "name": "firmware-pico2-arm-release",
+      "configurePreset": "firmware-pico2-arm-release",
+      "configuration": "Release"
+    },
+    {
+      "name": "firmware-pico2-riscv-debug",
+      "configurePreset": "firmware-pico2-riscv-debug",
+      "configuration": "Debug"
+    },
+    {
+      "name": "firmware-pico2-riscv-release",
+      "configurePreset": "firmware-pico2-riscv-release",
       "configuration": "Release"
     }
   ],

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import struct
 import sys
 import tempfile
 import unittest
@@ -88,6 +89,73 @@ class FullImageTest(unittest.TestCase):
             memory = read_intel_hex(out.read_text(encoding="utf-8"))
             self.assertEqual(len(memory), 32 + 256 + 32)
 
+    def test_rp2350_uf2_blocks_and_family_ids(self) -> None:
+        layout = full_image.FlashLayout(
+            slot_address=0x10011000,
+            slot_size=0x3EF000,
+            flash_base=0x10000000,
+            bootloader_size=0x10000,
+        )
+        bootloader = bytes([0xAA]) * 512
+        header = bytes([0xBB]) * 256
+        body = bytes([0xCC]) * 300
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            bl = root / "bl.bin"
+            pkg = root / "app.embr"
+            out_arm = root / "full_arm.uf2"
+            out_rv = root / "full_rv.uf2"
+            bl.write_bytes(bootloader)
+            pkg.write_bytes(header + body)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    full_image.main([
+                        "--bootloader", str(bl),
+                        "--package", str(pkg),
+                        "--out", str(out_arm),
+                        "--slot-address", "0x10011000",
+                        "--slot-size", "0x3EF000",
+                        "--flash-base", "0x10000000",
+                        "--bootloader-size", "0x10000",
+                        "--uf2",
+                        "--family-id", "rp2350-arm",
+                    ]),
+                    0,
+                )
+                self.assertEqual(
+                    full_image.main([
+                        "--bootloader", str(bl),
+                        "--package", str(pkg),
+                        "--out", str(out_rv),
+                        "--slot-address", "0x10011000",
+                        "--slot-size", "0x3EF000",
+                        "--flash-base", "0x10000000",
+                        "--bootloader-size", "0x10000",
+                        "--uf2",
+                        "--family-id", "0xE48BFF5A",
+                    ]),
+                    0,
+                )
+
+            arm_uf2 = out_arm.read_bytes()
+            rv_uf2 = out_rv.read_bytes()
+            # 2 blocks for bootloader (512B) + 1 block for header (256B) + 2 blocks for body (300B) = 5
+            self.assertEqual(len(arm_uf2), 5 * 512)
+            self.assertEqual(len(rv_uf2), 5 * 512)
+            expected_addrs = [0x10000000, 0x10000100, 0x10011000, 0x10011200, 0x10011300]
+            for i, want_addr in enumerate(expected_addrs):
+                m0, m1, flags, addr, psize, bno, nblk, fam = struct.unpack_from("<8I", arm_uf2, i * 512)
+                mend = struct.unpack_from("<I", arm_uf2, i * 512 + 508)[0]
+                self.assertEqual((m0, m1, mend), (0x0A324655, 0x9E5D5157, 0x0AB16F30))
+                self.assertEqual(flags, 0x00002000)
+                self.assertEqual(addr, want_addr)
+                self.assertEqual(psize, 256)
+                self.assertEqual((bno, nblk), (i, 5))
+                self.assertEqual(fam, 0xE48BFF59)
+                _, _, _, _, _, _, _, rv_fam = struct.unpack_from("<8I", rv_uf2, i * 512)
+                self.assertEqual(rv_fam, 0xE48BFF5A)
+            _ = layout
+
 
 class InstallBootloaderTest(unittest.TestCase):
     def test_script_unprotects_writes_then_protects_and_checks(self) -> None:
@@ -170,6 +238,33 @@ class InstallBootloaderTest(unittest.TestCase):
                 )
             self.assertIn("target/stm32g4x.cfg", out.getvalue())
             self.assertIn("0x4002202C", out.getvalue())
+
+    def test_rp2350_picotool_and_openocd_dry_run(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            uf2_path = Path(work) / "full_rp2350.uf2"
+            uf2_path.write_bytes(bytes(512))
+            hex_path = Path(work) / "full_rp2350.hex"
+            hex_path.write_text(":00000001FF\n", encoding="utf-8")
+
+            out_uf2 = io.StringIO()
+            with contextlib.redirect_stdout(out_uf2):
+                self.assertEqual(
+                    install_bootloader.main(
+                        ["--image", str(uf2_path), "--mcu", "rp2350", "--dry-run"]
+                    ),
+                    0,
+                )
+            self.assertIn("picotool load -u -v -x", out_uf2.getvalue())
+
+            out_hex = io.StringIO()
+            with contextlib.redirect_stdout(out_hex):
+                self.assertEqual(
+                    install_bootloader.main(
+                        ["--image", str(hex_path), "--mcu", "rp2350", "--dry-run"]
+                    ),
+                    0,
+                )
+            self.assertIn("target/rp2350.cfg", out_hex.getvalue())
 
 
 if __name__ == "__main__":

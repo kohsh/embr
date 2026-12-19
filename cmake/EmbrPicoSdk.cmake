@@ -27,6 +27,33 @@ macro(embr_configure_pico_sdk_toolchain)
     include("${_EMBR_PICO_CMAKE_DIR}/EmbrRiscvToolchain.cmake")
     embr_resolve_riscv_toolchain()
     set(PICO_TOOLCHAIN_PATH "${EMBR_RISCV_TOOLCHAIN_PATH}" CACHE PATH "Pico SDK toolchain root" FORCE)
+    if(EMBR_RISCV_TOOLCHAIN_PREFIX)
+      set(PICO_GCC_TRIPLE "${EMBR_RISCV_TOOLCHAIN_PREFIX}" CACHE STRING "Pico SDK RISC-V GCC triple" FORCE)
+    endif()
+  endif()
+
+  # Discover pre-installed picotool (PATH, repo-local .tools/picotool/, Homebrew)
+  # so pico-sdk skips building it from source when already available.
+  if(NOT picotool_DIR AND NOT PICOTOOL_PATH)
+    find_program(_embr_picotool_exe
+      NAMES picotool
+      HINTS
+        "${CMAKE_SOURCE_DIR}/.tools/picotool"
+        "${CMAKE_SOURCE_DIR}/.tools/picotool/bin"
+        "${_EMBR_PICO_CMAKE_DIR}/../.tools/picotool"
+        "${_EMBR_PICO_CMAKE_DIR}/../.tools/picotool/bin"
+        "/opt/homebrew/bin"
+        "/usr/local/bin"
+    )
+    if(_embr_picotool_exe)
+      get_filename_component(_embr_picotool_bin "${_embr_picotool_exe}" DIRECTORY)
+      get_filename_component(_embr_picotool_root "${_embr_picotool_bin}" DIRECTORY)
+      if(EXISTS "${_embr_picotool_root}/lib/cmake/picotool/picotoolConfig.cmake")
+        set(picotool_DIR "${_embr_picotool_root}/lib/cmake/picotool" CACHE PATH "picotool CMake config dir")
+      endif()
+      set(PICOTOOL_PATH "${_embr_picotool_exe}" CACHE FILEPATH "Path to picotool executable")
+    endif()
+    unset(_embr_picotool_exe CACHE)
   endif()
 
   if(NOT PICO_BOARD)

@@ -1,0 +1,39 @@
+// Raspberry Pi Pico 2 (RP2350 ARM Cortex-M33 @ 150 MHz) digital twin for Renode.
+
+using "renode/boards/rp2350_pico2_common.repl"
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xF0
+    systickFrequency: 150000000
+    IRQ -> cpu@0
+
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m33"
+    nvic: nvic
+
+flash_ctl: MTD.EmbrRp2350Flash @ sysbus 0x400D0000
+    flash: flash
+    rom: rom
+    cpu: cpu
+    sio: gpio
+
+timer0:
+    [0-3] -> nvic@[0-3]
+
+timer1:
+    [0-3] -> nvic@[4-7]
+
+dma:
+    0 -> nvic@10
+
+spi0:
+    IRQ -> nvic@31
+
+spi1:
+    IRQ -> nvic@32
+
+uart0:
+    IRQ -> nvic@33
+
+uart1:
+    IRQ -> nvic@34

@@ -35,6 +35,15 @@
 #include <embr/reference/weact_g474/bsp.h>
 #include <embr/reference/weact_g474/usb_identity.h>
 #define embrRefBoardBspFn() embrRefG4Bsp()
+#elif defined(EMBR_REF_BOARD_RP2350_PICO2_ARM) ||                              \
+    defined(EMBR_REF_BOARD_RP2350_PICO2_RISCV)
+#include <embr/boot/port/rp2350/hal.h>
+#include <embr/boot/port/rp2350/platform.h>
+#include <embr/boot/protocol/bl_protocol.h>
+#include <embr/reference/pico2/board.h>
+#include <embr/reference/pico2/bsp.h>
+#include <embr/reference/pico2/usb_identity.h>
+#define embrRefBoardBspFn() embrRefPico2Bsp()
 #else
 #include <embr/boot/port/stm32f4/hal.h>
 #include <embr/boot/protocol/bl_protocol.h>

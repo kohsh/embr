@@ -1,0 +1,171 @@
+# Raspberry Pi Pico SDK integration for EMBR_HAL_BACKEND=rp2350.
+#
+# Selects PICO_PLATFORM (rp2350-arm-s or rp2350-riscv) and PICO_BOARD (pico2),
+# resolves the matching Arm or RISC-V toolchain before pico_sdk_init(), fetches
+# pico-sdk via FetchContent when PICO_SDK_PATH is not provided, and isolates
+# external SDK targets from Embr's strict compiler/CMake warning policies.
+
+include_guard(GLOBAL)
+
+set(_EMBR_PICO_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
+set(EMBR_PICO_SDK_TAG "2.1.1" CACHE STRING "pico-sdk tag fetched when PICO_SDK_PATH is unset")
+
+macro(embr_configure_pico_sdk_toolchain)
+  set(EMBR_RP2350_ISA "arm" CACHE STRING "RP2350 CPU ISA (arm or riscv)")
+  set_property(CACHE EMBR_RP2350_ISA PROPERTY STRINGS "arm" "riscv")
+  if(NOT EMBR_RP2350_ISA MATCHES "^(arm|riscv)$")
+    message(FATAL_ERROR "EMBR_RP2350_ISA must be 'arm' or 'riscv' (got '${EMBR_RP2350_ISA}').")
+  endif()
+
+  if(EMBR_RP2350_ISA STREQUAL "arm")
+    set(PICO_PLATFORM "rp2350-arm-s" CACHE STRING "Pico SDK platform" FORCE)
+    include("${_EMBR_PICO_CMAKE_DIR}/EmbrArmToolchain.cmake")
+    embr_resolve_arm_toolchain()
+    set(PICO_TOOLCHAIN_PATH "${EMBR_ARM_TOOLCHAIN_PATH}" CACHE PATH "Pico SDK toolchain root" FORCE)
+  else()
+    set(PICO_PLATFORM "rp2350-riscv" CACHE STRING "Pico SDK platform" FORCE)
+    include("${_EMBR_PICO_CMAKE_DIR}/EmbrRiscvToolchain.cmake")
+    embr_resolve_riscv_toolchain()
+    set(PICO_TOOLCHAIN_PATH "${EMBR_RISCV_TOOLCHAIN_PATH}" CACHE PATH "Pico SDK toolchain root" FORCE)
+  endif()
+
+  if(NOT PICO_BOARD)
+    set(PICO_BOARD "pico2" CACHE STRING "Pico SDK board")
+  endif()
+
+  # Resolve or fetch pico-sdk before project() so pico_sdk_init.cmake sets CMAKE_TOOLCHAIN_FILE.
+  set(_embr_pico_sdk_path "")
+  if(PICO_SDK_PATH)
+    set(_embr_pico_sdk_path "${PICO_SDK_PATH}")
+  elseif(DEFINED ENV{PICO_SDK_PATH} AND NOT "$ENV{PICO_SDK_PATH}" STREQUAL "")
+    set(_embr_pico_sdk_path "$ENV{PICO_SDK_PATH}")
+  endif()
+
+  if(NOT _embr_pico_sdk_path)
+    cmake_policy(PUSH)
+    if(POLICY CMP0169)
+      cmake_policy(SET CMP0169 OLD)
+    endif()
+    if(POLICY CMP0218)
+      cmake_policy(SET CMP0218 NEW)
+      cmake_diagnostic(PUSH)
+      cmake_diagnostic(SET CMD_DEPRECATED IGNORE)
+      if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+        cmake_diagnostic(SET CMD_STRICT IGNORE RECURSE)
+      endif()
+    else()
+      set(_embr_prev_warn_deprecated "${CMAKE_WARN_DEPRECATED}")
+      set(CMAKE_WARN_DEPRECATED OFF)
+    endif()
+
+    include(FetchContent)
+    FetchContent_Declare(
+      pico_sdk
+      GIT_REPOSITORY https://github.com/raspberrypi/pico-sdk.git
+      GIT_TAG        ${EMBR_PICO_SDK_TAG}
+      GIT_SHALLOW    TRUE
+      GIT_SUBMODULES "lib/tinyusb"
+      GIT_PROGRESS   TRUE
+    )
+    FetchContent_GetProperties(pico_sdk)
+    if(NOT pico_sdk_POPULATED)
+      FetchContent_Populate(pico_sdk)
+    endif()
+    set(_embr_pico_sdk_path "${pico_sdk_SOURCE_DIR}")
+
+    if(POLICY CMP0218)
+      cmake_diagnostic(POP)
+    else()
+      set(CMAKE_WARN_DEPRECATED "${_embr_prev_warn_deprecated}")
+      unset(_embr_prev_warn_deprecated)
+    endif()
+    cmake_policy(POP)
+  endif()
+
+  file(TO_CMAKE_PATH "${_embr_pico_sdk_path}" _embr_pico_sdk_path)
+  set(PICO_SDK_PATH "${_embr_pico_sdk_path}" CACHE PATH "Path to the Raspberry Pi Pico SDK" FORCE)
+  set(ENV{PICO_SDK_PATH} "${_embr_pico_sdk_path}")
+
+  # Isolate external pico-sdk preload scripts from strict developer/deprecation warnings.
+  set(_embr_had_suppress_dev FALSE)
+  if(DEFINED CMAKE_SUPPRESS_DEVELOPER_WARNINGS)
+    set(_embr_had_suppress_dev TRUE)
+    set(_embr_prev_suppress_dev "${CMAKE_SUPPRESS_DEVELOPER_WARNINGS}")
+  endif()
+  set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS TRUE)
+  if(POLICY CMP0218)
+    cmake_policy(PUSH)
+    cmake_policy(SET CMP0218 NEW)
+    cmake_diagnostic(PUSH)
+    cmake_diagnostic(SET CMD_DEPRECATED IGNORE)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+      cmake_diagnostic(SET CMD_STRICT IGNORE RECURSE)
+    endif()
+  else()
+    set(_embr_prev_warn_deprecated "${CMAKE_WARN_DEPRECATED}")
+    set(CMAKE_WARN_DEPRECATED OFF)
+  endif()
+
+  include("${PICO_SDK_PATH}/pico_sdk_init.cmake")
+
+  if(POLICY CMP0218)
+    cmake_diagnostic(POP)
+    cmake_policy(POP)
+  else()
+    set(CMAKE_WARN_DEPRECATED "${_embr_prev_warn_deprecated}")
+    unset(_embr_prev_warn_deprecated)
+  endif()
+  if(_embr_had_suppress_dev)
+    set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS "${_embr_prev_suppress_dev}")
+    unset(_embr_prev_suppress_dev)
+  else()
+    unset(CMAKE_SUPPRESS_DEVELOPER_WARNINGS)
+  endif()
+  unset(_embr_had_suppress_dev)
+
+  set(_embr_languages_fw C CXX ASM)
+endmacro()
+
+macro(embr_init_pico_sdk)
+  set(_embr_had_suppress_dev FALSE)
+  if(DEFINED CMAKE_SUPPRESS_DEVELOPER_WARNINGS)
+    set(_embr_had_suppress_dev TRUE)
+    set(_embr_prev_suppress_dev "${CMAKE_SUPPRESS_DEVELOPER_WARNINGS}")
+  endif()
+  set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS TRUE)
+  if(POLICY CMP0218)
+    cmake_policy(PUSH)
+    cmake_policy(SET CMP0218 NEW)
+    cmake_diagnostic(PUSH)
+    cmake_diagnostic(SET CMD_DEPRECATED IGNORE)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+      cmake_diagnostic(SET CMD_STRICT IGNORE RECURSE)
+    endif()
+  else()
+    set(_embr_prev_warn_deprecated "${CMAKE_WARN_DEPRECATED}")
+    set(CMAKE_WARN_DEPRECATED OFF)
+  endif()
+
+  pico_sdk_init()
+
+  if(POLICY CMP0218)
+    cmake_diagnostic(POP)
+    cmake_policy(POP)
+  else()
+    set(CMAKE_WARN_DEPRECATED "${_embr_prev_warn_deprecated}")
+    unset(_embr_prev_warn_deprecated)
+  endif()
+  if(_embr_had_suppress_dev)
+    set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS "${_embr_prev_suppress_dev}")
+    unset(_embr_prev_suppress_dev)
+  else()
+    unset(CMAKE_SUPPRESS_DEVELOPER_WARNINGS)
+  endif()
+  unset(_embr_had_suppress_dev)
+endmacro()
+
+function(embr_pico_generate_outputs target)
+  if(COMMAND pico_add_extra_outputs)
+    pico_add_extra_outputs(${target})
+  endif()
+endfunction()

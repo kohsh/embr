@@ -8,6 +8,7 @@
 
 /* ==== Standard Library Includes =========================================== */
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -17,30 +18,63 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief One flash sector. @since boot_core 1.0.0 */
+/**
+ * @brief Target CPU architecture for app entry/vector validation in
+ *        embrBootBoot().
+ * @since boot_core 2.0.0
+ */
+typedef enum embrBootArch
+{
+    /** ARM Cortex-M vector table: `[initial_sp, reset_entry | 1]`. */
+    EMBR_BOOT_ARCH_ARM_CORTEX_M = 0U,
+    /** RISC-V entry point at start of body. */
+    EMBR_BOOT_ARCH_RISCV = 1U,
+    /** Xtensa / ESP-IDF application image header (`0xE9` magic). */
+    EMBR_BOOT_ARCH_XTENSA = 2U,
+} embrBootArch_t;
+
+/** @brief One flash erase unit (sector or page). @since boot_core 2.0.0 */
 typedef struct embrBootSector
 {
-    /** @brief The sector's number, as the flash controller names it. */
-    uint8_t index;
+    /** @brief The erase unit's number, as the flash controller names it. */
+    uint32_t index;
     /** @brief Its first address. */
     uint32_t address;
-    /** @brief Its size. */
+    /** @brief Its size in bytes. */
     uint32_t size;
 } embrBootSector_t;
 
-/** @brief The memory map the bootloader works with. @since boot_core 1.0.0 */
+/** @brief The memory map the bootloader works with. @since boot_core 2.0.0 */
 typedef struct embrBootLayout
 {
     /** @brief Every flash sector, in address order. */
     const embrBootSector_t *pSectors;
     /** @brief Number of entries in @ref pSectors. */
-    uint8_t sectorCount;
+    uint32_t sectorCount;
     /** @brief Index in @ref pSectors of the slot's first sector. */
-    uint8_t slotFirstSector;
+    uint32_t slotFirstSector;
     /** @brief The slot's address. */
     uint32_t slotAddress;
     /** @brief The slot's size. */
     uint32_t slotSize;
+    /**
+     * @brief Base address of the write-once state words (`slotAddress + 0x100`
+     *        for inline layouts, or a dedicated state sector/partition).
+     */
+    uint32_t stateAddress;
+    /**
+     * @brief Erase unit index of the dedicated state sector, or `UINT32_MAX`
+     *        when state words live inline inside @ref slotFirstSector.
+     */
+    uint32_t stateSectorIndex;
+    /** @brief Minimum flash programming granule in bytes (4, 8, or 256). */
+    uint16_t programGranuleBytes;
+    /** @brief Byte stride between consecutive state words (4, 8, or 256). */
+    uint16_t stateWordStride;
+    /** @brief True on strict-ECC flash (e.g. STM32G4): never re-program a non-erased line. */
+    bool bStrictEcc;
+    /** @brief Target CPU architecture for entry validation. */
+    embrBootArch_t arch;
     /** @brief SRAM start (an app's initial stack pointer must be above it). */
     uint32_t ramStart;
     /** @brief The mailbox address (an app's stack must end at or below it). */

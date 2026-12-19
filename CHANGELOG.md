@@ -4,6 +4,56 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.0.0 - 2026-12-19
+
+Platform-neutral `embr::hal 2.0.0` and geometry-agnostic `embr::boot_* 2.0.0`
+contracts for multi-MCU targets (4-byte, 8-byte strict ECC, and 256-byte QSPI
+with dedicated state sectors), shared Synopsys DWC2 driver (`embr::lite_dwc2`),
+shared Renode USB host server (`EmbrUsbHostServer.cs`), modular CMake toolchain
+dispatch, and `--board` support in `embr.workbench`.
+
+### Changed
+
+- **hal:** `embrHalClockConfig_t` is now platform-neutral (`sysClkHz` +
+  `pBackendConfig`), with `embrHalStm32ClockConfig_t` moved to
+  `<embr/hal/stm32f4/clock.h>`; added `EMBR_HAL_GPIO_PORT_FLAT`,
+  `EMBR_HAL_SPI_0`, `EMBR_HAL_UART_0`, `EMBR_HAL_USB_FS_PMA`,
+  `EMBR_HAL_USB_RP2350`, and `EMBR_HAL_USB_OTG_HS_FS`; expanded
+  opaque storage sizes for multi-MCU backends (`hal 2.0.0`, `hal_host 2.0.0`,
+  `hal_stm32f4 2.0.0`, `board_stm32f411ce_blackpill 2.0.0`).
+- **boot:** parameterized slot state indexing by `stateWordStride`
+  (`embrBootSlotStateOffset()` in `boot_contract 2.0.0`), flash programming by
+  `programGranuleBytes` and `bStrictEcc`, target entry validation by
+  `embrBootArch_t`, and `embrBootHal_t` (`flashProgram`,
+  `flashEraseStart(void*, uint32_t)`) in `boot_core 2.0.0` and
+  `boot_port_stm32f4 2.0.0`; updated `embrBootAppPort_t` and
+  `embrBootAppConfig_t` (`pfnProgram`, `pfnRead`, `pfnOnConfirm`,
+  `stateAddress`, `stateWordStride`, `programGranuleBytes`) in `boot_app 2.0.0`
+  and `boot_app_stm32f4 2.0.0`.
+- **lite:** refactored `lite_stm32f4` USB CDC onto `embr::lite_dwc2`.
+
+### Added
+
+- **lite_dwc2:** shared register-level Synopsys DWC2 USB OTG device driver
+  (`embrHalUsbPcdOps_t` adapter + minimal CDC-ACM transport) with host unit
+  tests (`1.0.0`).
+- **cmake / renode / python:** modular `EmbrFirmwareTarget.cmake` /
+  `EmbrRiscvToolchain.cmake` / `EmbrPicoSdk.cmake` / `EmbrEspIdf.cmake`,
+  `EmbrUsbHostServer.cs`, `embr.workbench` `--board` switching and prereq
+  installers, and `PowerCutTest` parameterized across 4 B, 8 B strict ECC, and
+  256 B QSPI flash geometries.
+
+| Module | Version |
+| :-- | :-- |
+| `hal`, `hal_host`, `hal_stm32f4` | 2.0.0 |
+| `board_stm32f411ce_blackpill` | 2.0.0 |
+| `boot_contract`, `boot_core`, `boot_app`, `boot_app_stm32f4`, `boot_port_stm32f4` | 2.0.0 |
+| `boot_update` | 1.3.0 |
+| `sim_panel`, `boot_bench`, `drv_serial_usb` | 1.1.0 |
+| `lite_stm32f4` | 1.0.2 |
+| `lite_dwc2` | 1.0.0 |
+| Every other module | 1.0.0 |
+
 ## 1.9.0 - 2026-12-17
 
 Reusable Python workbench framework in `embr.workbench` (`WorkbenchConfig`,

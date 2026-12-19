@@ -16,7 +16,7 @@ import signal
 import sys
 from typing import Callable, Mapping, Optional, Sequence
 
-from embr.workbench.config import WorkbenchConfig
+from embr.workbench.config import BoardPresetSpec, WorkbenchConfig
 from embr.workbench.packs.cmake import resolve_build_bundle
 from embr.workbench.prereqs import PrereqRegistry
 from embr.workbench.recipes import (
@@ -100,6 +100,7 @@ class WorkbenchApp:
         self.toggle_presets = toggle_presets
         self.description = description or f"{config.title} — Unified Build & Launch Workbench"
         self.epilog = epilog
+        self.active_board: str = config.default_board or (config.boards[0].name if config.boards else "")
 
     def build_parser(self) -> argparse.ArgumentParser:
         parser = argparse.ArgumentParser(
@@ -113,7 +114,7 @@ class WorkbenchApp:
             nargs="?",
             const="standard",
             metavar="BUNDLE",
-            help="Build preset bundle (standard, all, everything, host, firmware, or comma list) and exit",
+            help="Build preset bundle (standard, all, everything, host, firmware, firmware-all, or comma list) and exit",
         )
         parser.add_argument(
             "--menu",
@@ -134,9 +135,17 @@ class WorkbenchApp:
         if self.has_firmware_presets and self.config.firmware_presets:
             parser.add_argument(
                 "--firmware-preset",
-                default=self.config.default_firmware_preset,
+                default=None,
                 choices=list(self.config.firmware_presets),
                 help=f"Active firmware CMake preset (default: {self.config.default_firmware_preset})",
+            )
+        if self.config.boards:
+            default_board = self.config.default_board or self.config.boards[0].name
+            parser.add_argument(
+                "--board",
+                default=default_board,
+                choices=[b.name for b in self.config.boards],
+                help=f"Active target board (default: {default_board})",
             )
         parser.add_argument(
             "--skip-install",
@@ -157,8 +166,89 @@ class WorkbenchApp:
         parser.add_argument("--no-color", action="store_true", help="Disable ANSI terminal colors")
         return parser
 
-    def _active_presets_label(self, host_preset: str, fw_preset: str) -> str:
-        return f"{host_preset} | {fw_preset}" if fw_preset else host_preset
+    def _active_presets_label(self, host_preset: str, fw_preset: str, board: str = "") -> str:
+        parts = [p for p in (host_preset, fw_preset, board) if p]
+        return " | ".join(parts)
+
+    def _board_fw_preset(self, board_name: str, host_preset: str) -> str:
+        spec = self.config.find_board(board_name) if board_name else None
+        if spec is None:
+            return self.config.default_firmware_preset if self.has_firmware_presets else ""
+        if "release" in host_preset:
+            return spec.firmware_release_preset or spec.firmware_debug_preset
+        return spec.firmware_debug_preset or spec.firmware_release_preset
+
+    def _toggle_with_board(self, host_preset: str, fw_preset: str, board_name: str) -> tuple[str, str]:
+        next_hp, next_fp = self.toggle_presets(host_preset, fw_preset)
+        if board_name and self.config.find_board(board_name) is not None and self.has_firmware_presets:
+            next_fp = self._board_fw_preset(board_name, next_hp)
+        return next_hp, next_fp
+
+    def switch_board(self, board_name: str, host_preset: str, fw_preset: str) -> tuple[str, str]:
+        """Update `active_board` and return `(board_name, resolved_fw_preset)`."""
+        spec = self.config.find_board(board_name)
+        if spec is None:
+            return self.active_board, fw_preset
+        self.active_board = spec.name
+        if self.has_firmware_presets:
+            return spec.name, self._board_fw_preset(spec.name, host_preset)
+        return spec.name, fw_preset
+
+    def _choose_board(self, current_board: str) -> Optional[str]:
+        boards: tuple[BoardPresetSpec, ...] = self.config.boards
+        if not boards:
+            return None
+        if not Style.tui_enabled:
+            print("\n=== Switch Target Board ===")
+            for idx, b in enumerate(boards, 1):
+                mark = "*" if b.name == current_board else " "
+                print(f"  [{idx}] {mark} {b.name:<24} {b.label}")
+            try:
+                raw = input("Select board number (Enter to keep current): ").strip()
+            except (EOFError, KeyboardInterrupt):
+                return None
+            if raw.isdigit():
+                i = int(raw) - 1
+                if 0 <= i < len(boards):
+                    return boards[i].name
+            return None
+
+        cur = next((i for i, b in enumerate(boards) if b.name == current_board), 0)
+        with TuiScreen() as scr:
+            while True:
+                w, _ = term_size()
+                box_w = min(w - 2, 92)
+                lines = [
+                    " " + c_cyan("=" * box_w),
+                    "  " + c_bold("Switch Target Board"),
+                    "  " + c_dim("Select the active firmware board target."),
+                    " " + c_cyan("=" * box_w),
+                    "",
+                ]
+                for idx, b in enumerate(boards):
+                    is_cur = idx == cur
+                    mark = "*" if b.name == current_board else " "
+                    plain_row = f"  {mark} {b.name:<24} {b.label}"
+                    padded = clip_plain(plain_row, box_w).ljust(box_w)
+                    if is_cur:
+                        lines.append(" " + Style.wrap(Style.BG_SEL + Style.FG_WHT + Style.BOLD, padded))
+                    else:
+                        lines.append(f"   {c_green(mark) if mark == '*' else ' '} {c_bold(f'{b.name:<24}')} {c_dim(b.label)}")
+                lines += [
+                    "",
+                    " " + c_cyan("-" * box_w),
+                    "  " + c_dim("↑/↓ (k↑ j↓): move  |  Enter: select  |  Esc: cancel"),
+                ]
+                scr.render(lines)
+                k = read_key()
+                if k in ("UP", "k"):
+                    cur = (cur - 1) % len(boards)
+                elif k in ("DOWN", "j"):
+                    cur = (cur + 1) % len(boards)
+                elif k == "ENTER":
+                    return boards[cur].name
+                elif k in ("ESC", "q", "Q", "CTRL_C"):
+                    return None
 
     def execute_item(
         self,
@@ -231,11 +321,12 @@ class WorkbenchApp:
     def run_plain(self, host_preset: str, fw_preset: str, statuses: list[PrereqStatus]) -> int:
         """Numbered-menu fallback when stdin/stdout is not a TTY or `--plain` is passed."""
         assert self.build_items is not None
+        board = self.active_board
         while True:
             items = self.build_items(host_preset, fw_preset, statuses)
             print()
             print("=" * 78)
-            print(f"  {self.config.title} — Unified Workbench  [{self._active_presets_label(host_preset, fw_preset)}]")
+            print(f"  {self.config.title} — Unified Workbench  [{self._active_presets_label(host_preset, fw_preset, board)}]")
             print("=" * 78)
             if self.render_status is not None:
                 for line in self.render_status(host_preset, fw_preset, statuses):
@@ -248,7 +339,8 @@ class WorkbenchApp:
                 mark = "●" if it.enabled else "○"
                 tag = f" [{it.badge}]" if it.badge else ""
                 print(f"   [{idx:2d}] {mark} {it.label}{tag}")
-            print("\n   [ t] Toggle Debug/Release preset   [ 0] Exit")
+            board_hint = "   [ m] Switch board" if self.config.boards else ""
+            print(f"\n   [ t] Toggle Debug/Release preset{board_hint}   [ 0] Exit")
             try:
                 ans = input("\n? Select option [0]: ").strip().lower()
             except (EOFError, KeyboardInterrupt):
@@ -256,7 +348,12 @@ class WorkbenchApp:
             if ans in ("", "0", "q", "quit", "exit"):
                 return 0
             if ans == "t":
-                host_preset, fw_preset = self.toggle_presets(host_preset, fw_preset)
+                host_preset, fw_preset = self._toggle_with_board(host_preset, fw_preset, board)
+                continue
+            if ans == "m" and self.config.boards:
+                chosen = self._choose_board(board)
+                if chosen:
+                    board, fw_preset = self.switch_board(chosen, host_preset, fw_preset)
                 continue
             if ans.isdigit():
                 i = int(ans) - 1
@@ -270,6 +367,7 @@ class WorkbenchApp:
             return self.run_plain(host_preset, fw_preset, statuses)
 
         cur = 0
+        board = self.active_board
         while True:
             items = self.build_items(host_preset, fw_preset, statuses)
             if not items:
@@ -295,7 +393,7 @@ class WorkbenchApp:
                         "  "
                         + c_bold(f"{self.config.title} — Unified Build & Launch Workbench")
                         + "   "
-                        + c_dim(f"[{self._active_presets_label(host_preset, fw_preset)}]  ({platform.system()} {ARCH})"),
+                        + c_dim(f"[{self._active_presets_label(host_preset, fw_preset, board)}]  ({platform.system()} {ARCH})"),
                         " " + c_cyan("-" * box_w),
                         *status_lines,
                         " " + c_cyan("=" * box_w),
@@ -369,6 +467,8 @@ class WorkbenchApp:
                             desc_line = c_yellow(desc_clipped)
 
                     shortcuts = "↑/↓ (k↑ j↓): move | Enter: run | Tab: Debug↔Release"
+                    if self.config.boards:
+                        shortcuts += " | m: board"
                     if self.preset_specs is not None:
                         shortcuts += " | b: build"
                     shortcuts += " | p: prereqs | q: quit"
@@ -408,8 +508,11 @@ class WorkbenchApp:
                     elif k == "PGDN":
                         cur = min(len(items) - 1, cur + 5)
                     elif k == "TAB":
-                        host_preset, fw_preset = self.toggle_presets(host_preset, fw_preset)
+                        host_preset, fw_preset = self._toggle_with_board(host_preset, fw_preset, board)
                         items = self.build_items(host_preset, fw_preset, statuses)
+                    elif k in ("m", "M") and self.config.boards:
+                        action_shortcut = "switch_board"
+                        break
                     elif k in ("b", "B") and self.preset_specs is not None:
                         action_shortcut = "build_checklist"
                         break
@@ -422,7 +525,11 @@ class WorkbenchApp:
                     elif k in ("q", "Q", "ESC", "CTRL_C"):
                         return 0
 
-            if action_shortcut == "build_checklist" and self.preset_specs is not None:
+            if action_shortcut == "switch_board":
+                chosen = self._choose_board(board)
+                if chosen:
+                    board, fw_preset = self.switch_board(chosen, host_preset, fw_preset)
+            elif action_shortcut == "build_checklist" and self.preset_specs is not None:
                 specs = self.preset_specs(host_preset, fw_preset, statuses)
                 active = {p for p in (host_preset, fw_preset) if p}
                 interactive_build_checklist(specs, active)
@@ -436,6 +543,23 @@ class WorkbenchApp:
         set_config(self.config)
         args = self.build_parser().parse_args(argv)
         Style.init(no_color=args.no_color, plain=args.plain)
+
+        host_preset = getattr(args, "preset", None) or getattr(args, "host_preset", self.config.default_host_preset)
+        board_name = getattr(args, "board", "")
+        if board_name:
+            self.active_board = board_name
+        else:
+            self.active_board = self.config.default_board or (self.config.boards[0].name if self.config.boards else "")
+
+        explicit_fw = getattr(args, "firmware_preset", None)
+        if explicit_fw is not None:
+            fw_preset = explicit_fw
+        elif self.active_board and self.has_firmware_presets:
+            fw_preset = self._board_fw_preset(self.active_board, host_preset)
+        else:
+            fw_preset = self.config.default_firmware_preset if self.has_firmware_presets else ""
+        if self.has_firmware_presets and hasattr(args, "firmware_preset"):
+            args.firmware_preset = fw_preset
 
         if args.list_recipes:
             print(self.recipes.listing())
@@ -462,10 +586,14 @@ class WorkbenchApp:
                 statuses = self.prereqs.interactive_manage(self.config, statuses, auto_yes=args.yes)
 
         if args.build is not None:
+            fw_presets = (
+                (fw_preset,) if (args.build == "firmware" and fw_preset) else self.config.firmware_presets
+            )
             presets = resolve_build_bundle(
                 args.build,
                 host_presets=self.config.host_presets,
-                firmware_presets=self.config.firmware_presets if self.has_firmware_presets else (),
+                firmware_presets=fw_presets if self.has_firmware_presets else (),
+                boards=self.config.boards if self.has_firmware_presets else (),
                 extra_bundles=self.extra_bundles,
             )
             all_ok = all(configure_and_build_preset(p) for p in presets)
@@ -475,8 +603,6 @@ class WorkbenchApp:
             print(self.recipes.listing())
             return 0
 
-        host_preset = getattr(args, "preset", None) or getattr(args, "host_preset", self.config.default_host_preset)
-        fw_preset = getattr(args, "firmware_preset", self.config.default_firmware_preset if self.has_firmware_presets else "")
         return self.run_tui(host_preset, fw_preset, statuses)
 
     def run_cli(self, argv: Optional[Sequence[str]] = None) -> int:

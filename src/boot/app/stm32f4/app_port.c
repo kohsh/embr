@@ -21,15 +21,32 @@
 /* ==== Private Function Implementations ==================================== */
 
 static bool
-portProgramWord
+portProgram
 (
-    void     *pCtx,
-    uintptr_t address,
-    uint32_t  value
+    void          *pCtx,
+    uintptr_t      address,
+    const uint8_t *pData,
+    size_t         len
 )
 {
     (void)pCtx;
-    return embrLiteFlashProgramWord((uint32_t)address, value);
+    if ((pData == NULL) || ((address & 3U) != 0U) || (len == 0U) ||
+        ((len & 3U) != 0U))
+    {
+        return false;
+    }
+    for (size_t off = 0U; off < len; off += 4U)
+    {
+        const uint32_t word = (uint32_t)pData[off] |
+                              ((uint32_t)pData[off + 1U] << 8U) |
+                              ((uint32_t)pData[off + 2U] << 16U) |
+                              ((uint32_t)pData[off + 3U] << 24U);
+        if (!embrLiteFlashProgramWord((uint32_t)(address + off), word))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 static void
@@ -65,10 +82,12 @@ portVectorTable
 /* ==== Private Variables =================================================== */
 
 static const embrBootAppPort_t kPort = {
-    .pfnProgramWord  = portProgramWord,
+    .pfnProgram      = portProgram,
+    .pfnRead         = NULL,
     .pfnWatchdogKick = portWatchdogKick,
     .pfnReset        = portReset,
     .pfnVectorTable  = portVectorTable,
+    .pfnOnConfirm    = NULL,
     .pCtx            = NULL,
 };
 

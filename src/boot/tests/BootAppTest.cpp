@@ -2,7 +2,8 @@
  * @file BootAppTest.cpp
  * @brief A-*: the app's side of the contract (embr::boot_app) on a fake
  *        port: managed or not, watchdog rounds, confirmation, the crash
- *        count, fault records and the request for update mode.
+ *        count, fault records, strided state words, custom read/confirm hooks,
+ *        and the request for update mode.
  */
 
 /* ==== Library Includes ==================================================== */
@@ -15,6 +16,8 @@
 
 #include <array>
 #include <cstdint>
+#include <cstring>
+#include <vector>
 
 namespace
 {
@@ -25,7 +28,8 @@ class FakeBoard
   public:
     FakeBoard()
     {
-        m_slot.fill(EMBR_BOOT_SLOT_WORD_ERASED);
+        m_slot.fill(0xFFU);
+        m_state.fill(0xFFU);
         m_info.magic             = EMBR_BOOT_INFO_BLOCK_MAGIC;
         m_info.bootloaderVersion = 0x01020003U;
         m_info.protocolVersion   = 0x00010000U;
@@ -35,10 +39,12 @@ class FakeBoard
         embrBootMailboxReset(&m_mailbox);
         m_vectorTable = slotAddress() + EMBR_BOOT_SLOT_OFF_BODY;
 
-        m_port.pfnProgramWord  = &FakeBoard::programWord;
+        m_port.pfnProgram      = &FakeBoard::program;
+        m_port.pfnRead         = nullptr;
         m_port.pfnWatchdogKick = &FakeBoard::watchdogKick;
         m_port.pfnReset        = &FakeBoard::reset;
         m_port.pfnVectorTable  = &FakeBoard::vectorTable;
+        m_port.pfnOnConfirm    = nullptr;
         m_port.pCtx            = this;
     }
 
@@ -47,24 +53,76 @@ class FakeBoard
     )
     {
         return {
-            .pSlot      = m_slot.data(),
-            .pInfoBlock = &m_info,
-            .pMailbox   = &m_mailbox,
-            .taskCount  = taskCount,
-            .pPort      = &m_port,
+            .pSlot               = slotPtr(),
+            .stateAddress        = m_stateAddress,
+            .stateWordStride     = m_stateWordStride,
+            .programGranuleBytes = m_programGranuleBytes,
+            .pInfoBlock          = &m_info,
+            .pMailbox            = &m_mailbox,
+            .taskCount           = taskCount,
+            .pPort               = &m_port,
         };
+    }
+
+    [[nodiscard]] const uint8_t *slotPtr() const
+    {
+        const auto raw = reinterpret_cast<uintptr_t>(m_slot.data());
+        const auto off =
+            static_cast<size_t>(((raw + 255U) & ~uintptr_t{255U}) - raw);
+        return m_slot.data() + off;
     }
 
     [[nodiscard]] uintptr_t slotAddress() const
     {
-        return reinterpret_cast<uintptr_t>(m_slot.data());
+        return reinterpret_cast<uintptr_t>(slotPtr());
+    }
+
+    [[nodiscard]] uintptr_t stateBufferAddress() const
+    {
+        const auto raw = reinterpret_cast<uintptr_t>(m_state.data());
+        return (raw + 255U) & ~uintptr_t{255U};
     }
 
     [[nodiscard]] uint32_t slotWord(
         uint32_t offset
     ) const
     {
-        return m_slot[offset / 4U];
+        const auto alignOff = static_cast<size_t>(
+            slotAddress() - reinterpret_cast<uintptr_t>(m_slot.data())
+        );
+        return readLe32(&m_slot.at(alignOff + offset));
+    }
+
+    [[nodiscard]] uint32_t stateBufferWord(
+        uint32_t offset
+    ) const
+    {
+        const auto alignOff = static_cast<size_t>(
+            stateBufferAddress() - reinterpret_cast<uintptr_t>(m_state.data())
+        );
+        return readLe32(&m_state.at(alignOff + offset));
+    }
+
+    void configureGeometry(
+        uintptr_t stateAddress,
+        uint16_t  stride,
+        uint16_t  granule
+    )
+    {
+        m_stateAddress        = stateAddress;
+        m_stateWordStride     = stride;
+        m_programGranuleBytes = granule;
+    }
+
+    void enableCustomHooks(
+        bool bRead,
+        bool bConfirmHook,
+        bool bConfirmResult = true
+    )
+    {
+        m_port.pfnRead      = bRead ? &FakeBoard::read : nullptr;
+        m_port.pfnOnConfirm = bConfirmHook ? &FakeBoard::onConfirm : nullptr;
+        m_onConfirmResult   = bConfirmResult;
     }
 
     embrBootInfoBlock_t &info()
@@ -82,9 +140,12 @@ class FakeBoard
         m_vectorTable = vectorTable;
     }
 
-    int kicks{0};
-    int resets{0};
-    int programs{0};
+    std::vector<size_t> programLengths;
+    int                 kicks{0};
+    int                 resets{0};
+    int                 programs{0};
+    int                 reads{0};
+    int                 confirmHooks{0};
 
   private:
     static FakeBoard &self(
@@ -94,17 +155,88 @@ class FakeBoard
         return *static_cast<FakeBoard *>(pCtx);
     }
 
-    static bool programWord(
-        void     *pCtx,
-        uintptr_t address,
-        uint32_t  value
+    static uint32_t readLe32(
+        const uint8_t *pBytes
     )
     {
-        FakeBoard &b     = self(pCtx);
-        uint32_t  &word  = b.m_slot.at((address - b.slotAddress()) / 4U);
-        b.programs      += 1;
-        word            &= value; // flash only clears bits
-        return word == value;
+        return static_cast<uint32_t>(pBytes[0]) |
+               (static_cast<uint32_t>(pBytes[1]) << 8U) |
+               (static_cast<uint32_t>(pBytes[2]) << 16U) |
+               (static_cast<uint32_t>(pBytes[3]) << 24U);
+    }
+
+    uint8_t *resolvePtr(
+        uintptr_t address,
+        size_t    len
+    )
+    {
+        if (address >= slotAddress() &&
+            (address + len) <= (slotAddress() + 0x400U))
+        {
+            return m_slot.data() +
+                   (slotAddress() -
+                    reinterpret_cast<uintptr_t>(m_slot.data())) +
+                   (address - slotAddress());
+        }
+        if (address >= stateBufferAddress() &&
+            (address + len) <= (stateBufferAddress() + 0x800U))
+        {
+            return m_state.data() +
+                   (stateBufferAddress() -
+                    reinterpret_cast<uintptr_t>(m_state.data())) +
+                   (address - stateBufferAddress());
+        }
+        return nullptr;
+    }
+
+    static bool program(
+        void          *pCtx,
+        uintptr_t      address,
+        const uint8_t *pData,
+        size_t         len
+    )
+    {
+        FakeBoard &b    = self(pCtx);
+        uint8_t   *pDst = b.resolvePtr(address, len);
+        if (pDst == nullptr || pData == nullptr || len == 0U)
+        {
+            return false;
+        }
+        const uint16_t granule =
+            (b.m_programGranuleBytes != 0U) ? b.m_programGranuleBytes : 4U;
+        if ((address % granule) != 0U || (len % granule) != 0U)
+        {
+            return false;
+        }
+        b.programs += 1;
+        b.programLengths.push_back(len);
+        for (size_t i = 0U; i < len; ++i)
+        {
+            pDst[i] &= pData[i]; // flash only clears bits
+            if (pDst[i] != pData[i])
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static bool read(
+        void     *pCtx,
+        uintptr_t address,
+        uint8_t  *pOut,
+        size_t    len
+    )
+    {
+        FakeBoard     &b    = self(pCtx);
+        const uint8_t *pSrc = b.resolvePtr(address, len);
+        if (pSrc == nullptr || pOut == nullptr)
+        {
+            return false;
+        }
+        b.reads += 1;
+        std::memcpy(pOut, pSrc, len);
+        return true;
     }
 
     static void watchdogKick(
@@ -125,12 +257,25 @@ class FakeBoard
     {
         return self(pCtx).m_vectorTable;
     }
+    static bool onConfirm(
+        void *pCtx
+    )
+    {
+        FakeBoard &b    = self(pCtx);
+        b.confirmHooks += 1;
+        return b.m_onConfirmResult;
+    }
 
-    std::array<uint32_t, 0x400U / 4U> m_slot{};
-    embrBootInfoBlock_t               m_info{};
-    embrBootMailbox_t                 m_mailbox{};
-    uintptr_t                         m_vectorTable{0U};
-    embrBootAppPort_t                 m_port{};
+    std::array<uint8_t, 0x400U + 255U> m_slot{};
+    std::array<uint8_t, 0x800U + 255U> m_state{};
+    uintptr_t                          m_stateAddress{0U};
+    uintptr_t                          m_vectorTable{0U};
+    embrBootAppPort_t                  m_port{};
+    embrBootInfoBlock_t                m_info{};
+    embrBootMailbox_t                  m_mailbox{};
+    uint16_t                           m_stateWordStride{0U};
+    uint16_t                           m_programGranuleBytes{0U};
+    bool                               m_onConfirmResult{true};
 };
 
 class BootApp : public ::testing::Test
@@ -332,4 +477,59 @@ TEST_F(
     EXPECT_EQ(
         m_board.mailbox().requests, EMBR_BOOT_MAILBOX_REQ_ENTER_BOOTLOADER
     );
+}
+
+TEST_F(
+    BootApp,
+    A15_StridedStateAndGranulePaddingForEccAndQspi
+)
+{
+    // 8-byte double-word inline state (STM32G4 style).
+    m_board.configureGeometry(
+        m_board.slotAddress() + EMBR_BOOT_SLOT_OFF_STATE, 8U, 8U
+    );
+    ASSERT_TRUE(init());
+    EXPECT_TRUE(embrBootAppConfirm(&m_app));
+    const uint32_t g4Off =
+        EMBR_BOOT_SLOT_OFF_STATE +
+        embrBootSlotStateOffset(EMBR_BOOT_STATE_IDX_CONFIRMED, 8U);
+    EXPECT_EQ(m_board.slotWord(g4Off), EMBR_BOOT_SLOT_SET_CONFIRMED);
+    EXPECT_EQ(m_board.slotWord(g4Off + 4U), EMBR_BOOT_SLOT_WORD_ERASED);
+    ASSERT_EQ(m_board.programLengths.size(), 1U);
+    EXPECT_EQ(m_board.programLengths[0], 8U);
+
+    // 256-byte page in dedicated state sector (RP2350 / ESP32 style).
+    FakeBoard qspiBoard;
+    qspiBoard.configureGeometry(qspiBoard.stateBufferAddress(), 256U, 256U);
+    const embrBootAppConfig_t qspiCfg = qspiBoard.config();
+    embrBootApp_t             qspiApp{};
+    ASSERT_TRUE(embrBootAppInit(&qspiApp, &qspiCfg));
+    EXPECT_TRUE(embrBootAppConfirm(&qspiApp));
+    const uint32_t qspiOff =
+        embrBootSlotStateOffset(EMBR_BOOT_STATE_IDX_CONFIRMED, 256U);
+    EXPECT_EQ(qspiBoard.stateBufferWord(qspiOff), EMBR_BOOT_SLOT_SET_CONFIRMED);
+    EXPECT_EQ(
+        qspiBoard.stateBufferWord(qspiOff + 4U), EMBR_BOOT_SLOT_WORD_ERASED
+    );
+    ASSERT_EQ(qspiBoard.programLengths.size(), 1U);
+    EXPECT_EQ(qspiBoard.programLengths[0], 256U);
+}
+
+TEST_F(
+    BootApp,
+    A16_CustomReadAndOnConfirmHook
+)
+{
+    m_board.configureGeometry(m_board.stateBufferAddress(), 256U, 256U);
+    m_board.enableCustomHooks(true, true, false);
+    ASSERT_TRUE(init());
+    EXPECT_FALSE(embrBootAppConfirm(&m_app));
+    EXPECT_EQ(m_board.confirmHooks, 1);
+    EXPECT_GT(m_board.reads, 0);
+
+    m_board.enableCustomHooks(true, true, true);
+    ASSERT_TRUE(init());
+    EXPECT_TRUE(embrBootAppConfirm(&m_app));
+    EXPECT_EQ(m_board.confirmHooks, 2);
+    EXPECT_EQ(m_board.programs, 1);
 }

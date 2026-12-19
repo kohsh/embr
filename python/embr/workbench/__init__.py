@@ -1,7 +1,7 @@
 """Embr's workbench infrastructure: configuration, prerequisites, recipes, packs, TUI, and app shell."""
 
 from embr.workbench.app import WorkbenchApp
-from embr.workbench.config import WorkbenchConfig
+from embr.workbench.config import BoardPresetSpec, WorkbenchConfig
 from embr.workbench.prereqs import STANDARD_PREREQ_KEYS, PrereqRegistry, PrereqSpec
 from embr.workbench.recipes import (
     PresetSpec,
@@ -14,6 +14,7 @@ from embr.workbench.recipes import (
 )
 
 __all__ = [
+    "BoardPresetSpec",
     "PresetSpec",
     "PrereqRegistry",
     "PrereqSpec",

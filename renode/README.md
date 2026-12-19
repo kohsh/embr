@@ -13,7 +13,8 @@ firmware that writes flash, survives resets or talks USB.
 | `models/EmbrSt7789.cs` | `embr::drv_st7789` | `RenodeBridgeClient` (`framebuffer`), `PanelLayout` | an ST7789 LCD on SPI: the window and RAMWR into a framebuffer; saves it as a PPM |
 | `models/EmbrQuadEncoder.cs` | `embr::drv_encoder` | `KnobController` / `KnobWidget` | a quadrature knob with its push switch; adds its turns to a timer's CNT |
 | `models/EmbrPanelBridge.cs` | `drv_st7789`, `drv_encoder`, `drv_backlight`, `drv_led` | `embr::sim_panel` | streams a panel's framebuffer, LED and backlight to `embr::sim_panel` over TCP and takes knob turns and presses back |
-| `models/EmbrUsbOtgFs.cs` | `embr::drv_serial_usb` | `UsbHostLink` / `BenchHost` | OTG_FS device controller and the USB host: enumeration, the serial port and its 1200-baud touch, suspend, reset and power cycles, over two TCP ports |
+| `models/EmbrUsbHostServer.cs` | `embr::drv_serial_usb` | `UsbHostLink` / `BenchHost` | shared USB host TCP command/data server, CDC-ACM enumeration and descriptor validation, latest-writer-wins data port ownership, and reset/power-cycle control |
+| `models/EmbrUsbOtgFs.cs` | `embr::drv_serial_usb` | `UsbHostLink` / `BenchHost` | Synopsys DWC2 OTG_FS device controller layered on `EmbrUsbHostServer.cs` |
 
 See [Digital Twins](../docs/topics/digital_twins.md) for the full 1:1 driver,
 Renode twin and host UI simulator drop-in guide.

@@ -4,16 +4,23 @@ include_guard(GLOBAL)
 #
 # embr_boot_app_link(<target>
 #   SLOT_ADDRESS <addr> SLOT_SIZE <size> RAM_ADDRESS <addr> RAM_SIZE <size>
-#   [HEAP_SIZE <size>] [STACK_SIZE <size>])
+#   [HEAP_SIZE <size>] [STACK_SIZE <size>] [HEADER_OFFSET <offset>]
+#   [PARTITIONS_CSV <file>])
 #
-#   Links <target> into the slot: generates its linker script from
-#   templates/embr_boot_app.ld.in (the body 0x200 into the slot, the mailbox
-#   in the top 64 bytes of RAM) and sets the EMBR_OWN_LINKER_SCRIPT property,
-#   so a bare board leaves out its default script. HEAP_SIZE defaults to
-#   0x200 and STACK_SIZE to 0x400, as in stm32-cmake's default script.
+#   Links <target> into the slot:
+#   - On stm32f4 / stm32g4: generates its linker script from
+#     templates/embr_boot_app.ld.in (the body 0x200 into the slot, the mailbox
+#     in the top 64 bytes of RAM) and sets EMBR_OWN_LINKER_SCRIPT.
+#   - On rp2350: generates its XIP slot linker script from
+#     templates/embr_boot_app_rp2350.ld.in (slot + HEADER_OFFSET, mailbox at
+#     top 64 bytes of RAM) and wires pico_set_linker_script() if available.
+#   - On espidf: records the partition layout & load address without overriding
+#     ESP-IDF's linker scripts.
+#   HEAP_SIZE defaults to 0x200, STACK_SIZE to 0x400, HEADER_OFFSET to 0x200.
 #
 # embr_boot_app_package(<target> BOARD_ID <id> VERSION <x.y.z>
-#   [KEY <seed file> KEY_ID <n>] [OUTPUT <file>] [TOOL <embr_boot_tool>])
+#   [KEY <seed file> KEY_ID <n>] [OUTPUT <file>] [TOOL <embr_boot_tool>]
+#   [UF2_OUTPUT <file>])
 #
 #   Adds <target>_package (built with ALL), which packs <target>'s body
 #   into a .embr package with embr_boot_tool: signed when KEY is given.
@@ -27,7 +34,7 @@ set(EMBR_BOOT_TOOL "" CACHE FILEPATH
 
 function(embr_boot_app_link target)
   cmake_parse_arguments(PARSE_ARGV 1 arg ""
-    "SLOT_ADDRESS;SLOT_SIZE;RAM_ADDRESS;RAM_SIZE;HEAP_SIZE;STACK_SIZE" "")
+    "SLOT_ADDRESS;SLOT_SIZE;RAM_ADDRESS;RAM_SIZE;HEAP_SIZE;STACK_SIZE;HEADER_OFFSET;PARTITIONS_CSV" "")
   foreach(required SLOT_ADDRESS SLOT_SIZE RAM_ADDRESS RAM_SIZE)
     if(NOT DEFINED arg_${required})
       message(FATAL_ERROR "embr_boot_app_link(${target}): ${required} is required")
@@ -39,6 +46,28 @@ function(embr_boot_app_link target)
   if(NOT DEFINED arg_STACK_SIZE)
     set(arg_STACK_SIZE 0x400)
   endif()
+  if(NOT DEFINED arg_HEADER_OFFSET)
+    if(EMBR_HAL_BACKEND STREQUAL "espidf")
+      set(arg_HEADER_OFFSET 0x0)
+    else()
+      set(arg_HEADER_OFFSET 0x200)
+    endif()
+  endif()
+
+  math(EXPR load "${arg_SLOT_ADDRESS} + ${arg_HEADER_OFFSET}" OUTPUT_FORMAT HEXADECIMAL)
+
+  if(EMBR_HAL_BACKEND STREQUAL "espidf")
+    set_target_properties(${target} PROPERTIES
+      EMBR_OWN_LINKER_SCRIPT ON
+      EMBR_BOOT_APP_LOAD_ADDRESS ${load}
+    )
+    if(DEFINED arg_PARTITIONS_CSV)
+      set_target_properties(${target} PROPERTIES
+        EMBR_BOOT_APP_PARTITIONS_CSV "${arg_PARTITIONS_CSV}"
+      )
+    endif()
+    return()
+  endif()
 
   set(EMBR_LD_TARGET ${target})
   set(EMBR_LD_SLOT_ADDRESS ${arg_SLOT_ADDRESS})
@@ -47,13 +76,25 @@ function(embr_boot_app_link target)
   set(EMBR_LD_RAM_SIZE ${arg_RAM_SIZE})
   set(EMBR_LD_HEAP_SIZE ${arg_HEAP_SIZE})
   set(EMBR_LD_STACK_SIZE ${arg_STACK_SIZE})
-  set(script "${CMAKE_CURRENT_BINARY_DIR}/${target}.ld")
-  configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/templates/embr_boot_app.ld.in"
-    "${script}" @ONLY)
+  set(EMBR_LD_HEADER_OFFSET ${arg_HEADER_OFFSET})
 
-  target_link_options(${target} PRIVATE -T "${script}")
-  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${script}")
-  math(EXPR load "${arg_SLOT_ADDRESS} + 0x200" OUTPUT_FORMAT HEXADECIMAL)
+  set(script "${CMAKE_CURRENT_BINARY_DIR}/${target}.ld")
+  if(EMBR_HAL_BACKEND STREQUAL "rp2350")
+    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/templates/embr_boot_app_rp2350.ld.in"
+      "${script}" @ONLY)
+    if(COMMAND pico_set_linker_script)
+      pico_set_linker_script(${target} "${script}")
+    else()
+      target_link_options(${target} PRIVATE -T "${script}")
+      set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${script}")
+    endif()
+  else()
+    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/templates/embr_boot_app.ld.in"
+      "${script}" @ONLY)
+    target_link_options(${target} PRIVATE -T "${script}")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${script}")
+  endif()
+
   set_target_properties(${target} PROPERTIES
     EMBR_OWN_LINKER_SCRIPT ON
     EMBR_BOOT_APP_LOAD_ADDRESS ${load}
@@ -62,7 +103,7 @@ endfunction()
 
 function(embr_boot_app_package target)
   cmake_parse_arguments(PARSE_ARGV 1 arg ""
-    "BOARD_ID;VERSION;KEY;KEY_ID;OUTPUT;TOOL" "")
+    "BOARD_ID;VERSION;KEY;KEY_ID;OUTPUT;TOOL;UF2_OUTPUT" "")
   foreach(required BOARD_ID VERSION)
     if(NOT DEFINED arg_${required})
       message(FATAL_ERROR "embr_boot_app_package(${target}): ${required} is required")
@@ -92,15 +133,35 @@ function(embr_boot_app_package target)
     endif()
     set(sign --key "${arg_KEY}" --key-id ${arg_KEY_ID})
   endif()
-  add_custom_command(
-    OUTPUT "${arg_OUTPUT}"
-    COMMAND "${CMAKE_OBJCOPY}" -O binary "$<TARGET_FILE:${target}>" "${body}"
-    COMMAND "${arg_TOOL}" pack --in "${body}" --out "${arg_OUTPUT}"
-            --version ${arg_VERSION} --board-id ${arg_BOARD_ID}
-            --load-address ${load} ${sign}
-    DEPENDS ${target} "${arg_TOOL}" ${arg_KEY}
-    COMMENT "Packing ${target} into ${name}"
-    VERBATIM
-  )
+
+  if(EMBR_HAL_BACKEND STREQUAL "espidf")
+    # For ESP-IDF ota_0 builds, the .bin generated by esptool/CMake sits next to the ELF.
+    set(esp_bin "${CMAKE_CURRENT_BINARY_DIR}/${target}.bin")
+    add_custom_command(
+      OUTPUT "${arg_OUTPUT}"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${esp_bin}" "${body}"
+      COMMAND "${arg_TOOL}" pack --in "${body}" --out "${arg_OUTPUT}"
+              --version ${arg_VERSION} --board-id ${arg_BOARD_ID}
+              --load-address ${load} ${sign}
+      DEPENDS ${target} "${arg_TOOL}" ${arg_KEY}
+      COMMENT "Packing ${target} into ${name}"
+      VERBATIM
+    )
+  else()
+    add_custom_command(
+      OUTPUT "${arg_OUTPUT}"
+      COMMAND "${CMAKE_OBJCOPY}" -O binary "$<TARGET_FILE:${target}>" "${body}"
+      COMMAND "${arg_TOOL}" pack --in "${body}" --out "${arg_OUTPUT}"
+              --version ${arg_VERSION} --board-id ${arg_BOARD_ID}
+              --load-address ${load} ${sign}
+      DEPENDS ${target} "${arg_TOOL}" ${arg_KEY}
+      COMMENT "Packing ${target} into ${name}"
+      VERBATIM
+    )
+  endif()
   add_custom_target(${target}_package ALL DEPENDS "${arg_OUTPUT}")
+
+  if(DEFINED arg_UF2_OUTPUT AND EMBR_HAL_BACKEND STREQUAL "rp2350" AND COMMAND pico_add_extra_outputs)
+    pico_add_extra_outputs(${target})
+  endif()
 endfunction()

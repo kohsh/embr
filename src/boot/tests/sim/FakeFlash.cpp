@@ -1,12 +1,13 @@
 /**
  * @file FakeFlash.cpp
- * @brief Strict flash model with cut injection.
+ * @brief Strict flash model with cut injection and strict-ECC checks.
  */
 
 /* ==== Application Includes ================================================ */
 #include "FakeFlash.h"
 
 /* ==== Standard Library Includes =========================================== */
+#include <algorithm>
 #include <cstring>
 #include <stdexcept>
 
@@ -19,7 +20,7 @@ const embrBootSector_t *
 findSector
 (
     const embrBootLayout_t &layout,
-    uint8_t                 index
+    uint32_t                index
 )
 {
     for (size_t i = 0; i < layout.sectorCount; ++i)
@@ -30,6 +31,18 @@ findSector
         }
     }
     return nullptr;
+}
+
+uint32_t
+readU32Le
+(
+    const uint8_t *pBytes
+)
+{
+    return static_cast<uint32_t>(pBytes[0]) |
+           (static_cast<uint32_t>(pBytes[1]) << 8U) |
+           (static_cast<uint32_t>(pBytes[2]) << 16U) |
+           (static_cast<uint32_t>(pBytes[3]) << 24U);
 }
 } // namespace
 
@@ -103,50 +116,114 @@ FakeFlash::cutNow()
 }
 
 bool
-FakeFlash::programWord
+FakeFlash::programChunk
 (
-    uint32_t address,
-    uint32_t value
+    uint32_t       chunkAddr,
+    const uint8_t *pChunk,
+    uint16_t       granule,
+    bool           bCut
 )
 {
-    if ((address & 3U) != 0U)
+    if (m_layout.bStrictEcc)
+    {
+        for (size_t i = 0U; i < granule; i += 4U)
+        {
+            const size_t w = indexOf(chunkAddr + static_cast<uint32_t>(i));
+            if (m_words[w] != 0xFFFFFFFFU || m_weak[w] != 0U)
+            {
+                ++m_violations;
+                return false;
+            }
+        }
+    }
+
+    for (size_t i = 0U; i < granule; i += 4U)
+    {
+        const size_t   w       = indexOf(chunkAddr + static_cast<uint32_t>(i));
+        const uint32_t value   = readU32Le(pChunk + i);
+        const uint32_t toClear = ~value;
+        if (!m_layout.bStrictEcc)
+        {
+            const uint32_t firm = m_words[w] & ~m_weak[w];
+            // A firmly cleared bit asked to be 1.
+            if (((~firm) & value & ~m_weak[w]) != 0U)
+            {
+                ++m_violations;
+            }
+        }
+        if (bCut)
+        {
+            const uint32_t done  = toClear & static_cast<uint32_t>(m_rng());
+            m_words[w]          &= ~done;
+            if (!m_layout.bStrictEcc || done != 0U)
+            {
+                m_weak[w] |= toClear & ~done & m_words[w];
+            }
+            if (!m_layout.bStrictEcc)
+            {
+                m_weak[w] |= done & static_cast<uint32_t>(m_rng());
+            }
+        }
+        else
+        {
+            m_words[w] &= value;
+            m_weak[w]  &= ~toClear; // Programming a bit to 0 makes it firm.
+        }
+    }
+    return true;
+}
+
+bool
+FakeFlash::program
+(
+    uint32_t       address,
+    const uint8_t *pData,
+    size_t         len
+)
+{
+    const uint16_t granule = (m_layout.programGranuleBytes != 0U)
+                                 ? m_layout.programGranuleBytes
+                                 : 4U;
+    if (pData == nullptr || len == 0U || (address % granule) != 0U ||
+        (len % granule) != 0U)
     {
         return false;
     }
-    const size_t w = indexOf(address);
+    // Validate range before mutating state.
+    (void)indexOf(address);
+    (void)indexOf(address + static_cast<uint32_t>(len) - 4U);
+
     if (m_bDead)
     {
         return true; // The CPU has no power: nothing happens.
     }
-    const bool     bCut = cutNow();
-    const uint32_t firm = m_words[w] & ~m_weak[w];
-    // A firmly cleared bit asked to be 1.
-    if (((~firm) & value & ~m_weak[w]) != 0U)
+    const bool bCut = cutNow();
+
+    for (size_t chunkOff = 0U; chunkOff < len; chunkOff += granule)
     {
-        ++m_violations;
+        if (!programChunk(
+                address + static_cast<uint32_t>(chunkOff), pData + chunkOff,
+                granule, bCut
+            ))
+        {
+            return false;
+        }
     }
-    const uint32_t toClear = ~value;
+
     if (bCut)
     {
-        const uint32_t done  = toClear & static_cast<uint32_t>(m_rng());
-        m_words[w]          &= ~done;
-        m_weak[w]           |= toClear & ~done & m_words[w];
-        m_weak[w]           |= done & static_cast<uint32_t>(m_rng());
-        m_bDead              = true;
-        return true;
+        m_bDead = true;
     }
-    m_words[w] &= value;
-    m_weak[w]  &= ~toClear; // Programming a bit to 0 makes it firm.
     return true;
 }
 
 bool
 FakeFlash::eraseStart
 (
-    uint8_t sectorIndex
+    uint32_t eraseUnitIndex
 )
 {
-    const embrBootSector_t *pSector = findSector(m_layout, sectorIndex);
+    const embrBootSector_t *pSector = findSector(m_layout, eraseUnitIndex);
     if (pSector == nullptr || m_eraseSector)
     {
         return false;
@@ -174,9 +251,10 @@ FakeFlash::eraseStart
         m_words[i] = 0xFFFFFFFFU;
         m_weak[i]  = 0U;
     }
-    m_eraseSector = sectorIndex;
-    // About 4 polls per 16 KB.
-    m_erasePollsLeft = static_cast<int>(pSector->size / 4096U);
+    m_eraseSector = eraseUnitIndex;
+    // About 4 polls per 16 KB (at least 1 poll for 4 KB / 2 KB sectors).
+    m_erasePollsLeft =
+        static_cast<int>(std::max<uint32_t>(1U, pSector->size / 4096U));
     return true;
 }
 

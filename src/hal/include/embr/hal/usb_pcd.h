@@ -125,6 +125,12 @@ typedef struct embrHalUsbPcdObj
 typedef enum embrHalUsbId
 {
     EMBR_HAL_USB_OTG_FS = 0U,
+    /** STM32 FS PMA device controller. @since hal 2.0.0 */
+    EMBR_HAL_USB_FS_PMA,
+    /** RP2350 DPRAM USB device controller. @since hal 2.0.0 */
+    EMBR_HAL_USB_RP2350,
+    /** DWC2 OTG HS core running in FS mode. @since hal 2.0.0 */
+    EMBR_HAL_USB_OTG_HS_FS,
 } embrHalUsbId_t;
 
 /**

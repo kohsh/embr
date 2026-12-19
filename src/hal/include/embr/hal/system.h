@@ -8,8 +8,7 @@
  * @defgroup embr_hal HAL Interface (C11)
  * @brief Target-swappable C11 hardware abstraction interfaces
  *        (`embr::hal`) and factory-dispatched platform
- *        implementations (`embr::hal_backend`, currently STM32F4 via
- *        `EMBR_HAL_BACKEND=stm32f4`).
+ *        implementations (`embr::hal_backend`).
  * @{
  */
 #pragma once
@@ -26,30 +25,18 @@ extern "C"
 /* ==== Types =============================================================== */
 
 /**
- * @brief Parameterized PLL and bus clock configuration using pure numeric
- *        dividers.
- * @since hal 1.0.0
+ * @brief Platform-neutral system clock configuration.
+ * @since hal 2.0.0
  */
 typedef struct embrHalClockConfig
 {
-    /** Oscillator input divider M. */
-    uint32_t pllM;
-    /** PLL VCO multiplier N. */
-    uint32_t pllN;
-    /** Main SYSCLK divider P (2, 4, 6, or 8). */
-    uint32_t pllP;
-    /** USB 48 MHz divider Q. */
-    uint32_t pllQ;
-    /** AHB prescaler (1, 2, 4, ...). */
-    uint32_t ahbDiv;
-    /** APB1 prescaler (1, 2, 4, 8, 16). */
-    uint32_t apb1Div;
-    /** APB2 prescaler (1, 2, 4, 8, 16). */
-    uint32_t apb2Div;
-    /** Flash read latency wait states. */
-    uint32_t flashWaitStates;
-    /** Core regulator scale (1, 2, or 3). */
-    uint32_t voltageScale;
+    /** Target system clock frequency in Hz (0 = backend default). */
+    uint32_t sysClkHz;
+    /**
+     * Backend-owned clock tree descriptor (e.g. embrHalStm32ClockConfig_t),
+     * or NULL for backend defaults.
+     */
+    const void *pBackendConfig;
 } embrHalClockConfig_t;
 
 /* ==== Public Function Declarations ======================================== */

@@ -43,18 +43,21 @@ typedef enum embrBootSessionAction
     EMBR_BOOT_SESSION_RESET = 1,
 } embrBootSessionAction_t;
 
-/** @brief Internal steps of BEGIN's erase sequence. @since boot_core 1.0.0 */
+/** @brief Internal steps of BEGIN's erase sequence. @since boot_core 2.0.0 */
 typedef enum embrBootEraseStep
 {
     EMBR_BOOT_STEP_ZERO_MAGIC = 0,
+    EMBR_BOOT_STEP_ERASE_STATE_START,
+    EMBR_BOOT_STEP_ERASE_STATE_WAIT,
     EMBR_BOOT_STEP_ERASE_START,
     EMBR_BOOT_STEP_ERASE_WAIT,
+    EMBR_BOOT_STEP_BLANK_CHECK_STATE,
     EMBR_BOOT_STEP_BLANK_CHECK,
     EMBR_BOOT_STEP_WRITE_HEADER,
     EMBR_BOOT_STEP_MARK_OPEN,
 } embrBootEraseStep_t;
 
-/** @brief Update-mode state. Treat as opaque. @since boot_core 1.0.0 */
+/** @brief Update-mode state. Treat as opaque. @since boot_core 2.0.0 */
 typedef struct embrBootSession
 {
     const embrBootHal_t    *pHal;
@@ -87,11 +90,17 @@ typedef struct embrBootSession
     uint32_t            consentStartMs;
     embrBootEraseStep_t eraseStep;
     /** @brief Index into the layout's sectors of the sector being erased. */
-    uint8_t eraseSector;
+    uint32_t eraseSector;
     /** @brief Index one past the last sector the body needs. */
-    uint8_t eraseSectorEnd;
+    uint32_t eraseSectorEnd;
     /** @brief Next address to blank-check. */
     uint32_t blankCursor;
+    /** @brief Staging buffer for flash programming granules up to 256 bytes. */
+    uint8_t granuleBuf[256];
+    /** @brief Base flash address of the currently staged granule. */
+    uint32_t granuleBase;
+    /** @brief Number of valid bytes buffered in @ref granuleBuf. */
+    uint16_t granuleFill;
     /** @brief Bytes erased or written so far, for STATUS. */
     uint32_t progressDone;
     /** @brief Total for STATUS. */

@@ -1,9 +1,11 @@
 /**
  * @file FakeFlash.h
- * @brief A strict model of STM32F4 internal flash for bootloader tests.
+ * @brief A strict model of internal/QSPI flash for bootloader tests.
  *
  * - Programming only clears bits; asking a firmly-cleared bit to be 1 is
  *   counted as a violation (the real part would leave it 0).
+ * - When @c layout.bStrictEcc is true (STM32G4), any write to a non-erased
+ *   or weak granule counts as a violation and returns false.
  * - Erases take several polls, like the real part's busy flag.
  * - Every program and erase is an operation; a power cut can be armed at any
  *   operation. The cut operation is left half done: a program clears a
@@ -19,6 +21,7 @@
 #include <embr/boot/core/bl_layout.h>
 
 /* ==== Standard Library Includes =========================================== */
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <random>
@@ -34,9 +37,9 @@ class FakeFlash
     /** @brief Erased flash shaped like @p layout. */
     FakeFlash(const embrBootLayout_t &layout, uint32_t seed);
 
-    void                 read(uint32_t address, uint8_t *pOut, size_t len);
-    bool                 programWord(uint32_t address, uint32_t value);
-    bool                 eraseStart(uint8_t sectorIndex);
+    void read(uint32_t address, uint8_t *pOut, size_t len);
+    bool program(uint32_t address, const uint8_t *pData, size_t len);
+    bool eraseStart(uint32_t eraseUnitIndex);
     embrBootEraseState_t erasePoll();
 
     /** @brief Cuts the power during operation number @p op (counted from 0). */
@@ -62,7 +65,7 @@ class FakeFlash
         return m_ops;
     }
 
-    /** @brief Programs that asked a cleared bit to be 1. */
+    /** @brief Programs that violated flash rules (bit 0->1 or strict-ECC overwrite). */
     [[nodiscard]] int violations() const
     {
         return m_violations;
@@ -80,6 +83,12 @@ class FakeFlash
   private:
     [[nodiscard]] size_t indexOf(uint32_t address) const;
     bool                 cutNow();
+    bool                 programChunk(
+        uint32_t       chunkAddr,
+        const uint8_t *pChunk,
+        uint16_t       granule,
+        bool           bCut
+    );
 
     const embrBootLayout_t &m_layout;
     uint32_t                m_base;
@@ -90,7 +99,7 @@ class FakeFlash
     std::optional<uint64_t> m_cutAt;
     bool                    m_bDead      = false;
     int                     m_violations = 0;
-    std::optional<uint8_t>  m_eraseSector;
+    std::optional<uint32_t> m_eraseSector;
     int                     m_erasePollsLeft = 0;
 };
 

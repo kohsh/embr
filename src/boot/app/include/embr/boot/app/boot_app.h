@@ -18,6 +18,7 @@
 /* ==== Standard Library Includes =========================================== */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* ==== Application Includes ================================================ */
@@ -39,30 +40,57 @@ extern "C"
 
 /**
  * @brief The platform under the app's side of the contract.
- * @since boot_app 1.0.0
+ * @since boot_app 2.0.0
  */
 typedef struct embrBootAppPort
 {
-    /** @brief Programs one erased flash word to @p value; true on success. */
-    bool (*pfnProgramWord)(void *pCtx, uintptr_t address, uint32_t value);
+    /**
+     * @brief Programs @p len bytes at @p address (aligned to
+     *        `programGranuleBytes`); true on success.
+     */
+    bool (*pfnProgram)(
+        void          *pCtx,
+        uintptr_t      address,
+        const uint8_t *pData,
+        size_t         len
+    );
+    /**
+     * @brief Reads @p len bytes from @p address (`NULL` = memory-mapped
+     *        byte read); true on success.
+     */
+    bool (*pfnRead)(void *pCtx, uintptr_t address, uint8_t *pOut, size_t len);
     /** @brief Feeds the watchdog the bootloader started. */
     void (*pfnWatchdogKick)(void *pCtx);
     /** @brief Resets the chip; does not return. */
     void (*pfnReset)(void *pCtx);
     /** @brief The running vector table's address (VTOR). */
     uintptr_t (*pfnVectorTable)(void *pCtx);
+    /**
+     * @brief Optional hook called when confirming (e.g. OTA rollback cancel);
+     *        may be `NULL`.
+     */
+    bool (*pfnOnConfirm)(void *pCtx);
     /** @brief Passed to each call. */
     void *pCtx;
 } embrBootAppPort_t;
 
 /**
  * @brief Where the bootloader's data is, and what the app checks in.
- * @since boot_app 1.0.0
+ * @since boot_app 2.0.0
  */
 typedef struct embrBootAppConfig
 {
     /** @brief The app slot (its image header). */
     const void *pSlot;
+    /**
+     * @brief Base address of the write-once state words (`0` =
+     *        `pSlot + EMBR_BOOT_SLOT_OFF_STATE`).
+     */
+    uintptr_t stateAddress;
+    /** @brief Byte stride between consecutive state words (`0` = 4). */
+    uint16_t stateWordStride;
+    /** @brief Minimum flash programming granule in bytes (`0` = 4, max 256). */
+    uint16_t programGranuleBytes;
     /** @brief The bootloader's info block. */
     const embrBootInfoBlock_t *pInfoBlock;
     /** @brief The RAM mailbox (the top 64 bytes of SRAM). */

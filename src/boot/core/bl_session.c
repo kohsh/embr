@@ -1,7 +1,7 @@
 /**
  * @file bl_session.c
- * @brief Update mode: request handling, the BEGIN erase sequence, writes,
- *        the FINISH check, and timeouts.
+ * @brief Update mode: request handling, the BEGIN erase sequence, granule-aware
+ *        writes, the FINISH check, and timeouts.
  */
 
 /* ==== Application Includes ================================================ */
@@ -28,9 +28,62 @@ enum
     SessionReadChunk = 256,
     /** @brief Room for the largest `INFO` response. */
     SessionInfoCapacity = 400,
+    /** @brief Offset of header bytes after the 64-bit [magic|ver|size] line. */
+    SessionStrictHeaderStart = 8,
 };
 
 /* ==== Private Function Implementations ==================================== */
+
+static uint16_t
+sessionGranuleBytes
+(
+    const embrBootLayout_t *pLayout
+)
+{
+    uint16_t granule = (pLayout->programGranuleBytes != 0U)
+                           ? pLayout->programGranuleBytes
+                           : 4U;
+    if (granule > sizeof(((embrBootSession_t *)0)->granuleBuf))
+    {
+        granule = (uint16_t)sizeof(((embrBootSession_t *)0)->granuleBuf);
+    }
+    return granule;
+}
+
+static uint32_t
+sessionStateAreaSize
+(
+    const embrBootLayout_t *pLayout
+)
+{
+    for (uint32_t i = 0U; i < pLayout->sectorCount; ++i)
+    {
+        if (pLayout->pSectors[i].index == pLayout->stateSectorIndex)
+        {
+            return pLayout->pSectors[i].size;
+        }
+    }
+    const uint16_t stride =
+        (pLayout->stateWordStride != 0U) ? pLayout->stateWordStride : 4U;
+    return EMBR_BOOT_STATE_IDX_COUNT * (uint32_t)stride;
+}
+
+static bool
+sessionBytesErased
+(
+    const uint8_t *pBytes,
+    size_t         len
+)
+{
+    for (size_t i = 0U; i < len; ++i)
+    {
+        if (pBytes[i] != 0xFFU)
+        {
+            return false;
+        }
+    }
+    return true;
+}
 
 static void
 sessionSend
@@ -116,6 +169,7 @@ sessionFail
     pSession->state         = EMBR_BOOT_STATE_IDLE;
     pSession->lastError     = (uint8_t)status;
     pSession->bAbortPending = false;
+    pSession->granuleFill   = 0U;
     sessionShow(pSession);
 }
 
@@ -146,9 +200,13 @@ sessionPowerSafe
     {
         return true;
     }
-    const uint32_t bor = (pSession->pHal->optionBytes(pSession->pHal->pCtx) >>
-                          EMBR_BOOT_OPT_BOR_SHIFT) &
-                         EMBR_BOOT_OPT_BOR_MASK;
+    const uint32_t opt = pSession->pHal->optionBytes(pSession->pHal->pCtx);
+    if ((opt & EMBR_BOOT_OPT_PORTABLE_BOR) != 0U)
+    {
+        return true;
+    }
+    const uint32_t bor =
+        (opt >> EMBR_BOOT_OPT_BOR_SHIFT) & EMBR_BOOT_OPT_BOR_MASK;
     /* BOR_LEV 0b00 is level 3 (about 2.7 V), the level the one-time install sets. */
     return bor == 0U;
 }
@@ -183,7 +241,7 @@ sessionBodySize
     );
 }
 
-/** @brief Plans the erase of every sector the body touches. */
+/** @brief Plans the erase of every sector the body (and optional state sector) touches. */
 static void
 sessionStartErase
 (
@@ -197,6 +255,10 @@ sessionStartErase
     pSession->eraseSector    = pLayout->slotFirstSector;
     pSession->eraseSectorEnd = pLayout->slotFirstSector;
     pSession->progressTotal  = 0U;
+    if (pLayout->stateSectorIndex != UINT32_MAX)
+    {
+        pSession->progressTotal += sessionStateAreaSize(pLayout);
+    }
     while ((pSession->eraseSectorEnd < pLayout->sectorCount) &&
            (pLayout->pSectors[pSession->eraseSectorEnd].address < end))
     {
@@ -205,7 +267,17 @@ sessionStartErase
         pSession->eraseSectorEnd++;
     }
     pSession->progressDone = 0U;
-    pSession->eraseStep    = EMBR_BOOT_STEP_ZERO_MAGIC;
+    pSession->granuleFill  = 0U;
+    if (pLayout->bStrictEcc)
+    {
+        pSession->eraseStep = (pLayout->stateSectorIndex != UINT32_MAX)
+                                  ? EMBR_BOOT_STEP_ERASE_STATE_START
+                                  : EMBR_BOOT_STEP_ERASE_START;
+    }
+    else
+    {
+        pSession->eraseStep = EMBR_BOOT_STEP_ZERO_MAGIC;
+    }
     pSession->state        = EMBR_BOOT_STATE_ERASING;
     pSession->appStatus    = (uint8_t)EMBR_BOOT_APP_NONE;
     pSession->uploadStatus = (uint8_t)EMBR_BOOT_UPLOAD_NONE;
@@ -223,51 +295,40 @@ sessionEnterReceiving
     pSession->appStatus     = (uint8_t)EMBR_BOOT_APP_UNFINISHED;
     pSession->progressDone  = 0U;
     pSession->progressTotal = sessionBodySize(pSession);
+    pSession->granuleFill   = 0U;
     sessionShow(pSession);
 }
 
-/** @brief Blank-checks the next stretch of the erased sectors. */
-static void
-sessionBlankCheckStep
+/** @brief Blank-checks the next stretch of [start .. end). */
+static bool
+sessionBlankCheckRange
 (
-    embrBootSession_t *pSession
+    embrBootSession_t *pSession,
+    uint32_t           end
 )
 {
-    const embrBootHal_t    *pHal    = pSession->pHal;
-    const embrBootLayout_t *pLayout = pSession->pConfig->pLayout;
-
-    if (pSession->bAbortPending)
-    {
-        sessionFail(pSession, EMBR_BOOT_OK);
-        return;
-    }
-    const uint32_t end =
-        pLayout->pSectors[pSession->eraseSectorEnd - 1U].address +
-        pLayout->pSectors[pSession->eraseSectorEnd - 1U].size;
-    uint8_t chunk[SessionReadChunk];
+    const embrBootHal_t *pHal = pSession->pHal;
+    uint8_t              chunk[SessionReadChunk];
     for (uint32_t step = 0U;
          (step < SessionBlankCheckStep) && (pSession->blankCursor < end);
          step += SessionReadChunk)
     {
-        pHal->flashRead(pHal->pCtx, pSession->blankCursor, chunk, sizeof chunk);
-        for (size_t i = 0U; i < sizeof chunk; ++i)
+        const uint32_t n = ((end - pSession->blankCursor) < SessionReadChunk)
+                               ? (end - pSession->blankCursor)
+                               : SessionReadChunk;
+        pHal->flashRead(pHal->pCtx, pSession->blankCursor, chunk, n);
+        if (!sessionBytesErased(chunk, n))
         {
-            if (chunk[i] != 0xFFU)
-            {
-                sessionFail(pSession, EMBR_BOOT_ERR_FLASH);
-                return;
-            }
+            sessionFail(pSession, EMBR_BOOT_ERR_FLASH);
+            return false;
         }
-        pSession->blankCursor += SessionReadChunk;
+        pSession->blankCursor += n;
     }
     pHal->watchdogKick(pHal->pCtx);
-    if (pSession->blankCursor >= end)
-    {
-        pSession->eraseStep = EMBR_BOOT_STEP_WRITE_HEADER;
-    }
+    return true;
 }
 
-/** @brief Programs the header (all but the magic) and, if needed, CONSENTED. */
+/** @brief Programs the header (all but the magic / first strict line) and CONSENTED. */
 static void
 sessionWriteHeader
 (
@@ -276,24 +337,74 @@ sessionWriteHeader
 {
     const embrBootHal_t    *pHal    = pSession->pHal;
     const embrBootConfig_t *pConfig = pSession->pConfig;
+    const embrBootLayout_t *pLayout = pConfig->pLayout;
+    const uint16_t          granule = sessionGranuleBytes(pLayout);
 
-    /* Every header byte but the magic, which FINISH writes last. */
-    for (uint32_t offset = EMBR_BOOT_IMAGE_CRC_BEGIN;
-         offset < EMBR_BOOT_IMAGE_HEADER_SIZE; offset += 4U)
+    if (granule > 8U)
     {
-        const uint32_t value = embrBootImageReadU32(&pSession->header[offset]);
-        if ((value != EMBR_BOOT_SLOT_WORD_ERASED) &&
-            !embrBootSlotProgramWord(
-                pHal, pConfig, EMBR_BOOT_SLOT_OFF_HEADER + offset, value
+        /* 256-byte page flash: program [0xFF..0xFF, header[4..255]] (or
+         * [0xFF x 8, header[8..255]] if strict ECC). */
+        uint8_t        buf[256];
+        const uint32_t keepOff = pLayout->bStrictEcc
+                                     ? SessionStrictHeaderStart
+                                     : EMBR_BOOT_IMAGE_CRC_BEGIN;
+        (void)memcpy(buf, pSession->header, EMBR_BOOT_IMAGE_HEADER_SIZE);
+        (void)memset(buf, 0xFF, keepOff);
+        if (!pHal->flashProgram(
+                pHal->pCtx, pLayout->slotAddress, buf,
+                EMBR_BOOT_IMAGE_HEADER_SIZE
             ))
         {
             sessionFail(pSession, EMBR_BOOT_ERR_FLASH);
             return;
         }
+        uint8_t readback[256];
+        pHal->flashRead(
+            pHal->pCtx, pLayout->slotAddress, readback,
+            EMBR_BOOT_IMAGE_HEADER_SIZE
+        );
+        if (memcmp(
+                &readback[keepOff], &buf[keepOff],
+                EMBR_BOOT_IMAGE_HEADER_SIZE - keepOff
+            ) != 0)
+        {
+            sessionFail(pSession, EMBR_BOOT_ERR_FLASH);
+            return;
+        }
     }
+    else
+    {
+        const uint32_t startOffset = pLayout->bStrictEcc
+                                         ? SessionStrictHeaderStart
+                                         : EMBR_BOOT_IMAGE_CRC_BEGIN;
+        for (uint32_t offset                               = startOffset;
+             offset < EMBR_BOOT_IMAGE_HEADER_SIZE; offset += granule)
+        {
+            if (sessionBytesErased(&pSession->header[offset], granule))
+            {
+                continue;
+            }
+            const uint32_t addr = pLayout->slotAddress + offset;
+            if (!pHal->flashProgram(
+                    pHal->pCtx, addr, &pSession->header[offset], granule
+                ))
+            {
+                sessionFail(pSession, EMBR_BOOT_ERR_FLASH);
+                return;
+            }
+            uint8_t readback[8];
+            pHal->flashRead(pHal->pCtx, addr, readback, granule);
+            if (memcmp(readback, &pSession->header[offset], granule) != 0)
+            {
+                sessionFail(pSession, EMBR_BOOT_ERR_FLASH);
+                return;
+            }
+        }
+    }
+
     if (pSession->bNeedsConsent &&
-        !embrBootSlotProgramWord(
-            pHal, pConfig, EMBR_BOOT_SLOT_OFF_CONSENTED,
+        !embrBootSlotProgramState(
+            pHal, pConfig, EMBR_BOOT_STATE_IDX_CONSENTED,
             EMBR_BOOT_SLOT_SET_CONSENTED
         ))
     {
@@ -303,7 +414,82 @@ sessionWriteHeader
     pSession->eraseStep = EMBR_BOOT_STEP_MARK_OPEN;
 }
 
-/** @brief One step of BEGIN's sequence: zero the magic, erase, blank-check, header, marks. */
+static void
+sessionZeroMagicStep
+(
+    embrBootSession_t *pSession
+)
+{
+    const embrBootHal_t    *pHal    = pSession->pHal;
+    const embrBootLayout_t *pLayout = pSession->pConfig->pLayout;
+    const uint16_t          granule = sessionGranuleBytes(pLayout);
+    uint8_t                 buf[256];
+    pHal->flashRead(pHal->pCtx, pLayout->slotAddress, buf, granule);
+    if (embrBootImageReadU32(buf) != 0U)
+    {
+        (void)memset(buf, 0x00, 4U);
+        if (!pHal->flashProgram(pHal->pCtx, pLayout->slotAddress, buf, granule))
+        {
+            sessionFail(pSession, EMBR_BOOT_ERR_FLASH);
+            return;
+        }
+        pHal->flashRead(pHal->pCtx, pLayout->slotAddress, buf, 4U);
+        if (embrBootImageReadU32(buf) != 0U)
+        {
+            sessionFail(pSession, EMBR_BOOT_ERR_FLASH);
+            return;
+        }
+    }
+    pSession->eraseStep = (pLayout->stateSectorIndex != UINT32_MAX)
+                              ? EMBR_BOOT_STEP_ERASE_STATE_START
+                              : EMBR_BOOT_STEP_ERASE_START;
+}
+
+static void
+sessionEraseWaitStep
+(
+    embrBootSession_t *pSession
+)
+{
+    const embrBootHal_t       *pHal    = pSession->pHal;
+    const embrBootLayout_t    *pLayout = pSession->pConfig->pLayout;
+    const embrBootEraseState_t erase   = pHal->flashErasePoll(pHal->pCtx);
+    if (erase == EMBR_BOOT_ERASE_BUSY)
+    {
+        return;
+    }
+    if (erase == EMBR_BOOT_ERASE_ERROR)
+    {
+        sessionFail(pSession, EMBR_BOOT_ERR_FLASH);
+        return;
+    }
+    if (pSession->eraseStep == EMBR_BOOT_STEP_ERASE_STATE_WAIT)
+    {
+        pSession->progressDone += sessionStateAreaSize(pLayout);
+        pSession->eraseStep     = EMBR_BOOT_STEP_ERASE_START;
+        sessionShow(pSession);
+        return;
+    }
+    pSession->progressDone += pLayout->pSectors[pSession->eraseSector].size;
+    pSession->eraseSector++;
+    if (pSession->eraseSector < pSession->eraseSectorEnd)
+    {
+        pSession->eraseStep = EMBR_BOOT_STEP_ERASE_START;
+    }
+    else if (pLayout->stateSectorIndex != UINT32_MAX)
+    {
+        pSession->blankCursor = pLayout->stateAddress;
+        pSession->eraseStep   = EMBR_BOOT_STEP_BLANK_CHECK_STATE;
+    }
+    else
+    {
+        pSession->blankCursor = pLayout->slotAddress;
+        pSession->eraseStep   = EMBR_BOOT_STEP_BLANK_CHECK;
+    }
+    sessionShow(pSession);
+}
+
+/** @brief One step of BEGIN's sequence: zero magic, erase, blank-check, header, marks. */
 static void
 sessionEraseStep
 (
@@ -316,19 +502,24 @@ sessionEraseStep
 
     switch (pSession->eraseStep)
     {
-        case EMBR_BOOT_STEP_ZERO_MAGIC:
-            if ((embrBootSlotReadWord(
-                     pHal, pConfig, EMBR_BOOT_IMAGE_OFF_MAGIC
-                 ) != 0U) &&
-                !embrBootSlotProgramWord(
-                    pHal, pConfig, EMBR_BOOT_IMAGE_OFF_MAGIC, 0U
-                ))
+        case EMBR_BOOT_STEP_ZERO_MAGIC: sessionZeroMagicStep(pSession); break;
+
+        case EMBR_BOOT_STEP_ERASE_STATE_START:
+            if (pSession->bAbortPending)
+            {
+                sessionFail(pSession, EMBR_BOOT_OK);
+                return;
+            }
+            if (!pHal->flashEraseStart(pHal->pCtx, pLayout->stateSectorIndex))
             {
                 sessionFail(pSession, EMBR_BOOT_ERR_FLASH);
                 return;
             }
-            pSession->eraseStep = EMBR_BOOT_STEP_ERASE_START;
+            pSession->eraseStep = EMBR_BOOT_STEP_ERASE_STATE_WAIT;
             break;
+
+        case EMBR_BOOT_STEP_ERASE_STATE_WAIT:
+        case EMBR_BOOT_STEP_ERASE_WAIT: sessionEraseWaitStep(pSession); break;
 
         case EMBR_BOOT_STEP_ERASE_START:
             if (pSession->bAbortPending)
@@ -346,41 +537,53 @@ sessionEraseStep
             pSession->eraseStep = EMBR_BOOT_STEP_ERASE_WAIT;
             break;
 
-        case EMBR_BOOT_STEP_ERASE_WAIT:
+        case EMBR_BOOT_STEP_BLANK_CHECK_STATE:
         {
-            const embrBootEraseState_t erase = pHal->flashErasePoll(pHal->pCtx);
-            if (erase == EMBR_BOOT_ERASE_BUSY)
+            if (pSession->bAbortPending)
+            {
+                sessionFail(pSession, EMBR_BOOT_OK);
+                return;
+            }
+            const uint32_t stateEnd =
+                pLayout->stateAddress + sessionStateAreaSize(pLayout);
+            if (!sessionBlankCheckRange(pSession, stateEnd))
             {
                 return;
             }
-            if (erase == EMBR_BOOT_ERASE_ERROR)
-            {
-                sessionFail(pSession, EMBR_BOOT_ERR_FLASH);
-                return;
-            }
-            pSession->progressDone +=
-                pLayout->pSectors[pSession->eraseSector].size;
-            pSession->eraseSector++;
-            if (pSession->eraseSector < pSession->eraseSectorEnd)
-            {
-                pSession->eraseStep = EMBR_BOOT_STEP_ERASE_START;
-            }
-            else
+            if (pSession->blankCursor >= stateEnd)
             {
                 pSession->blankCursor = pLayout->slotAddress;
                 pSession->eraseStep   = EMBR_BOOT_STEP_BLANK_CHECK;
             }
-            sessionShow(pSession);
             break;
         }
 
-        case EMBR_BOOT_STEP_BLANK_CHECK: sessionBlankCheckStep(pSession); break;
+        case EMBR_BOOT_STEP_BLANK_CHECK:
+        {
+            if (pSession->bAbortPending)
+            {
+                sessionFail(pSession, EMBR_BOOT_OK);
+                return;
+            }
+            const uint32_t slotEnd =
+                pLayout->pSectors[pSession->eraseSectorEnd - 1U].address +
+                pLayout->pSectors[pSession->eraseSectorEnd - 1U].size;
+            if (!sessionBlankCheckRange(pSession, slotEnd))
+            {
+                return;
+            }
+            if (pSession->blankCursor >= slotEnd)
+            {
+                pSession->eraseStep = EMBR_BOOT_STEP_WRITE_HEADER;
+            }
+            break;
+        }
 
         case EMBR_BOOT_STEP_WRITE_HEADER: sessionWriteHeader(pSession); break;
 
         case EMBR_BOOT_STEP_MARK_OPEN:
-            if (!embrBootSlotProgramWord(
-                    pHal, pConfig, EMBR_BOOT_SLOT_OFF_UPLOAD_OPEN,
+            if (!embrBootSlotProgramState(
+                    pHal, pConfig, EMBR_BOOT_STATE_IDX_UPLOAD_OPEN,
                     EMBR_BOOT_SLOT_SET_UPLOAD_OPEN
                 ))
             {
@@ -399,6 +602,72 @@ sessionEraseStep
 
         default: sessionFail(pSession, EMBR_BOOT_ERR_FLASH); break;
     }
+}
+
+static embrBootStatus_t
+sessionFlushGranule
+(
+    embrBootSession_t *pSession
+)
+{
+    if (pSession->granuleFill == 0U)
+    {
+        return EMBR_BOOT_OK;
+    }
+
+    const embrBootHal_t    *pHal    = pSession->pHal;
+    const embrBootLayout_t *pLayout = pSession->pConfig->pLayout;
+    const uint16_t          granule = sessionGranuleBytes(pLayout);
+
+    if (pSession->granuleFill < granule)
+    {
+        (void)memset(
+            &pSession->granuleBuf[pSession->granuleFill], 0xFF,
+            granule - pSession->granuleFill
+        );
+    }
+
+    uint8_t oldBytes[256];
+    pHal->flashRead(pHal->pCtx, pSession->granuleBase, oldBytes, granule);
+    for (uint16_t i = 0U; i < granule; ++i)
+    {
+        if ((oldBytes[i] & pSession->granuleBuf[i]) != pSession->granuleBuf[i])
+        {
+            pSession->granuleFill = 0U;
+            return EMBR_BOOT_ERR_NOT_ERASED;
+        }
+    }
+
+    if (memcmp(oldBytes, pSession->granuleBuf, granule) == 0)
+    {
+        if (pLayout->bStrictEcc ||
+            sessionBytesErased(pSession->granuleBuf, granule))
+        {
+            pSession->granuleFill = 0U;
+            return EMBR_BOOT_OK;
+        }
+    }
+    else if (pLayout->bStrictEcc && !sessionBytesErased(oldBytes, granule))
+    {
+        pSession->granuleFill = 0U;
+        return EMBR_BOOT_ERR_NOT_ERASED;
+    }
+
+    if (!pHal->flashProgram(
+            pHal->pCtx, pSession->granuleBase, pSession->granuleBuf, granule
+        ))
+    {
+        pSession->granuleFill = 0U;
+        return EMBR_BOOT_ERR_FLASH;
+    }
+    pHal->flashRead(pHal->pCtx, pSession->granuleBase, oldBytes, granule);
+    if (memcmp(oldBytes, pSession->granuleBuf, granule) != 0)
+    {
+        pSession->granuleFill = 0U;
+        return EMBR_BOOT_ERR_FLASH;
+    }
+    pSession->granuleFill = 0U;
+    return EMBR_BOOT_OK;
 }
 
 static void
@@ -490,6 +759,7 @@ sessionHandleBegin
 {
     const embrBootHal_t    *pHal    = pSession->pHal;
     const embrBootConfig_t *pConfig = pSession->pConfig;
+    const embrBootLayout_t *pLayout = pConfig->pLayout;
 
     if ((pSession->state == EMBR_BOOT_STATE_CONSENT) ||
         (pSession->state == EMBR_BOOT_STATE_ERASING))
@@ -529,24 +799,31 @@ sessionHandleBegin
     pSession->bNeedsConsent = policy > 0;
     pSession->bBeginSeen    = true;
     pSession->bAbortPending = false;
+    pSession->granuleFill   = 0U;
     pSession->lastError     = 0U;
 
     embrBootSlot_t slot;
     embrBootSlotRead(pHal, pConfig, &slot);
+    const uint32_t cmpOffset = pLayout->bStrictEcc ? SessionStrictHeaderStart
+                                                   : EMBR_BOOT_IMAGE_CRC_BEGIN;
+    const bool     bStrictHeaderFirstLineOk =
+        ((!pLayout->bStrictEcc) ||
+         sessionBytesErased(slot.header, SessionStrictHeaderStart) ||
+         (memcmp(slot.header, pHeader, SessionStrictHeaderStart) == 0)) != 0;
     const bool bResumable =
         (((flags & EMBR_BOOT_BEGIN_ERASE_ANYWAY) == 0U) &&
          (slot.uploadOpen == EMBR_BOOT_SLOT_WORD_SET) &&
+         bStrictHeaderFirstLineOk &&
          (memcmp(
-              &slot.header[EMBR_BOOT_IMAGE_CRC_BEGIN],
-              &pHeader[EMBR_BOOT_IMAGE_CRC_BEGIN],
-              EMBR_BOOT_IMAGE_HEADER_SIZE - EMBR_BOOT_IMAGE_CRC_BEGIN
+              &slot.header[cmpOffset], &pHeader[cmpOffset],
+              EMBR_BOOT_IMAGE_HEADER_SIZE - cmpOffset
           ) == 0) &&
          (!pSession->bNeedsConsent ||
           (slot.consented == EMBR_BOOT_SLOT_WORD_SET))) != 0;
 
     uint8_t resumed = 0U;
-    if (bResumable && embrBootSlotProgramWord(
-                          pHal, pConfig, EMBR_BOOT_SLOT_OFF_UPLOAD_OPEN,
+    if (bResumable && embrBootSlotProgramState(
+                          pHal, pConfig, EMBR_BOOT_STATE_IDX_UPLOAD_OPEN,
                           EMBR_BOOT_SLOT_SET_UPLOAD_OPEN
                       ))
     {
@@ -582,6 +859,7 @@ sessionHandleWrite
 {
     const embrBootHal_t    *pHal        = pSession->pHal;
     const embrBootConfig_t *pConfig     = pSession->pConfig;
+    const embrBootLayout_t *pLayout     = pConfig->pLayout;
     uint8_t                 accepted[4] = {0};
 
     if ((pSession->state != EMBR_BOOT_STATE_RECEIVING) &&
@@ -616,40 +894,57 @@ sessionHandleWrite
         return;
     }
 
-    const uint32_t base = embrBootBodyAddress(pConfig) + offset;
-    for (uint32_t i = 0U; i < dataLen; i += 4U)
+    const uint32_t base    = embrBootBodyAddress(pConfig) + offset;
+    const uint16_t granule = sessionGranuleBytes(pLayout);
+    const uint32_t mask    = (uint32_t)granule - 1U;
+    uint32_t       pos     = 0U;
+
+    while (pos < dataLen)
     {
-        const uint32_t value = embrBootImageReadU32(&pData[i]);
-        uint8_t        oldBytes[4];
-        pHal->flashRead(pHal->pCtx, base + i, oldBytes, sizeof oldBytes);
-        const uint32_t   old    = embrBootImageReadU32(oldBytes);
-        embrBootStatus_t status = EMBR_BOOT_OK;
-        if ((old & value) != value)
+        const uint32_t addr  = base + pos;
+        const uint32_t gBase = addr & ~mask;
+        const uint16_t gOff  = (uint16_t)(addr - gBase);
+
+        if ((pSession->granuleFill > 0U) && (pSession->granuleBase != gBase))
         {
-            status = EMBR_BOOT_ERR_NOT_ERASED;
-        }
-        /* Program even when it already reads right: a cut program can leave
-         * a bit that reads correctly by chance; programming again settles it. */
-        else if ((value != EMBR_BOOT_SLOT_WORD_ERASED) &&
-                 !pHal->flashProgramWord(pHal->pCtx, base + i, value))
-        {
-            status = EMBR_BOOT_ERR_FLASH;
-        }
-        else
-        {
-            pHal->flashRead(pHal->pCtx, base + i, oldBytes, sizeof oldBytes);
-            if (embrBootImageReadU32(oldBytes) != value)
+            const embrBootStatus_t flushStatus = sessionFlushGranule(pSession);
+            if (flushStatus != EMBR_BOOT_OK)
             {
-                status = EMBR_BOOT_ERR_FLASH;
+                embrBootImageWriteU32(accepted, pos);
+                sessionReply(pSession, pFrame, flushStatus, accepted, 4U);
+                return;
             }
         }
-        if (status != EMBR_BOOT_OK)
+        if (pSession->granuleFill == 0U)
         {
-            embrBootImageWriteU32(accepted, i);
-            sessionReply(pSession, pFrame, status, accepted, 4U);
-            return;
+            pSession->granuleBase = gBase;
+            if (gOff > 0U)
+            {
+                pHal->flashRead(pHal->pCtx, gBase, pSession->granuleBuf, gOff);
+                pSession->granuleFill = gOff;
+            }
         }
+        const uint16_t room = (uint16_t)(granule - gOff);
+        const uint32_t rem  = dataLen - pos;
+        const uint16_t take = (rem < room) ? (uint16_t)rem : room;
+        (void)memcpy(&pSession->granuleBuf[gOff], &pData[pos], take);
+        if ((uint16_t)(gOff + take) > pSession->granuleFill)
+        {
+            pSession->granuleFill = (uint16_t)(gOff + take);
+        }
+        if (pSession->granuleFill == granule)
+        {
+            const embrBootStatus_t flushStatus = sessionFlushGranule(pSession);
+            if (flushStatus != EMBR_BOOT_OK)
+            {
+                embrBootImageWriteU32(accepted, pos);
+                sessionReply(pSession, pFrame, flushStatus, accepted, 4U);
+                return;
+            }
+        }
+        pos += take;
     }
+
     pHal->watchdogKick(pHal->pCtx);
     if ((offset + dataLen) > pSession->progressDone)
     {
@@ -712,6 +1007,7 @@ sessionHandleFinish
 {
     const embrBootHal_t    *pHal    = pSession->pHal;
     const embrBootConfig_t *pConfig = pSession->pConfig;
+    const embrBootLayout_t *pLayout = pConfig->pLayout;
 
     if ((pSession->state != EMBR_BOOT_STATE_RECEIVING) &&
         (pSession->state != EMBR_BOOT_STATE_FINISHED))
@@ -725,25 +1021,52 @@ sessionHandleFinish
         return;
     }
 
+    const embrBootStatus_t flushStatus = sessionFlushGranule(pSession);
+    if (flushStatus != EMBR_BOOT_OK)
+    {
+        sessionRefuse(pSession, pFrame, flushStatus);
+        return;
+    }
+
     /* Everything is checked again from flash, not from what BEGIN received. */
     embrBootSlot_t slot;
     embrBootSlotRead(pHal, pConfig, &slot);
+    const uint32_t cmpOffset = pLayout->bStrictEcc ? SessionStrictHeaderStart
+                                                   : EMBR_BOOT_IMAGE_CRC_BEGIN;
     if (memcmp(
-            &slot.header[EMBR_BOOT_IMAGE_CRC_BEGIN],
-            &pSession->header[EMBR_BOOT_IMAGE_CRC_BEGIN],
-            EMBR_BOOT_IMAGE_HEADER_SIZE - EMBR_BOOT_IMAGE_CRC_BEGIN
+            &slot.header[cmpOffset], &pSession->header[cmpOffset],
+            EMBR_BOOT_IMAGE_HEADER_SIZE - cmpOffset
         ) != 0)
     {
         sessionRefuse(pSession, pFrame, EMBR_BOOT_ERR_FLASH);
         return;
     }
-    const embrBootStatus_t verdict = sessionVerdictStatus(slot.verdict);
+
+    uint8_t checkHeader[EMBR_BOOT_IMAGE_HEADER_SIZE];
+    (void)memcpy(checkHeader, slot.header, sizeof checkHeader);
+    if (pLayout->bStrictEcc)
+    {
+        /* Bytes 4..7 share the first 8-byte ECC line with MAGIC and remain
+         * erased until the single final double-word write below. */
+        (void)memcpy(
+            &checkHeader[EMBR_BOOT_IMAGE_CRC_BEGIN],
+            &pSession->header[EMBR_BOOT_IMAGE_CRC_BEGIN],
+            SessionStrictHeaderStart - EMBR_BOOT_IMAGE_CRC_BEGIN
+        );
+    }
+
+    const embrBootImageLimits_t        limits = embrBootLimits(pConfig);
+    const embrBootImageHeaderVerdict_t hdrVerdict =
+        pLayout->bStrictEcc
+            ? embrBootImageHeaderCheck(checkHeader, &limits, false)
+            : slot.verdict;
+    const embrBootStatus_t verdict = sessionVerdictStatus(hdrVerdict);
     if (verdict != EMBR_BOOT_OK)
     {
         sessionRefuse(pSession, pFrame, verdict);
         return;
     }
-    const int policy = embrBootSignaturePolicy(pConfig, slot.header);
+    const int policy = embrBootSignaturePolicy(pConfig, checkHeader);
     if (policy < 0)
     {
         sessionRefuse(pSession, pFrame, EMBR_BOOT_ERR_BAD_SIGNATURE);
@@ -754,19 +1077,55 @@ sessionHandleFinish
         sessionRefuse(pSession, pFrame, EMBR_BOOT_ERR_CONSENT_DENIED);
         return;
     }
-    const embrBootStatus_t body = sessionVerifyBody(pSession, slot.header);
+    const embrBootStatus_t body = sessionVerifyBody(pSession, checkHeader);
     if (body != EMBR_BOOT_OK)
     {
         sessionRefuse(pSession, pFrame, body);
         return;
     }
-    /* The magic goes last, and is programmed again if a cut left it weak. */
-    if (!embrBootSlotProgramWord(
-            pHal, pConfig, EMBR_BOOT_IMAGE_OFF_MAGIC, EMBR_BOOT_IMAGE_MAGIC
-        ))
+
+    /* Program the magic last. */
+    const uint16_t granule = sessionGranuleBytes(pLayout);
+    if (pLayout->bStrictEcc)
     {
-        sessionRefuse(pSession, pFrame, EMBR_BOOT_ERR_FLASH);
-        return;
+        if (memcmp(slot.header, pSession->header, granule) != 0)
+        {
+            if (!sessionBytesErased(slot.header, granule) ||
+                !pHal->flashProgram(
+                    pHal->pCtx, pLayout->slotAddress, pSession->header, granule
+                ))
+            {
+                sessionRefuse(pSession, pFrame, EMBR_BOOT_ERR_FLASH);
+                return;
+            }
+            uint8_t readback[8];
+            pHal->flashRead(
+                pHal->pCtx, pLayout->slotAddress, readback, granule
+            );
+            if (memcmp(readback, pSession->header, granule) != 0)
+            {
+                sessionRefuse(pSession, pFrame, EMBR_BOOT_ERR_FLASH);
+                return;
+            }
+        }
+    }
+    else
+    {
+        uint8_t buf[256];
+        (void)memcpy(buf, slot.header, granule);
+        embrBootImageWriteU32(buf, EMBR_BOOT_IMAGE_MAGIC);
+        if (!pHal->flashProgram(pHal->pCtx, pLayout->slotAddress, buf, granule))
+        {
+            sessionRefuse(pSession, pFrame, EMBR_BOOT_ERR_FLASH);
+            return;
+        }
+        uint8_t readback[4];
+        pHal->flashRead(pHal->pCtx, pLayout->slotAddress, readback, 4U);
+        if (embrBootImageReadU32(readback) != EMBR_BOOT_IMAGE_MAGIC)
+        {
+            sessionRefuse(pSession, pFrame, EMBR_BOOT_ERR_FLASH);
+            return;
+        }
     }
 
     pSession->state        = EMBR_BOOT_STATE_FINISHED;
@@ -815,6 +1174,7 @@ sessionHandleAbort
     const embrBootFrame_t *pFrame
 )
 {
+    pSession->granuleFill = 0U;
     if (pSession->state == EMBR_BOOT_STATE_ERASING)
     {
         pSession->bAbortPending = true;
@@ -849,6 +1209,7 @@ sessionHandleReboot
         sessionReply(pSession, pFrame, EMBR_BOOT_ERR_BAD_FRAME, NULL, 0U);
         return;
     }
+    pSession->granuleFill = 0U;
     if (pFrame->pPayload[0] == EMBR_BOOT_REBOOT_STAY)
     {
         pSession->pMailbox->requests |= EMBR_BOOT_MAILBOX_REQ_ENTER_BOOTLOADER;

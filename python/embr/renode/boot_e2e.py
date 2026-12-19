@@ -23,7 +23,10 @@ last one left, the way a device lives through its updates:
       (crash-loop) with the fault recorded
   E9  recovery from the crash loop with GOOD 1.2.0
 
-Usage: python3 embr.py --run renode-boot  (or this file with --firmware-dir/--fwtool)
+Usage:
+  python3 embr.py --run renode-boot
+  python3 python/embr/renode/boot_e2e.py --board stm32f411ce_blackpill
+  python3 python/embr/renode/boot_e2e.py --board all
 
 A product runs the same scenarios on its own board with run() and a
 BootBoard (its Renode script, bootloader, test apps, key and board ID), and
@@ -71,6 +74,68 @@ class BootBoard:
     board_id: str
     #: Where app bodies are linked (the slot + 0x200).
     load_address: str = "0x08010200"
+    #: Human/CLI board name.
+    name: str = "stm32f411ce_blackpill"
+    #: Expected INFO option_bytes string for E1, or None to skip F4-specific check.
+    expected_option_bytes: Optional[str] = "0xaa0007"
+    #: Reset-cause scratch address for E6 pin reset (None uses USB `reset` command).
+    reset_cause_address: Optional[str] = "0x60000004"
+    #: Value written to @c reset_cause_address for a pin reset.
+    reset_cause_pin: str = "0x04000000"
+
+
+@dataclass(frozen=True)
+class BootBoardProfile:
+    """Registered reference-board preset for `--board <name>` dispatch."""
+
+    name: str
+    renode_script: str
+    board_id: str
+    load_address: str
+    default_firmware_rel: str
+    expected_option_bytes: Optional[str] = "0xaa0007"
+    reset_cause_address: Optional[str] = "0x60000004"
+    reset_cause_pin: str = "0x04000000"
+
+    def to_board(self, repo: Path, firmware_dir: Optional[Path] = None) -> BootBoard:
+        fw = firmware_dir if firmware_dir is not None else (repo / self.default_firmware_rel)
+        return BootBoard(
+            renode_script=self.renode_script,
+            bootloader_elf=fw / "bootloader/embr_reference_bootloader.elf",
+            test_app=lambda kind, d=fw: d / f"test_app/embr_test_app_{kind}.bin",
+            key=repo / "src/boot/tests/keys/test_signing_seed.hex",
+            board_id=self.board_id,
+            load_address=self.load_address,
+            name=self.name,
+            expected_option_bytes=self.expected_option_bytes,
+            reset_cause_address=self.reset_cause_address,
+            reset_cause_pin=self.reset_cause_pin,
+        )
+
+
+BOARD_PROFILES: dict[str, BootBoardProfile] = {
+    "stm32f411ce_blackpill": BootBoardProfile(
+        name="stm32f411ce_blackpill",
+        renode_script="include @renode/embr_stm32f411_usb.resc",
+        board_id="0x0F411E01",
+        load_address="0x08010200",
+        default_firmware_rel="build/firmware-release/reference/boot",
+        expected_option_bytes="0xaa0007",
+        reset_cause_address="0x60000004",
+    ),
+}
+
+
+def registered_boards() -> list[str]:
+    """Return the registered reference board names."""
+    return list(BOARD_PROFILES.keys())
+
+
+def resolve_board(repo: Path, name: str, firmware_dir: Optional[Path] = None) -> BootBoard:
+    """Resolve a registered board profile by name into a `BootBoard`."""
+    if name not in BOARD_PROFILES:
+        raise ValueError(f"Unknown board '{name}'. Available: {', '.join(registered_boards())}")
+    return BOARD_PROFILES[name].to_board(repo, firmware_dir=firmware_dir)
 
 
 class Renode:
@@ -267,8 +332,9 @@ def scenarios(bench: Bench, renode: Renode) -> None:
     renode.open_port()
     info = bench.info()
     bench.check("E1 update mode, no app", info.get("reason") == "no-app", info["_text"])
-    bench.check("E1 option bytes: WRP 0-2, BOR 3, RDP 0",
-                info.get("option_bytes") == "0xaa0007", info["_text"])
+    if bench.board.expected_option_bytes is not None:
+        bench.check("E1 option bytes: WRP 0-2, BOR 3, RDP 0",
+                    info.get("option_bytes") == bench.board.expected_option_bytes, info["_text"])
 
     print("E2 first install")
     result = bench.update(good100)
@@ -310,8 +376,13 @@ def scenarios(bench: Bench, renode: Renode) -> None:
     assert upload.stdout
     for out_line in upload.stdout:
         if "stage=writing" in out_line and "percent=5" not in out_line:
-            renode.monitor("sysbus WriteDoubleWord 0x60000004 0x04000000")
-            renode.monitor("machine Reset")
+            if bench.board.reset_cause_address:
+                renode.monitor(
+                    f"sysbus WriteDoubleWord {bench.board.reset_cause_address} {bench.board.reset_cause_pin}"
+                )
+                renode.monitor("machine Reset")
+            else:
+                renode.usb("reset")
             break
     upload.wait(60)
     info = wait_info(bench, renode, "unfinished", 90)
@@ -383,24 +454,41 @@ def run(repo: Path, board: BootBoard, fwtool: Path,
     return 0
 
 
-def main() -> int:
+def main(argv: Optional[list[str]] = None) -> int:
     repo = Path(__file__).resolve().parents[3]
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
-    parser.add_argument("--firmware-dir",
-                        default=str(repo / "build/firmware-release/reference/boot"))
-    parser.add_argument("--fwtool",
-                        default=str(repo / "build/host-debug/src/boot/tool/embr_boot_tool"))
-    args = parser.parse_args()
-
-    firmware = Path(args.firmware_dir)
-    board = BootBoard(
-        renode_script="include @renode/embr_stm32f411_usb.resc",
-        bootloader_elf=firmware / "bootloader/embr_reference_bootloader.elf",
-        test_app=lambda kind: firmware / f"test_app/embr_test_app_{kind}.bin",
-        key=repo / "src/boot/tests/keys/test_signing_seed.hex",
-        board_id="0x0F411E01",
+    parser.add_argument(
+        "--board",
+        default="stm32f411ce_blackpill",
+        choices=[*registered_boards(), "all"],
+        help="Target board to run E1-E9 against, or 'all' (default: stm32f411ce_blackpill)",
     )
-    return run(repo, board, Path(args.fwtool))
+    parser.add_argument(
+        "--firmware-dir",
+        default=None,
+        help="Override firmware build directory (single-board runs only)",
+    )
+    parser.add_argument(
+        "--fwtool",
+        default=str(repo / "build/host-debug/src/boot/tool/embr_boot_tool"),
+    )
+    args = parser.parse_args(argv)
+
+    fwtool = Path(args.fwtool)
+    if args.board == "all":
+        if args.firmware_dir is not None:
+            print("--firmware-dir cannot be combined with --board all", file=sys.stderr)
+            return 2
+        for board_name in registered_boards():
+            print(f"\n=== Boot E2E: {board_name} ===")
+            rc = run(repo, resolve_board(repo, board_name), fwtool)
+            if rc != 0:
+                return rc
+        return 0
+
+    fw_override = Path(args.firmware_dir) if args.firmware_dir is not None else None
+    board = resolve_board(repo, args.board, firmware_dir=fw_override)
+    return run(repo, board, fwtool)
 
 
 if __name__ == "__main__":

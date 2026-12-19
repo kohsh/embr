@@ -1,6 +1,6 @@
 /**
  * @file bl_slot.c
- * @brief Reading the app slot, its checks, and state-word programming.
+ * @brief Reading the app slot, its checks, and strided state-word programming.
  */
 
 /* ==== Application Includes ================================================ */
@@ -10,6 +10,37 @@
 /* ==== Library Includes ==================================================== */
 
 #include <embr/boot/image/image_crypto.h>
+
+/* ==== Standard Library Includes =========================================== */
+
+#include <string.h>
+
+/* ==== Private Function Implementations ==================================== */
+
+static uint16_t
+slotStateStride
+(
+    const embrBootLayout_t *pLayout
+)
+{
+    return (pLayout->stateWordStride != 0U) ? pLayout->stateWordStride : 4U;
+}
+
+static uint16_t
+slotGranuleBytes
+(
+    const embrBootLayout_t *pLayout
+)
+{
+    uint16_t granule = (pLayout->programGranuleBytes != 0U)
+                           ? pLayout->programGranuleBytes
+                           : 4U;
+    if (granule > 256U)
+    {
+        granule = 256U;
+    }
+    return granule;
+}
 
 /* ==== Public Function Implementations ===================================== */
 
@@ -64,16 +95,31 @@ embrBootLimits
 }
 
 uint32_t
-embrBootSlotReadWord
+embrBootSlotStateAddress
+(
+    const embrBootConfig_t *pConfig,
+    embrBootStateIndex_t    stateIdx
+)
+{
+    const embrBootLayout_t *pLayout = pConfig->pLayout;
+    return pLayout->stateAddress +
+           embrBootSlotStateOffset(
+               (uint32_t)stateIdx, slotStateStride(pLayout)
+           );
+}
+
+uint32_t
+embrBootSlotReadState
 (
     const embrBootHal_t    *pHal,
     const embrBootConfig_t *pConfig,
-    uint32_t                offset
+    embrBootStateIndex_t    stateIdx
 )
 {
     uint8_t bytes[4];
     pHal->flashRead(
-        pHal->pCtx, pConfig->pLayout->slotAddress + offset, bytes, sizeof bytes
+        pHal->pCtx, embrBootSlotStateAddress(pConfig, stateIdx), bytes,
+        sizeof bytes
     );
     return embrBootImageReadU32(bytes);
 }
@@ -97,22 +143,23 @@ embrBootSlotRead
     pSlot->verdict = embrBootImageHeaderCheck(pSlot->header, &limits, false);
 
     pSlot->uploadOpen = embrBootSlotClassify(
-        embrBootSlotReadWord(pHal, pConfig, EMBR_BOOT_SLOT_OFF_UPLOAD_OPEN),
+        embrBootSlotReadState(pHal, pConfig, EMBR_BOOT_STATE_IDX_UPLOAD_OPEN),
         EMBR_BOOT_SLOT_SET_UPLOAD_OPEN
     );
     pSlot->consented = embrBootSlotClassify(
-        embrBootSlotReadWord(pHal, pConfig, EMBR_BOOT_SLOT_OFF_CONSENTED),
+        embrBootSlotReadState(pHal, pConfig, EMBR_BOOT_STATE_IDX_CONSENTED),
         EMBR_BOOT_SLOT_SET_CONSENTED
     );
     pSlot->confirmed = embrBootSlotClassify(
-        embrBootSlotReadWord(pHal, pConfig, EMBR_BOOT_SLOT_OFF_CONFIRMED),
+        embrBootSlotReadState(pHal, pConfig, EMBR_BOOT_STATE_IDX_CONFIRMED),
         EMBR_BOOT_SLOT_SET_CONFIRMED
     );
     pSlot->trialsUsed = 0U;
     for (uint32_t i = 0U; i < EMBR_BOOT_SLOT_TRIALS; ++i)
     {
-        if (embrBootSlotReadWord(
-                pHal, pConfig, EMBR_BOOT_SLOT_OFF_TRIAL0 + (4U * i)
+        if (embrBootSlotReadState(
+                pHal, pConfig,
+                (embrBootStateIndex_t)(EMBR_BOOT_STATE_IDX_TRIAL0 + i)
             ) != EMBR_BOOT_SLOT_WORD_ERASED)
         {
             pSlot->trialsUsed++;
@@ -121,21 +168,43 @@ embrBootSlotRead
 }
 
 bool
-embrBootSlotProgramWord
+embrBootSlotProgramState
 (
     const embrBootHal_t    *pHal,
     const embrBootConfig_t *pConfig,
-    uint32_t                offset,
+    embrBootStateIndex_t    stateIdx,
     uint32_t                value
 )
 {
-    if (!pHal->flashProgramWord(
-            pHal->pCtx, pConfig->pLayout->slotAddress + offset, value
-        ))
+    const embrBootLayout_t *pLayout = pConfig->pLayout;
+    const uint32_t          addr = embrBootSlotStateAddress(pConfig, stateIdx);
+    const uint16_t          granule = slotGranuleBytes(pLayout);
+
+    if (pLayout->bStrictEcc)
+    {
+        uint8_t existing[256];
+        pHal->flashRead(pHal->pCtx, addr, existing, granule);
+        if (embrBootImageReadU32(existing) == value)
+        {
+            return true;
+        }
+        for (uint16_t i = 0U; i < granule; ++i)
+        {
+            if (existing[i] != 0xFFU)
+            {
+                return false;
+            }
+        }
+    }
+
+    uint8_t buf[256];
+    (void)memset(buf, 0xFF, granule);
+    embrBootImageWriteU32(buf, value);
+    if (!pHal->flashProgram(pHal->pCtx, addr, buf, granule))
     {
         return false;
     }
-    return embrBootSlotReadWord(pHal, pConfig, offset) == value;
+    return embrBootSlotReadState(pHal, pConfig, stateIdx) == value;
 }
 
 bool

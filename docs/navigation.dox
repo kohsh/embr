@@ -25,6 +25,7 @@ Every module, with its page and API. Embr Link's modules build only with
 - @subpage target_src_hal_stm32f4
 - @subpage target_src_drv
 - @subpage target_src_board_stm32f411ce_blackpill
+- @subpage target_src_lite_dwc2
 - @subpage target_src_lite_stm32f4
 - @subpage target_src_sim_panel
 - @subpage target_src_sim_test_support

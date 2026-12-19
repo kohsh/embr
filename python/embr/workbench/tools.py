@@ -30,8 +30,10 @@ from typing import Optional
 
 from embr.workbench.config import (
     DEFAULT_EMSDK_VERSION,
+    DEFAULT_ESPIDF_VERSION,
     DEFAULT_OPENOCD_VERSION,
     DEFAULT_RENODE_VERSION,
+    DEFAULT_RISCV_GCC_VERSION,
     WorkbenchConfig,
 )
 from embr.workbench.tui import c_bold, c_cyan, c_dim, c_green, c_red, c_yellow
@@ -47,23 +49,37 @@ REPO_ROOT = _CONFIG.repo_root
 RENODE_VERSION = DEFAULT_RENODE_VERSION
 OPENOCD_VERSION = DEFAULT_OPENOCD_VERSION
 EMSDK_VERSION = DEFAULT_EMSDK_VERSION
+RISCV_GCC_VERSION = DEFAULT_RISCV_GCC_VERSION
+ESPIDF_VERSION = DEFAULT_ESPIDF_VERSION
 RENODE_PORTABLE_DIR = _CONFIG.renode_portable_dir
 OPENOCD_PORTABLE_DIR = _CONFIG.openocd_portable_dir
 EMSDK_PORTABLE_DIR = _CONFIG.emsdk_portable_dir
+TOOLS_DIR = _CONFIG.tools_dir
+RISCV_GCC_PORTABLE_DIR = _CONFIG.riscv_gcc_portable_dir
+PICOTOOL_PORTABLE_DIR = _CONFIG.picotool_portable_dir
+ESPIDF_PORTABLE_DIR = _CONFIG.espidf_portable_dir
 
 
 def set_config(config: WorkbenchConfig) -> None:
     """Bind the active `WorkbenchConfig` used by tool discovery and installers."""
     global _CONFIG, REPO_ROOT, RENODE_VERSION, OPENOCD_VERSION, EMSDK_VERSION
+    global RISCV_GCC_VERSION, ESPIDF_VERSION
     global RENODE_PORTABLE_DIR, OPENOCD_PORTABLE_DIR, EMSDK_PORTABLE_DIR
+    global TOOLS_DIR, RISCV_GCC_PORTABLE_DIR, PICOTOOL_PORTABLE_DIR, ESPIDF_PORTABLE_DIR
     _CONFIG = config
     REPO_ROOT = config.repo_root
     RENODE_VERSION = config.renode_version
     OPENOCD_VERSION = config.openocd_version
     EMSDK_VERSION = config.emsdk_version
+    RISCV_GCC_VERSION = config.riscv_gcc_version
+    ESPIDF_VERSION = config.espidf_version
     RENODE_PORTABLE_DIR = config.renode_portable_dir
     OPENOCD_PORTABLE_DIR = config.openocd_portable_dir
     EMSDK_PORTABLE_DIR = config.emsdk_portable_dir
+    TOOLS_DIR = config.tools_dir
+    RISCV_GCC_PORTABLE_DIR = config.riscv_gcc_portable_dir
+    PICOTOOL_PORTABLE_DIR = config.picotool_portable_dir
+    ESPIDF_PORTABLE_DIR = config.espidf_portable_dir
 
 
 def current_config() -> WorkbenchConfig:
@@ -184,6 +200,141 @@ def find_arm_toolchain() -> tuple[Optional[str], Optional[str]]:
         p = Path(fetched)
         return str(p), str(p.parent.parent)
     return None, None
+
+
+def find_riscv_toolchain(search_path: Optional[str] = None) -> tuple[Optional[str], Optional[str]]:
+    """Locate riscv32-unknown-elf-gcc or riscv-none-elf-gcc (repo-local .tools/, PATH, or FetchContent)."""
+    exe_names = (
+        ("riscv32-unknown-elf-gcc.exe", "riscv-none-elf-gcc.exe")
+        if IS_WINDOWS
+        else ("riscv32-unknown-elf-gcc", "riscv-none-elf-gcc")
+    )
+    explicit = os.environ.get("EMBR_RISCV_TOOLCHAIN_PATH")
+    if explicit:
+        for exe in exe_names:
+            cand = Path(explicit) / "bin" / exe
+            if cand.is_file():
+                return str(cand), str(Path(explicit))
+
+    for exe in exe_names:
+        local_cand = RISCV_GCC_PORTABLE_DIR / "bin" / exe
+        if local_cand.is_file():
+            return str(local_cand), str(RISCV_GCC_PORTABLE_DIR)
+
+    for exe in ("riscv32-unknown-elf-gcc", "riscv-none-elf-gcc"):
+        gcc = shutil.which(exe, path=search_path)
+        if gcc:
+            p = Path(gcc).resolve()
+            root = str(p.parent.parent) if p.parent.name == "bin" else None
+            return str(p), root
+
+    search_globs: list[str] = []
+    if IS_MACOS:
+        search_globs += [
+            "/opt/homebrew/bin/riscv*-elf-gcc",
+            "/usr/local/bin/riscv*-elf-gcc",
+            "/Applications/xpack-riscv-none-elf-gcc*/bin/riscv-none-elf-gcc",
+        ]
+    elif IS_WINDOWS:
+        search_globs += [
+            r"C:\xpack-riscv-none-elf-gcc*\bin\riscv-none-elf-gcc.exe",
+            r"C:\Program Files\xpack-riscv-none-elf-gcc*\bin\riscv-none-elf-gcc.exe",
+        ]
+    else:
+        search_globs += [
+            "/opt/xpack-riscv-none-elf-gcc*/bin/riscv-none-elf-gcc",
+            "/opt/riscv*/bin/riscv*-elf-gcc",
+        ]
+    for pattern in search_globs:
+        matches = sorted(glob.glob(pattern), reverse=True)
+        if matches:
+            p = Path(matches[0])
+            root = str(p.parent.parent) if p.parent.name == "bin" else None
+            return str(p), root
+
+    for exe in exe_names:
+        for fetched in sorted(
+            glob.glob(str(REPO_ROOT / "build" / "firmware-*" / "_deps" / "xpack_riscv_gcc-src" / "bin" / exe)),
+            reverse=True,
+        ):
+            p = Path(fetched)
+            return str(p), str(p.parent.parent)
+    return None, None
+
+
+def find_picotool(search_path: Optional[str] = None) -> Optional[str]:
+    """Locate picotool in repo-local .tools/picotool/, PATH, Homebrew, or FetchContent build/."""
+    exe = "picotool.exe" if IS_WINDOWS else "picotool"
+    for cand in (
+        PICOTOOL_PORTABLE_DIR / exe,
+        PICOTOOL_PORTABLE_DIR / "bin" / exe,
+    ):
+        if cand.is_file():
+            return str(cand)
+    p = shutil.which("picotool", path=search_path)
+    if p:
+        return p
+    if IS_MACOS:
+        for cand in (Path(f"/opt/homebrew/bin/{exe}"), Path(f"/usr/local/bin/{exe}")):
+            if cand.is_file():
+                return str(cand)
+    for fetched in sorted(
+        glob.glob(str(REPO_ROOT / "build" / "firmware-*" / "_deps" / "picotool-build" / exe)),
+        reverse=True,
+    ):
+        if Path(fetched).is_file():
+            return fetched
+    return None
+
+
+def find_espidf() -> tuple[Optional[Path], Optional[Path]]:
+    """Locate repo-local .espidf/esp-idf or $IDF_PATH, returning (idf_path, tools_path)."""
+    idf_candidates: list[Path] = [ESPIDF_PORTABLE_DIR / "esp-idf"]
+    env_idf = os.environ.get("IDF_PATH")
+    if env_idf:
+        idf_candidates.append(Path(env_idf))
+
+    resolved_idf: Optional[Path] = None
+    for cand in idf_candidates:
+        if (cand / "tools" / "idf.py").is_file() or (cand / "export.sh").is_file():
+            resolved_idf = cand
+            break
+
+    tools_candidates: list[Path] = [ESPIDF_PORTABLE_DIR / "tools"]
+    env_tools = os.environ.get("IDF_TOOLS_PATH")
+    if env_tools:
+        tools_candidates.append(Path(env_tools))
+    resolved_tools: Optional[Path] = None
+    for tcand in tools_candidates:
+        if tcand.is_dir():
+            resolved_tools = tcand
+            break
+
+    return resolved_idf, resolved_tools
+
+
+def find_qemu_esp(search_path: Optional[str] = None) -> Optional[str]:
+    """Locate Espressif qemu-system-xtensa in .espidf/tools/, .tools/, or PATH."""
+    exe = "qemu-system-xtensa.exe" if IS_WINDOWS else "qemu-system-xtensa"
+    _, tools_dir = find_espidf()
+    search_roots: list[Path] = [ESPIDF_PORTABLE_DIR / "tools"]
+    if tools_dir and tools_dir not in search_roots:
+        search_roots.append(tools_dir)
+    for root in search_roots:
+        for pattern in (
+            str(root / "tools" / "qemu-xtensa" / "*" / "qemu" / "bin" / exe),
+            str(root / "tools" / "qemu-xtensa" / "*" / "bin" / exe),
+        ):
+            matches = sorted(glob.glob(pattern), reverse=True)
+            if matches:
+                return matches[0]
+    for cand in (
+        TOOLS_DIR / "qemu-esp" / "bin" / exe,
+        TOOLS_DIR / "qemu-esp" / exe,
+    ):
+        if cand.is_file():
+            return str(cand)
+    return shutil.which("qemu-system-xtensa", path=search_path)
 
 
 def find_renode() -> Optional[str]:
@@ -435,6 +586,20 @@ def build_child_env() -> dict[str, str]:
     arm_gcc, _ = find_arm_toolchain()
     if arm_gcc:
         extra_paths.append(str(Path(arm_gcc).parent))
+    riscv_gcc, _ = find_riscv_toolchain()
+    if riscv_gcc:
+        extra_paths.append(str(Path(riscv_gcc).parent))
+    picotool_p = find_picotool()
+    if picotool_p:
+        extra_paths.append(str(Path(picotool_p).parent))
+    qemu_esp_p = find_qemu_esp()
+    if qemu_esp_p:
+        extra_paths.append(str(Path(qemu_esp_p).parent))
+    idf_path, idf_tools = find_espidf()
+    if idf_path and not env.get("IDF_PATH"):
+        env["IDF_PATH"] = str(idf_path)
+    if idf_tools and not env.get("IDF_TOOLS_PATH"):
+        env["IDF_TOOLS_PATH"] = str(idf_tools)
     dox_p = find_doxygen()
     if dox_p:
         extra_paths.append(str(Path(dox_p).parent))
@@ -625,6 +790,180 @@ def install_emsdk_portable() -> bool:
         print(c_green(f"  Installed Emscripten {EMSDK_VERSION} to {EMSDK_PORTABLE_DIR}"))
         return True
     print(c_red(f"  emsdk finished, but emcc was not found under {EMSDK_PORTABLE_DIR}"))
+    return False
+
+
+def _extract_strip_top_dir_tar(archive: Path, dst: Path) -> None:
+    with tarfile.open(archive, "r:*") as tf:
+        for m in tf.getmembers():
+            parts = Path(m.name).parts
+            if len(parts) <= 1:
+                continue
+            m.name = str(Path(*parts[1:]))
+            tf.extract(m, dst)
+
+
+def install_riscv_gcc_portable() -> bool:
+    """Download and extract xPack RISC-V Embedded GCC into .tools/riscv-gcc/."""
+    if IS_LINUX:
+        plat = "linux-arm64" if ARCH in ("aarch64", "arm64") else "linux-x64"
+        ext = "tar.gz"
+    elif IS_MACOS:
+        plat = "darwin-arm64" if ARCH in ("arm64", "aarch64") else "darwin-x64"
+        ext = "tar.gz"
+    elif IS_WINDOWS:
+        plat = "win32-x64"
+        ext = "zip"
+    else:
+        print(c_red(f"  Unsupported platform for xPack RISC-V GCC: {sys.platform}/{ARCH}"))
+        return False
+
+    asset = f"xpack-riscv-none-elf-gcc-{RISCV_GCC_VERSION}-{plat}.{ext}"
+    url = f"https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v{RISCV_GCC_VERSION}/{asset}"
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / asset
+        try:
+            download_file(url, archive, asset)
+        except Exception as exc:
+            print(c_red(f"  Failed to download {asset}: {exc}"))
+            return False
+        if RISCV_GCC_PORTABLE_DIR.exists():
+            shutil.rmtree(RISCV_GCC_PORTABLE_DIR)
+        RISCV_GCC_PORTABLE_DIR.mkdir(parents=True, exist_ok=True)
+        print(f"  Extracting into {RISCV_GCC_PORTABLE_DIR}...")
+        if ext == "zip":
+            with zipfile.ZipFile(archive, "r") as zf:
+                zf.extractall(RISCV_GCC_PORTABLE_DIR)
+            children = list(RISCV_GCC_PORTABLE_DIR.iterdir())
+            if len(children) == 1 and children[0].is_dir():
+                nested = children[0]
+                for item in nested.iterdir():
+                    shutil.move(str(item), str(RISCV_GCC_PORTABLE_DIR / item.name))
+                nested.rmdir()
+        else:
+            _extract_strip_top_dir_tar(archive, RISCV_GCC_PORTABLE_DIR)
+
+    gcc_p, _ = find_riscv_toolchain()
+    if gcc_p:
+        print(c_green(f"  Installed RISC-V GCC ({RISCV_GCC_VERSION}) to {gcc_p}"))
+        return True
+    print(c_red(f"  Extracted {asset}, but riscv GCC binary was not found under {RISCV_GCC_PORTABLE_DIR}"))
+    return False
+
+
+def install_picotool_portable() -> bool:
+    """Install picotool (Homebrew on macOS when available, else build into .tools/picotool/)."""
+    if IS_MACOS:
+        brew = shutil.which("brew")
+        if brew and run_cmd_live([brew, "install", "picotool"]) == 0:
+            if find_picotool():
+                return True
+
+    git = shutil.which("git")
+    cmake = shutil.which("cmake")
+    if not git or not cmake:
+        print(c_red("  picotool: git and cmake are required to build into .tools/picotool/."))
+        return False
+
+    with tempfile.TemporaryDirectory() as tmp:
+        src_dir = Path(tmp) / "picotool"
+        bld_dir = Path(tmp) / "build"
+        if run_cmd_live([git, "clone", "--depth", "1", "https://github.com/raspberrypi/picotool.git", str(src_dir)]) != 0:
+            return False
+        if PICOTOOL_PORTABLE_DIR.exists():
+            shutil.rmtree(PICOTOOL_PORTABLE_DIR)
+        PICOTOOL_PORTABLE_DIR.mkdir(parents=True, exist_ok=True)
+        if (
+            run_cmd_live(
+                [cmake, "-S", str(src_dir), "-B", str(bld_dir), f"-DCMAKE_INSTALL_PREFIX={PICOTOOL_PORTABLE_DIR}", "-DPICOTOOL_NO_LIBUSB=1"]
+            )
+            != 0
+        ):
+            return False
+        if run_cmd_live([cmake, "--build", str(bld_dir), "--parallel"]) != 0:
+            return False
+        if run_cmd_live([cmake, "--install", str(bld_dir)]) != 0:
+            return False
+    pt = find_picotool()
+    if pt:
+        print(c_green(f"  Installed picotool to {pt}"))
+        return True
+    print(c_red(f"  picotool build finished, but binary was not found under {PICOTOOL_PORTABLE_DIR}"))
+    return False
+
+
+def install_espidf_portable() -> bool:
+    """Clone ESP-IDF into .espidf/esp-idf and install esp32p4/esp32s3 tools into .espidf/tools/."""
+    git = shutil.which("git")
+    if not git:
+        print(c_red("  ESP-IDF: git is required; install Git and run again."))
+        return False
+
+    ESPIDF_PORTABLE_DIR.mkdir(parents=True, exist_ok=True)
+    idf_dir = ESPIDF_PORTABLE_DIR / "esp-idf"
+    tools_dir = ESPIDF_PORTABLE_DIR / "tools"
+    if not (idf_dir / ".git").is_dir():
+        if idf_dir.exists():
+            shutil.rmtree(idf_dir)
+        rc = run_cmd_live(
+            [
+                git,
+                "clone",
+                "--depth",
+                "1",
+                "--branch",
+                ESPIDF_VERSION,
+                "--recursive",
+                "--shallow-submodules",
+                "https://github.com/espressif/esp-idf.git",
+                str(idf_dir),
+            ]
+        )
+        if rc != 0:
+            print(c_red("  ESP-IDF: cloning esp-idf failed."))
+            return False
+
+    env = os.environ.copy()
+    env["IDF_PATH"] = str(idf_dir)
+    env["IDF_TOOLS_PATH"] = str(tools_dir)
+    install_cmd = (
+        [os.environ.get("COMSPEC", "cmd.exe"), "/c", str(idf_dir / "install.bat"), "esp32p4,esp32s3"]
+        if IS_WINDOWS
+        else ["/bin/bash", str(idf_dir / "install.sh"), "esp32p4,esp32s3"]
+    )
+    rc = run_cmd_live(install_cmd, cwd=idf_dir, env=env)
+    if rc != 0:
+        print(c_red(f"  ESP-IDF: install script failed (exit {rc})."))
+        return False
+    print(c_green(f"  Installed ESP-IDF {ESPIDF_VERSION} to {idf_dir}"))
+    return True
+
+
+def install_qemu_esp_portable() -> bool:
+    """Install Espressif qemu-system-xtensa into .espidf/tools/ via ESP-IDF idf_tools.py."""
+    idf_path, tools_dir = find_espidf()
+    if not idf_path:
+        if not install_espidf_portable():
+            return False
+        idf_path, tools_dir = find_espidf()
+    if not idf_path:
+        return False
+    idf_tools_py = idf_path / "tools" / "idf_tools.py"
+    if not idf_tools_py.is_file():
+        print(c_red(f"  idf_tools.py not found at {idf_tools_py}"))
+        return False
+    env = os.environ.copy()
+    env["IDF_PATH"] = str(idf_path)
+    env["IDF_TOOLS_PATH"] = str(tools_dir or (ESPIDF_PORTABLE_DIR / "tools"))
+    rc = run_cmd_live([sys.executable, str(idf_tools_py), "install", "qemu-xtensa"], cwd=idf_path, env=env)
+    if rc != 0:
+        print(c_red(f"  idf_tools.py install qemu-xtensa failed (exit {rc})."))
+        return False
+    qemu = find_qemu_esp()
+    if qemu:
+        print(c_green(f"  Installed Espressif QEMU to {qemu}"))
+        return True
+    print(c_red("  qemu-xtensa install completed, but qemu-system-xtensa binary was not found."))
     return False
 
 

@@ -5,6 +5,7 @@
 
 /* ==== Application Includes ================================================ */
 
+#include <embr/boot/contract/slot_layout.h>
 #include <embr/reference/blackpill/board.h>
 
 /* ==== Private Variables =================================================== */
@@ -17,13 +18,19 @@ static const embrBootSector_t kSectors[EMBR_REF_SECTOR_COUNT] = {
 };
 
 static const embrBootLayout_t kLayout = {
-    .pSectors        = kSectors,
-    .sectorCount     = EMBR_REF_SECTOR_COUNT,
-    .slotFirstSector = EMBR_REF_SLOT_FIRST_SECTOR,
-    .slotAddress     = EMBR_REF_SLOT_ADDRESS,
-    .slotSize        = EMBR_REF_SLOT_SIZE,
-    .ramStart        = EMBR_REF_RAM_START,
-    .mailboxAddress  = EMBR_REF_MAILBOX_ADDRESS,
+    .pSectors            = kSectors,
+    .sectorCount         = EMBR_REF_SECTOR_COUNT,
+    .slotFirstSector     = EMBR_REF_SLOT_FIRST_SECTOR,
+    .slotAddress         = EMBR_REF_SLOT_ADDRESS,
+    .slotSize            = EMBR_REF_SLOT_SIZE,
+    .stateAddress        = EMBR_REF_SLOT_ADDRESS + EMBR_BOOT_SLOT_OFF_STATE,
+    .stateSectorIndex    = UINT32_MAX,
+    .programGranuleBytes = 4U,
+    .stateWordStride     = 4U,
+    .bStrictEcc          = false,
+    .arch                = EMBR_BOOT_ARCH_ARM_CORTEX_M,
+    .ramStart            = EMBR_REF_RAM_START,
+    .mailboxAddress      = EMBR_REF_MAILBOX_ADDRESS,
 };
 
 /* ==== Public Function Implementations ===================================== */

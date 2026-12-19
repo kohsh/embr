@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 from typing import Mapping, Optional, Sequence
 
-from embr.workbench.config import WorkbenchConfig
+from embr.workbench.config import BoardPresetSpec, WorkbenchConfig
 from embr.workbench.recipes import RecipeBook
 from embr.workbench.tools import (
     IS_WINDOWS,
@@ -64,6 +64,7 @@ def resolve_build_bundle(
     *,
     host_presets: Sequence[str] = ("host-debug", "host-release"),
     firmware_presets: Sequence[str] = ("firmware-debug", "firmware-release"),
+    boards: Sequence[BoardPresetSpec] = (),
     extra_bundles: Optional[Mapping[str, Sequence[str]]] = None,
 ) -> list[str]:
     """Expand a named `--build` bundle (or comma-separated preset list) into preset names."""
@@ -86,6 +87,17 @@ def resolve_build_bundle(
         return [host_presets[0]] if host_presets else []
     if bundle == "firmware":
         return [firmware_presets[0]] if firmware_presets else []
+    if bundle == "firmware-all":
+        if boards:
+            seen: set[str] = set()
+            fw_all: list[str] = []
+            for b in boards:
+                for p in (b.firmware_debug_preset, b.firmware_release_preset):
+                    if p and p not in seen:
+                        seen.add(p)
+                        fw_all.append(p)
+            return fw_all
+        return list(firmware_presets)
     return [p.strip() for p in bundle.split(",") if p.strip()]
 
 

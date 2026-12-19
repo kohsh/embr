@@ -2,7 +2,9 @@
  * @file PowerCutTest.cpp
  * @brief X-*: a power cut at every flash operation of an update (and of the
  *        first boot after it) never runs a broken image, and running the
- *        update again always converges (plan invariants I-1 to I-6).
+ *        update again always converges (plan invariants I-1 to I-6),
+ *        parameterized across STM32F4, STM32G4 (strict ECC), and QSPI
+ *        (256 B page + separate state sector) flash geometries.
  */
 
 /* ==== Application Includes ================================================ */
@@ -15,6 +17,9 @@
 /* ==== Standard Library Includes =========================================== */
 #include <gtest/gtest.h>
 
+#include <array>
+#include <vector>
+
 using namespace embr::boot::test;
 
 namespace
@@ -23,11 +28,79 @@ namespace
 constexpr uint32_t kV1 = 0x01000000;
 constexpr uint32_t kV2 = 0x02000000;
 
+struct FlashGeometry
+{
+    const char             *name;
+    const embrBootLayout_t *pLayout;
+    size_t                  smallBodySize;
+};
+
+template <size_t N>
+constexpr std::array<embrBootSector_t, N>
+makeSectors
+(
+    uint32_t baseAddress,
+    uint32_t sectorSize
+)
+{
+    std::array<embrBootSector_t, N> sectors{};
+    for (uint32_t i = 0; i < N; ++i)
+    {
+        sectors[i] = {
+            .index   = i,
+            .address = baseAddress + (i * sectorSize),
+            .size    = sectorSize,
+        };
+    }
+    return sectors;
+}
+
+// Geometry 2: STM32G4 strict ECC (2 KB pages, 8-byte double-word granule, inline state).
+constexpr std::array<embrBootSector_t, 256> kG4Sectors =
+    makeSectors<256>(0x08000000U, 2048U);
+
+const embrBootLayout_t kG4Layout = {
+    .pSectors            = kG4Sectors.data(),
+    .sectorCount         = static_cast<uint32_t>(kG4Sectors.size()),
+    .slotFirstSector     = 24U,
+    .slotAddress         = 0x0800C000UL,
+    .slotSize            = 232UL * 2048UL,
+    .stateAddress        = 0x0800C000UL + EMBR_BOOT_SLOT_OFF_STATE,
+    .stateSectorIndex    = UINT32_MAX,
+    .programGranuleBytes = 8U,
+    .stateWordStride     = 8U,
+    .bStrictEcc          = true,
+    .arch                = EMBR_BOOT_ARCH_ARM_CORTEX_M,
+    .ramStart            = EMBR_REF_RAM_START,
+    .mailboxAddress      = EMBR_REF_MAILBOX_ADDRESS,
+};
+
+// Geometry 3: RP2350 / ESP32 QSPI (4 KB sectors, 256-byte page, dedicated state sector).
+constexpr std::array<embrBootSector_t, 128> kQspiSectors =
+    makeSectors<128>(0x10000000U, 4096U);
+
+const embrBootLayout_t kQspiLayout = {
+    .pSectors            = kQspiSectors.data(),
+    .sectorCount         = static_cast<uint32_t>(kQspiSectors.size()),
+    .slotFirstSector     = 17U,
+    .slotAddress         = 0x10011000UL,
+    .slotSize            = 111UL * 4096UL,
+    .stateAddress        = 0x10010000UL,
+    .stateSectorIndex    = 16U,
+    .programGranuleBytes = 256U,
+    .stateWordStride     = 256U,
+    .bStrictEcc          = false,
+    .arch                = EMBR_BOOT_ARCH_ARM_CORTEX_M,
+    .ramStart            = EMBR_REF_RAM_START,
+    .mailboxAddress      = EMBR_REF_MAILBOX_ADDRESS,
+};
+
 struct Scenario
 {
     fu::Package        v1;
     fu::Package        v2;
     SimDevice::Options options;
+    uint32_t           bodyAddress;
 };
 
 /** @brief Old app installed and confirmed, now running; the update starts. */
@@ -78,7 +151,7 @@ expectSafe
     ASSERT_TRUE(device.appVersion() == kV1 || device.appVersion() == kV2)
         << "cut " << cut;
     std::vector<uint8_t> body(expected.body().size());
-    device.flash().read(EMBR_REF_APP_LOAD_ADDRESS, body.data(), body.size());
+    device.flash().read(scenario.bodyAddress, body.data(), body.size());
     ASSERT_TRUE(std::equal(body.begin(), body.end(), expected.body().begin()))
         << "cut " << cut << ": the app started from a body that isn't whole";
 }
@@ -168,69 +241,149 @@ sweep
     EXPECT_GE(cuts + 1, runs) << ops << " ops";
 }
 
+class PowerCut : public ::testing::TestWithParam<FlashGeometry>
+{
+};
+
 } // namespace
 
-TEST(
+TEST_P(
     PowerCut,
     X01_SignedUpdateEveryOperation
 )
 {
+    const auto &geom = GetParam();
     sweep(
         {
-            .v1      = makePackage(AppKind::Good, kV1),
-            .v2      = makePackage(AppKind::Good, kV2, testKey(), 2048, 5),
-            .options = deviceOptions(),
+            .v1 = makePackage(
+                AppKind::Good, kV1, testKey(), geom.smallBodySize, 0, 0,
+                geom.pLayout
+            ),
+            .v2 = makePackage(
+                AppKind::Good, kV2, testKey(), geom.smallBodySize, 5, 0,
+                geom.pLayout
+            ),
+            .options     = deviceOptions(1, geom.pLayout),
+            .bodyAddress = geom.pLayout->slotAddress + EMBR_BOOT_SLOT_OFF_BODY,
         },
         100
     );
 }
 
-TEST(
+TEST_P(
     PowerCut,
     X02_SignedUpdateEveryOperationOtherNoise
 )
 {
+    const auto &geom = GetParam();
     sweep(
         {
-            .v1      = makePackage(AppKind::Good, kV1),
-            .v2      = makePackage(AppKind::Good, kV2, testKey(), 2048, 5),
-            .options = deviceOptions(),
+            .v1 = makePackage(
+                AppKind::Good, kV1, testKey(), geom.smallBodySize, 0, 0,
+                geom.pLayout
+            ),
+            .v2 = makePackage(
+                AppKind::Good, kV2, testKey(), geom.smallBodySize, 5, 0,
+                geom.pLayout
+            ),
+            .options     = deviceOptions(1, geom.pLayout),
+            .bodyAddress = geom.pLayout->slotAddress + EMBR_BOOT_SLOT_OFF_BODY,
         },
         9000
     );
 }
 
-TEST(
+TEST_P(
     PowerCut,
     X03_UnsignedUpdateWithConsentEveryOperation
 )
 {
-    auto options                = deviceOptions();
+    const auto &geom            = GetParam();
+    auto        options         = deviceOptions(1, geom.pLayout);
     options.consentPressAfterMs = 50;
     sweep(
         {
-            .v1      = makePackage(AppKind::Good, kV1),
-            .v2      = makePackage(AppKind::Good, kV2, std::nullopt, 2048, 5),
-            .options = options,
+            .v1 = makePackage(
+                AppKind::Good, kV1, testKey(), geom.smallBodySize, 0, 0,
+                geom.pLayout
+            ),
+            .v2 = makePackage(
+                AppKind::Good, kV2, std::nullopt, geom.smallBodySize, 5, 0,
+                geom.pLayout
+            ),
+            .options     = options,
+            .bodyAddress = geom.pLayout->slotAddress + EMBR_BOOT_SLOT_OFF_BODY,
         },
         300
     );
 }
 
-TEST(
+TEST_P(
     PowerCut,
     X04_MultiSectorUpdateSampled
 )
 {
-    // 70 KB: sectors 4 and 5. Every op near the erases, then a stride.
+    const auto    &geom = GetParam();
     const Scenario scenario{
-        .v1 = makePackage(AppKind::Good, kV1, testKey(), size_t{200} * 1024),
-        .v2 = makePackage(AppKind::Good, kV2, testKey(), size_t{70} * 1024, 5),
-        .options = deviceOptions(),
+        .v1 = makePackage(
+            AppKind::Good, kV1, testKey(), size_t{200} * 1024, 0, 0,
+            geom.pLayout
+        ),
+        .v2 = makePackage(
+            AppKind::Good, kV2, testKey(), (size_t{70} * 1024) + 4U, 5, 0,
+            geom.pLayout
+        ),
+        .options     = deviceOptions(1, geom.pLayout),
+        .bodyAddress = geom.pLayout->slotAddress + EMBR_BOOT_SLOT_OFF_BODY,
     };
     for (uint64_t cut = 0; cut < 12; ++cut)
     {
         cutAndRecover(scenario, cut, 500 + static_cast<uint32_t>(cut));
     }
     sweep(scenario, 700, 97);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    FlashGeometries,
+    PowerCut,
+    ::testing::Values(
+        FlashGeometry{
+            .name          = "Stm32f4_4B",
+            .pLayout       = embrRefBoardLayout(),
+            .smallBodySize = 2052U,
+        },
+        FlashGeometry{
+            .name          = "Stm32g4_8B_StrictEcc",
+            .pLayout       = &kG4Layout,
+            .smallBodySize = 2052U,
+        },
+        FlashGeometry{
+            .name          = "Qspi_256B_SeparateState",
+            .pLayout       = &kQspiLayout,
+            .smallBodySize = 28676U,
+        }
+    ),
+    [](const ::testing::TestParamInfo<FlashGeometry> &info)
+    { return info.param.name; }
+);
+
+TEST(
+    FakeFlashStrictEcc,
+    DetectsAndRejectsDoubleWordOverwrite
+)
+{
+    FakeFlash                    flash(kG4Layout, 42U);
+    const std::array<uint8_t, 8> first  = {1, 2, 3, 4, 0xFF, 0xFF, 0xFF, 0xFF};
+    const std::array<uint8_t, 8> second = {1, 2, 3, 4, 5, 6, 7, 8};
+
+    EXPECT_TRUE(
+        flash.program(kG4Layout.slotAddress, first.data(), first.size())
+    );
+    EXPECT_EQ(flash.violations(), 0);
+
+    // Re-programming any byte in the same 8-byte ECC line must fail and count.
+    EXPECT_FALSE(
+        flash.program(kG4Layout.slotAddress, second.data(), second.size())
+    );
+    EXPECT_EQ(flash.violations(), 1);
 }

@@ -3,6 +3,7 @@
 
 add_executable(embr_drv_tests
   DriversTest.cpp
+  ../../lite/dwc2/tests/Dwc2Test.cpp
 )
 
 target_link_libraries(embr_drv_tests
@@ -13,6 +14,7 @@ target_link_libraries(embr_drv_tests
     embr::drv_serial_uart
     embr::drv_serial_usb
     embr::drv_st7789
+    embr::lite_dwc2
     GTest::gtest_main
 )
 

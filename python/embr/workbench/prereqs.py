@@ -31,14 +31,22 @@ from embr.workbench.tools import (
     find_cxx_compiler,
     find_doxygen,
     find_emscripten,
+    find_espidf,
     find_flash_tools,
     find_graphviz_dot,
     find_llvm_tool,
+    find_picotool,
+    find_qemu_esp,
     find_renode,
+    find_riscv_toolchain,
     find_windows_sdk_lib,
     install_emsdk_portable,
+    install_espidf_portable,
     install_openocd_portable_windows,
+    install_picotool_portable,
+    install_qemu_esp_portable,
     install_renode_portable,
+    install_riscv_gcc_portable,
     run_cmd_live,
     set_config,
 )
@@ -49,6 +57,10 @@ STANDARD_PREREQ_KEYS: tuple[str, ...] = (
     "cmake",
     "cxx",
     "arm_gcc",
+    "riscv_gcc",
+    "picotool",
+    "esp_idf",
+    "qemu_esp",
     "renode",
     "docs",
     "flash",
@@ -130,6 +142,66 @@ def _check_arm_gcc(_config: WorkbenchConfig, _search_path: str) -> PrereqStatus:
             if (arm_root and not shutil.which("arm-none-eabi-gcc"))
             else ("" if arm_gcc else "Auto-fetched by CMake FetchContent if not installed")
         ),
+    )
+
+
+def _check_riscv_gcc(_config: WorkbenchConfig, search_path: str) -> PrereqStatus:
+    riscv_gcc, riscv_root = find_riscv_toolchain(search_path)
+    return PrereqStatus(
+        "riscv_gcc",
+        "RISC-V GCC Toolchain (RP2350 Hazard3)",
+        "optional",
+        bool(riscv_gcc),
+        path=riscv_gcc or "",
+        version=cmd_version([riscv_gcc, "--version"]) if riscv_gcc else "",
+        note=(
+            f"EMBR_RISCV_TOOLCHAIN_PATH={riscv_root}"
+            if (riscv_root and not shutil.which(Path(riscv_gcc).name if riscv_gcc else ""))
+            else ("" if riscv_gcc else "Installs into .tools/riscv-gcc/ or auto-fetched by CMake")
+        ),
+    )
+
+
+def _check_picotool(_config: WorkbenchConfig, search_path: str) -> PrereqStatus:
+    pt = find_picotool(search_path)
+    return PrereqStatus(
+        "picotool",
+        "Raspberry Pi picotool (RP2350 UF2 & info)",
+        "optional",
+        bool(pt),
+        path=pt or "",
+        version=cmd_version([pt, "version"]) if pt else "",
+        note="" if pt else "Optional (for RP2350 .uf2 inspection & flashing; installs into .tools/picotool/)",
+    )
+
+
+def _check_esp_idf(config: WorkbenchConfig, _search_path: str) -> PrereqStatus:
+    idf_path, _tools_path = find_espidf()
+    idf_py = (idf_path / "tools" / "idf.py") if idf_path else None
+    ver = ""
+    if idf_py and idf_py.is_file():
+        ver = cmd_version([sys.executable, str(idf_py), "--version"])
+    return PrereqStatus(
+        "esp_idf",
+        f"ESP-IDF ({config.espidf_version} for ESP32-P4/S3)",
+        "optional",
+        bool(idf_path),
+        path=str(idf_path) if idf_path else "",
+        version=ver or (str(idf_path) if idf_path else ""),
+        note="" if idf_path else "Optional (installs isolated checkout & tools into .espidf/)",
+    )
+
+
+def _check_qemu_esp(_config: WorkbenchConfig, search_path: str) -> PrereqStatus:
+    qemu = find_qemu_esp(search_path)
+    return PrereqStatus(
+        "qemu_esp",
+        "Espressif QEMU (qemu-system-xtensa ESP32-S3)",
+        "optional",
+        bool(qemu),
+        path=qemu or "",
+        version=cmd_version([qemu, "--version"]) if qemu else "",
+        note="" if qemu else "Optional (Xtensa fallback via ESP-IDF idf_tools.py into .espidf/tools/)",
     )
 
 
@@ -313,6 +385,16 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
         if "renode" in keys:
             install_renode_portable()
 
+    # Cross-platform repo-local tool installers (.tools/, .espidf/)
+    if "riscv_gcc" in keys and not find_riscv_toolchain()[0]:
+        install_riscv_gcc_portable()
+    if "picotool" in keys and not find_picotool():
+        install_picotool_portable()
+    if "esp_idf" in keys and not find_espidf()[0]:
+        install_espidf_portable()
+    if "qemu_esp" in keys and not find_qemu_esp():
+        install_qemu_esp_portable()
+
     elif IS_WINDOWS:
         winget = shutil.which("winget")
         choco = shutil.which("choco")
@@ -373,6 +455,16 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
         if "renode" in keys:
             install_renode_portable()
 
+    # Cross-platform repo-local tool installers (.tools/, .espidf/)
+    if "riscv_gcc" in keys and not find_riscv_toolchain()[0]:
+        install_riscv_gcc_portable()
+    if "picotool" in keys and not find_picotool():
+        install_picotool_portable()
+    if "esp_idf" in keys and not find_espidf()[0]:
+        install_espidf_portable()
+    if "qemu_esp" in keys and not find_qemu_esp():
+        install_qemu_esp_portable()
+
 
 class PrereqRegistry:
     """Ordered set of prerequisites a workbench probes and can install."""
@@ -400,6 +492,10 @@ class PrereqRegistry:
             "cmake": PrereqSpec("cmake", _check_cmake),
             "cxx": PrereqSpec("cxx", _check_cxx),
             "arm_gcc": PrereqSpec("arm_gcc", _check_arm_gcc),
+            "riscv_gcc": PrereqSpec("riscv_gcc", _check_riscv_gcc),
+            "picotool": PrereqSpec("picotool", _check_picotool),
+            "esp_idf": PrereqSpec("esp_idf", _check_esp_idf),
+            "qemu_esp": PrereqSpec("qemu_esp", _check_qemu_esp),
             "renode": PrereqSpec("renode", _make_check_renode(renode_category)),
             "docs": PrereqSpec("docs", _check_docs),
             "flash": PrereqSpec("flash", _check_flash),

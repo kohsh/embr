@@ -13,6 +13,7 @@
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -43,24 +44,25 @@ const embrBootHal_t *
 embrBootPortHal(const embrBootBsp_t *pBsp, embrBootPortDisplayFn_t display);
 
 /**
- * @brief Programs one word inside the app slot; false outside it or on a
- *        flash error.
- * @since boot_port_stm32f4 1.0.0
+ * @brief Programs @p len bytes (a 4-byte multiple) inside the app slot; false
+ *        outside it, unaligned, or on a flash error.
+ * @since boot_port_stm32f4 2.0.0
  */
-bool embrBootPortFlashProgramWord(
+bool embrBootPortFlashProgram(
     const embrBootLayout_t *pLayout,
     uint32_t                address,
-    uint32_t                value
+    const uint8_t          *pData,
+    size_t                  len
 );
 
 /**
  * @brief Starts erasing the slot sector the flash controller numbers
  *        @p sectorNumber; false if it isn't one of the slot's.
- * @since boot_port_stm32f4 1.0.0
+ * @since boot_port_stm32f4 2.0.0
  */
 bool embrBootPortFlashEraseStart(
     const embrBootLayout_t *pLayout,
-    uint8_t                 sectorNumber
+    uint32_t                sectorNumber
 );
 
 #ifdef __cplusplus

@@ -39,6 +39,8 @@ typedef enum embrHalGpioPort
     EMBR_HAL_GPIO_PORT_D,
     EMBR_HAL_GPIO_PORT_E,
     EMBR_HAL_GPIO_PORT_H,
+    /** Flat GPIO numbering (`0..255`) for non-banked controllers. @since hal 2.0.0 */
+    EMBR_HAL_GPIO_PORT_FLAT,
 } embrHalGpioPort_t;
 
 /** @brief Portable GPIO direction / output driver modes. @since hal 1.0.0 */
@@ -70,8 +72,9 @@ typedef enum embrHalGpioSpeed
 } embrHalGpioSpeed_t;
 
 /**
- * @brief Portable alternate-function pin descriptor
- *        (pin index `0..15`, AF index `0..15`).
+ * @brief Portable alternate-function pin descriptor (`pin` is `0..15` on STM32
+ *        ports `A..H`, or direct GPIO number `0..255` when `port ==
+ *        #EMBR_HAL_GPIO_PORT_FLAT`; `alternate` is AF/mux index).
  * @since hal 1.0.0
  */
 typedef struct embrHalGpioAfPin
@@ -124,7 +127,7 @@ typedef struct embrHalGpioObj
 typedef struct embrHalGpioConfig
 {
     embrHalGpioPort_t port;
-    /** Pin number `0..15`. */
+    /** Pin number (`0..15` on ports `A..H`, `0..255` on #EMBR_HAL_GPIO_PORT_FLAT). */
     uint8_t            pin;
     embrHalGpioMode_t  mode;
     embrHalGpioPull_t  pull;

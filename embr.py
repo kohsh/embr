@@ -34,6 +34,7 @@ REPO_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(REPO_ROOT / "python"))
 
 from embr.workbench import (  # noqa: E402
+    BoardPresetSpec,
     PresetSpec,
     PrereqRegistry,
     RecipeBook,
@@ -71,6 +72,17 @@ CONFIG = WorkbenchConfig(
     firmware_presets=("firmware-debug", "firmware-release"),
     default_host_preset="host-debug",
     default_firmware_preset="firmware-debug",
+    boards=(
+        BoardPresetSpec(
+            name="stm32f411ce_blackpill",
+            label="Black Pill STM32F411CE",
+            firmware_debug_preset="firmware-debug",
+            firmware_release_preset="firmware-release",
+            bootloader_board="stm32f411ce_blackpill",
+            required_prereqs=("arm_gcc",),
+        ),
+    ),
+    default_board="stm32f411ce_blackpill",
     format_roots=("src", "reference"),
     lint_roots=("src", "reference"),
     lint_shard_env="EMBR_LINT_SHARD",
@@ -82,18 +94,21 @@ PREREQS = PrereqRegistry().add_standard(
 )
 
 
-def recipe_renode_boot() -> int:
+def recipe_renode_boot(board: str | None = None) -> int:
     """Build reference firmware + host tool, then run Embr Boot's Renode e2e suite."""
-    for preset in ("firmware-release", "host-debug"):
+    board_name = board or CONFIG.default_board
+    spec = CONFIG.find_board(board_name) if board_name else None
+    fw_preset = (spec.firmware_release_preset if spec else None) or "firmware-release"
+    for preset in (fw_preset, CONFIG.default_host_preset):
         rc = build_preset(CONFIG, preset)
         if rc != 0:
             return rc
+    boot_board = spec.bootloader_board if (spec and spec.bootloader_board) else board_name
     print(c_cyan("\nRunning Embr Boot's end-to-end suite in Renode..."), flush=True)
-    return run_cmd_live(
-        [sys.executable, "-B", str(REPO_ROOT / "python/embr/renode/boot_e2e.py")],
-        cwd=REPO_ROOT,
-        env=build_child_env(),
-    )
+    cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/renode/boot_e2e.py")]
+    if boot_board:
+        cmd += ["--board", boot_board]
+    return run_cmd_live(cmd, cwd=REPO_ROOT, env=build_child_env())
 
 
 def recipe_versioning(step: str = "all") -> int:
@@ -132,7 +147,11 @@ def recipe_book() -> RecipeBook:
     book = RecipeBook(CONFIG.prog)
     register_cmake_recipes(book, CONFIG, preset_attr="preset", test_name="test", build_before_test=True)
     register_quality_recipes(book, CONFIG, preset_attr="preset", docs_clean=False, docs_require_dot=False)
-    book.add("renode-boot", "Reference firmware + Embr Boot's e2e suite in Renode", lambda _a: recipe_renode_boot())
+    book.add(
+        "renode-boot",
+        "Reference firmware + Embr Boot's e2e suite in Renode",
+        lambda a: recipe_renode_boot(getattr(a, "board", None)),
+    )
     book.add("since", "Every public symbol's @since, and REQUIRES covering each use", lambda _a: recipe_versioning("since"))
     book.add(
         "versioning",
@@ -201,7 +220,13 @@ def _render_status(hp: str, fp: str, statuses: list[PrereqStatus]) -> list[str]:
     return [tools_line, art_line]
 
 
-def _build_items(hp: str, fp: str, statuses: list[PrereqStatus]) -> list[WorkbenchItem]:
+def _build_items(
+    hp: str,
+    fp: str,
+    statuses: list[PrereqStatus],
+    *,
+    board: str | None = None,
+) -> list[WorkbenchItem]:
     pmap = {s.key: s.found for s in statuses}
     has_llvm = pmap.get("llvm", False)
     has_docs = pmap.get("docs", False)
@@ -233,7 +258,7 @@ def _build_items(hp: str, fp: str, statuses: list[PrereqStatus]) -> list[Workben
             enabled=has_renode,
             missing_tools=[] if has_renode else ["Renode"],
             badge="ready" if has_renode else "missing Renode",
-            on_run=recipe_renode_boot,
+            on_run=lambda b=board: recipe_renode_boot(b),
         ),
         WorkbenchItem(
             key="format-check",
@@ -281,11 +306,16 @@ def _build_items(hp: str, fp: str, statuses: list[PrereqStatus]) -> list[Workben
 
 
 def workbench_app() -> WorkbenchApp:
-    return WorkbenchApp(
+    app: WorkbenchApp
+
+    def build_items(hp: str, fp: str, statuses: list[PrereqStatus]) -> list[WorkbenchItem]:
+        return _build_items(hp, fp, statuses, board=app.active_board)
+
+    app = WorkbenchApp(
         config=CONFIG,
         prereqs=PREREQS,
         recipes=recipe_book(),
-        build_items=_build_items,
+        build_items=build_items,
         render_status=_render_status,
         preset_specs=_preset_specs,
         has_firmware_presets=True,
@@ -294,6 +324,7 @@ def workbench_app() -> WorkbenchApp:
         preset_arg_name="--preset",
         description=__doc__ or "",
     )
+    return app
 
 
 def main(argv: list[str] | None = None) -> int:

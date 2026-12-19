@@ -8,6 +8,7 @@
 #include "SimDevice.h"
 
 /* ==== Library Includes ==================================================== */
+#include <embr/boot/contract/slot_layout.h>
 #include <embr/boot/update/PackageBuilder.h>
 #include <embr/boot/update/Updater.h>
 #include <embr/reference/blackpill/board.h>
@@ -37,16 +38,18 @@ testKey(
 /** @brief A device holding testKey() in slot 0 (key id 0). */
 inline SimDevice::Options
 deviceOptions(
-    uint32_t seed = 1
+    uint32_t                seed    = 1,
+    const embrBootLayout_t *pLayout = nullptr
 )
 {
     SimDevice::Options options;
-    options.seed = seed;
+    options.seed    = seed;
+    options.pLayout = pLayout;
     options.keys.emplace_back(0, testKey().publicKey);
     return options;
 }
 
-/** @brief A model-app package for the Black Pill. */
+/** @brief A model-app package for @p pLayout (default: the Black Pill). */
 inline fu::Package
 makePackage(
     AppKind                              kind,
@@ -54,15 +57,21 @@ makePackage(
     const std::optional<fu::SigningKey> &key      = testKey(),
     size_t                               bodySize = 2048,
     uint8_t                              salt     = 0,
-    uint8_t                              keyId    = 0
+    uint8_t                              keyId    = 0,
+    const embrBootLayout_t              *pLayout  = nullptr
 )
 {
+    const embrBootLayout_t *pResolved =
+        (pLayout != nullptr) ? pLayout : embrRefBoardLayout();
     fu::PackageInfo info;
     info.boardId     = EMBR_REF_BOARD_ID;
-    info.loadAddress = EMBR_REF_APP_LOAD_ADDRESS;
+    info.loadAddress = pResolved->slotAddress + EMBR_BOOT_SLOT_OFF_BODY;
     info.version     = version;
     return fu::PackageBuilder::build(
-        makeAppBody(bodySize, kind, salt), info, key, keyId
+        makeAppBody(
+            bodySize, kind, salt, info.loadAddress, pResolved->ramStart
+        ),
+        info, key, keyId
     );
 }
 

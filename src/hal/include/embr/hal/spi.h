@@ -29,9 +29,9 @@ extern "C"
 /**
  * @brief Opaque byte storage size for one concrete platform SPI + TX DMA
  *        instance.
- * @since hal 1.0.0
+ * @since hal 2.0.0
  */
-#define EMBR_HAL_SPI_STORAGE_SIZE (320U)
+#define EMBR_HAL_SPI_STORAGE_SIZE (384U)
 
 /* ==== Types =============================================================== */
 
@@ -87,6 +87,8 @@ typedef enum embrHalSpiId
     EMBR_HAL_SPI_1 = 0U,
     EMBR_HAL_SPI_2,
     EMBR_HAL_SPI_3,
+    /** SPI0 controller (e.g. RP2350 SPI0). @since hal 2.0.0 */
+    EMBR_HAL_SPI_0,
 } embrHalSpiId_t;
 
 /** @brief Portable SPI clock divider prescaler options. @since hal 1.0.0 */

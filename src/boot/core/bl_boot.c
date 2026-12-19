@@ -23,7 +23,7 @@ bootEnterUpdateMode
     pResult->appStatus = (uint8_t)appStatus;
 }
 
-/** @brief The app's vector table makes sense: stack in RAM, entry in the body. */
+/** @brief The app's vector/entry table makes sense for the target architecture. */
 static bool
 bootVectorsValid
 (
@@ -33,16 +33,49 @@ bootVectorsValid
     embrBootBootResult_t   *pResult
 )
 {
-    uint8_t        vectors[8];
-    const uint32_t body = embrBootBodyAddress(pConfig);
+    const embrBootLayout_t *pLayout = pConfig->pLayout;
+    const uint32_t          body    = embrBootBodyAddress(pConfig);
+
+    if (pLayout->arch == EMBR_BOOT_ARCH_RISCV)
+    {
+        if (bodySize < 4U)
+        {
+            return false;
+        }
+        pResult->stackPointer = 0U;
+        pResult->entry        = body;
+        return true;
+    }
+
+    if (pLayout->arch == EMBR_BOOT_ARCH_XTENSA)
+    {
+        uint8_t hdr[24];
+        if (bodySize < sizeof hdr)
+        {
+            return false;
+        }
+        pHal->flashRead(pHal->pCtx, body, hdr, sizeof hdr);
+        if (hdr[0] != 0xE9U)
+        {
+            return false;
+        }
+        pResult->stackPointer = 0U;
+        pResult->entry        = body;
+        return true;
+    }
+
+    uint8_t vectors[8];
+    if (bodySize < sizeof vectors)
+    {
+        return false;
+    }
     pHal->flashRead(pHal->pCtx, body, vectors, sizeof vectors);
     const uint32_t sp           = embrBootImageReadU32(&vectors[0]);
     const uint32_t entry        = embrBootImageReadU32(&vectors[4]);
     const uint32_t entryAddress = entry & ~1UL;
 
-    if ((bodySize < sizeof vectors) || (sp <= pConfig->pLayout->ramStart) ||
-        (sp > pConfig->pLayout->mailboxAddress) || ((sp & 7U) != 0U) ||
-        ((entry & 1U) == 0U) || (entryAddress < body) ||
+    if ((sp <= pLayout->ramStart) || (sp > pLayout->mailboxAddress) ||
+        ((sp & 7U) != 0U) || ((entry & 1U) == 0U) || (entryAddress < body) ||
         (entryAddress >= (body + bodySize)))
     {
         return false;
@@ -50,6 +83,33 @@ bootVectorsValid
     pResult->stackPointer = sp;
     pResult->entry        = entry;
     return true;
+}
+
+static bool
+bootSolidifyMagic
+(
+    const embrBootHal_t    *pHal,
+    const embrBootConfig_t *pConfig
+)
+{
+    const embrBootLayout_t *pLayout = pConfig->pLayout;
+    if (pLayout->bStrictEcc)
+    {
+        return true;
+    }
+    const uint16_t granule = (pLayout->programGranuleBytes != 0U)
+                                 ? pLayout->programGranuleBytes
+                                 : 4U;
+    uint8_t        buf[256];
+    pHal->flashRead(pHal->pCtx, pLayout->slotAddress, buf, granule);
+    embrBootImageWriteU32(buf, EMBR_BOOT_IMAGE_MAGIC);
+    if (!pHal->flashProgram(pHal->pCtx, pLayout->slotAddress, buf, granule))
+    {
+        return false;
+    }
+    uint8_t check[4];
+    pHal->flashRead(pHal->pCtx, pLayout->slotAddress, check, sizeof check);
+    return embrBootImageReadU32(check) == EMBR_BOOT_IMAGE_MAGIC;
 }
 
 /* ==== Public Function Implementations ===================================== */
@@ -188,10 +248,11 @@ embrBootBoot
     }
     else if (pResult->bAppConfirmed)
     {
-        if (slot.confirmed == EMBR_BOOT_SLOT_WORD_TORN)
+        if (!pConfig->pLayout->bStrictEcc &&
+            (slot.confirmed == EMBR_BOOT_SLOT_WORD_TORN))
         {
-            (void)embrBootSlotProgramWord(
-                pHal, pConfig, EMBR_BOOT_SLOT_OFF_CONFIRMED,
+            (void)embrBootSlotProgramState(
+                pHal, pConfig, EMBR_BOOT_STATE_IDX_CONFIRMED,
                 EMBR_BOOT_SLOT_SET_CONFIRMED
             );
         }
@@ -216,15 +277,14 @@ embrBootBoot
     }
     else
     {
-        /* Solidify the magic (a cut FINISH may have left it weak), then burn
-         * the next trial before running the app. */
+        /* Solidify the magic (on non-ECC flash), then burn the next trial
+         * before running the app. */
         const bool bProgrammed =
-            (embrBootSlotProgramWord(
-                 pHal, pConfig, EMBR_BOOT_IMAGE_OFF_MAGIC, EMBR_BOOT_IMAGE_MAGIC
-             ) &&
-             embrBootSlotProgramWord(
+            (bootSolidifyMagic(pHal, pConfig) &&
+             embrBootSlotProgramState(
                  pHal, pConfig,
-                 EMBR_BOOT_SLOT_OFF_TRIAL0 + (4U * slot.trialsUsed),
+                 (embrBootStateIndex_t)(EMBR_BOOT_STATE_IDX_TRIAL0 +
+                                        slot.trialsUsed),
                  EMBR_BOOT_SLOT_SET_TRIAL + slot.trialsUsed
              )) != 0;
         if (bProgrammed)

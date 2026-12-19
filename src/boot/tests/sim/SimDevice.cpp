@@ -8,9 +8,9 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/boot/contract/slot_layout.h>
+#include <embr/boot/core/bl_slot.h>
 #include <embr/boot/image/crc32.h>
 #include <embr/boot/image/image_header.h>
-#include <embr/reference/blackpill/board.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <algorithm>
@@ -49,14 +49,26 @@ putU32
         bytes[offset + i] = static_cast<uint8_t>(value >> (8U * i));
     }
 }
+
+const embrBootLayout_t *
+resolveLayout
+(
+    const SimDevice::Options &options
+)
+{
+    return (options.pLayout != nullptr) ? options.pLayout
+                                        : embrRefBoardLayout();
+}
 } // namespace
 
 std::vector<uint8_t>
 makeAppBody
 (
-    size_t  size,
-    AppKind kind,
-    uint8_t salt
+    size_t   size,
+    AppKind  kind,
+    uint8_t  salt,
+    uint32_t loadAddress,
+    uint32_t ramStart
 )
 {
     std::vector<uint8_t> body(std::max<size_t>(size, 0x200) & ~size_t{3});
@@ -64,10 +76,8 @@ makeAppBody
     {
         body[i] = static_cast<uint8_t>(((i * 29U) + salt) ^ (i >> 9U));
     }
-    putU32(body, 0x00, EMBR_REF_RAM_START + 0x18000U); // initial SP
-    putU32(
-        body, 0x04, EMBR_REF_APP_LOAD_ADDRESS + 0x101U
-    ); // reset handler (Thumb)
+    putU32(body, 0x00, ramStart + 0x18000U);  // initial SP
+    putU32(body, 0x04, loadAddress + 0x101U); // reset handler (Thumb)
     putU32(body, kTagOffset, static_cast<uint32_t>(kind));
     return body;
 }
@@ -78,23 +88,23 @@ SimDevice::SimDevice
 (
     Options options
 )
-: m_options(std::move(options)), m_flash(*embrRefBoardLayout(), m_options.seed),
-  m_rng(m_options.seed + 7U)
+: m_options(std::move(options)),
+  m_flash(*resolveLayout(m_options), m_options.seed), m_rng(m_options.seed + 7U)
 {
-    m_hal.pCtx             = this;
-    m_hal.flashRead        = &SimDevice::halRead;
-    m_hal.flashProgramWord = &SimDevice::halProgram;
-    m_hal.flashEraseStart  = &SimDevice::halEraseStart;
-    m_hal.flashErasePoll   = &SimDevice::halErasePoll;
-    m_hal.flashCrc         = &SimDevice::halCrc;
-    m_hal.nowMs            = &SimDevice::halNow;
-    m_hal.watchdogKick     = &SimDevice::halKick;
-    m_hal.buttonDown       = &SimDevice::halButton;
-    m_hal.transportWrite   = &SimDevice::halWrite;
-    m_hal.display          = &SimDevice::halDisplay;
-    m_hal.optionBytes      = &SimDevice::halOptionBytes;
+    m_hal.pCtx            = this;
+    m_hal.flashRead       = &SimDevice::halRead;
+    m_hal.flashProgram    = &SimDevice::halProgram;
+    m_hal.flashEraseStart = &SimDevice::halEraseStart;
+    m_hal.flashErasePoll  = &SimDevice::halErasePoll;
+    m_hal.flashCrc        = &SimDevice::halCrc;
+    m_hal.nowMs           = &SimDevice::halNow;
+    m_hal.watchdogKick    = &SimDevice::halKick;
+    m_hal.buttonDown      = &SimDevice::halButton;
+    m_hal.transportWrite  = &SimDevice::halWrite;
+    m_hal.display         = &SimDevice::halDisplay;
+    m_hal.optionBytes     = &SimDevice::halOptionBytes;
 
-    embrBootConfigDefaults(&m_config, embrRefBoardLayout());
+    embrBootConfigDefaults(&m_config, resolveLayout(m_options));
     m_config.boardId           = EMBR_REF_BOARD_ID;
     m_config.bootloaderVersion = 0x01000000U;
     m_config.bRequireBor       = m_options.bRequireBor;
@@ -124,13 +134,13 @@ SimDevice::install
 )
 {
     m_flash.poke(
-        EMBR_REF_SLOT_ADDRESS,
+        m_config.pLayout->slotAddress,
         std::vector<uint8_t>(
             package.begin(), package.begin() + EMBR_BOOT_IMAGE_HEADER_SIZE
         )
     );
     m_flash.poke(
-        EMBR_REF_SLOT_ADDRESS + EMBR_BOOT_SLOT_OFF_BODY,
+        embrBootBodyAddress(&m_config),
         std::vector<uint8_t>(
             package.begin() + EMBR_BOOT_IMAGE_HEADER_SIZE, package.end()
         )
@@ -140,7 +150,8 @@ SimDevice::install
         std::vector<uint8_t> word(4);
         putU32(word, 0, EMBR_BOOT_SLOT_SET_CONFIRMED);
         m_flash.poke(
-            EMBR_REF_SLOT_ADDRESS + EMBR_BOOT_SLOT_OFF_CONFIRMED, word
+            embrBootSlotStateAddress(&m_config, EMBR_BOOT_STATE_IDX_CONFIRMED),
+            word
         );
     }
 }
@@ -198,10 +209,10 @@ void
 SimDevice::startApp()
 {
     uint8_t header[EMBR_BOOT_IMAGE_HEADER_SIZE];
-    m_flash.read(EMBR_REF_SLOT_ADDRESS, header, sizeof header);
+    m_flash.read(m_config.pLayout->slotAddress, header, sizeof header);
     m_appVersion = embrBootImageReadU32(&header[EMBR_BOOT_IMAGE_OFF_VERSION]);
     uint8_t tag[4];
-    m_flash.read(EMBR_REF_APP_LOAD_ADDRESS + kTagOffset, tag, sizeof tag);
+    m_flash.read(embrBootBodyAddress(&m_config) + kTagOffset, tag, sizeof tag);
     m_app        = static_cast<AppKind>(embrBootImageReadU32(tag));
     m_appStartMs = m_now;
     ++m_appStarts;
@@ -254,89 +265,93 @@ SimDevice::hostWrite
 }
 
 void
+SimDevice::tickBootloader()
+{
+    if (m_session.state == EMBR_BOOT_STATE_CONSENT &&
+        m_options.consentPressAfterMs)
+    {
+        if (!m_consentSeenMs)
+        {
+            m_consentSeenMs = m_now;
+        }
+        const uint32_t waited = m_now - *m_consentSeenMs;
+        m_bButton = waited >= *m_options.consentPressAfterMs &&
+                    waited < *m_options.consentPressAfterMs + kConsentPressMs;
+    }
+    else if (m_consentSeenMs)
+    {
+        m_consentSeenMs.reset();
+        m_bButton = false;
+    }
+    const auto action = embrBootSessionPoll(&m_session);
+    afterCore();
+    if (m_mode == Mode::Bootloader && action == EMBR_BOOT_SESSION_RESET)
+    {
+        reset(EMBR_BOOT_RESET_SOFTWARE);
+    }
+}
+
+void
+SimDevice::tickApp()
+{
+    const uint32_t ran   = m_now - m_appStartMs;
+    const bool bConfirms = m_app == AppKind::Good || m_app == AppKind::NoUsb ||
+                           m_app == AppKind::LateCrash;
+    const uint32_t confirmAt =
+        m_app == AppKind::LateCrash ? kCrashAfterMs / 2U : kConfirmAfterMs;
+    if (bConfirms && ran == confirmAt)
+    {
+        const uint32_t confirmedAddr =
+            embrBootSlotStateAddress(&m_config, EMBR_BOOT_STATE_IDX_CONFIRMED);
+        uint8_t word[4];
+        m_flash.read(confirmedAddr, word, 4);
+        const uint32_t existing = embrBootImageReadU32(word);
+        const bool     bNeedsProgram =
+            m_config.pLayout->bStrictEcc
+                ? (existing == EMBR_BOOT_SLOT_WORD_ERASED)
+                : (existing != EMBR_BOOT_SLOT_SET_CONFIRMED);
+        if (bNeedsProgram)
+        {
+            const uint16_t granule =
+                (m_config.pLayout->programGranuleBytes != 0U)
+                    ? m_config.pLayout->programGranuleBytes
+                    : 4U;
+            std::vector<uint8_t> buf(granule, 0xFFU);
+            putU32(buf, 0U, EMBR_BOOT_SLOT_SET_CONFIRMED);
+            (void)m_flash.program(confirmedAddr, buf.data(), buf.size());
+        }
+        if (m_app != AppKind::LateCrash)
+        {
+            m_mailbox.crashCount = 0;
+        }
+        m_mailbox.requests &= ~EMBR_BOOT_MAILBOX_REQ_FIRST_BOOT_AFTER_UPDATE;
+        embrBootMailboxSeal(&m_mailbox);
+        afterCore();
+    }
+    if ((m_app == AppKind::Crash || m_app == AppKind::LateCrash) &&
+        ran >= kCrashAfterMs)
+    {
+        m_mailbox.faultRecorded = 1;
+        m_mailbox.lastFault     = 0x0BADC0DEU;
+        embrBootMailboxSeal(&m_mailbox);
+        reset(EMBR_BOOT_RESET_SOFTWARE);
+    }
+    else if (!bConfirms && m_app != AppKind::Crash && ran >= kHangWatchdogMs)
+    {
+        // HANG, or an unknown tag: it doesn't feed the watchdog.
+        reset(EMBR_BOOT_RESET_WATCHDOG);
+    }
+}
+
+void
 SimDevice::tick()
 {
     ++m_now;
     switch (m_mode)
     {
         case Mode::Off: return;
-
-        case Mode::Bootloader:
-        {
-            if (m_session.state == EMBR_BOOT_STATE_CONSENT &&
-                m_options.consentPressAfterMs)
-            {
-                if (!m_consentSeenMs)
-                {
-                    m_consentSeenMs = m_now;
-                }
-                const uint32_t waited = m_now - *m_consentSeenMs;
-                m_bButton =
-                    waited >= *m_options.consentPressAfterMs &&
-                    waited < *m_options.consentPressAfterMs + kConsentPressMs;
-            }
-            else if (m_consentSeenMs)
-            {
-                m_consentSeenMs.reset();
-                m_bButton = false;
-            }
-            const auto action = embrBootSessionPoll(&m_session);
-            afterCore();
-            if (m_mode == Mode::Bootloader && action == EMBR_BOOT_SESSION_RESET)
-            {
-                reset(EMBR_BOOT_RESET_SOFTWARE);
-            }
-            return;
-        }
-
-        case Mode::App:
-        {
-            const uint32_t ran       = m_now - m_appStartMs;
-            const bool     bConfirms = m_app == AppKind::Good ||
-                                       m_app == AppKind::NoUsb ||
-                                       m_app == AppKind::LateCrash;
-            const uint32_t confirmAt = m_app == AppKind::LateCrash
-                                           ? kCrashAfterMs / 2U
-                                           : kConfirmAfterMs;
-            if (bConfirms && ran == confirmAt)
-            {
-                uint8_t word[4];
-                m_flash.read(
-                    EMBR_REF_SLOT_ADDRESS + EMBR_BOOT_SLOT_OFF_CONFIRMED, word,
-                    4
-                );
-                if (embrBootImageReadU32(word) != EMBR_BOOT_SLOT_SET_CONFIRMED)
-                {
-                    (void)m_flash.programWord(
-                        EMBR_REF_SLOT_ADDRESS + EMBR_BOOT_SLOT_OFF_CONFIRMED,
-                        EMBR_BOOT_SLOT_SET_CONFIRMED
-                    );
-                }
-                if (m_app != AppKind::LateCrash)
-                {
-                    m_mailbox.crashCount = 0;
-                }
-                m_mailbox.requests &=
-                    ~EMBR_BOOT_MAILBOX_REQ_FIRST_BOOT_AFTER_UPDATE;
-                embrBootMailboxSeal(&m_mailbox);
-                afterCore();
-            }
-            if ((m_app == AppKind::Crash || m_app == AppKind::LateCrash) &&
-                ran >= kCrashAfterMs)
-            {
-                m_mailbox.faultRecorded = 1;
-                m_mailbox.lastFault     = 0x0BADC0DEU;
-                embrBootMailboxSeal(&m_mailbox);
-                reset(EMBR_BOOT_RESET_SOFTWARE);
-            }
-            else if (!bConfirms && m_app != AppKind::Crash &&
-                     ran >= kHangWatchdogMs)
-            {
-                // HANG, or an unknown tag: it doesn't feed the watchdog.
-                reset(EMBR_BOOT_RESET_WATCHDOG);
-            }
-            return;
-        }
+        case Mode::Bootloader: tickBootloader(); return;
+        case Mode::App: tickApp(); return;
     }
 }
 
@@ -369,22 +384,23 @@ SimDevice::halRead
 bool
 SimDevice::halProgram
 (
-    void    *pCtx,
-    uint32_t address,
-    uint32_t value
+    void          *pCtx,
+    uint32_t       address,
+    const uint8_t *pData,
+    size_t         len
 )
 {
-    return self(pCtx).m_flash.programWord(address, value);
+    return self(pCtx).m_flash.program(address, pData, len);
 }
 
 bool
 SimDevice::halEraseStart
 (
-    void   *pCtx,
-    uint8_t sectorIndex
+    void    *pCtx,
+    uint32_t eraseUnitIndex
 )
 {
-    return self(pCtx).m_flash.eraseStart(sectorIndex);
+    return self(pCtx).m_flash.eraseStart(eraseUnitIndex);
 }
 
 embrBootEraseState_t

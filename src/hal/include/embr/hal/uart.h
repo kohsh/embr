@@ -91,6 +91,8 @@ typedef enum embrHalUartId
     EMBR_HAL_UART_1 = 0U,
     EMBR_HAL_UART_2,
     EMBR_HAL_UART_6,
+    /** UART0 controller (e.g. RP2350 / ESP-IDF UART0). @since hal 2.0.0 */
+    EMBR_HAL_UART_0,
 } embrHalUartId_t;
 
 /**

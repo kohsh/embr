@@ -2,6 +2,7 @@
 
 PROJECT_NAME           = "Embr"
 PROJECT_BRIEF          = "Embedded reuse: firmware modules and their host tooling"
+PROJECT_LOGO           = docs/logo.svg
 OUTPUT_DIRECTORY       = build/docs
 CREATE_SUBDIRS         = NO
 ALLOW_UNICODE_NAMES    = YES

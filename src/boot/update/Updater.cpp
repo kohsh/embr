@@ -284,7 +284,8 @@ runOnce
     if (!finished.ok())
     {
         bRestart =
-            bMayRestart && finished.status == EMBR_BOOT_ERR_HASH_MISMATCH;
+            bMayRestart && (finished.status == EMBR_BOOT_ERR_HASH_MISMATCH ||
+                            finished.status == EMBR_BOOT_ERR_NOT_ERASED);
         return fail(
             errorForStatus(finished.status, UpdateError::VerifyFailed),
             finished.status, "FINISH failed"

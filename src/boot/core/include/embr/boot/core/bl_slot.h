@@ -65,25 +65,36 @@ void embrBootSlotRead(
 );
 
 /**
- * @brief Reads one state word at slot offset @p offset.
- * @since boot_core 1.0.0
+ * @brief Returns the flash address of state word @p stateIdx for @p pConfig's
+ *        layout.
+ * @since boot_core 2.0.0
  */
-uint32_t embrBootSlotReadWord(
-    const embrBootHal_t    *pHal,
+uint32_t embrBootSlotStateAddress(
     const embrBootConfig_t *pConfig,
-    uint32_t                offset
+    embrBootStateIndex_t    stateIdx
 );
 
 /**
- * @brief Programs @p value at slot offset @p offset and reads it back. Also
- *        used to solidify a word that already reads its value.
- * @return False on a flash error or a read-back mismatch.
- * @since boot_core 1.0.0
+ * @brief Reads state word @p stateIdx from the layout's state area.
+ * @since boot_core 2.0.0
  */
-bool embrBootSlotProgramWord(
+uint32_t embrBootSlotReadState(
     const embrBootHal_t    *pHal,
     const embrBootConfig_t *pConfig,
-    uint32_t                offset,
+    embrBootStateIndex_t    stateIdx
+);
+
+/**
+ * @brief Programs @p value to state word @p stateIdx (padded to
+ *        `programGranuleBytes` with `0xFF`) and reads it back. On non-ECC flash,
+ *        re-programming a word that already reads @p value solidifies weak bits.
+ * @return False on a flash error or a read-back mismatch.
+ * @since boot_core 2.0.0
+ */
+bool embrBootSlotProgramState(
+    const embrBootHal_t    *pHal,
+    const embrBootConfig_t *pConfig,
+    embrBootStateIndex_t    stateIdx,
     uint32_t                value
 );
 

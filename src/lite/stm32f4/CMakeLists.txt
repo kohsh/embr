@@ -49,6 +49,8 @@ target_link_libraries(embr_lite_stm32f4
   PUBLIC
     CMSIS::STM32::F4
     STM32::${EMBR_STM32_DEVICE}
+  PRIVATE
+    embr::lite_dwc2
 )
 
 # ==== Compile Features & Options ==============================================

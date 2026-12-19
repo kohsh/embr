@@ -5,6 +5,7 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include <embr/hal/stm32f4/clock.h>
 #include <embr/hal/system.h>
 
 /* ==== System Includes ===================================================== */
@@ -54,20 +55,49 @@ embrHalSystemClockInit
         return false;
     }
 
+    static const embrHalStm32ClockConfig_t kDefaultHsiClock = {
+        .pllM            = 16U,
+        .pllN            = 192U,
+        .pllP            = 2U,
+        .pllQ            = 4U,
+        .pllR            = 0U,
+        .ahbDiv          = 1U,
+        .apb1Div         = 2U,
+        .apb2Div         = 1U,
+        .flashWaitStates = 3U,
+        .voltageScale    = 1U,
+        .bUseHsi48Usb    = false,
+    };
+
+    const bool                       bUseHse = (pCfg->pBackendConfig != NULL);
+    const embrHalStm32ClockConfig_t *pStm32 =
+        bUseHse ? (const embrHalStm32ClockConfig_t *)pCfg->pBackendConfig
+                : &kDefaultHsiClock;
+
     RCC_OscInitTypeDef rccOscInit = {0};
     RCC_ClkInitTypeDef rccClkInit = {0};
 
     __HAL_RCC_PWR_CLK_ENABLE();
-    __HAL_PWR_VOLTAGESCALING_CONFIG(s_mapVoltageScale(pCfg->voltageScale));
+    __HAL_PWR_VOLTAGESCALING_CONFIG(s_mapVoltageScale(pStm32->voltageScale));
 
-    rccOscInit.OscillatorType = RCC_OSCILLATORTYPE_HSE;
-    rccOscInit.HSEState       = RCC_HSE_ON;
-    rccOscInit.PLL.PLLState   = RCC_PLL_ON;
-    rccOscInit.PLL.PLLSource  = RCC_PLLSOURCE_HSE;
-    rccOscInit.PLL.PLLM       = pCfg->pllM;
-    rccOscInit.PLL.PLLN       = pCfg->pllN;
-    rccOscInit.PLL.PLLP       = s_mapPllP(pCfg->pllP);
-    rccOscInit.PLL.PLLQ       = pCfg->pllQ;
+    if (bUseHse)
+    {
+        rccOscInit.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+        rccOscInit.HSEState       = RCC_HSE_ON;
+        rccOscInit.PLL.PLLSource  = RCC_PLLSOURCE_HSE;
+    }
+    else
+    {
+        rccOscInit.OscillatorType      = RCC_OSCILLATORTYPE_HSI;
+        rccOscInit.HSIState            = RCC_HSI_ON;
+        rccOscInit.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+        rccOscInit.PLL.PLLSource       = RCC_PLLSOURCE_HSI;
+    }
+    rccOscInit.PLL.PLLState = RCC_PLL_ON;
+    rccOscInit.PLL.PLLM     = pStm32->pllM;
+    rccOscInit.PLL.PLLN     = pStm32->pllN;
+    rccOscInit.PLL.PLLP     = s_mapPllP(pStm32->pllP);
+    rccOscInit.PLL.PLLQ     = pStm32->pllQ;
     if (HAL_RCC_OscConfig(&rccOscInit) != HAL_OK)
     {
         return false;
@@ -76,11 +106,11 @@ embrHalSystemClockInit
     rccClkInit.ClockType      = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK |
                                 RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
     rccClkInit.SYSCLKSource   = RCC_SYSCLKSOURCE_PLLCLK;
-    rccClkInit.AHBCLKDivider  = s_mapAhbDiv(pCfg->ahbDiv);
-    rccClkInit.APB1CLKDivider = s_mapApbDiv(pCfg->apb1Div);
-    rccClkInit.APB2CLKDivider = s_mapApbDiv(pCfg->apb2Div);
+    rccClkInit.AHBCLKDivider  = s_mapAhbDiv(pStm32->ahbDiv);
+    rccClkInit.APB1CLKDivider = s_mapApbDiv(pStm32->apb1Div);
+    rccClkInit.APB2CLKDivider = s_mapApbDiv(pStm32->apb2Div);
     if (HAL_RCC_ClockConfig(
-            &rccClkInit, s_mapFlashLatency(pCfg->flashWaitStates)
+            &rccClkInit, s_mapFlashLatency(pStm32->flashWaitStates)
         ) != HAL_OK)
     {
         return false;

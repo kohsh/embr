@@ -3,6 +3,6 @@
 embr_module(drv_serial_uart
   VERSION 1.0.0
   REQUIRES
-    hal 1.0
+    hal 2.0
     os 1.0
 )

@@ -16,6 +16,7 @@ if str(PYTHON_ROOT) not in sys.path:
     sys.path.insert(0, str(PYTHON_ROOT))
 
 from embr.workbench import (  # noqa: E402
+    BoardPresetSpec,
     PrereqRegistry,
     PrereqSpec,
     RecipeBook,
@@ -26,7 +27,17 @@ from embr.workbench import (  # noqa: E402
 )
 from embr.workbench.packs.cmake import resolve_build_bundle  # noqa: E402
 from embr.workbench.packs.quality import collect_c_cpp_files  # noqa: E402
-from embr.workbench.tools import PrereqStatus, current_config, set_config  # noqa: E402
+from embr.workbench.tools import (  # noqa: E402
+    IS_WINDOWS,
+    PrereqStatus,
+    build_child_env,
+    current_config,
+    find_espidf,
+    find_picotool,
+    find_qemu_esp,
+    find_riscv_toolchain,
+    set_config,
+)
 
 
 class WorkbenchConfigTest(unittest.TestCase):
@@ -44,7 +55,35 @@ class WorkbenchConfigTest(unittest.TestCase):
             self.assertEqual(cfg.renode_portable_dir, root / ".renode-portable")
             self.assertEqual(cfg.openocd_portable_dir, root / ".openocd-portable")
             self.assertEqual(cfg.emsdk_portable_dir, root / ".emsdk")
+            self.assertEqual(cfg.tools_dir, root / ".tools")
+            self.assertEqual(cfg.riscv_gcc_portable_dir, root / ".tools" / "riscv-gcc")
+            self.assertEqual(cfg.picotool_portable_dir, root / ".tools" / "picotool")
+            self.assertEqual(cfg.espidf_portable_dir, root / ".espidf")
             self.assertEqual(cfg.docs_index_html, root / "build" / "docs" / "html" / "index.html")
+
+    def test_board_preset_lookup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            b1 = BoardPresetSpec(
+                name="f411",
+                label="Black Pill F411",
+                firmware_debug_preset="firmware-debug",
+                firmware_release_preset="firmware-release",
+            )
+            b2 = BoardPresetSpec(
+                name="g474",
+                label="WeAct G474",
+                firmware_debug_preset="firmware-g474-debug",
+                firmware_release_preset="firmware-g474-release",
+                required_prereqs=("arm_gcc",),
+            )
+            cfg = WorkbenchConfig(
+                repo_root=Path(tmp),
+                boards=(b1, b2),
+                default_board="f411",
+            )
+            self.assertEqual(cfg.find_board("f411"), b1)
+            self.assertEqual(cfg.find_board("g474"), b2)
+            self.assertIsNone(cfg.find_board("unknown"))
 
 
 class RecipeBookAndGateTest(unittest.TestCase):
@@ -119,6 +158,63 @@ class PrereqRegistryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             PrereqRegistry().add_standard(["not_a_real_tool"])
 
+    def test_multi_mcu_standard_prereqs_probe_repo_local_dirs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            cfg = WorkbenchConfig(repo_root=root, title="Multi", prog="python3 multi.py")
+            set_config(cfg)
+
+            # Create synthetic repo-local tools under .tools/ and .espidf/
+            exe_sfx = ".exe" if IS_WINDOWS else ""
+            riscv_gcc = root / ".tools" / "riscv-gcc" / "bin" / f"riscv-none-elf-gcc{exe_sfx}"
+            riscv_gcc.parent.mkdir(parents=True)
+            riscv_gcc.write_text("", encoding="utf-8")
+
+            picotool = root / ".tools" / "picotool" / f"picotool{exe_sfx}"
+            picotool.parent.mkdir(parents=True)
+            picotool.write_text("", encoding="utf-8")
+
+            idf_py = root / ".espidf" / "esp-idf" / "tools" / "idf.py"
+            idf_py.parent.mkdir(parents=True)
+            idf_py.write_text("", encoding="utf-8")
+            (root / ".espidf" / "tools").mkdir(parents=True)
+
+            qemu = (
+                root
+                / ".espidf"
+                / "tools"
+                / "tools"
+                / "qemu-xtensa"
+                / "esp_develop_9.0.0"
+                / "qemu"
+                / "bin"
+                / f"qemu-system-xtensa{exe_sfx}"
+            )
+            qemu.parent.mkdir(parents=True)
+            qemu.write_text("", encoding="utf-8")
+
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("EMBR_RISCV_TOOLCHAIN_PATH", None)
+                os.environ.pop("IDF_PATH", None)
+                os.environ.pop("IDF_TOOLS_PATH", None)
+
+                self.assertEqual(find_riscv_toolchain("")[0], str(riscv_gcc))
+                self.assertEqual(find_picotool(""), str(picotool))
+                self.assertEqual(find_espidf(), (root / ".espidf" / "esp-idf", root / ".espidf" / "tools"))
+                self.assertEqual(find_qemu_esp(""), str(qemu))
+
+                child_env = build_child_env()
+                self.assertEqual(child_env.get("IDF_PATH"), str(root / ".espidf" / "esp-idf"))
+                self.assertEqual(child_env.get("IDF_TOOLS_PATH"), str(root / ".espidf" / "tools"))
+                self.assertIn(str(riscv_gcc.parent), child_env.get("PATH", ""))
+
+                reg = PrereqRegistry().add_standard(("riscv_gcc", "picotool", "esp_idf", "qemu_esp"))
+                with mock.patch("embr.workbench.prereqs.cmd_version", return_value="1.0.0"):
+                    statuses = {s.key: s for s in reg.check_all(cfg)}
+                for key in ("riscv_gcc", "picotool", "esp_idf", "qemu_esp"):
+                    self.assertTrue(statuses[key].found, f"expected {key} to be found")
+                    self.assertEqual(statuses[key].category, "optional")
+
 
 class PacksTest(unittest.TestCase):
     def test_resolve_build_bundle(self) -> None:
@@ -147,6 +243,18 @@ class PacksTest(unittest.TestCase):
         self.assertEqual(
             resolve_build_bundle("host-release, web", host_presets=host, firmware_presets=fw),
             ["host-release", "web"],
+        )
+        boards = (
+            BoardPresetSpec("b1", "B1", "fw-b1-debug", "fw-b1-release"),
+            BoardPresetSpec("b2", "B2", "fw-b2-debug", "fw-b2-release"),
+        )
+        self.assertEqual(
+            resolve_build_bundle("firmware-all", host_presets=host, firmware_presets=fw, boards=boards),
+            ["fw-b1-debug", "fw-b1-release", "fw-b2-debug", "fw-b2-release"],
+        )
+        self.assertEqual(
+            resolve_build_bundle("firmware-all", host_presets=host, firmware_presets=fw),
+            ["firmware-debug", "firmware-release"],
         )
 
     def test_collect_c_cpp_files_honors_ignore(self) -> None:
@@ -231,6 +339,56 @@ class WorkbenchAppTest(unittest.TestCase):
             _, refreshed = app.execute_item(item, "host-debug", "firmware-debug", [])
             self.assertTrue(refreshed)
             self.assertEqual(ran, [True])
+
+    def test_board_cli_selection_and_interactive_switch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            boards = (
+                BoardPresetSpec("f411", "Black Pill F411", "fw-f411-debug", "fw-f411-release"),
+                BoardPresetSpec("g474", "WeAct G474", "fw-g474-debug", "fw-g474-release"),
+            )
+            cfg = WorkbenchConfig(
+                repo_root=Path(tmp),
+                title="MultiBoard",
+                prog="python3 multiboard.py",
+                firmware_presets=("fw-f411-debug", "fw-f411-release", "fw-g474-debug", "fw-g474-release"),
+                default_firmware_preset="fw-f411-debug",
+                boards=boards,
+                default_board="f411",
+            )
+            reg = PrereqRegistry()
+            seen: list[tuple[str, str]] = []
+            book = RecipeBook(cfg.prog)
+            book.add("show", "Show active board", lambda a: (seen.append((a.board, a.firmware_preset)), 0)[1])
+            app = WorkbenchApp(
+                config=cfg,
+                prereqs=reg,
+                recipes=book,
+                build_items=lambda _hp, _fp, _st: [
+                    WorkbenchItem(key="show", section="MAIN", label="Show", description="Desc")
+                ],
+                startup_prereq_check=False,
+            )
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(app.main(["--board", "g474", "--run", "show", "--no-color"]), 0)
+            self.assertEqual(seen, [("g474", "fw-g474-debug")])
+            self.assertEqual(app.active_board, "g474")
+
+            # Verify --build firmware-all invokes configure_and_build_preset for every board preset
+            built: list[str] = []
+            with mock.patch("embr.workbench.app.configure_and_build_preset", side_effect=lambda p: (built.append(p), True)[1]):
+                self.assertEqual(app.main(["--build", "firmware-all", "--no-color"]), 0)
+            self.assertEqual(built, ["fw-f411-debug", "fw-f411-release", "fw-g474-debug", "fw-g474-release"])
+
+            # Verify plain-mode 'm' hotkey switches board and updates header bar
+            app.active_board = "f411"
+            plain_out = io.StringIO()
+            with mock.patch("builtins.input", side_effect=["m", "2", "0"]), redirect_stdout(plain_out):
+                self.assertEqual(app.main(["--menu", "--plain", "--no-color"]), 0)
+            rendered = plain_out.getvalue()
+            self.assertIn("[host-debug | fw-f411-debug | f411]", rendered)
+            self.assertIn("[host-debug | fw-g474-debug | g474]", rendered)
 
 
 if __name__ == "__main__":

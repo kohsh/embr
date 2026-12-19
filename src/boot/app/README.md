@@ -18,8 +18,9 @@ An app that isn't managed (linked from the start of flash, say) can make the
 same calls: they don't touch the slot or the mailbox, and the watchdog isn't
 fed (nothing started it). So one app's sources build both ways.
 
-The platform comes as an `embrBootAppPort_t`: flash word programming,
-the watchdog, reset and the vector table's address.
+The platform comes as an `embrBootAppPort_t`: granule-sized flash
+programming (`pfnProgram`), optional flash read (`pfnRead`), the watchdog,
+reset, the vector table's address, and an optional confirm hook (`pfnOnConfirm`).
 [Embr Boot App Port: STM32F4](stm32f4/README.md) is the STM32F4 one; the
 host tests (A-* in [Embr Boot Tests](../tests/README.md)) use a fake.
 

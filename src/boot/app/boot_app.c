@@ -12,6 +12,7 @@
 /* ==== Standard Library Includes =========================================== */
 
 #include <stddef.h>
+#include <string.h>
 
 /* ==== Private Function Implementations ==================================== */
 
@@ -24,15 +25,100 @@ appMailbox
     return pApp->cfg.pMailbox;
 }
 
-static uint32_t
-appSlotWord
+static uintptr_t
+appStateBase
 (
-    const embrBootApp_t *pApp,
-    uint32_t             offset
+    const embrBootApp_t *pApp
 )
 {
-    const uint8_t *pSlot = (const uint8_t *)pApp->cfg.pSlot;
-    return *(const volatile uint32_t *)(const void *)(pSlot + offset);
+    if (pApp->cfg.stateAddress != 0U)
+    {
+        return pApp->cfg.stateAddress;
+    }
+    return (uintptr_t)pApp->cfg.pSlot + EMBR_BOOT_SLOT_OFF_STATE;
+}
+
+static uint16_t
+appStateStride
+(
+    const embrBootApp_t *pApp
+)
+{
+    return (pApp->cfg.stateWordStride != 0U) ? pApp->cfg.stateWordStride : 4U;
+}
+
+static uint16_t
+appGranuleBytes
+(
+    const embrBootApp_t *pApp
+)
+{
+    uint16_t granule = (pApp->cfg.programGranuleBytes != 0U)
+                           ? pApp->cfg.programGranuleBytes
+                           : 4U;
+    if (granule > 256U)
+    {
+        granule = 256U;
+    }
+    return granule;
+}
+
+static uintptr_t
+appConfirmedAddress
+(
+    const embrBootApp_t *pApp
+)
+{
+    return appStateBase(pApp) +
+           (uintptr_t)embrBootSlotStateOffset(
+               EMBR_BOOT_STATE_IDX_CONFIRMED, appStateStride(pApp)
+           );
+}
+
+static bool
+appReadBytes
+(
+    const embrBootApp_t *pApp,
+    uintptr_t            address,
+    uint8_t             *pOut,
+    size_t               len
+)
+{
+    const embrBootAppPort_t *pPort = pApp->cfg.pPort;
+    if ((pPort != NULL) && (pPort->pfnRead != NULL))
+    {
+        return pPort->pfnRead(pPort->pCtx, address, pOut, len);
+    }
+    /* NOLINTNEXTLINE(performance-no-int-to-ptr) */
+    const volatile uint8_t *pSrc = (const volatile uint8_t *)address;
+    for (size_t i = 0U; i < len; ++i)
+    {
+        pOut[i] = pSrc[i];
+    }
+    return true;
+}
+
+static uint32_t
+appReadU32Le
+(
+    const uint8_t bytes[4]
+)
+{
+    return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8U) |
+           ((uint32_t)bytes[2] << 16U) | ((uint32_t)bytes[3] << 24U);
+}
+
+static void
+appWriteU32Le
+(
+    uint8_t  bytes[4],
+    uint32_t value
+)
+{
+    bytes[0] = (uint8_t)(value & 0xFFU);
+    bytes[1] = (uint8_t)((value >> 8U) & 0xFFU);
+    bytes[2] = (uint8_t)((value >> 16U) & 0xFFU);
+    bytes[3] = (uint8_t)((value >> 24U) & 0xFFU);
 }
 
 /** @brief Makes the mailbox valid (an empty one if it wasn't) for a change. */
@@ -59,6 +145,10 @@ embrBootAppInit
     const embrBootAppConfig_t *pCfg
 )
 {
+    if ((pApp == NULL) || (pCfg == NULL))
+    {
+        return false;
+    }
     pApp->cfg        = *pCfg;
     pApp->managed    = false;
     pApp->resetCause = 0U;
@@ -73,7 +163,8 @@ embrBootAppInit
 
     const embrBootAppPort_t *pPort = pCfg->pPort;
     const uintptr_t body = (uintptr_t)pCfg->pSlot + EMBR_BOOT_SLOT_OFF_BODY;
-    if ((pPort == NULL) || (pPort->pfnVectorTable(pPort->pCtx) != body) ||
+    if ((pPort == NULL) || (pPort->pfnVectorTable == NULL) ||
+        (pPort->pfnVectorTable(pPort->pCtx) != body) ||
         !embrBootInfoBlockIsValid(pCfg->pInfoBlock))
     {
         return false;
@@ -149,7 +240,7 @@ embrBootAppService
     {
         pApp->checkedIn[i] = 0U;
     }
-    if (pApp->managed)
+    if (pApp->managed && (pApp->cfg.pPort->pfnWatchdogKick != NULL))
     {
         pApp->cfg.pPort->pfnWatchdogKick(pApp->cfg.pPort->pCtx);
     }
@@ -166,8 +257,13 @@ embrBootAppIsConfirmed
     {
         return false;
     }
-    return appSlotWord(pApp, EMBR_BOOT_SLOT_OFF_CONFIRMED) ==
-           EMBR_BOOT_SLOT_SET_CONFIRMED;
+    uint8_t bytes[4];
+    if (!appReadBytes(pApp, appConfirmedAddress(pApp), bytes, sizeof bytes))
+    {
+        return false;
+    }
+    /* A torn CONFIRMED counts as set: the app only writes it once healthy. */
+    return appReadU32Le(bytes) != EMBR_BOOT_SLOT_WORD_ERASED;
 }
 
 bool
@@ -180,14 +276,27 @@ embrBootAppConfirm
     {
         return false;
     }
+    const embrBootAppPort_t *pPort = pApp->cfg.pPort;
     if (!embrBootAppIsConfirmed(pApp))
     {
-        const embrBootAppPort_t *pPort = pApp->cfg.pPort;
-        (void)pPort->pfnProgramWord(
-            pPort->pCtx,
-            (uintptr_t)pApp->cfg.pSlot + EMBR_BOOT_SLOT_OFF_CONFIRMED,
-            EMBR_BOOT_SLOT_SET_CONFIRMED
-        );
+        if (pPort->pfnProgram == NULL)
+        {
+            return false;
+        }
+        const uint16_t granule = appGranuleBytes(pApp);
+        uint8_t        buf[256];
+        (void)memset(buf, 0xFF, granule);
+        appWriteU32Le(buf, EMBR_BOOT_SLOT_SET_CONFIRMED);
+        if (!pPort->pfnProgram(
+                pPort->pCtx, appConfirmedAddress(pApp), buf, granule
+            ))
+        {
+            return false;
+        }
+    }
+    if ((pPort->pfnOnConfirm != NULL) && !pPort->pfnOnConfirm(pPort->pCtx))
+    {
+        return false;
     }
     embrBootMailbox_t *pMailbox = appMailboxOpen(pApp);
     pMailbox->requests &= ~EMBR_BOOT_MAILBOX_REQ_FIRST_BOOT_AFTER_UPDATE;
@@ -224,7 +333,7 @@ embrBootAppFaultReset
         pMailbox->lastFault         = fault;
         embrBootMailboxSeal(pMailbox);
     }
-    if (pApp->cfg.pPort != NULL)
+    if ((pApp->cfg.pPort != NULL) && (pApp->cfg.pPort->pfnReset != NULL))
     {
         pApp->cfg.pPort->pfnReset(pApp->cfg.pPort->pCtx);
     }
@@ -243,5 +352,8 @@ embrBootAppEnterBootloader
     embrBootMailbox_t *pMailbox  = appMailboxOpen(pApp);
     pMailbox->requests          |= EMBR_BOOT_MAILBOX_REQ_ENTER_BOOTLOADER;
     embrBootMailboxSeal(pMailbox);
-    pApp->cfg.pPort->pfnReset(pApp->cfg.pPort->pCtx);
+    if (pApp->cfg.pPort->pfnReset != NULL)
+    {
+        pApp->cfg.pPort->pfnReset(pApp->cfg.pPort->pCtx);
+    }
 }

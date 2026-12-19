@@ -1,50 +1,29 @@
 //
-// EmbrUsbOtgFs.cs — Custom Renode peripheral emulating enough of the
-// STM32F4 USB OTG_FS device controller (Synopsys DWC2) for the STM32 HAL PCD
-// driver, together with the USB host on the other end of the cable.
+// EmbrUsbOtgFs.cs — Custom Renode peripheral emulating the Synopsys DWC2
+// USB OTG_FS device controller (STM32F4, ESP32-P4, ESP32-S3) on top of
+// EmbrUsbHostServer.cs.
 //
-// The host side plays the computer: once the firmware connects (DCTL.SDIS
-// cleared) it resets the bus and enumerates the device (descriptors, address,
-// configuration). Over a command socket a test then opens and closes the
-// serial port (SET_LINE_CODING + SET_CONTROL_LINE_STATE, as macOS does) and
-// suspends and resumes the bus (as when the computer sleeps, or leaves an
-// idle device suspended). The CDC data endpoints are bridged to a data
-// socket, so a host program can talk to the device through it like a serial port.
-// The newest connection to the data socket owns the port, as an app that
-// opens a serial port takes it over (the updater, while another program holds it);
-// when it closes, the port goes back to the connection before it.
-//
-// Command socket (`commandPort`), one line each, answered with the state line
-// "configured=<0|1> dtr=<0|1> suspended=<0|1>":
-//   state | open | close | touch | suspend | resume | reset | powercycle
-// (touch: the 1200-baud touch - open at 1200 baud, then drop DTR;
-//  reset: the reset button (NRST); powercycle: power off and on - RAM is
-//  lost. Both need embr_stm32f411.resc's reset-cause hooks.)
+// Parameterized by ResetCauseAddress / RamBase / RamSize (defaulting to
+// STM32F4: 0x60000004, 0x20000000, 0x20000) so the same DWC2 peripheral model
+// runs across STM32F4 and ESP32-P4/S3 boards.
 //
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
-using System.Threading;
 using Antmicro.Renode.Core;
-using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
-using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    public class EmbrUsbOtgFs : IDoubleWordPeripheral, IKnownSize, IDisposable
+    public class EmbrUsbOtgFs : IDoubleWordPeripheral, IKnownSize, IDisposable, IEmbrUsbHostDevice
     {
         public long Size => 0x40000;
         public GPIO IRQ { get; } = new GPIO();
 
-        // ==== Register offsets and bits (RM0383 §22) ====
-        private const long GAHBCFG = 0x008, GUSBCFG = 0x00C, GRSTCTL = 0x010;
+        // ==== Register offsets and bits (RM0383 §22 / Synopsys DWC2) ====
+        private const long GAHBCFG = 0x008, GRSTCTL = 0x010;
         private const long GINTSTS = 0x014, GINTMSK = 0x018, GRXSTSR = 0x01C;
         private const long GRXSTSP = 0x020, CID = 0x03C, SNPSID = 0x040;
-        private const long DCFG = 0x800, DCTL = 0x804, DSTS = 0x808;
+        private const long DCTL = 0x804, DSTS = 0x808;
         private const long DIEPMSK = 0x810, DOEPMSK = 0x814, DAINT = 0x818;
         private const long DAINTMSK = 0x81C, DIEPEMPMSK = 0x834;
         private const long InEpBase = 0x900, OutEpBase = 0xB00, EpStride = 0x20;
@@ -63,7 +42,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const int Eps = 4, Ep0Max = 64, BulkMax = 64;
         private const int DataInEp = 1, DataOutEp = 1;
 
-        private readonly IMachine machine;
         private readonly object sync = new object();
         private readonly Dictionary<long, uint> regs = new Dictionary<long, uint>();
         private uint gintLatched;
@@ -83,50 +61,57 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private byte[] rxData = new byte[0];
         private int rxPos;
 
-        // ==== The emulated host ====
-        private enum Stage { Setup, DataIn, DataOut, StatusIn, StatusOut }
-        private sealed class Control
+        private readonly EmbrUsbHostServer hostServer;
+
+        public EmbrUsbOtgFs(
+            IMachine machine,
+            ulong resetCauseAddress = 0x60000004,
+            ulong ramBase = 0x20000000,
+            uint ramSize = 0x20000)
         {
-            public string Name;
-            public byte[] Setup;
-            public byte[] OutData;
-            public Action Done;
-            public Stage Stage;
-            public readonly List<byte> In = new List<byte>();
-            public int Waited;
-        }
-        private readonly Queue<Control> controls = new Queue<Control>();
-        private Control current;
-        private bool attached, suspended, configured, dtr, ticking;
-        private int attachCountdown = -1;
-        private readonly Queue<byte> toDevice = new Queue<byte>();
-
-        private TcpListener dataListener, commandListener;
-        private NetworkStream dataStream;
-        private readonly List<NetworkStream> dataOwners = new List<NetworkStream>();
-        private bool powerCyclePending;
-
-        // embr_stm32f411.resc's reset-cause cells: the cause of the next reset.
-        private const ulong NextResetCause = 0x60000004;
-        private const uint ResetCausePin = 0x04000000;
-        private const uint ResetCausePower = 0x0A000000; // POR | BOR (+ PIN)
-        private volatile bool running;
-
-        public EmbrUsbOtgFs(IMachine machine)
-        {
-            this.machine = machine;
             for (int i = 0; i < Eps; i++)
             {
                 txFifo[i] = new List<byte>();
             }
+            hostServer = new EmbrUsbHostServer(machine, this, this, sync)
+            {
+                ResetCauseAddress = resetCauseAddress,
+                RamBase = ramBase,
+                RamSize = ramSize,
+            };
         }
+
+        public ulong ResetCauseAddress
+        {
+            get => hostServer.ResetCauseAddress;
+            set => hostServer.ResetCauseAddress = value;
+        }
+
+        public ulong RamBase
+        {
+            get => hostServer.RamBase;
+            set => hostServer.RamBase = value;
+        }
+
+        public uint RamSize
+        {
+            get => hostServer.RamSize;
+            set => hostServer.RamSize = value;
+        }
+
+        public byte[] CapturedDeviceDescriptor => hostServer.CapturedDeviceDescriptor;
+        public byte[] CapturedConfigDescriptor => hostServer.CapturedConfigDescriptor;
+        public string CapturedManufacturerString => hostServer.CapturedManufacturerString;
+        public string CapturedProductString => hostServer.CapturedProductString;
+        public string CapturedSerialString => hostServer.CapturedSerialString;
+        public ushort CapturedVendorId => hostServer.CapturedVendorId;
+        public ushort CapturedProductId => hostServer.CapturedProductId;
+        public bool DescriptorAssertionsValid => hostServer.DescriptorAssertionsValid;
 
         // Called from the .resc (monitor variables cannot reach a .repl).
         public void StartSockets(int dataPort, int commandPort)
         {
-            running = true;
-            dataListener = Listen(dataPort, DataLoop, "EmbrUsbData");
-            commandListener = Listen(commandPort, CommandLoop, "EmbrUsbCommand");
+            hostServer.StartSockets(dataPort, commandPort);
         }
 
         public void Reset()
@@ -137,27 +122,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 gintLatched = 0;
                 Array.Clear(diepctl, 0, Eps); Array.Clear(diepint, 0, Eps); Array.Clear(dieptsiz, 0, Eps);
                 Array.Clear(doepctl, 0, Eps); Array.Clear(doepint, 0, Eps); Array.Clear(doeptsiz, 0, Eps);
-                for (int i = 0; i < Eps; i++) { txFifo[i].Clear(); inArmed[i] = false; }
+                for (int i = 0; i < Eps; i++)
+                {
+                    txFifo[i].Clear();
+                    inArmed[i] = false;
+                }
                 rxFifo.Clear();
-                controls.Clear();
-                current = null;
-                attached = suspended = configured = dtr = false;
-                attachCountdown = -1;
-                UpdateIrq();
+                rxData = new byte[0];
+                rxPos = 0;
             }
-            if (powerCyclePending)
+            hostServer.Reset();
+            lock (sync)
             {
-                // The machine is stopped here: power loss takes SRAM with it.
-                powerCyclePending = false;
-                machine.SystemBus.WriteBytes(new byte[0x20000], 0x20000000);
+                UpdateIrq();
             }
         }
 
         public void Dispose()
         {
-            running = false;
-            try { dataListener?.Stop(); } catch (Exception) { }
-            try { commandListener?.Stop(); } catch (Exception) { }
+            hostServer.Dispose();
         }
 
         // ==== Bus access ====
@@ -166,7 +149,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             lock (sync)
             {
-                StartTicking();
+                hostServer.StartTicking();
                 if (offset >= FifoBase && offset < FifoEnd)
                 {
                     return PopRxWord();
@@ -179,7 +162,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     case GRXSTSP: return PopRxStatus();
                     case CID: return 0x00001200;
                     case SNPSID: return 0x4F54281A; // core 2.81a, as on the STM32F411
-                    case DSTS: return (suspended ? 1u : 0u) | (attached ? (3u << 1) : 0u);
+                    case DSTS: return (hostServer.Suspended ? 1u : 0u) | (hostServer.Attached ? (3u << 1) : 0u);
                     case DAINT: return Daint();
                 }
                 if (TryEp(offset, InEpBase, out int n, out long r))
@@ -205,7 +188,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             lock (sync)
             {
-                StartTicking();
+                hostServer.StartTicking();
                 if (offset >= FifoBase && offset < FifoEnd)
                 {
                     int ep = (int)((offset - FifoBase) / FifoStride);
@@ -256,6 +239,76 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // ==== IEmbrUsbHostDevice ====
+
+        int IEmbrUsbHostDevice.Ep0MaxPacketSize => Ep0Max;
+        int IEmbrUsbHostDevice.DataOutEndpoint => DataOutEp;
+        int IEmbrUsbHostDevice.BulkMaxPacketSize => BulkMax;
+
+        bool IEmbrUsbHostDevice.IsDeviceAttachedByFirmware() =>
+            (Reg(GAHBCFG) & 1) != 0 && (Reg(DCTL) & 2) == 0;
+
+        bool IEmbrUsbHostDevice.HasPendingRxForFirmware() => rxFifo.Count > 0;
+
+        bool IEmbrUsbHostDevice.IsEp0Stalled() =>
+            ((diepctl[0] | doepctl[0]) & EpStall) != 0;
+
+        bool IEmbrUsbHostDevice.IsEp0OutArmed() => (doepctl[0] & EpEna) != 0;
+
+        bool IEmbrUsbHostDevice.IsDataOutArmed(out uint maxBytes)
+        {
+            maxBytes = doeptsiz[DataOutEp] & 0x7FFFF;
+            return (doepctl[DataOutEp] & EpEna) != 0;
+        }
+
+        void IEmbrUsbHostDevice.OnHostBusReset()
+        {
+            gintLatched |= GintUsbrst | GintEnumdne;
+        }
+
+        void IEmbrUsbHostDevice.OnHostSuspend()
+        {
+            gintLatched |= GintUsbsusp;
+        }
+
+        void IEmbrUsbHostDevice.OnHostWakeup()
+        {
+            gintLatched |= GintWkuint;
+        }
+
+        void IEmbrUsbHostDevice.OnHostSetup(byte[] setup)
+        {
+            diepctl[0] &= ~EpStall;
+            doepctl[0] &= ~EpStall;
+            PushRx(0, PktSetupData, setup);
+            PushRx(0, PktSetupDone, new byte[0]);
+        }
+
+        void IEmbrUsbHostDevice.OnHostOutData(int ep, byte[] data)
+        {
+            DeliverOut(ep, data);
+        }
+
+        void IEmbrUsbHostDevice.OnHostOutZlp(int ep)
+        {
+            DeliverOut(ep, new byte[0]);
+        }
+
+        void IEmbrUsbHostDevice.TryFlushDeviceInEndpoints()
+        {
+            for (int ep = 0; ep < Eps; ep++)
+            {
+                TryCompleteIn(ep);
+            }
+        }
+
+        void IEmbrUsbHostDevice.UpdateInterrupts()
+        {
+            UpdateIrq();
+        }
+
+        // ==== DWC2 Endpoint & FIFO internals ====
+
         private void WriteInCtl(int n, uint value)
         {
             uint keep = value & ~(EpSnak | EpCnak | EpDis);
@@ -264,9 +317,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 keep &= ~EpEna;
                 inArmed[n] = false;
             }
-            // A transfer starts when EPENA is set on an endpoint with none in
-            // flight. A FIFO flush ends the one in flight (the firmware flushes
-            // EP1 IN on suspend and starts a new transfer after resume).
             bool arm = (value & EpEna) != 0 && !inArmed[n];
             diepctl[n] = keep;
             if (arm)
@@ -284,8 +334,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if ((value & EpDis) != 0) keep &= ~EpEna;
             doepctl[n] = keep;
         }
-
-        // ==== Interrupts ====
 
         private uint Gintsts()
         {
@@ -314,8 +362,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             bool on = (Reg(GAHBCFG) & 1) != 0 && (Gintsts() & Reg(GINTMSK)) != 0;
             IRQ.Set(on);
         }
-
-        // ==== RX FIFO (host -> device) ====
 
         private void PushRx(int ep, uint pktsts, byte[] data)
         {
@@ -357,8 +403,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return w;
         }
 
-        // An OUT packet for an armed endpoint: the data, then (it is the
-        // last packet the transfer takes) the transfer-complete entry.
         private void DeliverOut(int ep, byte[] data)
         {
             uint size = doeptsiz[ep] & 0x7FFFF;
@@ -370,11 +414,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             PushRx(ep, PktOutDone, new byte[0]);
         }
 
-        // ==== TX (device -> host) ====
-
         private void TryCompleteIn(int n)
         {
-            if (!inArmed[n] || suspended || !attached || txFifo[n].Count < inSize[n])
+            if (!inArmed[n] || hostServer.Suspended || !hostServer.Attached || txFifo[n].Count < inSize[n])
             {
                 return;
             }
@@ -384,326 +426,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             diepctl[n] &= ~EpEna;
             dieptsiz[n] = 0;
             diepint[n] |= InXfrc;
-            if (n == 0) OnEp0In(data);
-            else if (n == DataInEp) SendToSocket(data);
+            if (n == 0) hostServer.NotifyEp0In(data);
+            else if (n == DataInEp) hostServer.SendToHost(data);
             UpdateIrq();
         }
-
-        // ==== The host's control transfers ====
-
-        private void Enqueue(string name, byte[] setup, byte[] outData = null, Action done = null)
-        {
-            controls.Enqueue(new Control { Name = name, Setup = setup, OutData = outData, Done = done });
-        }
-
-        private void Enumerate()
-        {
-            Enqueue("GET_DESCRIPTOR(device)", new byte[] { 0x80, 0x06, 0x00, 0x01, 0, 0, 0x40, 0 });
-            Enqueue("SET_ADDRESS", new byte[] { 0x00, 0x05, 0x07, 0, 0, 0, 0, 0 });
-            Enqueue("GET_DESCRIPTOR(config, 9)", new byte[] { 0x80, 0x06, 0x00, 0x02, 0, 0, 0x09, 0 });
-            Enqueue("GET_DESCRIPTOR(config)", new byte[] { 0x80, 0x06, 0x00, 0x02, 0, 0, 0xFF, 0 });
-            Enqueue("SET_CONFIGURATION(1)", new byte[] { 0x00, 0x09, 0x01, 0, 0, 0, 0, 0 },
-                null, () => configured = true);
-        }
-
-        private void OpenPort()
-        {
-            // 115200 8N1, then DTR + RTS: what macOS sends when an app opens
-            // the port.
-            Enqueue("SET_LINE_CODING", new byte[] { 0x21, 0x20, 0, 0, 0, 0, 0x07, 0 },
-                new byte[] { 0x00, 0xC2, 0x01, 0x00, 0x00, 0x00, 0x08 });
-            Enqueue("SET_CONTROL_LINE_STATE(DTR)", new byte[] { 0x21, 0x22, 0x03, 0, 0, 0, 0, 0 },
-                null, () => dtr = true);
-        }
-
-        private void ClosePort()
-        {
-            Enqueue("SET_CONTROL_LINE_STATE(0)", new byte[] { 0x21, 0x22, 0x00, 0, 0, 0, 0, 0 },
-                null, () => dtr = false);
-        }
-
-        private void TouchPort()
-        {
-            // The 1200-baud touch: open at 1200 baud, then close (DTR drops
-            // while the line coding is 1200).
-            Enqueue("SET_LINE_CODING(1200)", new byte[] { 0x21, 0x20, 0, 0, 0, 0, 0x07, 0 },
-                new byte[] { 0xB0, 0x04, 0x00, 0x00, 0x00, 0x00, 0x08 });
-            Enqueue("SET_CONTROL_LINE_STATE(DTR)", new byte[] { 0x21, 0x22, 0x03, 0, 0, 0, 0, 0 },
-                null, () => dtr = true);
-            ClosePort();
-        }
-
-        private void RunControl()
-        {
-            if (current == null)
-            {
-                if (controls.Count == 0 || rxFifo.Count > 0) return;
-                current = controls.Dequeue();
-                diepctl[0] &= ~EpStall;
-                doepctl[0] &= ~EpStall;
-                PushRx(0, PktSetupData, current.Setup);
-                PushRx(0, PktSetupDone, new byte[0]);
-                int len = current.Setup[6] | (current.Setup[7] << 8);
-                bool isIn = (current.Setup[0] & 0x80) != 0;
-                current.Stage = len == 0 ? Stage.StatusIn : (isIn ? Stage.DataIn : Stage.DataOut);
-                return;
-            }
-            if (((diepctl[0] | doepctl[0]) & EpStall) != 0)
-            {
-                this.Log(LogLevel.Debug, "USB host: {0} stalled", current.Name);
-                FinishControl(false);
-                return;
-            }
-            if (current.Stage == Stage.DataOut && (doepctl[0] & EpEna) != 0 && rxFifo.Count == 0)
-            {
-                DeliverOut(0, current.OutData ?? new byte[0]);
-                current.Stage = Stage.StatusIn;
-            }
-            else if (current.Stage == Stage.StatusOut && (doepctl[0] & EpEna) != 0 && rxFifo.Count == 0)
-            {
-                DeliverOut(0, new byte[0]);
-                FinishControl(true);
-                return;
-            }
-            if (++current.Waited > 500)
-            {
-                this.Log(LogLevel.Warning, "USB host: {0} timed out in {1}", current.Name, current.Stage);
-                FinishControl(false);
-            }
-        }
-
-        private void OnEp0In(byte[] data)
-        {
-            if (current == null) return;
-            if (current.Stage == Stage.DataIn)
-            {
-                current.In.AddRange(data);
-                int len = current.Setup[6] | (current.Setup[7] << 8);
-                if (data.Length < Ep0Max || current.In.Count >= len) current.Stage = Stage.StatusOut;
-            }
-            else if (current.Stage == Stage.StatusIn && data.Length == 0)
-            {
-                FinishControl(true);
-            }
-        }
-
-        private void FinishControl(bool ok)
-        {
-            Control done = current;
-            current = null;
-            if (ok)
-            {
-                this.Log(LogLevel.Debug, "USB host: {0} done", done.Name);
-                done.Done?.Invoke();
-            }
-        }
-
-        // ==== Time ====
-
-        private void StartTicking()
-        {
-            if (ticking) return;
-            ticking = true;
-            machine.ScheduleAction(TimeInterval.FromMilliseconds(1), _ => Tick());
-        }
-
-        private void Tick()
-        {
-            lock (sync)
-            {
-                if (!attached)
-                {
-                    bool connectedByFirmware = (Reg(GAHBCFG) & 1) != 0 && (Reg(DCTL) & 2) == 0;
-                    if (connectedByFirmware && attachCountdown < 0) attachCountdown = 5;
-                    if (attachCountdown > 0 && --attachCountdown == 0)
-                    {
-                        attached = true;
-                        gintLatched |= GintUsbrst | GintEnumdne;
-                        Enumerate();
-                    }
-                }
-                else if (!suspended)
-                {
-                    RunControl();
-                    if (configured && (doepctl[DataOutEp] & EpEna) != 0 && rxFifo.Count == 0)
-                    {
-                        int n = Math.Min(BulkMax, toDevice.Count);
-                        n = (int)Math.Min(n, doeptsiz[DataOutEp] & 0x7FFFF);
-                        if (n > 0)
-                        {
-                            byte[] pkt = new byte[n];
-                            for (int i = 0; i < n; i++) pkt[i] = toDevice.Dequeue();
-                            DeliverOut(DataOutEp, pkt);
-                        }
-                    }
-                    for (int ep = 0; ep < Eps; ep++) TryCompleteIn(ep);
-                }
-                UpdateIrq();
-            }
-            machine.ScheduleAction(TimeInterval.FromMilliseconds(1), _ => Tick());
-        }
-
-        // ==== Commands (from the command socket's thread) ====
-
-        private string RunCommand(string cmd)
-        {
-            var doneEv = new ManualResetEventSlim(false);
-            uint resetCause = 0;
-            machine.LocalTimeSource.ExecuteInNearestSyncedState(_ =>
-            {
-                lock (sync)
-                {
-                    switch (cmd)
-                    {
-                        case "suspend":
-                            if (attached && !suspended)
-                            {
-                                suspended = true;
-                                gintLatched |= GintUsbsusp;
-                            }
-                            break;
-                        case "resume":
-                            Resume();
-                            break;
-                        case "open":
-                            Resume(); // opening a suspended device wakes it first
-                            OpenPort();
-                            break;
-                        case "close":
-                            ClosePort();
-                            break;
-                        case "touch":
-                            Resume();
-                            TouchPort();
-                            break;
-                        case "reset":
-                            resetCause = ResetCausePin;
-                            break;
-                        case "powercycle":
-                            resetCause = ResetCausePower;
-                            powerCyclePending = true;
-                            break;
-                    }
-                    UpdateIrq();
-                }
-                doneEv.Set();
-            });
-            doneEv.Wait(TimeSpan.FromSeconds(5));
-            if (resetCause != 0)
-            {
-                machine.SystemBus.WriteDoubleWord(NextResetCause, resetCause);
-                machine.RequestReset();
-            }
-            lock (sync)
-            {
-                return $"configured={(configured ? 1 : 0)} dtr={(dtr ? 1 : 0)} suspended={(suspended ? 1 : 0)}";
-            }
-        }
-
-        private void Resume()
-        {
-            if (suspended)
-            {
-                suspended = false;
-                gintLatched |= GintWkuint;
-            }
-        }
-
-        // ==== Sockets ====
-
-        private TcpListener Listen(int port, Action<TcpClient> serve, string name)
-        {
-            if (port <= 0) return null;
-            try
-            {
-                var listener = new TcpListener(IPAddress.Loopback, port);
-                listener.Start();
-                new Thread(() =>
-                {
-                    while (running)
-                    {
-                        try
-                        {
-                            TcpClient c = listener.AcceptTcpClient();
-                            c.NoDelay = true;
-                            new Thread(() => serve(c)) { IsBackground = true, Name = name }.Start();
-                        }
-                        catch (Exception)
-                        {
-                            if (!running) return;
-                        }
-                    }
-                }) { IsBackground = true, Name = name + "Accept" }.Start();
-                this.Log(LogLevel.Info, "{0} listening on 127.0.0.1:{1}", name, port);
-                return listener;
-            }
-            catch (Exception ex)
-            {
-                this.Log(LogLevel.Warning, "Could not listen on port {0}: {1}", port, ex.Message);
-                return null;
-            }
-        }
-
-        private void DataLoop(TcpClient c)
-        {
-            NetworkStream s = c.GetStream();
-            lock (sync)
-            {
-                dataOwners.Add(s);
-                dataStream = s;
-                toDevice.Clear();
-            }
-            var buf = new byte[1024];
-            try
-            {
-                int n;
-                while (running && (n = s.Read(buf, 0, buf.Length)) > 0)
-                {
-                    lock (sync)
-                    {
-                        if (dataStream != s) continue; // another app has the port
-                        for (int i = 0; i < n; i++) toDevice.Enqueue(buf[i]);
-                    }
-                }
-            }
-            catch (Exception) { }
-            lock (sync)
-            {
-                dataOwners.Remove(s);
-                if (dataStream == s)
-                {
-                    dataStream = dataOwners.Count > 0 ? dataOwners[dataOwners.Count - 1] : null;
-                    toDevice.Clear();
-                }
-            }
-            c.Close();
-        }
-
-        private void SendToSocket(byte[] data)
-        {
-            if (data.Length == 0 || dataStream == null) return;
-            try { dataStream.Write(data, 0, data.Length); } catch (Exception) { } // DataLoop sees the close
-        }
-
-        private void CommandLoop(TcpClient c)
-        {
-            try
-            {
-                using (var reader = new StreamReader(c.GetStream(), Encoding.ASCII))
-                using (var writer = new StreamWriter(c.GetStream(), Encoding.ASCII) { AutoFlush = true, NewLine = "\n" })
-                {
-                    string line;
-                    while (running && (line = reader.ReadLine()) != null)
-                    {
-                        writer.WriteLine(RunCommand(line.Trim()));
-                    }
-                }
-            }
-            catch (Exception) { }
-            c.Close();
-        }
-
-        // ==== Helpers ====
 
         private uint Reg(long offset) => regs.TryGetValue(offset, out uint v) ? v : 0u;
 

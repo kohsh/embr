@@ -56,6 +56,16 @@ extern "C"
 #define EMBR_BOOT_OPT_BOR_MASK 0x3UL
 /** @brief Option-byte report: RDP byte position. @since boot_core 1.0.0 */
 #define EMBR_BOOT_OPT_RDP_SHIFT 16U
+/**
+ * @brief Portable option-byte report bit: bootloader flash write protection active.
+ * @since boot_core 2.0.0
+ */
+#define EMBR_BOOT_OPT_PORTABLE_PROT (1UL << 24U)
+/**
+ * @brief Portable option-byte report bit: brown-out / power-safe active.
+ * @since boot_core 2.0.0
+ */
+#define EMBR_BOOT_OPT_PORTABLE_BOR (1UL << 25U)
 
 /* ==== Types =============================================================== */
 
@@ -82,7 +92,7 @@ typedef struct embrBootView
 
 /**
  * @brief The platform's functions. All are required unless marked optional.
- * @since boot_core 1.0.0
+ * @since boot_core 2.0.0
  */
 typedef struct embrBootHal
 {
@@ -92,12 +102,18 @@ typedef struct embrBootHal
     /** @brief Reads flash (a weakly programmed bit may read either way). */
     void (*flashRead)(void *pCtx, uint32_t address, uint8_t *pOut, size_t len);
     /**
-     * @brief Programs one aligned word (clearing bits only), blocking.
-     * @return False on a flash error flag.
+     * @brief Programs @p len bytes at @p address (aligned to the layout's
+     *        `programGranuleBytes`), blocking.
+     * @return False on a flash error flag or alignment violation.
      */
-    bool (*flashProgramWord)(void *pCtx, uint32_t address, uint32_t value);
-    /** @brief Starts erasing the sector with controller number @p sectorIndex. */
-    bool (*flashEraseStart)(void *pCtx, uint8_t sectorIndex);
+    bool (*flashProgram)(
+        void          *pCtx,
+        uint32_t       address,
+        const uint8_t *pData,
+        size_t         len
+    );
+    /** @brief Starts erasing the erase unit with controller number @p eraseUnitIndex. */
+    bool (*flashEraseStart)(void *pCtx, uint32_t eraseUnitIndex);
     /** @brief Polls the erase started last. */
     embrBootEraseState_t (*flashErasePoll)(void *pCtx);
     /** @brief CRC-32/MPEG-2 of @p len bytes of flash at @p address, from the reset value. */

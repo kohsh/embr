@@ -4,7 +4,8 @@
 need from an RTOS, behind an operations table: tasks, delays, critical
 sections, binary semaphores, mutexes, queues and task notifications, with
 ISR-safe gives. `embrOsCreate()` returns the backend `EMBR_OS_BACKEND`
-selects; no RTOS header reaches the code that uses it.
+selects; `embr::os_backend` aliases the active backend target, and no RTOS
+header reaches the code that uses it.
 
 | Backend | Module | Where |
 | :-- | :-- | :-- |

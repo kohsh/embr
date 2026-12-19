@@ -4,6 +4,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 # - embr_os (`embr::os`): the OS interface, header-only C11: tasks, delays,
 #   critical sections, semaphores, mutexes, queues and notifications behind
 #   an operations table (embrOsCreate()). Host and firmware.
+# - embr_os_backend (`embr::os_backend`): the active EMBR_OS_BACKEND target
+#   selected by CMake (embr::os_freertos when freertos, embr::os when none).
 # - embr_os_freertos (`embr::os_freertos`): its FreeRTOS backend, built with
 #   EMBR_OS_BACKEND=freertos (firmware only); see freertos/.
 
@@ -20,8 +22,14 @@ target_compile_features(embr_os INTERFACE c_std_11)
 
 # ==== Backends ================================================================
 
+add_library(embr_os_backend INTERFACE)
+add_library(embr::os_backend ALIAS embr_os_backend)
+
 if(EMBR_OS_BACKEND STREQUAL "freertos")
   add_subdirectory(freertos)
-elseif(NOT EMBR_OS_BACKEND STREQUAL "none")
+  target_link_libraries(embr_os_backend INTERFACE embr::os_freertos)
+elseif(EMBR_OS_BACKEND STREQUAL "none")
+  target_link_libraries(embr_os_backend INTERFACE embr::os)
+else()
   message(FATAL_ERROR "Unsupported EMBR_OS_BACKEND '${EMBR_OS_BACKEND}'. Supported: none, freertos")
 endif()

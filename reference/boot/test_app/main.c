@@ -151,10 +151,12 @@ appConfirm
 {
     if (!appConfirmed())
     {
-        (void)embrBootPortFlashProgramWord(
+        uint8_t word[4];
+        embrBootImageWriteU32(word, EMBR_BOOT_SLOT_SET_CONFIRMED);
+        (void)embrBootPortFlashProgram(
             embrRefBsp()->pLayout,
-            EMBR_REF_SLOT_ADDRESS + EMBR_BOOT_SLOT_OFF_CONFIRMED,
-            EMBR_BOOT_SLOT_SET_CONFIRMED
+            EMBR_REF_SLOT_ADDRESS + EMBR_BOOT_SLOT_OFF_CONFIRMED, word,
+            sizeof(word)
         );
     }
     appMailboxUpdate(appMailboxOnConfirm);

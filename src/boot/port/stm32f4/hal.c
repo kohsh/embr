@@ -67,26 +67,27 @@ halFlashRead
 }
 
 static bool
-halFlashProgramWord
+halFlashProgram
 (
-    void    *pCtx,
-    uint32_t address,
-    uint32_t value
+    void          *pCtx,
+    uint32_t       address,
+    const uint8_t *pData,
+    size_t         len
 )
 {
     (void)pCtx;
-    return embrBootPortFlashProgramWord(s_pBsp->pLayout, address, value);
+    return embrBootPortFlashProgram(s_pBsp->pLayout, address, pData, len);
 }
 
 static bool
 halFlashEraseStart
 (
-    void   *pCtx,
-    uint8_t sectorIndex
+    void    *pCtx,
+    uint32_t eraseUnitIndex
 )
 {
     (void)pCtx;
-    return embrBootPortFlashEraseStart(s_pBsp->pLayout, sectorIndex);
+    return embrBootPortFlashEraseStart(s_pBsp->pLayout, eraseUnitIndex);
 }
 
 static embrBootEraseState_t
@@ -179,47 +180,68 @@ embrBootPortHal
 {
     s_pBsp = pBsp;
     s_hal  = (embrBootHal_t){
-        .pCtx             = NULL,
-        .flashRead        = halFlashRead,
-        .flashProgramWord = halFlashProgramWord,
-        .flashEraseStart  = halFlashEraseStart,
-        .flashErasePoll   = halFlashErasePoll,
-        .flashCrc         = halFlashCrc,
-        .nowMs            = halNowMs,
-        .watchdogKick     = halWatchdogKick,
-        .buttonDown       = halButtonDown,
-        .transportWrite   = halTransportWrite,
-        .display          = display,
-        .optionBytes      = halOptionBytes,
+        .pCtx            = NULL,
+        .flashRead       = halFlashRead,
+        .flashProgram    = halFlashProgram,
+        .flashEraseStart = halFlashEraseStart,
+        .flashErasePoll  = halFlashErasePoll,
+        .flashCrc        = halFlashCrc,
+        .nowMs           = halNowMs,
+        .watchdogKick    = halWatchdogKick,
+        .buttonDown      = halButtonDown,
+        .transportWrite  = halTransportWrite,
+        .display         = display,
+        .optionBytes     = halOptionBytes,
     };
     return &s_hal;
 }
 
 bool
-embrBootPortFlashProgramWord
+embrBootPortFlashProgram
 (
     const embrBootLayout_t *pLayout,
     uint32_t                address,
-    uint32_t                value
+    const uint8_t          *pData,
+    size_t                  len
 )
 {
-    if ((address < pLayout->slotAddress) ||
-        (address >= (pLayout->slotAddress + pLayout->slotSize)))
+    if ((pLayout == NULL) || (pData == NULL) || (len == 0U) ||
+        ((address & 3U) != 0U) || ((len & 3U) != 0U))
     {
         return false;
     }
-    return embrLiteFlashProgramWord(address, value);
+    if ((address < pLayout->slotAddress) || (len > pLayout->slotSize) ||
+        ((address - pLayout->slotAddress) > (pLayout->slotSize - len)))
+    {
+        return false;
+    }
+    for (size_t off = 0U; off < len; off += 4U)
+    {
+        const uint32_t word = (uint32_t)pData[off] |
+                              ((uint32_t)pData[off + 1U] << 8U) |
+                              ((uint32_t)pData[off + 2U] << 16U) |
+                              ((uint32_t)pData[off + 3U] << 24U);
+        if (!embrLiteFlashProgramWord(address + (uint32_t)off, word))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool
 embrBootPortFlashEraseStart
 (
     const embrBootLayout_t *pLayout,
-    uint8_t                 sectorNumber
+    uint32_t                sectorNumber
 )
 {
+    if ((pLayout == NULL) || (sectorNumber > UINT8_MAX))
+    {
+        return false;
+    }
     bool bInSlot = false;
-    for (uint8_t i = pLayout->slotFirstSector; i < pLayout->sectorCount; ++i)
+    for (uint32_t i = pLayout->slotFirstSector; i < pLayout->sectorCount; ++i)
     {
         bInSlot = bInSlot || (pLayout->pSectors[i].index == sectorNumber);
     }
@@ -227,6 +249,6 @@ embrBootPortFlashEraseStart
     {
         return false;
     }
-    embrLiteFlashEraseStart(sectorNumber);
+    embrLiteFlashEraseStart((uint8_t)sectorNumber);
     return true;
 }

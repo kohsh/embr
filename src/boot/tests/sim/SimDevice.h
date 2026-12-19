@@ -1,6 +1,6 @@
 /**
  * @file SimDevice.h
- * @brief A simulated Black Pill running the real bootloader core on FakeFlash,
+ * @brief A simulated device running the real bootloader core on FakeFlash,
  *        with model apps, simulated time, resets and power cuts.
  *
  * Model apps are chosen by a tag word at body offset 0x1C (a reserved vector
@@ -25,6 +25,7 @@
 #include <embr/boot/core/bl_boot.h>
 #include <embr/boot/core/bl_session.h>
 #include <embr/boot/update/ByteTransport.h>
+#include <embr/reference/blackpill/board.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <array>
@@ -48,7 +49,13 @@ enum class AppKind : uint32_t
 };
 
 /** @brief A body that boots (valid vectors) and behaves as @p kind. */
-std::vector<uint8_t> makeAppBody(size_t size, AppKind kind, uint8_t salt = 0);
+std::vector<uint8_t> makeAppBody(
+    size_t   size,
+    AppKind  kind,
+    uint8_t  salt        = 0,
+    uint32_t loadAddress = EMBR_REF_APP_LOAD_ADDRESS,
+    uint32_t ramStart    = EMBR_REF_RAM_START
+);
 
 /** @brief The simulated device. */
 class SimDevice
@@ -67,6 +74,8 @@ class SimDevice
         /** @brief Raw BOR_LEV bits (0 = level 3, what the install sets). */
         uint32_t borRaw      = 0;
         bool     bRequireBor = true;
+        /** @brief Flash layout to simulate (nullptr = embrRefBoardLayout()). */
+        const embrBootLayout_t *pLayout = nullptr;
         /** @brief Key slots: id and public key. */
         std::vector<std::pair<uint8_t, std::array<uint8_t, 32>>> keys;
         /** @brief Press the knob this long after consent is asked (none: never). */
@@ -173,11 +182,14 @@ class SimDevice
   private:
     void startApp();
     void afterCore();
+    void tickBootloader();
+    void tickApp();
 
     static void
     halRead(void *pCtx, uint32_t address, uint8_t *pOut, size_t len);
-    static bool halProgram(void *pCtx, uint32_t address, uint32_t value);
-    static bool halEraseStart(void *pCtx, uint8_t sectorIndex);
+    static bool
+    halProgram(void *pCtx, uint32_t address, const uint8_t *pData, size_t len);
+    static bool halEraseStart(void *pCtx, uint32_t eraseUnitIndex);
     static embrBootEraseState_t halErasePoll(void *pCtx);
     static uint32_t halCrc(void *pCtx, uint32_t address, uint32_t len);
     static uint32_t halNow(void *pCtx);

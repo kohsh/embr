@@ -28,10 +28,14 @@ function(embr_resolve_arm_toolchain)
   set(_resolved_root "")
 
   if(NOT EMBR_FORCE_FETCH_ARM_TOOLCHAIN)
-    # 1. Respect explicit STM32_TOOLCHAIN_PATH cache or environment variable.
+    # 1. Respect explicit EMBR_ARM_TOOLCHAIN_PATH / STM32_TOOLCHAIN_PATH cache or environment variable.
     set(_explicit_root "")
-    if(STM32_TOOLCHAIN_PATH)
+    if(EMBR_ARM_TOOLCHAIN_PATH)
+      set(_explicit_root "${EMBR_ARM_TOOLCHAIN_PATH}")
+    elseif(STM32_TOOLCHAIN_PATH)
       set(_explicit_root "${STM32_TOOLCHAIN_PATH}")
+    elseif(DEFINED ENV{EMBR_ARM_TOOLCHAIN_PATH} AND NOT "$ENV{EMBR_ARM_TOOLCHAIN_PATH}" STREQUAL "")
+      set(_explicit_root "$ENV{EMBR_ARM_TOOLCHAIN_PATH}")
     elseif(DEFINED ENV{STM32_TOOLCHAIN_PATH} AND NOT "$ENV{STM32_TOOLCHAIN_PATH}" STREQUAL "")
       set(_explicit_root "$ENV{STM32_TOOLCHAIN_PATH}")
     endif()
@@ -42,13 +46,21 @@ function(embr_resolve_arm_toolchain)
         set(_resolved_root "${_explicit_root}")
       else()
         message(WARNING
-          "STM32_TOOLCHAIN_PATH='${_explicit_root}' does not contain bin/arm-none-eabi-gcc${_embr_exe}; "
+          "Arm toolchain path '${_explicit_root}' does not contain bin/arm-none-eabi-gcc${_embr_exe}; "
           "falling back to auto-discovery / FetchContent."
         )
       endif()
     endif()
 
-    # 2. Check PATH.
+    # 2. Check repo-local .tools/arm-gcc/ and PATH.
+    if(NOT _resolved_root)
+      if(EXISTS "${CMAKE_SOURCE_DIR}/.tools/arm-gcc/bin/arm-none-eabi-gcc${_embr_exe}")
+        set(_resolved_root "${CMAKE_SOURCE_DIR}/.tools/arm-gcc")
+      elseif(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../.tools/arm-gcc/bin/arm-none-eabi-gcc${_embr_exe}")
+        get_filename_component(_resolved_root "${CMAKE_CURRENT_LIST_DIR}/../.tools/arm-gcc" ABSOLUTE)
+      endif()
+    endif()
+
     if(NOT _resolved_root)
       find_program(_embr_path_arm_gcc NAMES arm-none-eabi-gcc)
       if(_embr_path_arm_gcc)
@@ -136,7 +148,14 @@ function(embr_resolve_arm_toolchain)
     set(_arm_url "https://developer.arm.com/-/media/Files/downloads/gnu/${_embr_arm_ver}/binrel/${_arm_archive}")
     message(STATUS "Arm GNU Toolchain not found locally; fetching ${_arm_archive} via CMake FetchContent...")
 
-    include(FetchContent)
+    if(COMMAND cmake_diagnostic AND CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+      cmake_diagnostic(PUSH)
+      cmake_diagnostic(SET CMD_STRICT IGNORE RECURSE)
+      include(FetchContent)
+      cmake_diagnostic(POP)
+    else()
+      include(FetchContent)
+    endif()
     set(_embr_fc_ts_args "")
     if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.24")
       set(_embr_fc_ts_args DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
@@ -168,6 +187,7 @@ function(embr_resolve_arm_toolchain)
   endif()
 
   file(TO_CMAKE_PATH "${_resolved_root}" _resolved_root)
+  set(EMBR_ARM_TOOLCHAIN_PATH "${_resolved_root}" CACHE PATH "Root directory of the Arm GNU Toolchain" FORCE)
   set(STM32_TOOLCHAIN_PATH "${_resolved_root}" CACHE PATH "Root directory of the Arm GNU Toolchain" FORCE)
   set(ENV{STM32_TOOLCHAIN_PATH} "${_resolved_root}")
   message(STATUS "Using Arm GNU Toolchain: ${STM32_TOOLCHAIN_PATH}")

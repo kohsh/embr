@@ -33,6 +33,8 @@ target_include_directories(embr_board_stm32f411ce_blackpill
 target_link_libraries(embr_board_stm32f411ce_blackpill
   PUBLIC
     embr::hal
+  PRIVATE
+    embr::hal_stm32f4
   INTERFACE
     CMSIS::STM32::F411xE
     $<$<NOT:$<BOOL:$<TARGET_PROPERTY:EMBR_OWN_LINKER_SCRIPT>>>:CMSIS::STM32::F411CE>

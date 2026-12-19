@@ -23,6 +23,7 @@ set(embr_hal_stm32f4_sources
   stm32_timebase.c
   stm32_uart.c
   stm32_usb_pcd.c
+  include/embr/hal/stm32f4/clock.h
 )
 
 # ==== Target Definition =======================================================
@@ -31,6 +32,8 @@ add_library(embr_hal_stm32f4 STATIC ${embr_hal_stm32f4_sources})
 add_library(embr::hal_stm32f4 ALIAS embr_hal_stm32f4)
 
 target_include_directories(embr_hal_stm32f4
+  PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
   PRIVATE
     ${EMBR_STM32_HAL_CONF_DIR}
 )

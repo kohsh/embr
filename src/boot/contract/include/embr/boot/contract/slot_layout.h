@@ -63,6 +63,22 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
+/**
+ * @brief Logical indices of write-once slot state words, indexed by
+ *        embrBootSlotStateOffset().
+ * @since boot_contract 2.0.0
+ */
+typedef enum embrBootStateIndex
+{
+    EMBR_BOOT_STATE_IDX_UPLOAD_OPEN = 0U,
+    EMBR_BOOT_STATE_IDX_CONSENTED   = 1U,
+    EMBR_BOOT_STATE_IDX_TRIAL0      = 2U,
+    EMBR_BOOT_STATE_IDX_TRIAL1      = 3U,
+    EMBR_BOOT_STATE_IDX_TRIAL2      = 4U,
+    EMBR_BOOT_STATE_IDX_CONFIRMED   = 5U,
+    EMBR_BOOT_STATE_IDX_COUNT       = 6U,
+} embrBootStateIndex_t;
+
 /** @brief How a state word reads. @since boot_contract 1.0.0 */
 typedef enum embrBootSlotWord
 {
@@ -75,6 +91,20 @@ typedef enum embrBootSlotWord
 } embrBootSlotWord_t;
 
 /* ==== Public Function Declarations ======================================== */
+
+/**
+ * @brief Byte offset of state word @p stateIdx from the state area base
+ *        for a flash geometry with @p stride bytes between state words.
+ * @since boot_contract 2.0.0
+ */
+static inline uint32_t
+embrBootSlotStateOffset(
+    uint32_t stateIdx,
+    uint16_t stride
+)
+{
+    return stateIdx * (uint32_t)stride;
+}
 
 /**
  * @brief Classifies @p value against the word's @p setValue.

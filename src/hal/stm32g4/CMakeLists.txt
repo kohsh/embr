@@ -1,0 +1,68 @@
+include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
+
+# Targets:
+# - embr_hal_stm32g4 (`embr::hal_stm32g4`): the HAL on ST's STM32CubeG4 HAL
+#   (fetched through stm32-cmake). ST's headers stay private: drivers and
+#   apps see only embr::hal. C11, firmware only.
+
+# ==== Options & Cache Variables ===============================================
+
+set(EMBR_STM32_HAL_CONF_DIR "${CMAKE_CURRENT_SOURCE_DIR}/config"
+  CACHE PATH "The directory holding the product's stm32g4xx_hal_conf.h")
+
+# ==== Sources =================================================================
+
+set(embr_hal_stm32g4_sources
+  stm32_gpio.c
+  stm32_pwm.c
+  stm32_quad_timer.c
+  stm32_spi.c
+  stm32_system.c
+  stm32_timebase.c
+  stm32_uart.c
+  stm32_usb_pcd.c
+  include/embr/hal/stm32g4/clock.h
+)
+
+# ==== Target Definition =======================================================
+
+add_library(embr_hal_stm32g4 STATIC ${embr_hal_stm32g4_sources})
+add_library(embr::hal_stm32g4 ALIAS embr_hal_stm32g4)
+
+target_include_directories(embr_hal_stm32g4
+  PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+  PRIVATE
+    ${EMBR_STM32_HAL_CONF_DIR}
+)
+
+target_link_libraries(embr_hal_stm32g4
+  PUBLIC
+    embr::hal
+  PRIVATE
+    HAL::STM32::G4
+    HAL::STM32::G4::CORTEX
+    HAL::STM32::G4::DMA
+    HAL::STM32::G4::DMAEx
+    HAL::STM32::G4::EXTI
+    HAL::STM32::G4::FLASH
+    HAL::STM32::G4::GPIO
+    HAL::STM32::G4::LL_USB
+    HAL::STM32::G4::PCD
+    HAL::STM32::G4::PCDEx
+    HAL::STM32::G4::PWR
+    HAL::STM32::G4::PWREx
+    HAL::STM32::G4::RCC
+    HAL::STM32::G4::RCCEx
+    HAL::STM32::G4::SPI
+    HAL::STM32::G4::SPIEx
+    HAL::STM32::G4::TIM
+    HAL::STM32::G4::TIMEx
+    HAL::STM32::G4::UART
+    HAL::STM32::G4::UARTEx
+    CMSIS::STM32::G4
+    STM32::${EMBR_STM32_DEVICE}
+)
+
+target_compile_features(embr_hal_stm32g4 PUBLIC c_std_11)
+embr_enable_strict_c_warnings_on_sources(${embr_hal_stm32g4_sources})

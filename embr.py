@@ -69,7 +69,7 @@ CONFIG = WorkbenchConfig(
     title="Embr",
     prog="python3 embr.py",
     host_presets=("host-debug", "host-release"),
-    firmware_presets=("firmware-debug", "firmware-release"),
+    firmware_presets=("firmware-debug", "firmware-release", "firmware-g474-debug", "firmware-g474-release"),
     default_host_preset="host-debug",
     default_firmware_preset="firmware-debug",
     boards=(
@@ -79,6 +79,14 @@ CONFIG = WorkbenchConfig(
             firmware_debug_preset="firmware-debug",
             firmware_release_preset="firmware-release",
             bootloader_board="stm32f411ce_blackpill",
+            required_prereqs=("arm_gcc",),
+        ),
+        BoardPresetSpec(
+            name="stm32g474ce_weact",
+            label="WeAct STM32G474CE",
+            firmware_debug_preset="firmware-g474-debug",
+            firmware_release_preset="firmware-g474-release",
+            bootloader_board="stm32g474ce_weact",
             required_prereqs=("arm_gcc",),
         ),
     ),
@@ -189,6 +197,22 @@ def _preset_specs(_hp: str, _fp: str, statuses: list[PrereqStatus]) -> list[Pres
             "firmware-release",
             "STM32F411CE Reference Firmware Release ELF",
             lambda: bool(find_built_binary("firmware-release", "reference/boot/bootloader", "embr_reference_bootloader.elf")),
+            lambda: has_cmake,
+        ),
+        PresetSpec(
+            "firmware-g474-debug",
+            "STM32G474CE Reference Firmware Debug ELF",
+            lambda: bool(
+                find_built_binary("firmware-g474-debug", "reference/boot/bootloader", "embr_reference_bootloader.elf")
+            ),
+            lambda: has_cmake,
+        ),
+        PresetSpec(
+            "firmware-g474-release",
+            "STM32G474CE Reference Firmware Release ELF",
+            lambda: bool(
+                find_built_binary("firmware-g474-release", "reference/boot/bootloader", "embr_reference_bootloader.elf")
+            ),
             lambda: has_cmake,
         ),
     ]

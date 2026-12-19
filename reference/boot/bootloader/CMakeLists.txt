@@ -29,12 +29,22 @@ function(_embr_crc32_mpeg2_words out_var)
   set(${out_var} "${crc}" PARENT_SCOPE)
 endfunction()
 
+if(EMBR_REF_BOARD STREQUAL "stm32g474ce_weact")
+  set(_embr_ref_board_id_hex 0x04740E01)
+  set(_embr_ref_bsp_target embr::reference_weact_g474_bsp)
+  set(_embr_ref_board_def EMBR_REF_BOARD_STM32G474CE_WEACT)
+else()
+  set(_embr_ref_board_id_hex 0x0F411E01)
+  set(_embr_ref_bsp_target embr::reference_blackpill_bsp)
+  set(_embr_ref_board_def EMBR_REF_BOARD_STM32F411CE_BLACKPILL)
+endif()
+
 math(EXPR _embr_ref_bl_version
   "(${EMBR_REF_BL_VERSION_MAJOR} << 24) | (${EMBR_REF_BL_VERSION_MINOR} << 16) | ${EMBR_REF_BL_VERSION_PATCH}"
   OUTPUT_FORMAT HEXADECIMAL)
 # magic "EMBL", version, protocol 1.0, capabilities, board ID, reserved x2
 _embr_crc32_mpeg2_words(_embr_ref_bl_info_crc
-  0x4C424D45 ${_embr_ref_bl_version} 0x00010000 0x2B 0x0F411E01 0 0)
+  0x4C424D45 ${_embr_ref_bl_version} 0x00010000 0x2B ${_embr_ref_board_id_hex} 0 0)
 
 # ==== Target Definition =======================================================
 
@@ -42,7 +52,7 @@ add_executable(embr_reference_bootloader main.c)
 
 target_link_libraries(embr_reference_bootloader
   PRIVATE
-    embr::reference_blackpill_bsp
+    ${_embr_ref_bsp_target}
     CMSIS::STM32::${EMBR_STM32_DEVICE}
     STM32::NoSys
 )
@@ -51,6 +61,7 @@ stm32_add_linker_script(embr_reference_bootloader PRIVATE
 
 target_compile_definitions(embr_reference_bootloader
   PRIVATE
+    ${_embr_ref_board_def}
     EMBR_REF_BL_VERSION=${_embr_ref_bl_version}U
     EMBR_REF_BL_INFO_CRC=${_embr_ref_bl_info_crc}U
     EMBR_REF_BL_REQUIRE_BOR=$<BOOL:${EMBR_REF_BL_REQUIRE_BOR}>

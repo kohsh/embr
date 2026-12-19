@@ -27,15 +27,25 @@
 #include <embr/boot/contract/mailbox.h>
 #include <embr/boot/contract/slot_layout.h>
 #include <embr/boot/image/image_header.h>
+#if defined(EMBR_REF_BOARD_STM32G474CE_WEACT)
+#include <embr/boot/port/stm32g4/hal.h>
+#include <embr/lite/stm32g4/chip.h>
+#include <embr/lite/stm32g4/clock.h>
+#include <embr/lite/stm32g4/usb_cdc.h>
+#include <embr/reference/weact_g474/board.h>
+#include <embr/reference/weact_g474/bsp.h>
+#include <stm32g4xx.h>
+#define embrRefBoardBspFn() embrRefG4Bsp()
+#else
 #include <embr/boot/port/stm32f4/hal.h>
 #include <embr/lite/stm32f4/chip.h>
 #include <embr/lite/stm32f4/clock.h>
 #include <embr/lite/stm32f4/usb_cdc.h>
 #include <embr/reference/blackpill/board.h>
 #include <embr/reference/blackpill/bsp.h>
-
-/* ==== System Includes ===================================================== */
 #include <stm32f4xx.h>
+#define embrRefBoardBspFn() embrRefBsp()
+#endif
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>
@@ -99,7 +109,21 @@ appSlotWord
     uint32_t offset
 )
 {
+    /* NOLINTNEXTLINE(performance-no-int-to-ptr) */
     return *(const volatile uint32_t *)(EMBR_REF_SLOT_ADDRESS + offset);
+}
+
+static uint32_t
+appConfirmedOffset
+(
+    void
+)
+{
+    const embrBootLayout_t *pLayout = embrRefBoardBspFn()->pLayout;
+    return EMBR_BOOT_SLOT_OFF_STATE +
+           embrBootSlotStateOffset(
+               EMBR_BOOT_STATE_IDX_CONFIRMED, pLayout->stateWordStride
+           );
 }
 
 static bool
@@ -108,8 +132,7 @@ appConfirmed
     void
 )
 {
-    return appSlotWord(EMBR_BOOT_SLOT_OFF_CONFIRMED) ==
-           EMBR_BOOT_SLOT_SET_CONFIRMED;
+    return appSlotWord(appConfirmedOffset()) == EMBR_BOOT_SLOT_SET_CONFIRMED;
 }
 #endif
 
@@ -151,12 +174,15 @@ appConfirm
 {
     if (!appConfirmed())
     {
-        uint8_t word[4];
-        embrBootImageWriteU32(word, EMBR_BOOT_SLOT_SET_CONFIRMED);
+        const embrBootLayout_t *pLayout = embrRefBoardBspFn()->pLayout;
+        const uint16_t          granule = (pLayout->programGranuleBytes != 0U)
+                                              ? pLayout->programGranuleBytes
+                                              : 4U;
+        uint8_t                 buf[8];
+        (void)memset(buf, 0xFF, sizeof(buf));
+        embrBootImageWriteU32(buf, EMBR_BOOT_SLOT_SET_CONFIRMED);
         (void)embrBootPortFlashProgram(
-            embrRefBsp()->pLayout,
-            EMBR_REF_SLOT_ADDRESS + EMBR_BOOT_SLOT_OFF_CONFIRMED, word,
-            sizeof(word)
+            pLayout, EMBR_REF_SLOT_ADDRESS + appConfirmedOffset(), buf, granule
         );
     }
     appMailboxUpdate(appMailboxOnConfirm);
@@ -316,7 +342,7 @@ main
         .pProduct      = "Embr Test App",
         .pSerialPrefix = "VXT-",
     };
-    const embrBootBsp_t *pBsp = embrRefBsp();
+    const embrBootBsp_t *pBsp = embrRefBoardBspFn();
     if (!embrLiteClockInit(&pBsp->clock) ||
         !embrLiteUsbStart(&pBsp->usb, &kIdentity))
     {

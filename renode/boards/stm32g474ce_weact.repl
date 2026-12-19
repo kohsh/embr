@@ -1,0 +1,213 @@
+// WeAct Studio STM32G474CEU6 CoreBoard digital twin for Renode:
+// Cortex-M4F @ 170 MHz, 512 KB dual-bank flash, 128 KB SRAM,
+// RM0440 peripherals, and PC13 active-low KEY button.
+
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m4f"
+    nvic: nvic
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xF0
+    systickFrequency: 170000000
+    IRQ -> cpu@0
+
+flash: Memory.MappedMemory @ sysbus 0x08000000
+    size: 0x00080000
+
+sram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x00020000
+
+sysmemId: Memory.MappedMemory @ sysbus 0x1FFF7000
+    size: 0x00001000
+
+resetScratch: Memory.MappedMemory @ sysbus 0x60000000
+    size: 0x00001000
+
+rcc: Python.PythonPeripheral @ sysbus 0x40021000
+    size: 0x400
+    initable: true
+    script: '''
+if request.IsInit:
+    regs = {0x00: 0x00000500, 0x08: 0x00000005, 0x94: 0x0C000000, 0x98: 0x00000003}
+elif request.IsRead:
+    val = regs.get(request.Offset, 0)
+    if request.Offset == 0x00:
+        if val & (1 << 8):
+            val |= (1 << 10)
+        if val & (1 << 16):
+            val |= (1 << 17)
+        if val & (1 << 24):
+            val |= (1 << 25)
+    elif request.Offset == 0x94:
+        if val & 1:
+            val |= 2
+    elif request.Offset == 0x98:
+        if val & 1:
+            val |= 2
+    request.Value = val
+elif request.IsWrite:
+    if request.Offset == 0x08:
+        regs[0x08] = (request.Value & ~0xC) | ((request.Value & 0x3) << 2)
+    elif request.Offset == 0x94:
+        if request.Value & 0x00800000:
+            regs[0x94] = (request.Value & ~0xFF800000) & ~(1 << 23)
+        else:
+            regs[0x94] = (regs.get(0x94, 0) & 0xFF000000) | (request.Value & 0x007FFFFF)
+    else:
+        regs[request.Offset] = request.Value
+'''
+
+pwr: Python.PythonPeripheral @ sysbus 0x40007000
+    size: 0x400
+    initable: true
+    script: '''
+if request.IsInit:
+    regs = {0x00: 0x00000200, 0x80: 0x00000100}
+elif request.IsRead:
+    if request.Offset == 0x14:
+        request.Value = 0
+    else:
+        request.Value = regs.get(request.Offset, 0)
+elif request.IsWrite:
+    regs[request.Offset] = request.Value
+'''
+
+crs: Python.PythonPeripheral @ sysbus 0x40002000
+    size: 0x400
+    initable: true
+    script: '''
+if request.IsInit:
+    regs = {0x04: 0x2022BB7F, 0x08: 0x00000001}
+elif request.IsRead:
+    request.Value = regs.get(request.Offset, 0)
+elif request.IsWrite:
+    regs[request.Offset] = request.Value
+'''
+
+syscfg: Python.PythonPeripheral @ sysbus 0x40010000
+    size: 0x400
+    initable: true
+    script: '''
+if request.IsInit:
+    regs = {}
+elif request.IsRead:
+    request.Value = regs.get(request.Offset, 0)
+elif request.IsWrite:
+    regs[request.Offset] = request.Value
+'''
+
+crc: CRC.STM32_CRC @ sysbus 0x40023000
+    series: STM32Series.F4
+
+iwdg: Timers.STM32_IndependentWatchdog @ sysbus 0x40003000
+    frequency: 32000
+    windowOption: true
+    defaultPrescaler: 0x4
+
+exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40010400
+    numberOfOutputLines: 24
+    [0-4] -> nvic@[6-10]
+
+gpioPortA: GPIOPort.STM32_GPIOPort @ sysbus <0x48000000, +0x400>
+    modeResetValue: 0xABFFFFFF
+    pullUpPullDownResetValue: 0x64000000
+    numberOfAFs: 16
+
+gpioPortB: GPIOPort.STM32_GPIOPort @ sysbus <0x48000400, +0x400>
+    modeResetValue: 0xFFFFFEBF
+    pullUpPullDownResetValue: 0x00000100
+    numberOfAFs: 16
+
+gpioPortC: GPIOPort.STM32_GPIOPort @ sysbus <0x48000800, +0x400>
+    numberOfAFs: 16
+
+gpioPortD: GPIOPort.STM32_GPIOPort @ sysbus <0x48000C00, +0x400>
+    numberOfAFs: 16
+
+gpioPortE: GPIOPort.STM32_GPIOPort @ sysbus <0x48001000, +0x400>
+    numberOfAFs: 16
+
+gpioPortF: GPIOPort.STM32_GPIOPort @ sysbus <0x48001400, +0x400>
+    numberOfAFs: 16
+
+gpioPortG: GPIOPort.STM32_GPIOPort @ sysbus <0x48001800, +0x400>
+    numberOfAFs: 16
+
+usart1: UART.STM32F7_USART @ sysbus 0x40013800
+    frequency: 170000000
+    IRQ -> nvic@37
+
+usart2: UART.STM32F7_USART @ sysbus 0x40004400
+    frequency: 170000000
+    IRQ -> nvic@38
+
+spi1: SPI.STM32SPI @ sysbus 0x40013000
+    series: STM32Series.L5
+    IRQ -> nvic@35
+    DMAReceive -> dmamux@10
+
+spi2: SPI.STM32SPI @ sysbus 0x40003800
+    series: STM32Series.L5
+    IRQ -> nvic@36
+
+spi3: SPI.STM32SPI @ sysbus 0x40003C00
+    series: STM32Series.L5
+    IRQ -> nvic@51
+
+dma1: DMA.STM32LDMA @ sysbus 0x40020000
+    [0-6] -> nvic@[11-17]
+
+dma2: DMA.STM32LDMA @ sysbus 0x40020400
+    [0-4] -> nvic@[56-60]
+
+dmamux: Miscellaneous.STM32_DMAMUX @ sysbus 0x40020800
+    numberOfInputRequestChannels: 115
+    numberOfOutputRequestChannels: 16
+    numberOfRequestGeneratorChannels: 4
+    [0-7] -> dma1@[0-7]
+    [8-15] -> dma2@[0-7]
+
+timer2: Timers.STM32_Timer @ sysbus 0x40000000
+    frequency: 170000000
+    initialLimit: 0xFFFFFFFF
+    -> nvic@28
+
+timer3: Timers.STM32_Timer @ sysbus 0x40000400
+    frequency: 170000000
+    initialLimit: 0xFFFF
+    -> nvic@29
+
+timer4: Timers.STM32_Timer @ sysbus 0x40000800
+    frequency: 170000000
+    initialLimit: 0xFFFF
+    -> nvic@30
+
+timer6: Timers.STM32_Timer @ sysbus 0x40001000
+    frequency: 170000000
+    initialLimit: 0xFFFF
+    -> nvic@54
+
+timer15: Timers.STM32_Timer @ sysbus 0x40014000
+    frequency: 170000000
+    initialLimit: 0xFFFF
+    -> nvic@24
+
+timer16: Timers.STM32_Timer @ sysbus 0x40014400
+    frequency: 170000000
+    initialLimit: 0xFFFF
+    -> nvic@25
+
+timer17: Timers.STM32_Timer @ sysbus 0x40014800
+    frequency: 170000000
+    initialLimit: 0xFFFF
+    -> nvic@26
+
+key: Miscellaneous.Button @ gpioPortC 13
+    invert: true
+    -> gpioPortC@13
+
+sysbus:
+    init:
+        Tag <0x40002800, 0x40002BFF> "RTC"
+        Tag <0x40002C00, 0x40002FFF> "WWDG"
+        Tag <0x40015800, 0x40015BFF> "DBGMCU"

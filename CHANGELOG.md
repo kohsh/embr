@@ -4,6 +4,39 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.1.0 - 2026-12-19
+
+Added full STM32G474CEU6 (`stm32g474ce_weact`, 170 MHz Cortex-M4F, strict
+64-bit dual-bank flash, RM0440 `USB_FS` + PMA SRAM) firmware backends, board
+support, bootloader ports, Renode digital twins, and tooling parity alongside
+the existing STM32F411CE backend.
+
+### Added
+
+- **hal & board (`stm32g4`):** `embr::hal_stm32g4 1.0.0` (170 MHz PLL in Range 1
+  Boost mode, 4 wait states, HSI48 + CRS for USB, GPIO, PWM on `TIM2_CH2`,
+  quadrature encoders on `TIM3`/`TIM4`, `SPI1` with `DMAMUX1`, `USART1`,
+  `HAL_PCD` `USB_FS` + PMA) and `embr::board_stm32g474ce_weact 1.0.0`.
+- **lite (`stm32g4`):** `embr::lite_stm32g4 1.0.0` bare-metal register-level
+  flash (`256 x 2 KB` dual-bank pages with `BKER` + 7-bit `PNB`, strict 64-bit
+  double-word writes), `IWDG`, `CRC`, `PC13` button, clock, chip UID/reset
+  causes/option bytes (`BOR_LEV >= 3`, `WRP1AR`), and RM0440 §48 `USB_FS` CDC
+  over 1 KB PMA SRAM (`USB_BCDR_DPPU`).
+- **boot (`stm32g4`):** `embr::boot_port_stm32g4 1.0.0`,
+  `embr::boot_port_stm32g4_display 1.0.0`, `embr::boot_app_stm32g4 1.0.0` (8-byte
+  double-word confirm writes), WeAct G474 reference BSP
+  (`EMBR_REF_BOARD=stm32g474ce_weact`, `BOARD_ID = 0x04740E01`, slot
+  `0x0800C000`, `stateWordStride = 8`), and `--mcu stm32g4` in
+  `python/embr/boot/install_bootloader.py` with unit tests.
+- **presets & workbench:** `firmware-g474-debug` and `firmware-g474-release`
+  CMake presets and `stm32g474ce_weact` board registration in `embr.py` and
+  `python/embr/renode/boot_e2e.py`.
+- **renode:** `renode/boards/stm32g474ce_weact.repl`, `renode/embr_stm32g474.resc`,
+  `renode/embr_stm32g474_usb.resc`, `renode/models/EmbrStm32G4Flash.cs`
+  (dual-bank pages + strict 64-bit ECC `PROGERR`/`PGSERR` validation), and
+  `renode/models/EmbrStm32UsbFs.cs` (`USB_FS` + 1 KB PMA SRAM over
+  `EmbrUsbHostServer.cs`).
+
 ## 2.0.0 - 2026-12-19
 
 Platform-neutral `embr::hal 2.0.0` and geometry-agnostic `embr::boot_* 2.0.0`

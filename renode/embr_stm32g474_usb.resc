@@ -1,0 +1,24 @@
+#
+# embr_stm32g474_usb.resc - Runs an ELF on the STM32G474CE with RM0440 USB_FS
+# (EmbrStm32UsbFs.cs + 1 KB PMA SRAM at 0x40006000) and EmbrUsbHostServer.
+#
+# Variables (set before `include`):
+#   $elf         - The ELF to run (required)
+#   $usbDataPort - TCP port carrying the CDC serial bytes (default: 19011)
+#   $usbCmdPort  - TCP port taking the computer's commands (default: 19012)
+#
+
+$usbDataPort?=19011
+$usbCmdPort?=19012
+
+include @renode/embr_stm32g474.resc
+include @renode/models/EmbrUsbHostServer.cs
+include @renode/models/EmbrStm32UsbFs.cs
+
+machine LoadPlatformDescriptionFromString "usb_pma: Memory.ArrayMemory @ sysbus 0x40006000 { size: 0x400 }"
+machine LoadPlatformDescriptionFromString "usb: USB.EmbrStm32UsbFs @ sysbus 0x40005C00 { pma: usb_pma; -> nvic@20 }"
+sysbus.usb StartSockets $usbDataPort $usbCmdPort
+
+sysbus LoadELF $elf
+
+start

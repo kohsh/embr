@@ -3,6 +3,10 @@
 
 add_subdirectory(dwc2)
 
-if(EMBR_TARGET STREQUAL "firmware" AND EMBR_HAL_BACKEND STREQUAL "stm32f4")
-  add_subdirectory(stm32f4)
+if(EMBR_TARGET STREQUAL "firmware")
+  if(EMBR_HAL_BACKEND STREQUAL "stm32f4")
+    add_subdirectory(stm32f4)
+  elseif(EMBR_HAL_BACKEND STREQUAL "stm32g4")
+    add_subdirectory(stm32g4)
+  endif()
 endif()

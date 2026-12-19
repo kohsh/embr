@@ -36,7 +36,7 @@ add_executable(embr_boot_tests ${embr_boot_test_sources})
 # ==== Link Libraries ==========================================================
 
 # Monocypher's Ed25519 (signing test images) comes through
-# firmware_update, which signs packages; linking it here again would list the
+# embr::boot_update, which signs packages; linking it here again would list the
 # archive twice.
 target_link_libraries(embr_boot_tests
   PRIVATE embr::reference_blackpill_board

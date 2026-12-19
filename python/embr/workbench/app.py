@@ -167,7 +167,7 @@ class WorkbenchApp:
         fw_preset: str,
         statuses: list[PrereqStatus],
     ) -> tuple[list[PrereqStatus], bool]:
-        """Run @p item, offering build/install remediation when it is grayed out."""
+        """Run item, offering build/install remediation when it is grayed out."""
         set_config(self.config)
         if not item.enabled:
             if item.missing_tools:

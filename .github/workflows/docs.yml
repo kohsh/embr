@@ -40,8 +40,8 @@ jobs:
 
       - name: Verify generated site layout
         run: |
-          for page in index project_topics project_modules topic_versioning topic_development \
-                      topic_releasing target_src_codec target_src_boot target_src_boot_core \
+          for page in index project_topics project_modules topic_versioning topic_digital_twins \
+                      topic_development topic_releasing target_src_codec target_src_boot target_src_boot_core \
                       target_reference group__embr__codec group__embr__boot__core \
                       group__embr__boot__port__stm32f4; do
             test -f "build/docs/html/$page.html" || { echo "::error::missing $page.html"; exit 1; }

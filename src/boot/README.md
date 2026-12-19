@@ -13,10 +13,11 @@ its signing keys; nothing here names a product or a board.
 | [Embr Boot Core](core/README.md) | The boot decision and the update session, with no platform |
 | [Embr Boot App](app/README.md) | The app's side of the contract: watchdog, confirmation, crashes, the touch |
 | [Embr Boot App Port: STM32F4](app/stm32f4/README.md) (firmware) | The app side's platform on STM32F4 |
-| [Embr Boot Update](update/README.md) (host) | Packages, the protocol client, the updater |
-| [Embr Boot Firmware Bench](bench/README.md) (host) | Updates an emulated board from a desktop simulator, with faults injected |
+| [Embr Boot Update](update/README.md) (host) | Packages, protocol client, `Updater`, `DeviceUpdater`, `ReleaseCatalog`, `LinkByteTransport`, and `StreamTransport` |
+| [Embr Boot Firmware Bench](bench/README.md) (host) | Updates an emulated board from a desktop simulator, with faults injected (`FirmwareBench`, `BenchHost`, `BenchSidebar`) |
 | [Embr Boot Tool](tool/README.md) (host) | The command-line host: pack, info, update, touch |
 | [Embr Boot Port: STM32F4](port/stm32f4/README.md) (firmware) | The lite HAL, configured by a board's BSP |
+| [Embr Boot Port: STM32F4 Display](port/stm32f4_display/README.md) (firmware) | Optional minimal ST7789 status display for the STM32F4 bootloader |
 
 Its tests are in [Embr Boot Tests](tests/README.md); the design it was built
 from, with the decision and test IDs the code refers to, is

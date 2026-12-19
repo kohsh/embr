@@ -16,6 +16,6 @@ Each file's first word is a tag the product supplies (`"acme-pairing"`,
 `"acme-host-key"`), so a product keeps its users' existing files, and one
 product never reads another's.
 
-Used by [Link Secure](../secure/README.md).
+Used by [Link Secure](../secure/README.md) and [Embr Boot Update](../../boot/update/README.md) (for `Sha256` and `Hex` in `ReleaseCatalog`).
 
 API: [`embr_link_pairing`](https://kohsh.github.io/embr/group__embr__link__pairing.html).

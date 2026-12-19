@@ -7,7 +7,7 @@
  * A firmware package (`.embr`) is this header followed by the body. The
  * bootloader keeps the same header at the start of the app slot. All fields
  * are little-endian and every offset is fixed for ever; new fields only take
- * reserved bytes. See `docs/future_work/usb_bootloader_plan.md` §4.2.
+ * reserved bytes. See `docs/design/embr_boot_design.md` §4.2.
  *
  * @defgroup embr_boot_image Firmware Image (C11)
  * @brief The firmware image format shared by the bootloader and the host: the 256-byte header, CRC-32/MPEG-2, the body hash and Ed25519 signatures.

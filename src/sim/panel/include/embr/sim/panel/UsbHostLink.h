@@ -1,7 +1,7 @@
 /**
  * @file UsbHostLink.h
  * @brief Client for the emulated USB host's command port in
- *        `sim/renode/EmbrUsbOtgFs.cs (Embr)`: the computer on the other end of
+ *        `renode/models/EmbrUsbOtgFs.cs`: the computer on the other end of
  *        the board's USB cable (sleep and wake, the serial port, the
  *        1200-baud touch) and the board's reset and power.
  * @ingroup embr_sim_panel
@@ -35,7 +35,7 @@ struct UsbHostState
 };
 
 /**
- * @brief A command for the emulated USB host (`EmbrUsbOtgFs.cs (Embr)`).
+ * @brief A command for the emulated USB host (`EmbrUsbOtgFs.cs`).
  * @since sim_panel 1.0.0
  */
 enum class UsbHostCommand : uint8_t

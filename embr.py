@@ -14,10 +14,13 @@
   python3 embr.py --menu               # open the interactive TUI workbench
   python3 embr.py --check              # print prerequisite status table
 
-Options: --preset <name> picks the host preset; --list-recipes lists them;
---no-color plain output. Built directly on `embr.workbench` (`WorkbenchApp` +
-standard packs). EMBR_LINT_SHARD=K/N lints every Nth file from the Kth.
-Standard library only, so it runs from a fresh checkout or a consumer's fetch.
+Options: --preset <name> picks the host preset; --firmware-preset <name> picks
+the firmware preset; --build [BUNDLE] builds a preset bundle; --list-recipes
+lists recipes; --plain / --no-color disable TUI / ANSI colors; --yes /
+--skip-install control prerequisite prompts. Built directly on `embr.workbench`
+(`WorkbenchApp` + standard packs). EMBR_LINT_SHARD=K/N lints every Nth file
+from the Kth. Standard library only, so it runs from a fresh checkout or a
+consumer's fetch.
 """
 
 from __future__ import annotations
@@ -68,8 +71,8 @@ CONFIG = WorkbenchConfig(
     firmware_presets=("firmware-debug", "firmware-release"),
     default_host_preset="host-debug",
     default_firmware_preset="firmware-debug",
-    format_roots=("src", "reference", "tests"),
-    lint_roots=("src", "reference", "tests"),
+    format_roots=("src", "reference"),
+    lint_roots=("src", "reference"),
     lint_shard_env="EMBR_LINT_SHARD",
 )
 
@@ -236,7 +239,7 @@ def _build_items(hp: str, fp: str, statuses: list[PrereqStatus]) -> list[Workben
             key="format-check",
             section="CODE QUALITY & DOCS",
             label="Check C/C++ Formatting",
-            description="Dry-run clang-format + Embr signature rules across src/, reference/, and tests/.",
+            description="Dry-run clang-format + Embr signature rules across src/ and reference/.",
             enabled=has_llvm,
             missing_tools=[] if has_llvm else ["LLVM"],
             badge="ready" if has_llvm else "missing LLVM",

@@ -13,7 +13,7 @@ source archive for consumers that fetch by URL.
    edit it: add the module version table and say what changed for a user.
 
    ```sh
-   python3 python/embr/release/changelog.py add 0.2.0
+   python3 python/embr/release/changelog.py add 1.9.0
    ```
 
 3. Open a pull request; merge it when CI passes.
@@ -42,9 +42,9 @@ source archive for consumers that fetch by URL.
 ```cmake
 FetchContent_Declare(
   embr
-  URL      https://github.com/kohsh/embr/releases/download/v1.0.0/embr-1.0.0.tar.gz
+  URL      https://github.com/kohsh/embr/releases/download/v1.9.0/embr-1.9.0.tar.gz
   URL_HASH SHA256=<from SHA256SUMS>
 )
 ```
 
-or `GIT_REPOSITORY https://github.com/kohsh/embr.git` with `GIT_TAG v1.0.0`.
+or `GIT_REPOSITORY https://github.com/kohsh/embr.git` with `GIT_TAG v1.9.0`.

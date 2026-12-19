@@ -1,7 +1,7 @@
 """The workbench's terminal: colours, raw keys, and full-screen menus, checklists
 and forms that fall back to numbered prompts when not on a TTY.
 
-Standard library only (Python 3.9+).
+Standard library only (Python 3.10+).
 """
 
 from __future__ import annotations

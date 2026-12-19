@@ -19,7 +19,7 @@ INPUT                  = docs/index.md \
                          reference
 FILE_PATTERNS          = *.h *.hpp *.c *.cpp *.md *.dox
 # Markdown pages are written for GitHub; the filter adapts their image paths
-# and outside links for the site (see docs/topics/documentation.md).
+# and outside links for the site.
 FILTER_PATTERNS        = "*.md=python3 -B python/embr/docs/md_filter.py"
 # A README.md is a page of its own, not its directory's description.
 IMPLICIT_DIR_DOCS      = NO
@@ -72,7 +72,7 @@ REFERENCED_BY_RELATION = YES
 REFERENCES_RELATION    = YES
 REFERENCES_LINK_SOURCE = YES
 
-# HTML output & navigation (styled with doxygen-awesome-css v2.5.0 matching kohsh/vmx)
+# HTML output & navigation (styled with doxygen-awesome-css v2.5.0)
 GENERATE_HTML          = YES
 HTML_OUTPUT            = html
 HTML_HEADER            = docs/theme/header.html

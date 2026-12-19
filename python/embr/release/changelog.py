@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Keep CHANGELOG.md, written from conventional commit subjects.
 
-  python3 python/embr/release/changelog.py add 0.5.0      # a 0.5.0 section from the commits since the last tag
-  python3 python/embr/release/changelog.py extract 0.5.0  # print 0.5.0's section (the release notes use it)
+  python3 python/embr/release/changelog.py add 1.9.0      # a 1.9.0 section from the commits since the last tag
+  python3 python/embr/release/changelog.py extract 1.9.0  # print 1.9.0's section (the release notes use it)
 
 `add` drafts the section for a release; edit it before committing it with the
 version bump. Only user-facing commits make it in: feat (Added), fix (Fixed),

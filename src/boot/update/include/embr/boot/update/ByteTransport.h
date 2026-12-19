@@ -4,8 +4,9 @@
  *
  * @defgroup embr_boot_update Firmware Update (C++20)
  * @brief Host side of firmware updates: firmware packages, the bootloader
- * protocol client and the update procedure, over any byte stream (a serial
- * port, the Renode USB socket, or the in-process simulator).
+ * protocol client, high-level `DeviceUpdater` and `ReleaseCatalog`, and the
+ * update procedure over any byte stream (a serial port via `LinkByteTransport`,
+ * the Renode USB socket, or the in-process simulator).
  * @{
  */
 #pragma once

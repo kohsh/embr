@@ -34,12 +34,12 @@ for each module (`EMBR_<MODULE>_VERSION_MAJOR`, `_MINOR`, `_PATCH`,
 
 ## Releases
 
-- A repository tag (`v1.0.0`) is a set of module versions known to work
+- A repository tag (`v1.9.0`) is a set of module versions known to work
   together; its [changelog](https://github.com/kohsh/embr/blob/main/CHANGELOG.md)
   section lists every module's version and what changed.
 - The repository's version takes the biggest bump of any module in it: a
   major change to any module makes a major release.
-- Until 1.0.0, a minor bump may break: pin an exact tag.
+- For any module still below 1.0.0, a minor bump may break: pin an exact tag.
 
 ## Consumers
 

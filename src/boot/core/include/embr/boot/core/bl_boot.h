@@ -6,7 +6,7 @@
  * Runs at the reset clock before any peripheral but the watchdog, two inputs
  * and the CRC unit has been started. It may program one trial word, solidify
  * a word it acts on, and update the mailbox. See
- * `docs/future_work/usb_bootloader_plan.md` §4.4.
+ * `docs/design/embr_boot_design.md` §4.4.
  */
 #pragma once
 

@@ -28,4 +28,6 @@ only its board configuration and window drawing. See
 [Embr Boot's firmware bench](../../boot/bench/README.md) adds `BenchHost` and
 `BenchSidebar` on top of `UsbHostLink` for fault-injected updates.
 
+Unit tests live in `tests/` (`PanelSimTest.cpp`, `PanelControlsTest.cpp`).
+
 API: [`embr_sim_panel`](https://kohsh.github.io/embr/group__embr__sim__panel.html).

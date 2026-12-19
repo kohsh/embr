@@ -86,7 +86,7 @@ class RenodeBridgeClient
      * @brief Send a rotary-encoder detent command over the active TCP
      * connection.
      *
-     * @param encId   Encoder channel (`1` or `2`).
+     * @param encId   Encoder channel (`1`–`4`).
      * @param detents Signed mechanical detents (`0` is a no-op returning
      *                `false`).
      * @return `true` if the 4-byte command was written to the socket.
@@ -96,7 +96,7 @@ class RenodeBridgeClient
     /**
      * @brief Send a pushbutton state command over the active TCP connection.
      *
-     * @param btnId    Button channel (`1` or `2`).
+     * @param btnId    Button channel (`1`–`4`).
      * @param bPressed `true` for pressed, `false` for released.
      * @return `true` if the 4-byte command was written to the socket.
      */

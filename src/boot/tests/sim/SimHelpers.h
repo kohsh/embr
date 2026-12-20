@@ -62,7 +62,7 @@ makePackage(
 )
 {
     const embrBootLayout_t *pResolved =
-        (pLayout != nullptr) ? pLayout : embrRefBoardLayout();
+        (pLayout != nullptr) ? pLayout : embrRefBlackPillBoardLayout();
     fu::PackageInfo info;
     info.boardId     = EMBR_REF_BOARD_ID;
     info.loadAddress = pResolved->slotAddress + EMBR_BOOT_SLOT_OFF_BODY;

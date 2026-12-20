@@ -29,7 +29,9 @@ target_include_directories(embr_reference_pico2_board
 # ==== Link Libraries ==========================================================
 
 target_link_libraries(embr_reference_pico2_board
-  PUBLIC embr::boot_core
+  PUBLIC
+    embr::boot_core
+    embr::reference_common
 )
 
 # ==== Compile Features & Options ==============================================

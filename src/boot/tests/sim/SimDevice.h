@@ -74,7 +74,7 @@ class SimDevice
         /** @brief Raw BOR_LEV bits (0 = level 3, what the install sets). */
         uint32_t borRaw      = 0;
         bool     bRequireBor = true;
-        /** @brief Flash layout to simulate (nullptr = embrRefBoardLayout()). */
+        /** @brief Flash layout to simulate (nullptr = embrRefBlackPillBoardLayout()). */
         const embrBootLayout_t *pLayout = nullptr;
         /** @brief Key slots: id and public key. */
         std::vector<std::pair<uint8_t, std::array<uint8_t, 32>>> keys;

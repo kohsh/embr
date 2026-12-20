@@ -34,7 +34,7 @@
 #include <embr/reference/weact_g474/board.h>
 #include <embr/reference/weact_g474/bsp.h>
 #include <embr/reference/weact_g474/usb_identity.h>
-#define embrRefBoardBspFn() embrRefG4Bsp()
+#define embrRefBoardBspFn() embrRefWeActG474Bsp()
 #elif defined(EMBR_REF_BOARD_RP2350_PICO2_ARM) ||                              \
     defined(EMBR_REF_BOARD_RP2350_PICO2_RISCV)
 #include <embr/boot/port/rp2350/hal.h>
@@ -54,8 +54,10 @@
 #include <embr/reference/blackpill/board.h>
 #include <embr/reference/blackpill/bsp.h>
 #include <embr/reference/blackpill/usb_identity.h>
-#define embrRefBoardBspFn() embrRefBsp()
+#define embrRefBoardBspFn() embrRefBlackPillBsp()
 #endif
+
+#include <embr/reference/common/test_key.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>
@@ -76,8 +78,6 @@
 
 /** @brief The watchdog timeout (plan §4.6: about 8 s nominal). */
 #define BL_WATCHDOG_MS 8000U
-/** @brief The test signing key's ID and public key (tests/bootloader/keys). */
-#define BL_TEST_KEY_ID 0U
 
 /* ==== Shared Memory ======================================================= */
 
@@ -110,11 +110,8 @@ static const embrBootBsp_t *s_pBsp = NULL;
 static const embrBootHal_t *s_pHal = NULL;
 
 /** @brief Ed25519 public key of the test signing key. */
-static const uint8_t kTestPublicKey[EMBR_BOOT_IMAGE_PUBLIC_KEY_SIZE] = {
-    0xed, 0x54, 0xa5, 0x9f, 0xb1, 0xac, 0x3a, 0x51, 0x23, 0x93, 0x51,
-    0x36, 0x29, 0x41, 0xb8, 0x68, 0xe8, 0x5a, 0x60, 0xe3, 0xd7, 0xb2,
-    0x48, 0x5d, 0x82, 0x88, 0x21, 0xdc, 0x7a, 0x69, 0xc2, 0x79,
-};
+static const uint8_t kTestPublicKey[EMBR_BOOT_IMAGE_PUBLIC_KEY_SIZE] =
+    EMBR_REF_TEST_PUBLIC_KEY;
 
 /* ==== Private Function Implementations ==================================== */
 
@@ -130,7 +127,7 @@ blConfigure
     s_config.capabilities      = gEmbrRefInfoBlock.capabilities;
     s_config.bRequireBor       = (EMBR_REF_BL_REQUIRE_BOR != 0);
     s_config.keyCount          = 1U;
-    s_config.keyIds[0]         = BL_TEST_KEY_ID;
+    s_config.keyIds[0]         = EMBR_REF_TEST_KEY_ID;
     (void)memcpy(
         s_config.publicKeys[0], kTestPublicKey, sizeof(kTestPublicKey)
     );

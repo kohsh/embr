@@ -16,15 +16,8 @@
 #include <embr/boot/port/espidf/hal.h>
 #include <embr/boot/port/espidf/handoff.h>
 #include <embr/boot/port/espidf/platform.h>
-#if defined(EMBR_REF_BOARD_ESP32S3_FEATHER)
-#include <embr/reference/esp32s3/board.h>
-#include <embr/reference/esp32s3/bsp.h>
-#define embrRefEspBsp embrRefEsp32s3Bsp
-#else
-#include <embr/reference/esp32p4/board.h>
-#include <embr/reference/esp32p4/bsp.h>
-#define embrRefEspBsp embrRefEsp32p4Bsp
-#endif
+#include <embr/reference/esp/board.h>
+#include <embr/reference/esp/bsp.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>

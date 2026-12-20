@@ -128,7 +128,9 @@
       "inherits": "firmware",
       "cacheVariables": {
         "EMBR_HAL_BACKEND": "espidf",
-        "EMBR_OS_BACKEND": "espidf"
+        "EMBR_OS_BACKEND": "espidf",
+        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp_bsp/partitions.csv",
+        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp_bsp/bsp.c;${sourceDir}/reference/esp_bsp/board.c"
       },
       "warnings": {
         "dev": false,
@@ -146,10 +148,8 @@
       "cacheVariables": {
         "IDF_TARGET": "esp32p4",
         "EMBR_REF_BOARD": "esp32p4_pico",
-        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp32p4_bsp/sdkconfig.defaults",
-        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp32p4_bsp/include",
-        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp32p4_bsp/partitions.csv",
-        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp32p4_bsp/bsp.c;${sourceDir}/reference/esp32p4_bsp/board.c"
+        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp_bsp/esp32p4_pico/sdkconfig.defaults",
+        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp_bsp/include;${sourceDir}/reference/esp_bsp/esp32p4_pico/include;${sourceDir}/reference/common/include"
       }
     },
     {
@@ -159,10 +159,8 @@
       "cacheVariables": {
         "IDF_TARGET": "esp32s3",
         "EMBR_REF_BOARD": "esp32s3_feather",
-        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp32s3_bsp/sdkconfig.defaults",
-        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp32s3_bsp/include",
-        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp32s3_bsp/partitions.csv",
-        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp32s3_bsp/bsp.c;${sourceDir}/reference/esp32s3_bsp/board.c"
+        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp_bsp/esp32s3_feather/sdkconfig.defaults",
+        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp_bsp/include;${sourceDir}/reference/esp_bsp/esp32s3_feather/include;${sourceDir}/reference/common/include"
       }
     },
     {

@@ -1,9 +1,9 @@
 /**
  * @file bsp.c
  * @ingroup embr_reference_weact_g474_board
- * @brief The bare WeAct STM32G474CE as Embr Boot's STM32G4 port needs it: its
- *        8 MHz crystal (170 MHz PLL + Range 1 Boost + HSI48/CRS), PC13 KEY
- *        button (active low), and USB-C (`PA11`/`PA12`).
+ * @brief The bare WeAct STM32G474CE as Embr Boot's STM32G4 port needs it:
+ *        its 8 MHz crystal, its KEY button (PC13, active low) and USB-C
+ *        (`PA11`/`PA12`).
  */
 
 /* ==== Application Includes ================================================ */
@@ -16,7 +16,7 @@
 /* ==== Private Variables =================================================== */
 
 static const embrBootBsp_t kBsp = {
-    .pLayout = NULL, /* set by embrRefG4Bsp() */
+    .pLayout = NULL, /* set by embrRefWeActG474Bsp() */
     /* 8 MHz crystal: 170 MHz SYSCLK (Range 1 Boost, 4 WS), HSI48+CRS USB. */
     .clock =
         {
@@ -44,7 +44,7 @@ static const embrBootBsp_t kBsp = {
 /* ==== Public Function Implementations ===================================== */
 
 const embrBootBsp_t *
-embrRefG4Bsp
+embrRefWeActG474Bsp
 (
     void
 )
@@ -53,7 +53,7 @@ embrRefG4Bsp
     if (bsp.pLayout == NULL)
     {
         bsp         = kBsp;
-        bsp.pLayout = embrRefG4BoardLayout();
+        bsp.pLayout = embrRefWeActG474BoardLayout();
     }
     return &bsp;
 }

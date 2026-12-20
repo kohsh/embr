@@ -1,53 +1,44 @@
 /**
  * @file board.c
+ * @ingroup embr_reference_pico2_board
  * @brief The Raspberry Pi Pico 2 reference board's flash map for Embr Boot.
  */
 
 /* ==== Application Includes ================================================ */
 
+#include <embr/reference/common/flash_map.h>
 #include <embr/reference/pico2/board.h>
 
-/* The flash map, checked at compile time: the slot lies in flash, below it
- * the info block, and the app starts one 512-byte header sector into it. */
-_Static_assert(
-    EMBR_REF_SLOT_ADDRESS + EMBR_REF_SLOT_SIZE <=
-        EMBR_REF_FLASH_BASE + EMBR_REF_FLASH_SIZE,
-    "the update slot ends past the flash"
-);
-_Static_assert(
-    EMBR_REF_APP_LOAD_ADDRESS == EMBR_REF_SLOT_ADDRESS + 0x200UL,
-    "the app must start one 512-byte header sector into the slot"
-);
-_Static_assert(
-    EMBR_REF_INFO_BLOCK_ADDRESS < EMBR_REF_SLOT_ADDRESS,
-    "the bootloader info block must lie below the slot"
-);
-_Static_assert(
-    EMBR_REF_MAILBOX_ADDRESS >= EMBR_REF_RAM_START,
-    "the reboot mailbox must lie in RAM"
-);
-_Static_assert(
-    EMBR_REF_MAILBOX_ADDRESS + 64UL <= EMBR_REF_RAM_START + EMBR_REF_RAM_SIZE,
-    "the reboot mailbox must lie in RAM"
-);
-_Static_assert(
-    EMBR_REF_STATE_ADDRESS ==
-        EMBR_REF_FLASH_BASE + (EMBR_REF_STATE_SECTOR_INDEX * 4096UL),
+/* ==== Standard Library Includes =========================================== */
+
+#include <stdbool.h>
+
+/* The flash map, checked at compile time: a dedicated state sector, then the
+ * slot from its first 4 KB sector to the end of the flash. */
+EMBR_REF_CHECK_FLASH_MAP();
+EMBR_REF_CHECK_MAILBOX();
+EMBR_REF_CHECK_SECTOR_AT(
+    EMBR_REF_STATE_ADDRESS,
+    EMBR_REF_STATE_SECTOR_INDEX,
+    EMBR_REF_SECTOR_SIZE,
     "the state sector's index and address disagree"
 );
-_Static_assert(
-    EMBR_REF_SLOT_ADDRESS ==
-        EMBR_REF_FLASH_BASE + (EMBR_REF_SLOT_FIRST_SECTOR * 4096UL),
+EMBR_REF_CHECK_SECTOR_AT(
+    EMBR_REF_SLOT_ADDRESS,
+    EMBR_REF_SLOT_FIRST_SECTOR,
+    EMBR_REF_SECTOR_SIZE,
     "the slot must start at its first 4 KB sector"
 );
-_Static_assert(
-    EMBR_REF_SLOT_ADDRESS + EMBR_REF_SLOT_SIZE ==
-        EMBR_REF_FLASH_BASE + (EMBR_REF_SECTOR_COUNT * 4096UL),
+EMBR_REF_CHECK_SECTOR_AT(
+    EMBR_REF_SLOT_ADDRESS + EMBR_REF_SLOT_SIZE,
+    EMBR_REF_SECTOR_COUNT,
+    EMBR_REF_SECTOR_SIZE,
     "the slot must run to the end of the flash"
 );
 
 /* ==== Private Variables =================================================== */
 
+/* The flash's sectors, filled on first use: 1024 of 4 KB. */
 static embrBootSector_t sSectors[EMBR_REF_SECTOR_COUNT];
 static bool             sBSectorsInit = false;
 
@@ -77,12 +68,10 @@ embrRefPico2BoardLayout
 {
     if (!sBSectorsInit)
     {
-        for (uint32_t i = 0U; i < EMBR_REF_SECTOR_COUNT; ++i)
-        {
-            sSectors[i].index   = i;
-            sSectors[i].address = EMBR_REF_FLASH_BASE + (i * 4096UL);
-            sSectors[i].size    = 4096UL;
-        }
+        embrRefFillSectors(
+            sSectors, EMBR_REF_SECTOR_COUNT, 0U, EMBR_REF_FLASH_BASE,
+            EMBR_REF_SECTOR_SIZE
+        );
         sBSectorsInit = true;
     }
     sLayout.arch = arch;

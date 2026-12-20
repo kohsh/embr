@@ -1,16 +1,15 @@
 /**
  * @file board.h
  * @ingroup embr_reference_weact_g474_board
- * @brief Embr's STM32G4 reference board, the WeAct STM32G474CE: 256 x 2 KB
- *        dual-bank flash pages, the app slot, RAM bounds and the mailbox
- *        address.
+ * @brief Embr's STM32G474CE reference board, the WeAct STM32G474CE: 256 x 2 KB dual-bank flash pages, the app slot, RAM bounds and the mailbox address.
  *
  * Pure data, so the host simulator models exactly the map the firmware uses.
- * Embr's own tests and CI use it; products never link it.
+ * Embr's own tests and CI use it; products never link it. Copy it when
+ * porting Embr Boot to a board.
  *
- * @defgroup embr_reference_weact_g474_board Reference Board: WeAct G474 (C11)
- * @brief The WeAct G474 reference board's flash map, app slot and RAM bounds,
- *        shared by its firmware and the host simulator.
+ * @defgroup embr_reference_weact_g474_board Reference Board: WeAct STM32G474CE (C11)
+ * @brief The board's flash map, app slot and RAM bounds, shared by its
+ *        firmware and the host simulator.
  */
 #pragma once
 
@@ -29,7 +28,7 @@ extern "C"
 
 /* ==== Defines ============================================================= */
 
-/** @brief Board ID images must carry (SPEC §4.1). */
+/** @brief The board ID images must carry. */
 #define EMBR_REF_BOARD_ID 0x04740E01UL
 
 /** @brief Flash base address. */
@@ -38,6 +37,8 @@ extern "C"
 #define EMBR_REF_FLASH_SIZE (512UL * 1024UL)
 /** @brief Number of 2 KB flash pages across both banks. */
 #define EMBR_REF_SECTOR_COUNT 256U
+/** @brief The flash page size (dual-bank, 8-byte double-word ECC). */
+#define EMBR_REF_SECTOR_SIZE 2048UL
 
 /** @brief The app slot: pages 24-255 (464 KB). */
 #define EMBR_REF_SLOT_ADDRESS 0x0800C000UL
@@ -62,7 +63,7 @@ extern "C"
 /* ==== Public Function Declarations ======================================== */
 
 /** @brief The STM32G474CE's layout. */
-const embrBootLayout_t *embrRefG4BoardLayout(void);
+const embrBootLayout_t *embrRefWeActG474BoardLayout(void);
 
 #ifdef __cplusplus
 }

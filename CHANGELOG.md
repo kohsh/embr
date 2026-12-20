@@ -4,7 +4,39 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## Unreleased
+## 2.4.0 - 2026-12-20
+
+Added the ESP32-S3 (`esp32s3_feather`, the Adafruit ESP32-S3 Feather, Xtensa
+dual-core) as an Embr Boot reference board, and a Renode twin that runs the
+chip's real mask ROM on Renode's Xtensa core.
+
+### Added
+
+- **reference (`esp32s3_feather`):** the reference bootloader, update-mode
+  `factory` app and test apps on the ESP32-S3 Feather (board ID
+  `0xE5325301`, 4 MB flash, ESP-IDF's bootloader at offset `0x0`), with the
+  `firmware-esp32s3-debug` / `-release` presets; `python3 embr.py` lists the
+  ESP32-P4 and ESP32-S3 boards and presets.
+- **renode (`esp32s3`):** ESP32-S3 digital twin (`renode/embr_esp32s3.resc`,
+  `renode/boards/esp32s3_feather.repl`, `renode/embr_esp32s3_usb.resc`) that
+  runs the chip's real mask ROM, the ESP-IDF v5.4.5 2nd-stage bootloader with
+  Embr Boot, and the dual-core FreeRTOS app; boot E2E E1-E9 pass on it
+  (`python3 -m embr.renode.boot_e2e --board esp32s3_feather`).
+  `EmbrXtensaEri.cs` emulates RER/WER, which Renode's Xtensa core does not
+  implement; `EmbrEspS3.cs` models RTC_CNTL, the analog I2C host and SYSTEM.
+  `python3 -m embr.renode.esp_rom --chip esp32s3` fetches the ROM from pinned
+  Espressif releases; `esp_regs --chip esp32s3` generates the status bits.
+- **renode:** `EMBR_BOOT_E2E_DATA_PORT` / `EMBR_BOOT_E2E_CMD_PORT` move the
+  boot E2E's USB sockets, so that two runs can share a machine.
+
+### Changed
+
+- **renode (`esp`):** `EmbrEspSpiFlash` takes the SPI0/SPI1 offsets and the
+  MMU format (the S3's table at `0x600C5000`, `EmbrEspMmuTable`), and joins
+  an address phase that continues into the data phase (ESP-IDF's ESP32-S3
+  erase); `EmbrEspIntMatrix` can drive Xtensa interrupt numbers.
+- **cmake:** `EmbrEspIdf.cmake` applies ESP-IDF's global compile definitions
+  (`ESP_PLATFORM`) to Embr targets; the Xtensa FreeRTOS port needs them.
 
 ### Fixed
 

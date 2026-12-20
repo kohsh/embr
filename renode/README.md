@@ -15,16 +15,21 @@ flash, survives resets or talks USB.
 | `boards/esp32p4_pico_panel.repl` | — | — | VMX Deck front panel on the ESP32-P4-Pico: ST7789 on SPI2 (GPIO28-33), K1/K2 encoders on PCNT (GPIO46-51), LED GPIO13, EmbrPanelBridge on port 9100 |
 | `boards/esp32p4_regs.resc` | — | — | GENERATED (`python3 -m embr.renode.esp_regs generate`): status-bit behaviour of the ESP32-P4 storage blocks from ESP-IDF register headers |
 | `boards/esp32p4_presets.resc` | — | — | ESP32-P4 power-on values: reset cause, boot strapping, eFuse chip revision v3.1 and MAC, RNG |
+| `boards/esp32s3_feather.repl` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | Adafruit ESP32-S3 Feather: two Xtensa LX7 cores (Renode's `esp32s3` core), mask ROM + its data-bus view, SRAM0/1/2 and RTC FAST/SLOW, 4 MB flash with the MMU table (`0x600C5000`) over the IBUS/DBUS cache windows, RTC_CNTL, SYSTEM, the analog I2C host, TIMG0/1, SYSTIMER, SHA, interrupt matrix (32 Xtensa lines per core), UART0 |
+| `boards/esp32s3_regs.resc` | — | — | GENERATED (`python3 -m embr.renode.esp_regs generate --chip esp32s3`): status-bit behaviour of the ESP32-S3 storage blocks |
+| `boards/esp32s3_presets.resc` | — | — | ESP32-S3 power-on values: SPI boot strapping, eFuse MAC, RTC time valid, BBPLL and ULP calibration done, idle caches, RNG |
 | `embr_stm32f411.resc` | `embr::board_stm32f411ce_blackpill` | — | that board with the stricter flash, reset causes kept across resets, option bytes and a unique ID |
 | `embr_stm32g474.resc` | `embr::board_stm32g474ce_weact` | — | the G474CE board with dual-bank strict-ECC flash, RM0440 reset causes, option bytes (`BOR_LEV=3`, `WRP1AR`), and UID |
 | `embr_rp2350_arm.resc` | `embr::board_rp2350_pico2` | — | Pico 2 ARM Cortex-M33 with QSPI XIP flash, BootROM, and RP2350 SoC peripherals |
 | `embr_rp2350_riscv.resc` | `embr::board_rp2350_pico2` | — | Pico 2 Hazard3 RISC-V with QSPI XIP flash, BootROM, and RP2350 SoC peripherals |
 | `embr_esp32p4.resc` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | ESP32-P4 running its real ECO5 mask ROM (`$rom`, `$romelf` from `python3 -m embr.renode.esp_rom`), then the ESP-IDF bootloader and app from `spiflash LoadImage`; runs its two harts in serial (`machine SetSerialExecution true`), since Renode's CLIC is not safe against a write from the other hart's thread |
+| `embr_esp32s3.resc` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | ESP32-S3 running its real mask ROM (`$rom`, `$drom`, `$romelf` from `python3 -m embr.renode.esp_rom --chip esp32s3`), then the ESP-IDF bootloader and app from `spiflash LoadImage`; two cores in serial, like the ESP32-P4 |
 | `embr_stm32f411_usb.resc` | `embr::drv_serial_usb` | `UsbHostLink` / `BenchHost` | ...plus USB OTG_FS and an emulated computer; loads `$elf` |
 | `embr_stm32g474_usb.resc` | `embr::drv_serial_usb` / `embr::lite_stm32g4` | `UsbHostLink` / `BenchHost` | ...plus RM0440 USB_FS + 1 KB PMA SRAM and an emulated computer; loads `$elf` |
 | `embr_rp2350_arm_usb.resc` | `embr::drv_serial_usb` / `embr::boot_port_rp2350` | `UsbHostLink` / `BenchHost` | Pico 2 ARM plus RP2350 USB controller (`usbctrl_hw` + DPRAM) and emulated computer; loads `$elf` |
 | `embr_rp2350_riscv_usb.resc` | `embr::drv_serial_usb` / `embr::boot_port_rp2350` | `UsbHostLink` / `BenchHost` | Pico 2 RISC-V plus RP2350 USB controller (`usbctrl_hw` + DPRAM) and emulated computer; loads `$elf` |
 | `embr_esp32p4_usb.resc` | `embr::boot_port_espidf` / `embr::lite_dwc2` | `UsbHostLink` / `BenchHost` | ESP32-P4 plus the DWC2 USB OTG core at `0x50000000` (`EmbrUsbOtgFs.cs`) and emulated computer; loads the merged flash image `$elf` |
+| `embr_esp32s3_usb.resc` | `embr::boot_port_espidf` / `embr::lite_dwc2` | `UsbHostLink` / `BenchHost` | ESP32-S3 plus the DWC2 USB OTG core at `0x60080000` and emulated computer; loads the merged flash image `$elf` |
 | `models/EmbrStm32F4Flash.cs` | `embr::lite_stm32f4` / Embr Boot | `embr::boot::FirmwareBench` | the F411's sector map, asynchronous erases, key sequences, option bytes and write protection |
 | `models/EmbrStm32G4Flash.cs` | `embr::lite_stm32g4` / Embr Boot | `embr::boot::FirmwareBench` | the G474's 256 x 2 KB dual-bank pages (`BKER`+`PNB`), async erases, WRP/OPTR, and strict 64-bit ECC validation |
 | `models/EmbrRp2350Flash.cs` | `embr::hal_rp2350` / `embr::boot_port_rp2350` | `embr::boot::FirmwareBench` | 4 MB QSPI XIP flash (`0x10000000`), 4 KB erase / 256 B program with SRAM-caller check, BootROM/QMI stubs, and RP2350 SoC peripheral blocks (`SIO`, `TIMER0`, `POWMAN`, `WATCHDOG`, `SPI0`, `UART0`, `DMA`, `PWM`, Hazard3 IRQ) |
@@ -37,12 +42,14 @@ flash, survives resets or talks USB.
 | `models/EmbrStm32UsbFs.cs` | `embr::drv_serial_usb` / `embr::lite_stm32g4` | `UsbHostLink` / `BenchHost` | STM32G4 RM0440 §48 USB_FS + 1 KB PMA SRAM device controller layered on `EmbrUsbHostServer.cs` |
 | `models/EmbrRp2350Usb.cs` | `embr::drv_serial_usb` / `embr::boot_port_rp2350` | `UsbHostLink` / `BenchHost` | RP2350 `usbctrl_hw` (`0x50110000`) + 4 KB `usbctrl_dpram` (`0x50100000`) device controller layered on `EmbrUsbHostServer.cs` |
 | `models/EmbrEspRegs.cs` | ESP32 twins | — | storage register block with forced, mirrored, self-clearing, preset, and random registers |
-| `models/EmbrEspSpiFlash.cs` | ESP32-P4 flash | — | SPI0/SPI1 memory controller, NOR flash (WREN, 256 B pages, aligned erase, persists across reset; native and user-mode commands, the ROM's commandless fast read included), flash MMU feeding the XIP window; logs `Erased sector N` per 4 KB sector |
+| `models/EmbrEspSpiFlash.cs` | ESP32 twins' flash | — | SPI0/SPI1 memory controller, NOR flash (WREN, 256 B pages, aligned erase, persists across reset; native and user-mode commands, the ROM's commandless fast read included), flash MMU feeding the XIP window (P4 layout, or the ESP32-S3's with `EmbrEspMmuTable` at `0x600C5000`); logs `Erased sector N` per 4 KB sector |
 | `models/EmbrEspP4Core.cs` | ESP32-P4 | — | HP core vendor CSRs (cycle counter `0x7E2`, MHCR/MHINT, PMA) |
 | `models/EmbrEspSha.cs` | ESP32 twins | — | SHA-1/224/256 accelerator (typical mode), used by the ROM to verify the bootloader |
 | `models/EmbrEspP4HpClkrst.cs` | ESP32-P4 | — | HP_SYS_CLKRST: releases HP core 1 into the ROM |
 | `models/EmbrEspTimg.cs` | ESP32 twins | — | timer group RTC slow-clock calibration |
-| `models/EmbrEspIrq.cs` | ESP32-P4 | — | interrupt matrix (sources to CLIC ids per core), SYSTIMER (16 MHz, 3 comparators), HP_SYSTEM cross-core interrupts |
+| `models/EmbrEspIrq.cs` | ESP32 twins | — | interrupt matrix (sources to CLIC ids per core on the P4, to Xtensa interrupt numbers on the S3), SYSTIMER (16 MHz, 3 comparators), HP_SYSTEM cross-core interrupts |
+| `models/EmbrEspS3.cs` | ESP32-S3 | — | RTC_CNTL (reset causes, software resets, core stall, RWDT, RTC timer), the analog I2C host behind `rom_i2c_*`, SYSTEM (releases core 1, cross-core interrupts, sets each core's PRID, rescans for RER/WER) |
+| `models/EmbrXtensaEri.cs` | ESP32-S3 | — | RER/WER, which Renode's Xtensa core does not implement: hooks every encoding in the ROM and the flash's ESP images and emulates it over an ERI register store (no debugger attached) |
 | `models/EmbrEspP4Gpio.cs` | ESP32-P4 | — | GPIO + GPIO matrix + IO_MUX: pads (`gpio SetPin/ReleasePin/GetPin/GetOutput`), peripheral signal routing, pad interrupts |
 | `models/EmbrEspLedc.cs` | ESP32-P4 | — | LEDC: timers, PARA_UP/DUTY_START, gamma fades on virtual time, duty %/Hz (`ledc GetDutyPercent/GetFrequency`, mirror at +0xF00, duty to the nearest percent) |
 | `models/EmbrEspPcnt.cs` | ESP32-P4 | — | PCNT: edge/level quadrature decoding from the GPIO matrix, limits, thresholds, zero events and interrupt (`pcnt GetCount/InjectSteps`) |

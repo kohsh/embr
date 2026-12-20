@@ -36,6 +36,7 @@ can add its own scenarios after E9.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import socket
 import subprocess
@@ -50,8 +51,10 @@ from typing import Callable, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from embr.e2e import find_renode  # noqa: E402
 
-DATA_PORT = 19011
-CMD_PORT = 19012
+# The USB sockets: EMBR_BOOT_E2E_DATA_PORT / EMBR_BOOT_E2E_CMD_PORT move them,
+# so that two runs can share a machine.
+DATA_PORT = int(os.environ.get("EMBR_BOOT_E2E_DATA_PORT", "19011"))
+CMD_PORT = int(os.environ.get("EMBR_BOOT_E2E_CMD_PORT", "19012"))
 # The emulator can run well below real time on a loaded machine (CI's macOS
 # runners): give each response longer than the tool's 500 ms default (a board
 # whose twin runs slower sets its own, BootBoardProfile.response_timeout_ms).
@@ -179,6 +182,19 @@ BOARD_PROFILES: dict[str, BootBoardProfile] = {
         # host it falls well behind the Cortex-M twins.
         response_timeout_ms=20000,
     ),
+    "esp32s3_feather": BootBoardProfile(
+        name="esp32s3_feather",
+        renode_script="include @renode/embr_esp32s3_usb.resc",
+        board_id="0xE5325301",
+        load_address="0x90000",
+        default_firmware_rel="build/firmware-esp32s3-release/reference/boot",
+        expected_option_bytes=None,
+        reset_cause_address="0x60008038",
+        reset_cause_pin="0x41",
+        bootloader_image_rel="bootloader/embr_reference_bootloader-full.bin",
+        # Like the ESP32-P4 twin: the real mask ROM and two cores in serial.
+        response_timeout_ms=20000,
+    ),
 }
 
 
@@ -199,7 +215,10 @@ class Renode:
 
     def __init__(self, repo: Path, renode: str, board: BootBoard) -> None:
         self.log: list[str] = []
-        script = f"$elf=@{board.bootloader_elf}; {board.renode_script}"
+        script = (
+            f"$elf=@{board.bootloader_elf}; $usbDataPort={DATA_PORT}; $usbCmdPort={CMD_PORT}; "
+            f"{board.renode_script}"
+        )
         self.proc = subprocess.Popen(
             [renode, "--disable-xwt", "--console", "-e", script],
             cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE,

@@ -5,6 +5,13 @@
 set(_embr_test_app_kinds good nusb hang crsh late)
 
 if(EMBR_HAL_BACKEND STREQUAL "espidf")
+  if(EMBR_REF_BOARD STREQUAL "esp32s3_feather")
+    set(_embr_ref_esp_bsp embr::reference_esp32s3_bsp)
+    set(_embr_ref_esp_board_def EMBR_REF_BOARD_ESP32S3_FEATHER)
+  else()
+    set(_embr_ref_esp_bsp embr::reference_esp32p4_bsp)
+    set(_embr_ref_esp_board_def EMBR_REF_BOARD_ESP32P4_PICO)
+  endif()
   # ESP-IDF apps; <target>.bin (esptool elf2image) is the body the slot holds.
   foreach(kind IN LISTS _embr_test_app_kinds)
     list(FIND _embr_test_app_kinds ${kind} index)
@@ -13,13 +20,13 @@ if(EMBR_HAL_BACKEND STREQUAL "espidf")
     add_executable(${target} main_espidf.c)
     target_link_libraries(${target}
       PRIVATE
-        embr::reference_esp32p4_bsp
+        ${_embr_ref_esp_bsp}
         embr::boot_app_espidf
     )
     embr_espidf_add_app(${target})
     target_compile_definitions(${target}
       PRIVATE
-        EMBR_REF_BOARD_ESP32P4_PICO
+        ${_embr_ref_esp_board_def}
         EMBR_TEST_APP_KIND=${kind_id}
     )
     target_compile_features(${target} PRIVATE c_std_11)

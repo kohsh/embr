@@ -1,13 +1,14 @@
 """Generate Renode register-behaviour scripts from ESP-IDF SoC register headers.
 
-The ESP32-P4 twin backs most peripherals with storage-only ``EmbrEspRegs``
+The ESP32-P4 and ESP32-S3 twins back most peripherals with storage-only ``EmbrEspRegs``
 blocks. ESP-IDF polls many "done/ready" status bits and expects some update
 bits to self-clear. This tool reads the ``*_reg.h`` headers of an installed
 ESP-IDF and emits monitor commands for those blocks:
 
 * ``ForceBits`` for 1-bit ``*DONE``/``*_RDY``/``*_READY``/``*_STABLE``/
   ``*_EMPTY``/``*_CAL_END`` status fields;
-* ``MirrorBit`` for ``*_FREEZE_DONE`` fields that follow ``*_FREEZE_EN``;
+* ``MirrorBit`` for ``*_FREEZE_DONE`` fields that follow ``*_FREEZE_EN``
+  (``*_FREEZE_ENA`` on the ESP32-S3);
 * ``ClearOnWrite`` for 1-bit ``*_UPDATE``/``*_UPD``/``*_LOAD`` fields.
 
 Only register names, offsets and field positions are taken from the headers.
@@ -15,6 +16,7 @@ Only register names, offsets and field positions are taken from the headers.
 Usage::
 
     python3 -m embr.renode.esp_regs generate --idf <IDF_PATH> --out renode/boards/esp32p4_regs.resc
+    python3 -m embr.renode.esp_regs generate --chip esp32s3 --idf <IDF_PATH> --out renode/boards/esp32s3_regs.resc
     python3 -m embr.renode.esp_regs lookup --idf <IDF_PATH> 0x500C2068
 """
 
@@ -54,6 +56,36 @@ ESP32P4_BLOCKS: List[Tuple[str, int, int]] = [
 
 ESP32P4_SOC_SUBDIR = "components/soc/esp32p4/register/hw_ver3/soc"
 
+# Storage-backed register blocks of renode/boards/esp32s3_feather.repl.
+ESP32S3_BLOCKS: List[Tuple[str, int, int]] = [
+    ("peri0", 0x60001000, 0x1000),
+    ("spiflash", 0x60002000, 0x2000),
+    ("gpio", 0x60004000, 0x1000),
+    ("peri1", 0x60005000, 0x2000),
+    ("efuse", 0x60007000, 0x1000),
+    ("rtccntl", 0x60008000, 0x400),
+    ("peri2", 0x60008400, 0x5C00),
+    ("peri2b", 0x6000E100, 0x10F00),
+    ("timg0", 0x6001F000, 0x1000),
+    ("timg1", 0x60020000, 0x1000),
+    ("peri3", 0x60021000, 0x2000),
+    ("peri4", 0x60023100, 0x17F00),
+    ("peri5", 0x6003B100, 0x44F00),
+    ("system", 0x600C0000, 0x1000),
+    ("sensitive", 0x600C1000, 0x1000),
+    ("peri6", 0x600C3000, 0x1000),
+    ("extmem", 0x600C4000, 0x1000),
+    ("peri7", 0x600C5800, 0xA800),
+]
+
+ESP32S3_SOC_SUBDIR = "components/soc/esp32s3/register/soc"
+
+# --chip: its register blocks, SoC header directory and header description.
+CHIPS: Dict[str, Tuple[List[Tuple[str, int, int]], str, str]] = {
+    "esp32p4": (ESP32P4_BLOCKS, ESP32P4_SOC_SUBDIR, "hw_ver3 register headers"),
+    "esp32s3": (ESP32S3_BLOCKS, ESP32S3_SOC_SUBDIR, "register headers"),
+}
+
 Field = Tuple[int, int]  # (shift, width)
 Register = Dict[str, object]
 
@@ -83,7 +115,8 @@ def _indexed_bases(b: Dict[str, int]) -> Dict[str, List[int]]:
         return [b[n] for n in names if n in b]
 
     return {
-        "TIMG": pick("DR_REG_TIMG0_BASE", "DR_REG_TIMG1_BASE"),
+        "TIMG": pick("DR_REG_TIMG0_BASE", "DR_REG_TIMG1_BASE")
+        or pick("DR_REG_TIMERGROUP0_BASE", "DR_REG_TIMERGROUP1_BASE"),
         "UART": [b["DR_REG_UART0_BASE"] + i * 0x1000 for i in range(5)] if "DR_REG_UART0_BASE" in b else [],
         "SPI": pick("DR_REG_SPI2_BASE", "DR_REG_SPI3_BASE"),
         "I2C": pick("DR_REG_I2C0_BASE", "DR_REG_I2C1_BASE"),
@@ -159,8 +192,9 @@ def behaviour_lines(regs: Dict[int, Register], blocks: List[Tuple[str, int, int]
         for fname, (shift, width) in fields.items():
             if width != 1 or not _STATUS.search(fname) or _INT_SKIP.search(fname):
                 continue
-            enable = re.sub(r"_DONE$", "_EN", fname)
-            if "FREEZE" in fname and enable in fields:
+            # The field that starts it: *_FREEZE_EN (P4) or *_FREEZE_ENA (S3).
+            enable = next((e for e in (re.sub(r"_DONE$", "_EN", fname), re.sub(r"_DONE$", "_ENA", fname)) if e in fields), "")
+            if "FREEZE" in fname and enable:
                 mirrors.append((fields[enable][0], shift))
             else:
                 force |= 1 << shift
@@ -171,10 +205,10 @@ def behaviour_lines(regs: Dict[int, Register], blocks: List[Tuple[str, int, int]
     return lines
 
 
-def _soc_dir(idf: str) -> Path:
-    path = Path(idf).resolve() / ESP32P4_SOC_SUBDIR
+def _soc_dir(idf: str, chip: str = "esp32p4") -> Path:
+    path = Path(idf).resolve() / CHIPS[chip][1]
     if not path.is_dir():
-        raise SystemExit(f"error: {path} not found (needs ESP-IDF >= v5.4.5 hw_ver3 headers)")
+        raise SystemExit(f"error: {path} not found (needs ESP-IDF >= v5.4.5 {CHIPS[chip][2]})")
     return path
 
 
@@ -183,20 +217,24 @@ def main(argv: List[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
-    gen = sub.add_parser("generate", help="write the ESP32-P4 register behaviour script")
+    gen = sub.add_parser("generate", help="write a twin's register behaviour script")
     gen.add_argument("--idf", default=os.environ.get("IDF_PATH", ""), help="ESP-IDF root")
+    gen.add_argument("--chip", choices=sorted(CHIPS), default="esp32p4")
     gen.add_argument("--out", required=True, help="output .resc path")
     look = sub.add_parser("lookup", help="print register names and fields for addresses")
     look.add_argument("--idf", default=os.environ.get("IDF_PATH", ""), help="ESP-IDF root")
+    look.add_argument("--chip", choices=sorted(CHIPS), default="esp32p4")
     look.add_argument("addr", nargs="+")
     args = parser.parse_args(argv)
-    regs = soc_registers(_soc_dir(args.idf))
+    blocks, _, described = CHIPS[args.chip]
+    regs = soc_registers(_soc_dir(args.idf, args.chip))
     if args.cmd == "generate":
-        lines = behaviour_lines(regs, ESP32P4_BLOCKS)
+        lines = behaviour_lines(regs, blocks)
+        chip_arg = "" if args.chip == "esp32p4" else f" --chip {args.chip}"
         header = [
             "#",
-            "# esp32p4_regs.resc - GENERATED by `python3 -m embr.renode.esp_regs generate`",
-            "# from ESP-IDF hw_ver3 register headers. Do not edit by hand.",
+            f"# {args.chip}_regs.resc - GENERATED by `python3 -m embr.renode.esp_regs generate{chip_arg}`",
+            f"# from ESP-IDF {described}. Do not edit by hand.",
             "#",
         ]
         Path(args.out).write_text("\n".join(header + lines) + "\n")

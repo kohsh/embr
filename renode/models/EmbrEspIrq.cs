@@ -12,19 +12,39 @@ using Antmicro.Renode.Time;
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // Each core's map registers (core 0 at +0x000, core 1 at +0x800) hold the
-    // CLIC interrupt id (line + 16) of each source; a CLIC id is high while
-    // any source routed to it is high. Outputs 0..63 drive core 0's CLIC ids,
-    // 64..127 core 1's.
+    // CPU-side line of each source; a line is high while any source routed to
+    // it is high. Outputs 0..linesPerCore-1 drive core 0's lines, the next
+    // linesPerCore core 1's.
+    //  - ESP32-P4 (default): the CLIC interrupt id (line + 16), 64 per core;
+    //    0 routes nowhere.
+    //  - ESP32-S3: the Xtensa interrupt number, 32 per core (linesPerCore 32,
+    //    mapMask 0x1F, resetMap 16); internalLines (the core's timer,
+    //    software and profiling interrupts) take no matrix input.
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class EmbrEspIntMatrix : IDoubleWordPeripheral, IKnownSize, IGPIOReceiver, INumberedGPIOOutput
     {
-        public EmbrEspIntMatrix(IMachine machine, int sources = 136)
+        public EmbrEspIntMatrix(IMachine machine, int sources = 136, int linesPerCore = 64, uint mapMask = 0x3F,
+                                uint resetMap = 0, string internalLines = "")
         {
             this.sources = sources;
+            this.linesPerCore = linesPerCore;
+            this.mapMask = mapMask;
+            this.resetMap = resetMap;
+            routesZero = linesPerCore == 32;
+            deliverable = new bool[linesPerCore];
+            for(var i = 0; i < linesPerCore; i++)
+            {
+                deliverable[i] = true;
+            }
+            foreach(var n in internalLines.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                deliverable[int.Parse(n.Trim())] = false;
+            }
             map = new uint[2, sources];
             level = new bool[sources];
+            ResetMap();
             var c = new Dictionary<int, IGPIO>();
-            for(var i = 0; i < 128; i++)
+            for(var i = 0; i < 2 * linesPerCore; i++)
             {
                 c[i] = new GPIO();
             }
@@ -58,21 +78,32 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var idx = (int)((offset & 0x7FF) / 4);
             if(idx < sources)
             {
-                map[core, idx] = value & 0x3F;
+                map[core, idx] = value & mapMask;
                 Update();
             }
         }
 
         public void Reset()
         {
-            Array.Clear(map, 0, map.Length);
+            ResetMap();
             Array.Clear(level, 0, level.Length);
             Update();
         }
 
+        private void ResetMap()
+        {
+            for(var core = 0; core < 2; core++)
+            {
+                for(var s = 0; s < sources; s++)
+                {
+                    map[core, s] = resetMap;
+                }
+            }
+        }
+
         private void Update()
         {
-            var lines = new bool[128];
+            var lines = new bool[2 * linesPerCore];
             for(var s = 0; s < sources; s++)
             {
                 if(!level[s])
@@ -82,19 +113,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 for(var core = 0; core < 2; core++)
                 {
                     var id = map[core, s];
-                    if(id != 0)
+                    if((id != 0 || routesZero) && id < linesPerCore && deliverable[id])
                     {
-                        lines[core * 64 + id] = true;
+                        lines[core * linesPerCore + id] = true;
                     }
                 }
             }
-            for(var i = 0; i < 128; i++)
+            for(var i = 0; i < 2 * linesPerCore; i++)
             {
                 Connections[i].Set(lines[i]);
             }
         }
 
         private readonly int sources;
+        private readonly int linesPerCore;
+        private readonly uint mapMask;
+        private readonly uint resetMap;
+        private readonly bool routesZero;
+        private readonly bool[] deliverable;
         private readonly uint[,] map;
         private readonly bool[] level;
     }

@@ -281,6 +281,12 @@ function(_embr_espidf_process)
   )
   _embr_espidf_quiet_pop()
 
+  # ESP-IDF applies its global definitions (ESP_PLATFORM, IDF_VER, ...) only
+  # to its own components; give Embr's targets the same, as its headers
+  # expect (Xtensa's portYIELD_FROM_ISR needs ESP_PLATFORM's trace hooks).
+  idf_build_get_property(_idf_defs COMPILE_DEFINITIONS)
+  set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" APPEND PROPERTY COMPILE_DEFINITIONS ${_idf_defs})
+
   # ESP-IDF's headers are not Embr's: compile them as system headers.
   # BUILD_COMPONENT_TARGETS names the component records (___idf_<name>);
   # each one's COMPONENT_LIB is the library consumers link.

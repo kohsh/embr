@@ -1,0 +1,37 @@
+#
+# embr_esp32s3_usb.resc - Runs a 4 MB flash image on the ESP32-S3 twin with
+# the DWC2 USB OTG full-speed controller (EmbrUsbOtgFs.cs at 0x60080000) and
+# EmbrUsbHostServer.
+#
+# Variables (set before `include`):
+#   $elf         - The merged flash image to run (required; the name is
+#                  shared with the other boards' USB scripts)
+#   $rom, $drom, $romelf - The ROM image, its data-bus view and its symbols
+#                  (default: .espidf/rom/, fetched by
+#                  `python3 -m embr.renode.esp_rom --chip esp32s3`)
+#   $usbDataPort - TCP port carrying the CDC serial bytes (default: 19011)
+#   $usbCmdPort  - TCP port taking the computer's commands (default: 19012)
+#
+# A pin or power reset from the host server writes the reset cause through
+# the RTC_CNTL twin's backdoor (RTC_CNTL_RESET_STATE, 0x60008038): 0x41 is
+# POWERON on both cores. A power cycle clears RTC SLOW memory.
+#
+
+$usbDataPort?=19011
+$usbCmdPort?=19012
+$rom?=@.espidf/rom/esp32s3-rom.bin
+$drom?=@.espidf/rom/esp32s3-drom.bin
+$romelf?=@.espidf/rom/esp32s3_rev0_rom.elf
+
+include @renode/embr_esp32s3.resc
+include @renode/models/EmbrUsbHostServer.cs
+include @renode/models/EmbrUsbOtgFs.cs
+
+machine LoadPlatformDescriptionFromString "usb: Miscellaneous.EmbrUsbOtgFs @ sysbus <0x60080000, +0x40000> { resetCauseAddress: 0x60008038; ramBase: 0x50000000; ramSize: 0x2000; -> intmatrix@38 }"
+sysbus.usb ResetCausePin 0x41
+sysbus.usb ResetCausePower 0x41
+sysbus.usb StartSockets $usbDataPort $usbCmdPort
+
+spiflash LoadImage $elf
+
+start

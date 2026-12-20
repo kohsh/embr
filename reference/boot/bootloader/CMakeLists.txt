@@ -41,6 +41,14 @@ elseif(EMBR_REF_BOARD STREQUAL "esp32p4_pico")
   set(_embr_ref_board_id_hex 0xE5329401)
   set(_embr_ref_bsp_target embr::reference_esp32p4_bsp)
   set(_embr_ref_board_def EMBR_REF_BOARD_ESP32P4_PICO)
+  set(_embr_ref_esp_bootloader_offset 0x2000)
+  set(_embr_ref_esp_flash_size 16MB)
+elseif(EMBR_REF_BOARD STREQUAL "esp32s3_feather")
+  set(_embr_ref_board_id_hex 0xE5325301)
+  set(_embr_ref_bsp_target embr::reference_esp32s3_bsp)
+  set(_embr_ref_board_def EMBR_REF_BOARD_ESP32S3_FEATHER)
+  set(_embr_ref_esp_bootloader_offset 0x0)
+  set(_embr_ref_esp_flash_size 4MB)
 elseif(EMBR_REF_BOARD STREQUAL "rp2350_pico2_riscv")
   set(_embr_ref_board_id_hex 0x23500E02)
   set(_embr_ref_bsp_target embr::reference_pico2_bsp)
@@ -88,14 +96,15 @@ if(EMBR_HAL_BACKEND STREQUAL "espidf")
   )
   add_custom_target(embr_reference_bl_info ALL DEPENDS "${_embr_bl_info}")
 
-  # The whole 16 MB flash of a fresh board: ESP-IDF's bootloader, the
+  # The whole flash of a fresh board: ESP-IDF's bootloader (where the chip's
+  # ROM looks for it), the
   # partition table, the info block and update mode (no app).
   set(_embr_full "${CMAKE_CURRENT_BINARY_DIR}/embr_reference_bootloader-full.bin")
   add_custom_command(
     OUTPUT "${_embr_full}"
     COMMAND ${_embr_python} "${IDF_PATH}/components/esptool_py/esptool/esptool.py"
-            --chip ${IDF_TARGET} merge_bin --fill-flash-size 16MB -o "${_embr_full}"
-            0x2000 "${CMAKE_BINARY_DIR}/bootloader/bootloader.bin"
+            --chip ${IDF_TARGET} merge_bin --fill-flash-size ${_embr_ref_esp_flash_size} -o "${_embr_full}"
+            ${_embr_ref_esp_bootloader_offset} "${CMAKE_BINARY_DIR}/bootloader/bootloader.bin"
             0x10000 "${CMAKE_BINARY_DIR}/partition_table/partition-table.bin"
             0x17000 "${_embr_bl_info}"
             0x20000 "$<TARGET_FILE_DIR:embr_reference_bootloader>/embr_reference_bootloader.bin"

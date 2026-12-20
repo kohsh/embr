@@ -1,0 +1,145 @@
+// esp32s3_feather.repl - Adafruit ESP32-S3 Feather (ESP32-S3, 4 MB flash).
+//
+// Two Xtensa LX7 cores (Renode's `esp32s3` core configuration) that run the
+// chip's real mask ROM, then ESP-IDF's 2nd-stage bootloader and app from the
+// flash twin:
+//   - ROM (0x40000000, DROM view 0x3FF00000), internal SRAM in its
+//     instruction (0x4037xxxx) and data (0x3FCxxxxx) views, RTC FAST/SLOW;
+//   - SPI0/SPI1 + 4 MB NOR flash (EmbrEspSpiFlash, S3 layout) with the MMU
+//     table at 0x600C5000 (EmbrEspMmuTable) over the cache windows (IBUS
+//     0x42000000 and DBUS 0x3C000000 share one table);
+//   - RTC_CNTL (EmbrEspS3RtcCntl: reset cause, software resets, RWDT),
+//     SYSTEM (EmbrEspS3System: APP core release, cross-core interrupts),
+//     the analog I2C host (EmbrEspS3Regi2c), TIMG0/1 (RTC calibration +
+//     MWDT), SYSTIMER, SHA, the interrupt matrix
+//     (32 Xtensa lines per core) and UART0;
+//   - storage-only register blocks elsewhere (esp32s3_regs.resc adds the
+//     status bits ESP-IDF polls).
+// The USB OTG core (0x60080000) comes from embr_esp32s3_usb.resc.
+
+cpu: CPU.Xtensa @ sysbus
+    cpuType: "esp32s3"
+    cpuId: 0
+    frequency: 240000000
+
+cpu1: CPU.Xtensa @ sysbus
+    cpuType: "esp32s3"
+    cpuId: 1
+    frequency: 240000000
+    IsHalted: true
+
+rom: Memory.MappedMemory @ sysbus 0x40000000
+    size: 0x60000
+
+drom: Memory.MappedMemory @ sysbus 0x3FF00000
+    size: 0x20000
+
+sram0: Memory.MappedMemory @ sysbus 0x40370000
+    size: 0x8000
+
+// SRAM1: one memory in both its instruction and data views.
+sram1: Memory.MappedMemory @ { sysbus 0x40378000; sysbus 0x3FC88000 }
+    size: 0x68000
+
+sram2: Memory.MappedMemory @ sysbus 0x3FCF0000
+    size: 0x10000
+
+rtcslow: Memory.MappedMemory @ sysbus 0x50000000
+    size: 0x2000
+
+rtcfast: Memory.MappedMemory @ sysbus 0x600FE000
+    size: 0x2000
+
+// The flash cache windows: the MMU table maps 64 KB flash pages into both.
+cachewin: Memory.MappedMemory @ { sysbus 0x42000000; sysbus 0x3C000000 }
+    size: 0x2000000
+
+uart0: UART.ESP32_UART @ sysbus 0x60000000
+
+peri0: Miscellaneous.EmbrEspRegs @ sysbus 0x60001000
+    size: 0x1000
+
+spiflash: Miscellaneous.EmbrEspSpiFlash @ sysbus 0x60002000
+    xip: cachewin
+    flashSize: 0x400000
+    jedecId: 0xEF4016
+    spi1Offset: 0x0
+    spi0Offset: 0x1000
+    mmuEntries: 512
+    mmuFormat: "s3"
+
+gpio: Miscellaneous.EmbrEspRegs @ sysbus 0x60004000
+    size: 0x1000
+
+peri1: Miscellaneous.EmbrEspRegs @ sysbus 0x60005000
+    size: 0x2000
+
+efuse: Miscellaneous.EmbrEspRegs @ sysbus 0x60007000
+    size: 0x1000
+
+rtccntl: Miscellaneous.EmbrEspS3RtcCntl @ sysbus 0x60008000
+    cpu0: cpu
+    cpu1: cpu1
+    Interrupt -> intmatrix@39
+
+peri2: Miscellaneous.EmbrEspRegs @ sysbus 0x60008400
+    size: 0x5C00
+
+regi2c: Miscellaneous.EmbrEspS3Regi2c @ sysbus 0x6000E000
+
+peri2b: Miscellaneous.EmbrEspRegs @ sysbus 0x6000E100
+    size: 0x10F00
+
+timg0: Miscellaneous.EmbrEspTimg @ sysbus 0x6001F000
+    resetController: rtccntl
+    IRQ -> intmatrix@52
+
+timg1: Miscellaneous.EmbrEspTimg @ sysbus 0x60020000
+    resetController: rtccntl
+    IRQ -> intmatrix@55
+
+peri3: Miscellaneous.EmbrEspRegs @ sysbus 0x60021000
+    size: 0x2000
+
+systimer: Miscellaneous.EmbrEspSystimer @ sysbus 0x60023000
+    Target0 -> intmatrix@57
+    Target1 -> intmatrix@58
+    Target2 -> intmatrix@59
+
+peri4: Miscellaneous.EmbrEspRegs @ sysbus 0x60023100
+    size: 0x17F00
+
+sha: Miscellaneous.EmbrEspSha @ sysbus 0x6003B000
+
+peri5: Miscellaneous.EmbrEspRegs @ sysbus 0x6003B100
+    size: 0x44F00
+
+system: Miscellaneous.EmbrEspS3System @ sysbus 0x600C0000
+    core0: cpu
+    core1: cpu1
+    flash: spiflash
+    [0-3] -> intmatrix@[79-82]
+
+sensitive: Miscellaneous.EmbrEspRegs @ sysbus 0x600C1000
+    size: 0x1000
+
+intmatrix: Miscellaneous.EmbrEspIntMatrix @ sysbus 0x600C2000
+    sources: 99
+    linesPerCore: 32
+    mapMask: 0x1F
+    resetMap: 16
+    internalLines: "6,7,11,15,16,29"
+    [0-31] -> cpu@[0-31]
+    [32-63] -> cpu1@[0-31]
+
+peri6: Miscellaneous.EmbrEspRegs @ sysbus 0x600C3000
+    size: 0x1000
+
+extmem: Miscellaneous.EmbrEspRegs @ sysbus 0x600C4000
+    size: 0x1000
+
+mmutable: Miscellaneous.EmbrEspMmuTable @ sysbus 0x600C5000
+    flash: spiflash
+
+peri7: Miscellaneous.EmbrEspRegs @ sysbus 0x600C5800
+    size: 0xA800

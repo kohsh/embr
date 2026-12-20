@@ -4,6 +4,18 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## Unreleased
+
+### Added
+
+- **renode (`esp32p4`):** ESP32-P4 (rev v3.x) digital twin
+  (`renode/embr_esp32p4.resc`, `renode/boards/esp32p4_pico.repl`) that runs
+  the chip's real ECO5 mask ROM, the ESP-IDF v5.4.5 2nd-stage bootloader, and
+  a dual-core FreeRTOS app. `python3 -m embr.renode.esp_rom` fetches the ROM
+  from pinned Espressif releases (SHA-256 checked; not redistributed);
+  `python3 -m embr.renode.esp_regs` generates the status-bit behaviour from
+  ESP-IDF register headers.
+
 ## 2.2.0 - 2026-12-19
 
 Added full Raspberry Pi Pico 2 / RP2350 support (`rp2350_pico2` for both

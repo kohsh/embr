@@ -11,10 +11,14 @@ flash, survives resets or talks USB.
 | `boards/rp2350_pico2_common.repl` | `embr::board_rp2350_pico2` | — | shared RP2350 SoC layout: 520 KB SRAM, 4 MB XIP flash, QMI/BootROM, `spi0`, `uart0`, `pwm`, `pio0`, `watchdog`, `powman`, button on GP22 |
 | `boards/rp2350_pico2_arm.repl` | `embr::board_rp2350_pico2` | — | Pico 2 ARM: dual Cortex-M33 @ 150 MHz on top of `rp2350_pico2_common.repl` |
 | `boards/rp2350_pico2_riscv.repl` | `embr::board_rp2350_pico2` | — | Pico 2 RISC-V: Hazard3 `rv32imac` @ 150 MHz on top of `rp2350_pico2_common.repl` |
+| `boards/esp32p4_pico.repl` | `embr::board_esp32p4_pico` (planned) | — | ESP32-P4 rev v3.x: two HP RISC-V cores with per-hart CLICs, mask ROM, L2MEM/TCM/LP SRAM, flash XIP window + MMU, SPI0/SPI1 + NOR flash, SHA, TIMG, SYSTIMER, interrupt matrix, UART0; storage blocks elsewhere |
+| `boards/esp32p4_regs.resc` | — | — | GENERATED (`python3 -m embr.renode.esp_regs generate`): status-bit behaviour of the ESP32-P4 storage blocks from ESP-IDF register headers |
+| `boards/esp32p4_presets.resc` | — | — | ESP32-P4 power-on values: reset cause, boot strapping, eFuse chip revision v3.1 and MAC, RNG |
 | `embr_stm32f411.resc` | `embr::board_stm32f411ce_blackpill` | — | that board with the stricter flash, reset causes kept across resets, option bytes and a unique ID |
 | `embr_stm32g474.resc` | `embr::board_stm32g474ce_weact` | — | the G474CE board with dual-bank strict-ECC flash, RM0440 reset causes, option bytes (`BOR_LEV=3`, `WRP1AR`), and UID |
 | `embr_rp2350_arm.resc` | `embr::board_rp2350_pico2` | — | Pico 2 ARM Cortex-M33 with QSPI XIP flash, BootROM, and RP2350 SoC peripherals |
 | `embr_rp2350_riscv.resc` | `embr::board_rp2350_pico2` | — | Pico 2 Hazard3 RISC-V with QSPI XIP flash, BootROM, and RP2350 SoC peripherals |
+| `embr_esp32p4.resc` | `embr::board_esp32p4_pico` (planned) | — | ESP32-P4 running its real ECO5 mask ROM (`$rom`, `$romelf` from `python3 -m embr.renode.esp_rom`), then the ESP-IDF bootloader and app from `spiflash LoadImage` |
 | `embr_stm32f411_usb.resc` | `embr::drv_serial_usb` | `UsbHostLink` / `BenchHost` | ...plus USB OTG_FS and an emulated computer; loads `$elf` |
 | `embr_stm32g474_usb.resc` | `embr::drv_serial_usb` / `embr::lite_stm32g4` | `UsbHostLink` / `BenchHost` | ...plus RM0440 USB_FS + 1 KB PMA SRAM and an emulated computer; loads `$elf` |
 | `embr_rp2350_arm_usb.resc` | `embr::drv_serial_usb` / `embr::boot_port_rp2350` | `UsbHostLink` / `BenchHost` | Pico 2 ARM plus RP2350 USB controller (`usbctrl_hw` + DPRAM) and emulated computer; loads `$elf` |
@@ -30,6 +34,13 @@ flash, survives resets or talks USB.
 | `models/EmbrUsbOtgFs.cs` | `embr::drv_serial_usb` | `UsbHostLink` / `BenchHost` | Synopsys DWC2 OTG_FS device controller layered on `EmbrUsbHostServer.cs` |
 | `models/EmbrStm32UsbFs.cs` | `embr::drv_serial_usb` / `embr::lite_stm32g4` | `UsbHostLink` / `BenchHost` | STM32G4 RM0440 §48 USB_FS + 1 KB PMA SRAM device controller layered on `EmbrUsbHostServer.cs` |
 | `models/EmbrRp2350Usb.cs` | `embr::drv_serial_usb` / `embr::boot_port_rp2350` | `UsbHostLink` / `BenchHost` | RP2350 `usbctrl_hw` (`0x50110000`) + 4 KB `usbctrl_dpram` (`0x50100000`) device controller layered on `EmbrUsbHostServer.cs` |
+| `models/EmbrEspRegs.cs` | ESP32 twins | — | storage register block with forced, mirrored, self-clearing, preset, and random registers |
+| `models/EmbrEspSpiFlash.cs` | ESP32-P4 flash | — | SPI0/SPI1 memory controller, NOR flash (WREN, 256 B pages, aligned erase, persists across reset), flash MMU feeding the XIP window |
+| `models/EmbrEspP4Core.cs` | ESP32-P4 | — | HP core vendor CSRs (cycle counter `0x7E2`, MHCR/MHINT, PMA) |
+| `models/EmbrEspSha.cs` | ESP32 twins | — | SHA-1/224/256 accelerator (typical mode), used by the ROM to verify the bootloader |
+| `models/EmbrEspP4HpClkrst.cs` | ESP32-P4 | — | HP_SYS_CLKRST: releases HP core 1 into the ROM |
+| `models/EmbrEspTimg.cs` | ESP32 twins | — | timer group RTC slow-clock calibration |
+| `models/EmbrEspIrq.cs` | ESP32-P4 | — | interrupt matrix (sources to CLIC ids per core), SYSTIMER (16 MHz, 3 comparators), HP_SYSTEM cross-core interrupts |
 
 See [Digital Twins](../docs/topics/digital_twins.md) for the full 1:1 driver,
 Renode twin and host UI simulator drop-in guide.

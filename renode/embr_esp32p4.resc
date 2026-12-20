@@ -1,0 +1,41 @@
+#
+# embr_esp32p4.resc - ESP32-P4 (rev v3.x) digital twin without firmware.
+#
+# Runs the chip's real ECO5 mask ROM, which loads and verifies the ESP-IDF
+# 2nd-stage bootloader from flash, which loads the app through the flash MMU.
+# Set before including:
+#   $rom     esp32p4-rom.bin         (python3 -m embr.renode.esp_rom)
+#   $romelf  esp32p4_rev300_rom.elf  (symbols only)
+# then load a merged flash image with `spiflash LoadImage @<image>`.
+#
+
+mach create "embr_esp32p4"
+
+include @renode/models/EmbrEspRegs.cs
+include @renode/models/EmbrEspSpiFlash.cs
+include @renode/models/EmbrEspP4Core.cs
+include @renode/models/EmbrEspSha.cs
+include @renode/models/EmbrEspP4HpClkrst.cs
+include @renode/models/EmbrEspTimg.cs
+include @renode/models/EmbrEspIrq.cs
+
+machine LoadPlatformDescription @renode/boards/esp32p4_pico.repl
+
+sysbus LoadBinary $rom 0x4FC00000
+sysbus LoadSymbolsFrom $romelf
+# The ROM dump stops 4 bytes short of the ROM end, where the chip keeps
+# ets_rom_layout_p: point it at the ROM's ets_rom_layout table.
+sysbus WriteDoubleWord 0x4FC1FFFC 0x4FC1DB38
+
+include @renode/boards/esp32p4_regs.resc
+include @renode/boards/esp32p4_presets.resc
+
+logLevel 3 sysbus.clic
+logLevel 3 sysbus.clic1
+
+sysbus.cpu PC 0x4FC00000
+
+macro reset
+"""
+    sysbus.cpu PC 0x4FC00000
+"""

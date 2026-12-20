@@ -1,0 +1,13 @@
+#
+# esp32p4_presets.resc - power-on register values of the ESP32-P4 twin.
+#
+# Reset cause POWERON on both HP cores (LP_CLKRST_RESET_CAUSE)
+lpaon Preset 0x1010 0x4080
+# GPIO strapping: SPI_FAST_FLASH_BOOT (GPIO_STRAP)
+peri1c Preset 0x9038 0x30F
+# eFuse: chip revision v3.1 and a MAC address (RD_MAC_SYS_0..2)
+lpaon Preset 0x1D044 0xF9E59401
+lpaon Preset 0x1D048 0x6055
+lpaon Preset 0x1D04C 0x31
+# LP_SYS WDEV_RND: hardware random numbers
+lpaon RandomRegister 0x1A4

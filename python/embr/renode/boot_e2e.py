@@ -365,7 +365,12 @@ def wait_info(bench: Bench, renode: Renode, reason: str, timeout_s: float) -> di
             renode.open_port(timeout_s=10)
         except RuntimeError:
             continue
-        info = bench.info()
+        try:
+            info = bench.info()
+        except subprocess.TimeoutExpired:
+            # The board reset under the query (a hang app's watchdog, on a
+            # slow host): the port reopens on the next pass.
+            continue
         if info.get("reason") == reason:
             return info
         time.sleep(1)

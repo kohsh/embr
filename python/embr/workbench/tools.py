@@ -851,6 +851,15 @@ def install_riscv_gcc_portable() -> bool:
     return False
 
 
+def pico_sdk_version() -> str:
+    """The pico-sdk tag the firmware builds fetch (cmake/EmbrPicoSdk.cmake's EMBR_PICO_SDK_TAG)."""
+    text = (Path(__file__).resolve().parents[3] / "cmake" / "EmbrPicoSdk.cmake").read_text(encoding="utf-8")
+    match = re.search(r'set\(EMBR_PICO_SDK_TAG "([^"]+)"', text)
+    if not match:
+        raise RuntimeError("EMBR_PICO_SDK_TAG not found in cmake/EmbrPicoSdk.cmake")
+    return match.group(1)
+
+
 def install_picotool_portable() -> bool:
     """Install picotool (Homebrew on macOS when available, else build into .tools/picotool/)."""
     if IS_MACOS:
@@ -865,17 +874,32 @@ def install_picotool_portable() -> bool:
         print(c_red("  picotool: git and cmake are required to build into .tools/picotool/."))
         return False
 
+    # picotool's build needs a pico-sdk; picotool's releases track the SDK's,
+    # so both come at the SDK version the firmware builds use.
+    version = pico_sdk_version()
     with tempfile.TemporaryDirectory() as tmp:
         src_dir = Path(tmp) / "picotool"
+        sdk_dir = Path(tmp) / "pico-sdk"
         bld_dir = Path(tmp) / "build"
-        if run_cmd_live([git, "clone", "--depth", "1", "https://github.com/raspberrypi/picotool.git", str(src_dir)]) != 0:
-            return False
+        for repo, dest in (("picotool", src_dir), ("pico-sdk", sdk_dir)):
+            url = f"https://github.com/raspberrypi/{repo}.git"
+            if run_cmd_live([git, "clone", "--depth", "1", "--branch", version, url, str(dest)]) != 0:
+                return False
         if PICOTOOL_PORTABLE_DIR.exists():
             shutil.rmtree(PICOTOOL_PORTABLE_DIR)
         PICOTOOL_PORTABLE_DIR.mkdir(parents=True, exist_ok=True)
         if (
             run_cmd_live(
-                [cmake, "-S", str(src_dir), "-B", str(bld_dir), f"-DCMAKE_INSTALL_PREFIX={PICOTOOL_PORTABLE_DIR}", "-DPICOTOOL_NO_LIBUSB=1"]
+                [
+                    cmake,
+                    "-S",
+                    str(src_dir),
+                    "-B",
+                    str(bld_dir),
+                    f"-DPICO_SDK_PATH={sdk_dir}",
+                    f"-DCMAKE_INSTALL_PREFIX={PICOTOOL_PORTABLE_DIR}",
+                    "-DPICOTOOL_NO_LIBUSB=1",
+                ]
             )
             != 0
         ):

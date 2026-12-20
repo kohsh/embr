@@ -54,8 +54,15 @@ STM32 and RP2350 reference images are byte-identical.
   `install-python-env` directly, without Git Bash's `MSYSTEM`. `install.bat`
   refuses an MSYS shell yet exits 0, so on Windows runners the install
   silently did nothing.
-- **ci:** the ESP-IDF export step prints `idf_tools.py`'s output when it
-  fails and matches its PATH entries with normalised paths (Windows).
+- **workbench:** the portable picotool build clones picotool and pico-sdk at
+  the SDK version the firmware builds use (picotool needs `PICO_SDK_PATH`);
+  it built picotool's `master` with no SDK, which always failed.
+- **renode:** the boot E2E's `wait_info` retries when an `info` query times
+  out across a reset, instead of failing the run (E7's hang app on a slow
+  host).
+- **ci:** the ESP-IDF export step runs `idf_tools.py` without `MSYSTEM`,
+  prints its output when it fails, and matches its PATH entries with
+  normalised paths (Windows).
 
 ## 2.5.0 - 2026-12-20
 

@@ -24,6 +24,7 @@ include @renode/models/EmbrEspLedc.cs
 include @renode/models/EmbrEspPcnt.cs
 include @renode/models/EmbrEspGdma.cs
 include @renode/models/EmbrEspGpspi.cs
+include @renode/models/EmbrEspUart.cs
 
 machine LoadPlatformDescription @renode/boards/esp32p4_pico.repl
 

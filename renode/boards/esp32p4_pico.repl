@@ -8,7 +8,7 @@
 //     LP SRAM, and the 64 MB flash XIP window fed by the flash MMU
 //   - SPI0/SPI1 memory controller + SPI NOR flash (EmbrEspSpiFlash), SHA,
 //     TIMG0/1 RTC calibration + MWDT, SYSTIMER, interrupt matrix, HP_SYSTEM
-//     cross-core interrupts and stall status, UART0
+//     cross-core interrupts and stall status, UART0 (EmbrEspUart)
 //   - GPIO matrix + IO_MUX (EmbrEspP4Gpio), LEDC, PCNT, GPSPI2 + AXI GDMA:
 //     attach a front panel by registering an ISPIPeripheral `@ spi2` and
 //     wiring pads `gpio@<n>` (see renode/README.md)
@@ -61,7 +61,8 @@ lpmem: Memory.MappedMemory @ sysbus 0x50108000
 flashwin: Memory.MappedMemory @ sysbus 0x40000000
     size: 0x4000000
 
-uart0: UART.ESP32_UART @ sysbus 0x500CA000
+uart0: Miscellaneous.EmbrEspUart @ sysbus 0x500CA000
+    IRQ -> intmatrix@31
 
 hpcputcp: Miscellaneous.EmbrEspRegs @ sysbus 0x3FF00000
     size: 0x20000

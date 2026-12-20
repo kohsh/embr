@@ -11,7 +11,7 @@ flash, survives resets or talks USB.
 | `boards/rp2350_pico2_common.repl` | `embr::board_rp2350_pico2` | — | shared RP2350 SoC layout: 520 KB SRAM, 4 MB XIP flash, QMI/BootROM, `spi0`, `uart0`, `pwm`, `pio0`, `watchdog`, `powman`, button on GP22 |
 | `boards/rp2350_pico2_arm.repl` | `embr::board_rp2350_pico2` | — | Pico 2 ARM: dual Cortex-M33 @ 150 MHz on top of `rp2350_pico2_common.repl` |
 | `boards/rp2350_pico2_riscv.repl` | `embr::board_rp2350_pico2` | — | Pico 2 RISC-V: Hazard3 `rv32imac` @ 150 MHz on top of `rp2350_pico2_common.repl` |
-| `boards/esp32p4_pico.repl` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | ESP32-P4 rev v3.x: two HP RISC-V cores with per-hart CLICs, mask ROM, L2MEM/TCM/LP SRAM, flash XIP window + MMU, SPI0/SPI1 + NOR flash, SHA, TIMG, SYSTIMER, interrupt matrix, UART0, GPIO/IO_MUX, LEDC, PCNT, GPSPI2 + AXI GDMA; storage blocks elsewhere |
+| `boards/esp32p4_pico.repl` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | ESP32-P4 rev v3.x: two HP RISC-V cores with per-hart CLICs, mask ROM, L2MEM/TCM/LP SRAM, flash XIP window + MMU, SPI0/SPI1 + NOR flash, SHA, TIMG, SYSTIMER, interrupt matrix, UART0 (`EmbrEspUart`), GPIO/IO_MUX, LEDC, PCNT, GPSPI2 + AXI GDMA; storage blocks elsewhere |
 | `boards/esp32p4_pico_panel.repl` | — | — | VMX Deck front panel on the ESP32-P4-Pico: ST7789 on SPI2 (GPIO28-33), K1/K2 encoders on PCNT (GPIO46-51), LED GPIO13, EmbrPanelBridge on port 9100 |
 | `boards/esp32p4_regs.resc` | — | — | GENERATED (`python3 -m embr.renode.esp_regs generate`): status-bit behaviour of the ESP32-P4 storage blocks from ESP-IDF register headers |
 | `boards/esp32p4_presets.resc` | — | — | ESP32-P4 power-on values: reset cause, boot strapping, eFuse chip revision v3.1 and MAC, RNG |
@@ -44,8 +44,9 @@ flash, survives resets or talks USB.
 | `models/EmbrEspTimg.cs` | ESP32 twins | — | timer group RTC slow-clock calibration |
 | `models/EmbrEspIrq.cs` | ESP32-P4 | — | interrupt matrix (sources to CLIC ids per core), SYSTIMER (16 MHz, 3 comparators), HP_SYSTEM cross-core interrupts |
 | `models/EmbrEspP4Gpio.cs` | ESP32-P4 | — | GPIO + GPIO matrix + IO_MUX: pads (`gpio SetPin/ReleasePin/GetPin/GetOutput`), peripheral signal routing, pad interrupts |
-| `models/EmbrEspLedc.cs` | ESP32-P4 | — | LEDC: timers, PARA_UP/DUTY_START, gamma fades on virtual time, duty %/Hz (`ledc GetDutyPercent/GetFrequency`, mirror at +0xF00) |
+| `models/EmbrEspLedc.cs` | ESP32-P4 | — | LEDC: timers, PARA_UP/DUTY_START, gamma fades on virtual time, duty %/Hz (`ledc GetDutyPercent/GetFrequency`, mirror at +0xF00, duty to the nearest percent) |
 | `models/EmbrEspPcnt.cs` | ESP32-P4 | — | PCNT: edge/level quadrature decoding from the GPIO matrix, limits, thresholds, zero events and interrupt (`pcnt GetCount/InjectSteps`) |
+| `models/EmbrEspUart.cs` | ESP32-P4 | — | HP UART0: TX FIFO sent at once, RX FIFO with `RXFIFO_CNT`, `RXFIFO_FULL` / `TXFIFO_EMPTY` / `RXFIFO_TOUT` / `TX_DONE` interrupts (RAW/ST/ENA/CLR) on `ETS_UART0_INTR_SOURCE`, `REG_UPDATE` self-clearing; enough for ESP-IDF's console and `embr::hal_espidf`'s interrupt-driven UART |
 | `models/EmbrEspGdma.cs` | ESP32-P4 | — | AXI GDMA: descriptor-list TX/RX channels for SPI2, per-channel interrupts |
 | `models/EmbrEspGpspi.cs` | ESP32-P4 | — | GPSPI2 master (CPU buffer and DMA) into an ISPIPeripheral, TRANS_DONE interrupt |
 

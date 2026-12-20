@@ -1,5 +1,5 @@
 //
-// Embr ESP32-P4 twin: AXI general DMA (AXI_DMA, 0x5008A000): three RX ("in")
+// Embr ESP twins: general DMA (P4 AXI_DMA 0x5008A000): three RX ("in")
 // and three TX ("out") channels walking ESP-IDF dma_descriptor_t lists
 // (dw0: size[11:0], length[23:12], err_eof[28], suc_eof[30], owner[31];
 // buffer; next) in system memory.
@@ -17,6 +17,13 @@
 // Interrupts: per-channel INT_RAW/ST/ENA/CLR; outputs In0..In2, Out0..Out2
 // (ETS_AXI_PDMA_IN_CH0..2 = 62..64, OUT_CH0..2 = 65..67).
 //
+// ESP32-S3 layout (`s3: true`, GDMA at 0x6003F000): five channel pairs at a
+// 0xC0 stride, RX at +0x00 and TX at +0x60; per side CONF0/CONF1, INT
+// RAW/ST/ENA/CLR at +0x08..+0x14, LINK (+0x20: the descriptor address bits
+// 19:0 in internal SRAM 0x3FCxxxxx, with STOP/START/RESTART at bits 21..23 RX
+// and 20..22 TX), the EOF descriptor address at +0x28, PERI_SEL at +0x48
+// (resets to 0x3F, none; SPI2 = 0). Outputs In0..In4, Out0..Out4.
+//
 using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
@@ -25,17 +32,34 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     public class EmbrEspGdma : EmbrEspRegs
     {
-        public EmbrEspGdma(IMachine machine) : base(machine, 0x1000)
+        public EmbrEspGdma(IMachine machine, bool s3 = false) : base(machine, 0x1000)
         {
             this.machine = machine;
-            In0 = new GPIO(); In1 = new GPIO(); In2 = new GPIO();
-            Out0 = new GPIO(); Out1 = new GPIO(); Out2 = new GPIO();
-            inIrq = new[] { In0, In1, In2 };
-            outIrq = new[] { Out0, Out1, Out2 };
+            this.s3 = s3;
+            Channels = s3 ? 5 : 3;
+            Stride = s3 ? 0xC0 : 0x68;
+            OutBase = s3 ? 0x60 : 0x138;
+            IntRaw = s3 ? 0x8 : 0x0; IntSt = s3 ? 0xC : 0x4; IntEna = s3 ? 0x10 : 0x8; IntClr = s3 ? 0x14 : 0xC;
+            Conf0 = s3 ? 0x0 : 0x10; Conf1 = s3 ? 0x4 : 0x14;
+            Link1 = 0x20; Link2 = s3 ? 0x20 : 0x24;
+            InSucEofDes = s3 ? 0x28 : 0x2C; OutEofDes = s3 ? 0x28 : 0x2C;
+            PeriSel = s3 ? 0x48 : 0x44;
+            In0 = new GPIO(); In1 = new GPIO(); In2 = new GPIO(); In3 = new GPIO(); In4 = new GPIO();
+            Out0 = new GPIO(); Out1 = new GPIO(); Out2 = new GPIO(); Out3 = new GPIO(); Out4 = new GPIO();
+            inIrq = new[] { In0, In1, In2, In3, In4 };
+            outIrq = new[] { Out0, Out1, Out2, Out3, Out4 };
             for(var c = 0; c < Channels; c++)
             {
-                Preset(InResetAvail + 4 * c, 1);
-                Preset(OutResetAvail + 4 * c, 1);
+                if(s3)
+                {
+                    Preset(InBase + c * Stride + PeriSel, 0x3F);
+                    Preset(OutBase + c * Stride + PeriSel, 0x3F);
+                }
+                else
+                {
+                    Preset(InResetAvail + 4 * c, 1);
+                    Preset(OutResetAvail + 4 * c, 1);
+                }
             }
         }
 
@@ -45,6 +69,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public GPIO Out0 { get; }
         public GPIO Out1 { get; }
         public GPIO Out2 { get; }
+        public GPIO In3 { get; }
+        public GPIO In4 { get; }
+        public GPIO Out3 { get; }
+        public GPIO Out4 { get; }
 
         public override void Reset()
         {
@@ -163,7 +191,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public override void WriteDoubleWord(long offset, uint value)
         {
-            if(offset < InBase + Channels * Stride)
+            if(s3 && offset < Channels * Stride && offset % Stride >= OutBase)
+            {
+                WriteOut((int)(offset / Stride), offset % Stride - OutBase, offset, value);
+                return;
+            }
+            if(offset < (s3 ? Channels * Stride : InBase + Channels * Stride))
             {
                 var c = (int)(offset / Stride);
                 var r = offset % Stride;
@@ -179,42 +212,51 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 else if(r == Link1)
                 {
-                    if((value & (1U << 1)) != 0) { inRun[c] = false; }                     // STOP
-                    if((value & (1U << 2)) != 0) { inCur[c] = Peek(b + Link2); inOff[c] = 0; inRun[c] = true; }  // START
-                    if((value & (1U << 3)) != 0) { inRun[c] = inCur[c] != 0; }            // RESTART
-                    Poke(offset, value & 1U);
+                    var sh = s3 ? 20 : 0;   // STOP / START / RESTART at bits 1..3 (P4), 21..23 (S3)
+                    if((value & (1U << (1 + sh))) != 0) { inRun[c] = false; }
+                    if((value & (1U << (2 + sh))) != 0) { inCur[c] = LinkAddress(b); inOff[c] = 0; inRun[c] = true; }
+                    if((value & (1U << (3 + sh))) != 0) { inRun[c] = inCur[c] != 0; }
+                    Poke(offset, s3 ? value & ~(7U << 21) : value & 1U);
                 }
                 return;
             }
-            if(offset >= OutBase && offset < OutBase + Channels * Stride)
+            if(!s3 && offset >= OutBase && offset < OutBase + Channels * Stride)
             {
-                var c = (int)((offset - OutBase) / Stride);
-                var r = (offset - OutBase) % Stride;
-                var b = OutBase + c * Stride;
-                if(HandleInt(b, r, value, outIrq[c]))
-                {
-                    return;
-                }
-                base.WriteDoubleWord(offset, value);
-                if(r == Conf0 && (value & 1) != 0)
-                {
-                    outRun[c] = false; outCur[c] = 0; outOff[c] = 0;
-                }
-                else if(r == Link1)
-                {
-                    if((value & (1U << 0)) != 0) { outRun[c] = false; }                    // STOP
-                    if((value & (1U << 1)) != 0) { outCur[c] = Peek(b + Link2); outOff[c] = 0; outRun[c] = true; }  // START
-                    if((value & (1U << 2)) != 0) { outRun[c] = outCur[c] != 0; }           // RESTART
-                    Poke(offset, 0);
-                }
+                WriteOut((int)((offset - OutBase) / Stride), (offset - OutBase) % Stride, offset, value);
                 return;
             }
-            if(offset >= InResetAvail && offset <= OutResetAvail + 8)
+            if(!s3 && offset >= InResetAvail && offset <= OutResetAvail + 8)
             {
                 return;
             }
             base.WriteDoubleWord(offset, value);
         }
+
+        private void WriteOut(int c, long r, long offset, uint value)
+        {
+            var b = OutBase + c * Stride;
+            if(HandleInt(b, r, value, outIrq[c]))
+            {
+                return;
+            }
+            base.WriteDoubleWord(offset, value);
+            if(r == Conf0 && (value & 1) != 0)
+            {
+                outRun[c] = false; outCur[c] = 0; outOff[c] = 0;
+            }
+            else if(r == Link1)
+            {
+                var sh = s3 ? 20 : 0;   // STOP / START / RESTART at bits 0..2 (P4), 20..22 (S3)
+                if((value & (1U << sh)) != 0) { outRun[c] = false; }
+                if((value & (1U << (1 + sh))) != 0) { outCur[c] = LinkAddress(b); outOff[c] = 0; outRun[c] = true; }
+                if((value & (1U << (2 + sh))) != 0) { outRun[c] = outCur[c] != 0; }
+                Poke(offset, s3 ? value & ~(7U << 20) : 0);
+            }
+        }
+
+        // The descriptor list a START arms: LINK2 (P4), LINK's 20-bit offset
+        // into internal SRAM (S3).
+        private ulong LinkAddress(long b) => s3 ? 0x3FC00000UL | (Peek(b + Link1) & 0xFFFFF) : Peek(b + Link2);
 
         private void FinishOut(int c, ulong d, uint dw0)
         {
@@ -260,15 +302,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private bool HandleInt(long b, long r, uint value, GPIO irq)
         {
-            switch(r)
+            if(r == IntRaw || r == IntSt)
             {
-            case IntRaw: case IntSt:
                 return true;
-            case IntClr:
+            }
+            if(r == IntClr)
+            {
                 Poke(b + IntRaw, Peek(b + IntRaw) & ~value);
                 UpdateIrq(b, irq);
                 return true;
-            case IntEna:
+            }
+            if(r == IntEna)
+            {
                 Poke(b + IntEna, value);
                 UpdateIrq(b, irq);
                 return true;
@@ -289,11 +334,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             irq.Set(st != 0);
         }
 
-        private const int Channels = 3;
-        private const long Stride = 0x68, InBase = 0x0, OutBase = 0x138;
-        private const long IntRaw = 0x0, IntSt = 0x4, IntEna = 0x8, IntClr = 0xC;
-        private const long Conf0 = 0x10, Conf1 = 0x14, Link1 = 0x20, Link2 = 0x24;
-        private const long InSucEofDes = 0x2C, OutEofDes = 0x2C, PeriSel = 0x44;
+        private const int MaxChannels = 5;
+        private const long InBase = 0x0;
+        private readonly int Channels;
+        private readonly long Stride, OutBase;
+        private readonly long IntRaw, IntSt, IntEna, IntClr;
+        private readonly long Conf0, Conf1, Link1, Link2;
+        private readonly long InSucEofDes, OutEofDes, PeriSel;
+        private readonly bool s3;
         private const long InResetAvail = 0x28C, OutResetAvail = 0x298;
         private const uint Owner = 1U << 31, SucEof = 1U << 30, CheckOwner = 1U << 12, AutoWrback = 1U << 2;
         private const uint InDone = 1U << 0, InSucEof = 1U << 1, InDscrErr = 1U << 3, InDscrEmpty = 1U << 4;
@@ -302,11 +350,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly IMachine machine;
         private readonly GPIO[] inIrq;
         private readonly GPIO[] outIrq;
-        private readonly ulong[] outCur = new ulong[Channels];
-        private readonly ulong[] inCur = new ulong[Channels];
-        private readonly int[] outOff = new int[Channels];
-        private readonly int[] inOff = new int[Channels];
-        private readonly bool[] outRun = new bool[Channels];
-        private readonly bool[] inRun = new bool[Channels];
+        private readonly ulong[] outCur = new ulong[MaxChannels];
+        private readonly ulong[] inCur = new ulong[MaxChannels];
+        private readonly int[] outOff = new int[MaxChannels];
+        private readonly int[] inOff = new int[MaxChannels];
+        private readonly bool[] outRun = new bool[MaxChannels];
+        private readonly bool[] inRun = new bool[MaxChannels];
     }
 }

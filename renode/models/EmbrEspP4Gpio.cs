@@ -18,6 +18,12 @@
 // latch GPIO_STATUS (W1TS/W1TC); INT_ENA bit 0 routes a pad to GPIO_INTR_0,
 // which drives IRQ (ETS_GPIO_INTR0_SOURCE).
 //
+// ESP32-S3 layout (`s3: true`): 49 pads, FUNCm_IN_SEL_CFG at 0x154,
+// FUNCn_OUT_SEL_CFG at 0x554, PCPU_INT1 at 0x68, constant inputs 0x38 (1) and
+// 0x3C (0); IO_MUX (0x60009000) is the block's +0x1000 half, so register the
+// GPIO half at <0x60004000, +0x1000> and IO_MUX with EmbrEspIoMux.
+// `pullUps`: pads whose IO_MUX FUN_WPU is set at reset (the S3's GPIO0).
+//
 // Monitor: `gpio SetPin <n> <true|false>`, `gpio ReleasePin <n>`,
 // `gpio GetPin <n>` (pad level), `gpio GetOutput <n>` (driven level).
 //
@@ -25,6 +31,7 @@ using System;
 using System.Collections.Generic;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
+using Antmicro.Renode.Peripherals.Bus;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
@@ -33,11 +40,42 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         void OnInputSignal(int signal, bool level);
     }
 
+    // IO_MUX registered apart from GPIO (ESP32-S3: 0x60009000): forwards to
+    // the GPIO twin's +0x1000 half.
+    public class EmbrEspIoMux : IDoubleWordPeripheral, IKnownSize
+    {
+        public EmbrEspIoMux(IMachine machine, EmbrEspP4Gpio gpio)
+        {
+            this.gpio = gpio;
+        }
+
+        public long Size => 0x1000;
+
+        public uint ReadDoubleWord(long offset) => gpio.ReadDoubleWord(0x1000 + offset);
+
+        public void WriteDoubleWord(long offset, uint value) => gpio.WriteDoubleWord(0x1000 + offset, value);
+
+        public void Reset()
+        {
+        }
+
+        private readonly EmbrEspP4Gpio gpio;
+    }
+
     public class EmbrEspP4Gpio : EmbrEspRegs, INumberedGPIOOutput, IGPIOReceiver
     {
-        public EmbrEspP4Gpio(IMachine machine, uint strapping = 0x30F) : base(machine, 0x2000)
+        public EmbrEspP4Gpio(IMachine machine, uint strapping = 0x30F, bool s3 = false, ulong pullUps = 0)
+            : base(machine, 0x2000)
         {
             this.machine = machine;
+            this.pullUps = pullUps;
+            Pins = s3 ? 49 : 55;
+            HighMask = (1U << (Pins - 32)) - 1;
+            FuncInSel = s3 ? 0x154 : 0x158;
+            FuncOutSel = s3 ? 0x554 : 0x558;
+            Intr1_0 = s3 ? 0x68 : 0x60;
+            constOne = s3 ? 0x38 : 0x3F;
+            constZero = s3 ? 0x3C : 0x3E;
             var c = new Dictionary<int, IGPIO>();
             for(var i = 0; i < Pins; i++)
             {
@@ -175,6 +213,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 external[p] = null;
                 // FUNCn_OUT_SEL_CFG resets to the GPIO_OUT selection (OUT_SEL 256).
                 Poke(FuncOutSel + 4 * p, 256U);
+                if(((pullUps >> p) & 1) != 0)
+                {
+                    Poke(IoMux + 4 + 4 * p, Peek(IoMux + 4 + 4 * p) | (1U << 8));   // FUN_WPU
+                }
             }
             for(var p = 0; p < Pins; p++)
             {
@@ -264,11 +306,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var cfg = Peek(FuncInSel + 4 * s);
             var sel = (int)(cfg & 0x3F);
             bool level;
-            if(sel == 0x3F)
+            if(sel == constOne)
             {
                 level = true;
             }
-            else if(sel == 0x3E || sel >= Pins)
+            else if(sel == constZero || sel >= Pins)
             {
                 level = false;
             }
@@ -337,10 +379,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             IRQ.Set((i0 | i1) != 0);
         }
 
-        private const int Pins = 55;
+        private const int MaxPins = 55;
+        private readonly int Pins;
         private const int InSignals = 256;
         private const int OutSignals = 256;
-        private const uint HighMask = (1U << (Pins - 32)) - 1;
+        private readonly uint HighMask;
+        private readonly long FuncInSel, FuncOutSel, Intr1_0;
+        private readonly int constOne, constZero;
+        private readonly ulong pullUps;
 
         private const long Out = 0x04, OutW1ts = 0x08, OutW1tc = 0x0C;
         private const long Out1 = 0x10, Out1W1ts = 0x14, Out1W1tc = 0x18;
@@ -349,19 +395,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const long Strap = 0x38, In = 0x3C, In1 = 0x40;
         private const long Status = 0x44, StatusW1ts = 0x48, StatusW1tc = 0x4C;
         private const long Status1 = 0x50, Status1W1ts = 0x54, Status1W1tc = 0x58;
-        private const long Intr0 = 0x5C, Intr1_0 = 0x60;
+        private const long Intr0 = 0x5C;
         private const long PinReg = 0x74;
-        private const long FuncInSel = 0x158;
-        private const long FuncOutSel = 0x558;
         private const long IoMux = 0x1000;
 
         private readonly IMachine machine;
         private readonly object sync = new object();
-        private readonly bool?[] external = new bool?[Pins];
-        private readonly bool[] pad = new bool[Pins];
-        private readonly bool[] initialised = new bool[Pins];
-        private readonly bool[] driven = new bool[Pins];
-        private readonly bool[] outLevel = new bool[Pins];
+        private readonly bool?[] external = new bool?[MaxPins];
+        private readonly bool[] pad = new bool[MaxPins];
+        private readonly bool[] initialised = new bool[MaxPins];
+        private readonly bool[] driven = new bool[MaxPins];
+        private readonly bool[] outLevel = new bool[MaxPins];
         private readonly bool[] sigOut = new bool[OutSignals];
         private readonly bool[] sigIn = new bool[InSignals];
         private readonly IEmbrEspSignalSink[] sinks = new IEmbrEspSignalSink[InSignals];

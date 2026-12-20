@@ -1,5 +1,5 @@
 //
-// Embr ESP32-P4 twin: HP UART (UART0 at 0x500CA000), enough of it for
+// Embr ESP twins: UART (P4 UART0 at 0x500CA000, S3 0x60000000), enough for
 // ESP-IDF's console and an interrupt-driven driver (hal_espidf's uart.c):
 //
 //  - FIFO (0x00): a write sends the byte at once (the TX FIFO never fills:
@@ -26,8 +26,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class EmbrEspUart : UARTBase, IDoubleWordPeripheral, IKnownSize
     {
-        public EmbrEspUart(IMachine machine) : base(machine)
+        // s3: the ESP32-S3 layout (UART0 at 0x60000000): CONF0 RXFIFO_RST bit
+        // 17 / TXFIFO_RST 18, CONF1 RXFIFO_FULL_THRHD bits 9:0 and RX_TOUT_EN
+        // bit 23, REG_UPDATE is UART_ID (0x80) bit 31.
+        public EmbrEspUart(IMachine machine, bool s3 = false) : base(machine)
         {
+            this.s3 = s3;
+            rxFifoRst = s3 ? 1U << 17 : 1U << 22;
+            txFifoRst = s3 ? 1U << 18 : 1U << 23;
+            regUpdate = s3 ? 0x80 : 0x98;
             IRQ = new GPIO();
             Reset();
         }
@@ -47,7 +54,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             base.Reset();
             Array.Clear(regs, 0, regs.Length);
             // CONF1: RXFIFO_FULL_THRHD 0x60, TXFIFO_EMPTY_THRHD 0x60 (reset values).
-            regs[Conf1 / 4] = 0x60U | (0x60U << 8);
+            regs[Conf1 / 4] = s3 ? 0x60U | (0x60U << 10) : 0x60U | (0x60U << 8);
             latched = 0;
             UpdateInterrupts();
         }
@@ -75,9 +82,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 // RXFIFO_CNT, then DSRN/CTSN/RXD (13..15) and DTRN/RTSN/TXD
                 // (29..31) idle high; TXFIFO_CNT (16..23) is 0.
                 return (uint)Math.Min(Count, 0xFF) | (7U << 13) | (7U << 29);
-            case RegUpdate:
-                return 0;
             default:
+                if(offset == regUpdate)
+                {
+                    return s3 ? regs[offset / 4] & ~(1U << 31) : 0;
+                }
                 return regs[offset / 4];
             }
         }
@@ -102,17 +111,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case IntClr:
                 latched &= ~value;
                 break;
-            case RegUpdate:
-                return;
             case Conf0:
-                regs[offset / 4] = value & ~(RxFifoRst | TxFifoRst);
-                if((value & RxFifoRst) != 0)
+                regs[offset / 4] = value & ~(rxFifoRst | txFifoRst);
+                if((value & rxFifoRst) != 0)
                 {
                     ClearBuffer();
                 }
                 break;
             default:
-                regs[offset / 4] = value;
+                if(offset == regUpdate && !s3)
+                {
+                    return;
+                }
+                regs[offset / 4] = offset == regUpdate ? value & ~(1U << 31) : value;
                 break;
             }
             UpdateInterrupts();
@@ -131,12 +142,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint RawStatus()
         {
             var raw = latched | TxFifoEmpty;
-            var fullThreshold = regs[Conf1 / 4] & 0xFFU;
+            var fullThreshold = regs[Conf1 / 4] & (s3 ? 0x3FFU : 0xFFU);
             if(Count > 0 && Count >= Math.Max(fullThreshold, 1U))
             {
                 raw |= RxFifoFull;
             }
-            if(Count > 0 && (regs[ToutConf / 4] & 1U) != 0)
+            var toutEnabled = s3 ? (regs[Conf1 / 4] & (1U << 23)) != 0 : (regs[ToutConf / 4] & 1U) != 0;
+            if(Count > 0 && toutEnabled)
             {
                 raw |= RxFifoTout;
             }
@@ -152,8 +164,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint latched;
 
         private const long Fifo = 0x00, IntRaw = 0x04, IntSt = 0x08, IntEna = 0x0C, IntClr = 0x10;
-        private const long Status = 0x1C, Conf0 = 0x20, Conf1 = 0x24, ToutConf = 0x64, RegUpdate = 0x98;
+        private const long Status = 0x1C, Conf0 = 0x20, Conf1 = 0x24, ToutConf = 0x64;
         private const uint RxFifoFull = 1U << 0, TxFifoEmpty = 1U << 1, RxFifoTout = 1U << 8, TxDone = 1U << 14;
-        private const uint RxFifoRst = 1U << 22, TxFifoRst = 1U << 23;
+        private readonly bool s3;
+        private readonly uint rxFifoRst, txFifoRst;
+        private readonly long regUpdate;
     }
 }

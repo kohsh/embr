@@ -11,7 +11,7 @@
 //   - RTC_CNTL (EmbrEspS3RtcCntl: reset cause, software resets, RWDT),
 //     SYSTEM (EmbrEspS3System: APP core release, cross-core interrupts),
 //     the analog I2C host (EmbrEspS3Regi2c), TIMG0/1 (RTC calibration +
-//     MWDT), SYSTIMER, SHA, the interrupt matrix
+//     MWDT), SYSTIMER, UART0, GPIO + IO_MUX, PCNT, LEDC, GPSPI2 + GDMA, SHA, the interrupt matrix
 //     (32 Xtensa lines per core) and UART0;
 //   - storage-only register blocks elsewhere (esp32s3_regs.resc adds the
 //     status bits ESP-IDF polls).
@@ -54,7 +54,9 @@ rtcfast: Memory.MappedMemory @ sysbus 0x600FE000
 cachewin: Memory.MappedMemory @ { sysbus 0x42000000; sysbus 0x3C000000 }
     size: 0x2000000
 
-uart0: UART.ESP32_UART @ sysbus 0x60000000
+uart0: Miscellaneous.EmbrEspUart @ sysbus 0x60000000
+    s3: true
+    IRQ -> intmatrix@27
 
 peri0: Miscellaneous.EmbrEspRegs @ sysbus 0x60001000
     size: 0x1000
@@ -68,8 +70,13 @@ spiflash: Miscellaneous.EmbrEspSpiFlash @ sysbus 0x60002000
     mmuEntries: 512
     mmuFormat: "s3"
 
-gpio: Miscellaneous.EmbrEspRegs @ sysbus 0x60004000
-    size: 0x1000
+// GPIO + GPIO matrix; IO_MUX (0x60009000) is its +0x1000 half.
+// GPIO_STRAP 0x8: SPI_FAST_FLASH_BOOT; GPIO0 (BOOT) pulled up at reset.
+gpio: Miscellaneous.EmbrEspP4Gpio @ sysbus <0x60004000, +0x1000>
+    strapping: 0x8
+    s3: true
+    pullUps: 0x1
+    IRQ -> intmatrix@16
 
 peri1: Miscellaneous.EmbrEspRegs @ sysbus 0x60005000
     size: 0x2000
@@ -83,12 +90,35 @@ rtccntl: Miscellaneous.EmbrEspS3RtcCntl @ sysbus 0x60008000
     Interrupt -> intmatrix@39
 
 peri2: Miscellaneous.EmbrEspRegs @ sysbus 0x60008400
-    size: 0x5C00
+    size: 0xC00
+
+iomux: Miscellaneous.EmbrEspIoMux @ sysbus 0x60009000
+    gpio: gpio
+
+peri2a: Miscellaneous.EmbrEspRegs @ sysbus 0x6000A000
+    size: 0x4000
 
 regi2c: Miscellaneous.EmbrEspS3Regi2c @ sysbus 0x6000E000
 
 peri2b: Miscellaneous.EmbrEspRegs @ sysbus 0x6000E100
-    size: 0x10F00
+    size: 0x8F00
+
+pcnt: Miscellaneous.EmbrEspPcnt @ sysbus 0x60017000
+    gpio: gpio
+    signalBase: 33
+    perUnitSignals: true
+    IRQ -> intmatrix@41
+
+peri2c: Miscellaneous.EmbrEspRegs @ sysbus 0x60018000
+    size: 0x1000
+
+ledc: Miscellaneous.EmbrEspLedc @ sysbus 0x60019000
+    gpio: gpio
+    s3: true
+    IRQ -> intmatrix@35
+
+peri2d: Miscellaneous.EmbrEspRegs @ sysbus 0x6001A000
+    size: 0x5000
 
 timg0: Miscellaneous.EmbrEspTimg @ sysbus 0x6001F000
     resetController: rtccntl
@@ -107,12 +137,40 @@ systimer: Miscellaneous.EmbrEspSystimer @ sysbus 0x60023000
     Target2 -> intmatrix@59
 
 peri4: Miscellaneous.EmbrEspRegs @ sysbus 0x60023100
-    size: 0x17F00
+    size: 0xF00
+
+// GPSPI2 (FSPI): GDMA peripheral 0, FSPICS0_OUT 110, FSPICLK_OUT 101.
+spi2: Miscellaneous.EmbrEspGpspi @ sysbus 0x60024000
+    dma: gdma
+    gpio: gpio
+    dmaPeripheral: 0
+    csSignal: 110
+    clkSignal: 101
+    IRQ -> intmatrix@21
+
+peri4b: Miscellaneous.EmbrEspRegs @ sysbus 0x60025000
+    size: 0x16000
 
 sha: Miscellaneous.EmbrEspSha @ sysbus 0x6003B000
 
 peri5: Miscellaneous.EmbrEspRegs @ sysbus 0x6003B100
-    size: 0x44F00
+    size: 0x3F00
+
+gdma: Miscellaneous.EmbrEspGdma @ sysbus 0x6003F000
+    s3: true
+    In0 -> intmatrix@66
+    In1 -> intmatrix@67
+    In2 -> intmatrix@68
+    In3 -> intmatrix@69
+    In4 -> intmatrix@70
+    Out0 -> intmatrix@71
+    Out1 -> intmatrix@72
+    Out2 -> intmatrix@73
+    Out3 -> intmatrix@74
+    Out4 -> intmatrix@75
+
+peri5b: Miscellaneous.EmbrEspRegs @ sysbus 0x60040000
+    size: 0x40000
 
 system: Miscellaneous.EmbrEspS3System @ sysbus 0x600C0000
     core0: cpu

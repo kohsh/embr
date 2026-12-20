@@ -926,9 +926,11 @@ def install_espidf_portable() -> bool:
     env = os.environ.copy()
     env["IDF_PATH"] = str(idf_dir)
     env["IDF_TOOLS_PATH"] = str(tools_dir)
+    # idf_tools.py refuses an MSYS environment (Git Bash sets MSYSTEM); the
+    # Python and tools it installs are native Windows ones either way.
+    env.pop("MSYSTEM", None)
     # What install.sh / install.bat run, called directly: install.bat refuses
-    # an MSYS shell (Git Bash, as on CI runners) yet exits 0, and a direct
-    # call needs no shell at all.
+    # an MSYS shell yet exits 0, and a direct call needs no shell at all.
     idf_tools = [sys.executable, str(idf_dir / "tools" / "idf_tools.py")]
     for args in (["install", "--targets=esp32p4,esp32s3"], ["install-python-env"]):
         rc = run_cmd_live(idf_tools + args, cwd=idf_dir, env=env)

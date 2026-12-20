@@ -363,8 +363,8 @@ INSTANTIATE_TEST_SUITE_P(
             .smallBodySize = 28676U,
         }
     ),
-    [](const ::testing::TestParamInfo<FlashGeometry> &info)
-    { return info.param.name; }
+    [](const ::testing::TestParamInfo<FlashGeometry> &paramInfo)
+    { return paramInfo.param.name; }
 );
 
 TEST(

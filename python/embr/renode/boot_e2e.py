@@ -96,12 +96,15 @@ class BootBoardProfile:
     expected_option_bytes: Optional[str] = "0xaa0007"
     reset_cause_address: Optional[str] = "0x60000004"
     reset_cause_pin: str = "0x04000000"
+    #: What the Renode script loads as @c $elf, relative to the firmware
+    #: directory (a merged flash image on ESP boards).
+    bootloader_image_rel: str = "bootloader/embr_reference_bootloader.elf"
 
     def to_board(self, repo: Path, firmware_dir: Optional[Path] = None) -> BootBoard:
         fw = firmware_dir if firmware_dir is not None else (repo / self.default_firmware_rel)
         return BootBoard(
             renode_script=self.renode_script,
-            bootloader_elf=fw / "bootloader/embr_reference_bootloader.elf",
+            bootloader_elf=fw / self.bootloader_image_rel,
             test_app=lambda kind, d=fw: d / f"test_app/embr_test_app_{kind}.bin",
             key=repo / "src/boot/tests/keys/test_signing_seed.hex",
             board_id=self.board_id,
@@ -151,6 +154,17 @@ BOARD_PROFILES: dict[str, BootBoardProfile] = {
         expected_option_bytes="0x3000000",
         reset_cause_address="0x4010002C",
         reset_cause_pin="0x00040000",
+    ),
+    "esp32p4_pico": BootBoardProfile(
+        name="esp32p4_pico",
+        renode_script="include @renode/embr_esp32p4_usb.resc",
+        board_id="0xE5329401",
+        load_address="0x90000",
+        default_firmware_rel="build/firmware-esp32p4-release/reference/boot",
+        expected_option_bytes=None,
+        reset_cause_address="0x50111010",
+        reset_cause_pin="0x4080",
+        bootloader_image_rel="bootloader/embr_reference_bootloader-full.bin",
     ),
 }
 

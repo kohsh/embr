@@ -54,61 +54,109 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Restart();
         }
 
+        // A feed only moves the deadline: at most one action is ever pending,
+        // however often firmware feeds (a loop that feeds on every pass would
+        // otherwise queue millions of stale actions and stall the emulation).
         public void Feed()
         {
-            Restart();
+            if(!enabled)
+            {
+                return;
+            }
+            StartStage(FirstStage(0));
         }
 
         public void Stop()
         {
             enabled = false;
             generation++;
+            scheduled = false;
         }
 
         private void Restart()
         {
             generation++;
+            scheduled = false;
             if(!enabled)
             {
                 return;
             }
-            Arm(0, generation);
+            StartStage(FirstStage(0));
         }
 
-        private void Arm(int stage, ulong gen)
+        private int FirstStage(int from)
         {
+            var stage = from;
+            while(stage <= 3 && actions[stage] == 0)
+            {
+                stage++;
+            }
+            return stage;
+        }
+
+        private void StartStage(int next)
+        {
+            stage = next;
             if(stage > 3)
             {
                 return;
             }
-            if(actions[stage] == 0)
+            deadline = Now() + Math.Max(holds[stage], 1U) * tickSeconds;
+            if(scheduled && scheduledAt > deadline)
             {
-                Arm(stage + 1, gen);
+                // The pending action would come too late for this stage.
+                generation++;
+                scheduled = false;
+            }
+            Schedule();
+        }
+
+        private void Schedule()
+        {
+            if(scheduled)
+            {
                 return;
             }
-            var seconds = Math.Max(holds[stage], 1U) * tickSeconds;
-            var us = (ulong)Math.Max(1.0, Math.Ceiling(seconds * 1e6));
-            machine.ScheduleAction(TimeInterval.FromMicroseconds(us), _ =>
-            {
-                if(gen != generation || !enabled)
-                {
-                    return;
-                }
-                var action = actions[stage];
-                if(action == 1)
-                {
-                    machine.Log(LogLevel.Info, "{0}: stage {1} timeout: interrupt", name, stage);
-                    onInterrupt(true);
-                    Arm(stage + 1, gen);
-                }
-                else
-                {
-                    machine.Log(LogLevel.Info, "{0}: stage {1} timeout: reset action {2}", name, stage, action);
-                    generation++;
-                    onAction(action);
-                }
-            });
+            scheduled = true;
+            scheduledAt = deadline;
+            var gen = generation;
+            var us = (ulong)Math.Max(1.0, Math.Ceiling((deadline - Now()) * 1e6));
+            machine.ScheduleAction(TimeInterval.FromMicroseconds(us), _ => OnTimer(gen));
         }
+
+        private void OnTimer(ulong gen)
+        {
+            if(gen != generation)
+            {
+                return;
+            }
+            scheduled = false;
+            if(!enabled || stage > 3)
+            {
+                return;
+            }
+            if(Now() < deadline - 1e-6)
+            {
+                Schedule();
+                return;
+            }
+            var action = actions[stage];
+            if(action == 1)
+            {
+                machine.Log(LogLevel.Info, "{0}: stage {1} timeout: interrupt", name, stage);
+                onInterrupt(true);
+                StartStage(FirstStage(stage + 1));
+            }
+            else
+            {
+                machine.Log(LogLevel.Info, "{0}: stage {1} timeout: reset action {2}", name, stage, action);
+                generation++;
+                stage = 4;
+                onAction(action);
+            }
+        }
+
+        private double Now() => machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds;
 
         private readonly IMachine machine;
         private readonly string name;
@@ -119,6 +167,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private double tickSeconds = 1.0 / 136000;
         private bool enabled;
         private ulong generation;
+        private bool scheduled;
+        private double scheduledAt;
+        private double deadline;
+        private int stage = 4;
     }
 
     public class EmbrEspP4Lp : EmbrEspRegs, IEmbrEspResetController

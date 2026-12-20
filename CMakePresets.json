@@ -161,7 +161,11 @@
         "EMBR_OS_BACKEND": "espidf",
         "IDF_TARGET": "esp32p4",
         "EMBR_REF_BOARD": "esp32p4_pico",
-        "CMAKE_BUILD_TYPE": "Debug"
+        "CMAKE_BUILD_TYPE": "Debug",
+        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp32p4_bsp/sdkconfig.defaults",
+        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp32p4_bsp/partitions.csv",
+        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp32p4_bsp/bsp.c;${sourceDir}/reference/esp32p4_bsp/board.c",
+        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp32p4_bsp/include"
       },
       "warnings": {
         "dev": false,
@@ -181,7 +185,11 @@
         "EMBR_OS_BACKEND": "espidf",
         "IDF_TARGET": "esp32p4",
         "EMBR_REF_BOARD": "esp32p4_pico",
-        "CMAKE_BUILD_TYPE": "Release"
+        "CMAKE_BUILD_TYPE": "Release",
+        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp32p4_bsp/sdkconfig.defaults",
+        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp32p4_bsp/partitions.csv",
+        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp32p4_bsp/bsp.c;${sourceDir}/reference/esp32p4_bsp/board.c",
+        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp32p4_bsp/include"
       },
       "warnings": {
         "dev": false,

@@ -7,6 +7,7 @@
 | CMake 3.21+ and a C/C++ compiler | everything | CI uses CMake 4.5; GCC, Clang, AppleClang and MSVC are all built |
 | Python 3.10+ | `embr.py` and the tools in `python/` | standard library only |
 | Arm GNU Toolchain (`arm-none-eabi-gcc`) | `firmware-*` presets | optional locally: CMake auto-fetches `13.2.rel1` via `EmbrArmToolchain.cmake` when absent |
+| ESP-IDF v5.4.5 | `firmware-esp32p4-*` presets | in `.espidf/` (`python3 embr.py --menu` / `embr.workbench.tools` installs it); export its environment (`IDF_PATH`, `IDF_TOOLS_PATH` and `idf_tools.py export`) before configuring; see `cmake/EmbrEspIdf.cmake` |
 | Renode 1.17+ | `renode-boot` | optional; `embr.py --menu` / `embr.workbench.tools` can install a portable copy into `.renode-portable/` |
 | clang-format and clang-tidy 23 | `format`, `lint` | CI's versions: `pip install clang-format==23.1.5 clang-tidy==23.1.6` (in a virtual environment, then point `EMBR_CLANG_FORMAT` and `EMBR_CLANG_TIDY` at its binaries; otherwise Homebrew's `llvm` comes first on macOS) |
 | Doxygen 1.18 and Graphviz | `docs` | |
@@ -25,6 +26,9 @@ Dependencies are fetched by CMake (see
 | `host-tsan` | Debug with ThreadSanitizer |
 | `firmware-debug` | Reference STM32F411CE bootloader and test apps (`EMBR_TARGET=firmware`), Debug (build-only; no CTest) |
 | `firmware-release` | The same, Release (`-Os`) |
+| `firmware-g474-debug`, `firmware-g474-release` | The reference STM32G474CE bootloader and test apps |
+| `firmware-pico2-arm-*`, `firmware-pico2-riscv-*` | The reference Raspberry Pi Pico 2 (RP2350) bootloader and test apps, on the Cortex-M33 or Hazard3 cores |
+| `firmware-esp32p4-debug`, `firmware-esp32p4-release` | The reference ESP32-P4 board on ESP-IDF (`EMBR_HAL_BACKEND=espidf`): ESP-IDF's bootloader with Embr Boot's decision, the update-mode `factory` app, the test apps, and a merged 16 MB flash image |
 
 Each host preset has a build and a test preset of the same name:
 

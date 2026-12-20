@@ -19,6 +19,22 @@ first; the source archives are on
   from pinned Espressif releases (SHA-256 checked; not redistributed);
   `python3 -m embr.renode.esp_regs` generates the status-bit behaviour from
   ESP-IDF register headers.
+- **boot (`espidf`):** Embr Boot on ESP-IDF. `embr::boot_port_espidf 1.0.0`
+  runs the boot decision inside ESP-IDF's 2nd-stage bootloader (a
+  replacement `main` component, `src/boot/port/espidf/idf`), hands the
+  mailbox and decision to the app in RTC memory, and serves update mode from
+  the `factory` app (USB CDC on the DWC2 OTG core through `embr::lite_dwc2`).
+  `embr::boot_app_espidf 1.0.0` is the app's side, with panics recorded in
+  the mailbox. Layout addresses are flash offsets.
+- **reference (`esp32p4_pico`):** the ESP32-P4 reference board (board ID
+  `0xE5329401`, 16 MB flash map in `reference/esp32p4_bsp`), its update-mode
+  app and test apps, and a merged flash image
+  (`embr_reference_bootloader-full.bin`); `renode/embr_esp32p4_usb.resc` and
+  the `esp32p4_pico` boot E2E profile.
+- **tools (ESP32):** `embr.boot.full_image` writes a raw `.bin` (the
+  package overlaid on the merged flash image) and
+  `embr.boot.install_bootloader --mcu esp32p4|esp32s3` installs it with
+  esptool through the mask ROM's download mode.
 - **os (`espidf`):** `embr::os_espidf 1.0.0`, the OS interface on ESP-IDF's
   FreeRTOS (SMP): spinlock critical sections, stacks in words, `heap_caps`
   heap figures.

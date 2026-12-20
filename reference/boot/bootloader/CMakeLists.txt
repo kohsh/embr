@@ -37,6 +37,10 @@ elseif(EMBR_REF_BOARD STREQUAL "rp2350_pico2_arm")
   set(_embr_ref_board_id_hex 0x23500E01)
   set(_embr_ref_bsp_target embr::reference_pico2_bsp)
   set(_embr_ref_board_def EMBR_REF_BOARD_RP2350_PICO2_ARM)
+elseif(EMBR_REF_BOARD STREQUAL "esp32p4_pico")
+  set(_embr_ref_board_id_hex 0xE5329401)
+  set(_embr_ref_bsp_target embr::reference_esp32p4_bsp)
+  set(_embr_ref_board_def EMBR_REF_BOARD_ESP32P4_PICO)
 elseif(EMBR_REF_BOARD STREQUAL "rp2350_pico2_riscv")
   set(_embr_ref_board_id_hex 0x23500E02)
   set(_embr_ref_bsp_target embr::reference_pico2_bsp)
@@ -55,6 +59,58 @@ _embr_crc32_mpeg2_words(_embr_ref_bl_info_crc
   0x4C424D45 ${_embr_ref_bl_version} 0x00010000 0x2B ${_embr_ref_board_id_hex} 0 0)
 
 # ==== Target Definition =======================================================
+
+if(EMBR_HAL_BACKEND STREQUAL "espidf")
+  # Update mode is the ESP-IDF `factory` app; the boot decision runs in
+  # ESP-IDF's 2nd-stage bootloader (src/boot/port/espidf/idf).
+  add_executable(embr_reference_bootloader main_espidf.c)
+  target_link_libraries(embr_reference_bootloader PRIVATE ${_embr_ref_bsp_target})
+  embr_espidf_add_app(embr_reference_bootloader)
+  target_compile_definitions(embr_reference_bootloader
+    PRIVATE
+      ${_embr_ref_board_def}
+      EMBR_REF_BL_VERSION=${_embr_ref_bl_version}U
+  )
+  target_compile_options(embr_reference_bootloader PRIVATE -Os)
+  target_compile_features(embr_reference_bootloader PRIVATE c_std_11)
+  embr_enable_strict_c_warnings_on_sources(main_espidf.c)
+
+  # The info block, flashed to the bl_info partition (board.h).
+  set(_embr_bl_info "${CMAKE_CURRENT_BINARY_DIR}/embr_reference_bl_info.bin")
+  idf_build_get_property(_embr_python PYTHON)
+  add_custom_command(
+    OUTPUT "${_embr_bl_info}"
+    COMMAND ${_embr_python} -c
+            "import struct,sys; open(sys.argv[1],'wb').write(struct.pack('<8I',0x4C424D45,${_embr_ref_bl_version},0x00010000,0x2B,${_embr_ref_board_id_hex},0,0,${_embr_ref_bl_info_crc}))"
+            "${_embr_bl_info}"
+    COMMENT "Generating embr_reference_bl_info.bin"
+    VERBATIM
+  )
+  add_custom_target(embr_reference_bl_info ALL DEPENDS "${_embr_bl_info}")
+
+  # The whole 16 MB flash of a fresh board: ESP-IDF's bootloader, the
+  # partition table, the info block and update mode (no app).
+  set(_embr_full "${CMAKE_CURRENT_BINARY_DIR}/embr_reference_bootloader-full.bin")
+  add_custom_command(
+    OUTPUT "${_embr_full}"
+    COMMAND ${_embr_python} "${IDF_PATH}/components/esptool_py/esptool/esptool.py"
+            --chip ${IDF_TARGET} merge_bin --fill-flash-size 16MB -o "${_embr_full}"
+            0x2000 "${CMAKE_BINARY_DIR}/bootloader/bootloader.bin"
+            0x10000 "${CMAKE_BINARY_DIR}/partition_table/partition-table.bin"
+            0x17000 "${_embr_bl_info}"
+            0x20000 "$<TARGET_FILE_DIR:embr_reference_bootloader>/embr_reference_bootloader.bin"
+    # bootloader and partition_table_bin are custom targets, which order the
+    # build but add no file dependency: name their outputs too, so a rebuilt
+    # bootloader regenerates the merged image.
+    DEPENDS embr_reference_bootloader embr_reference_bl_info "${_embr_bl_info}"
+            bootloader "${CMAKE_BINARY_DIR}/bootloader/bootloader.bin"
+            partition_table_bin "${CMAKE_BINARY_DIR}/partition_table/partition-table.bin"
+    COMMENT "Generating embr_reference_bootloader-full.bin"
+    VERBATIM
+  )
+  add_custom_target(embr_reference_bootloader_full ALL DEPENDS "${_embr_full}")
+  return()
+endif()
 
 add_executable(embr_reference_bootloader main.c)
 

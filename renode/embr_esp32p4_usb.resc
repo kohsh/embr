@@ -1,0 +1,35 @@
+#
+# embr_esp32p4_usb.resc - Runs a 16 MB flash image on the ESP32-P4 twin with
+# the DWC2 USB OTG controller (EmbrUsbOtgFs.cs at 0x50000000, the P4's
+# high-speed core, run at full speed) and EmbrUsbHostServer.
+#
+# Variables (set before `include`):
+#   $elf         - The merged flash image to run (required; the name is
+#                  shared with the other boards' USB scripts)
+#   $rom, $romelf - The ROM image and its symbols (default: .espidf/rom/,
+#                  fetched by `python3 -m embr.renode.esp_rom`)
+#   $usbDataPort - TCP port carrying the CDC serial bytes (default: 19011)
+#   $usbCmdPort  - TCP port taking the computer's commands (default: 19012)
+#
+# A pin or power reset from the host server writes the reset cause through
+# the LP_AON twin's backdoor (LP_CLKRST_RESET_CAUSE, 0x50111010): 0x4080 is
+# POWERON on both cores. A power cycle clears LP SRAM (RTC memory).
+#
+
+$usbDataPort?=19011
+$usbCmdPort?=19012
+$rom?=@.espidf/rom/esp32p4-rom.bin
+$romelf?=@.espidf/rom/esp32p4_rev300_rom.elf
+
+include @renode/embr_esp32p4.resc
+include @renode/models/EmbrUsbHostServer.cs
+include @renode/models/EmbrUsbOtgFs.cs
+
+machine LoadPlatformDescriptionFromString "usb: Miscellaneous.EmbrUsbOtgFs @ sysbus <0x50000000, +0x40000> { resetCauseAddress: 0x50111010; ramBase: 0x50108000; ramSize: 0x8000; -> intmatrix@93 }"
+sysbus.usb ResetCausePin 0x4080
+sysbus.usb ResetCausePower 0x4080
+sysbus.usb StartSockets $usbDataPort $usbCmdPort
+
+spiflash LoadImage $elf
+
+start

@@ -99,6 +99,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             set => hostServer.RamSize = value;
         }
 
+        public uint ResetCausePin
+        {
+            get => hostServer.ResetCausePin;
+            set => hostServer.ResetCausePin = value;
+        }
+
+        public uint ResetCausePower
+        {
+            get => hostServer.ResetCausePower;
+            set => hostServer.ResetCausePower = value;
+        }
+
         public byte[] CapturedDeviceDescriptor => hostServer.CapturedDeviceDescriptor;
         public byte[] CapturedConfigDescriptor => hostServer.CapturedConfigDescriptor;
         public string CapturedManufacturerString => hostServer.CapturedManufacturerString;

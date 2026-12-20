@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes an Embr Boot full flash image: the bootloader, and an app package
-already installed in its slot, as one Intel HEX file.
+already installed in its slot, as one Intel HEX, UF2 or raw .bin file.
 
 The one-time SWD install (embr.boot.install_bootloader) writes it to flash;
 Renode and end-to-end suites load it into an emulated board.
@@ -14,6 +14,15 @@ the package's 256-byte header at the slot's start, the state words after it
 left erased (so the bootloader starts the app on trial and the app confirms
 itself), then the body. Erased bytes aren't in the file, so a programmer
 leaves them erased.
+
+On ESP32 the "bootloader" is the merged flash image the build writes
+(<name>-full.bin: ESP-IDF's bootloader, partition table, info block and the
+update-mode factory app, from flash offset 0), and the output a raw .bin
+with the package overlaid in the slot, for esptool or Renode:
+
+  python3 -m embr.boot.full_image --bootloader embr_reference_bootloader-full.bin \
+      --package app.embr --out full.bin --flash-base 0 \
+      --slot-address 0x8FE00 --slot-size 0x200200
 """
 
 from __future__ import annotations
@@ -87,6 +96,35 @@ def segments(bootloader: bytes, package: bytes, layout: FlashLayout) -> list[tup
         (layout.slot_address, package[:PACKAGE_HEADER_SIZE]),
         (layout.slot_address + SLOT_BODY_OFFSET, body),
     ]
+
+
+def overlay_bin(base: bytes, package: bytes, layout: FlashLayout) -> bytes:
+    """A raw flash image from @p layout.flash_base: @p base (a whole flash
+    image, which may already span the slot) with @p package installed in the
+    slot, the state words erased (0xFF)."""
+    if len(package) <= PACKAGE_HEADER_SIZE:
+        raise ValueError("the package has no body")
+    body = package[PACKAGE_HEADER_SIZE:]
+    if SLOT_BODY_OFFSET + len(body) > layout.slot_size:
+        raise ValueError(f"the body ({len(body)} bytes) doesn't fit the slot")
+    slot = layout.slot_address - layout.flash_base
+    if slot < 0:
+        raise ValueError("the slot starts below the flash base")
+    image = bytearray(base)
+    end = slot + SLOT_BODY_OFFSET + len(body)
+    if len(image) < end:
+        image.extend(b"\xff" * (end - len(image)))
+    # Whatever the base held in the slot is erased, as an update leaves it.
+    slot_end = min(slot + layout.slot_size, len(image))
+    image[slot:slot_end] = b"\xff" * (slot_end - slot)
+    image[slot:slot + PACKAGE_HEADER_SIZE] = package[:PACKAGE_HEADER_SIZE]
+    image[slot + SLOT_BODY_OFFSET:end] = body
+    return bytes(image)
+
+
+def make_full_bin(base_bin: Path, package: Path, out: Path, layout: FlashLayout) -> None:
+    """Writes @p out: @p base_bin with @p package installed, as a raw image."""
+    out.write_bytes(overlay_bin(base_bin.read_bytes(), package.read_bytes(), layout))
 
 
 def _record(kind: int, address: int, data: bytes) -> str:
@@ -183,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--bootloader", required=True, help="bootloader raw .bin")
     parser.add_argument("--package", required=True, help="signed app package (.embr)")
-    parser.add_argument("--out", required=True, help="output image (.hex or .uf2)")
+    parser.add_argument("--out", required=True, help="output image (.hex, .uf2 or .bin)")
     parser.add_argument("--slot-address", type=_int_auto, required=True, help="slot base address (e.g. 0x08010000)")
     parser.add_argument("--slot-size", type=_int_auto, required=True, help="slot size in bytes (e.g. 0x70000)")
     parser.add_argument("--flash-base", type=_int_auto, default=DEFAULT_FLASH_BASE)
@@ -204,7 +242,9 @@ def main(argv: list[str] | None = None) -> int:
     out_path = Path(args.out)
     use_uf2 = args.uf2 or out_path.suffix.lower() == ".uf2"
     try:
-        if use_uf2:
+        if out_path.suffix.lower() == ".bin":
+            make_full_bin(Path(args.bootloader), Path(args.package), out_path, layout)
+        elif use_uf2:
             make_full_uf2(
                 Path(args.bootloader),
                 Path(args.package),

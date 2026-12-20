@@ -212,6 +212,12 @@ option(EMBR_ESPIDF_EMBR_BOOTLOADER
 set(EMBR_ESPIDF_BOARD_SDKCONFIG "" CACHE FILEPATH "The board's sdkconfig defaults")
 set(EMBR_ESPIDF_SDKCONFIG_DEFAULTS "" CACHE STRING "More sdkconfig defaults files (a list), applied last")
 set(EMBR_ESPIDF_PARTITIONS_CSV "" CACHE FILEPATH "The partition table (CSV)")
+# The product's part of Embr Boot's 2nd-stage bootloader: the definition of
+# embrBootEspidfConfigure() (embr/boot/port/espidf/bootloader.h) and what it
+# needs.
+set(EMBR_ESPIDF_BOOTLOADER_SOURCES "" CACHE STRING "Sources compiled into the 2nd-stage bootloader (a list)")
+set(EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS "" CACHE STRING "Include directories for those sources (a list)")
+set(EMBR_ESPIDF_BOOTLOADER_DEFINITIONS "" CACHE STRING "Compile definitions for the 2nd-stage bootloader (a list)")
 
 # The ESP-IDF components Embr's modules and apps link.
 set(EMBR_ESPIDF_COMPONENTS
@@ -254,6 +260,15 @@ function(_embr_espidf_process)
     "-DEMBR_SOURCE_DIR=${_EMBR_ESPIDF_CMAKE_DIR}/.."
     "-DEMBR_MONOCYPHER_DIR=${monocypher_SOURCE_DIR}"
   )
+  # ExternalProject splits its arguments at ';': lists travel joined by '|'.
+  foreach(_v IN ITEMS SOURCES INCLUDE_DIRS DEFINITIONS)
+    string(REPLACE ";" "|" _joined "${EMBR_ESPIDF_BOOTLOADER_${_v}}")
+    list(APPEND _extra "-DEMBR_ESPIDF_BOOTLOADER_${_v}=${_joined}")
+  endforeach()
+  if(EMBR_ESPIDF_EMBR_BOOTLOADER AND NOT EMBR_ESPIDF_BOOTLOADER_SOURCES)
+    message(FATAL_ERROR "EMBR_ESPIDF_EMBR_BOOTLOADER needs EMBR_ESPIDF_BOOTLOADER_SOURCES "
+      "(the product's embrBootEspidfConfigure()), or turn it off for ESP-IDF's own bootloader")
+  endif()
   idf_build_set_property(EXTRA_CMAKE_ARGS "${_extra}")
 
   set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS TRUE)
@@ -302,15 +317,6 @@ function(embr_espidf_add_app target)
   set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_link_depends}")
   add_dependencies(${target} __idf_build_target)
   set_target_properties(${target} PROPERTIES SUFFIX ".elf")
-  # ESP-IDF's own build steps (esptool_py's app.bin, ldgen) name one
-  # executable; the first Embr app is it. Read at generate time.
-  idf_build_get_property(_exe EXECUTABLE)
-  if(NOT _exe)
-    idf_build_set_property(EXECUTABLE ${target})
-    idf_build_set_property(EXECUTABLE_NAME ${target})
-    get_target_property(_dir ${target} BINARY_DIR)
-    idf_build_set_property(EXECUTABLE_DIR "${_dir}")
-  endif()
   target_link_options(${target} PRIVATE "-Wl,-Map=$<TARGET_FILE_DIR:${target}>/${target}.map")
 
   idf_build_get_property(_python PYTHON)
@@ -328,18 +334,18 @@ function(embr_espidf_add_app target)
 endfunction()
 
 # _embr_espidf_anchor()
-#   Deferred to the end of the top directory: when the build has no Embr app
-#   (a configuration with only libraries), a minimal one stands in as the
-#   executable ESP-IDF's build steps need.
+#   Deferred to the end of the top directory: ESP-IDF's own build steps
+#   (esptool_py's app.bin) name one executable, and generation fails when it
+#   lives in a subdirectory. A minimal app in the top directory is that
+#   executable; Embr's apps each make their own .bin (embr_espidf_add_app).
 function(_embr_espidf_anchor)
-  idf_build_get_property(_exe EXECUTABLE)
-  if(_exe)
-    return()
-  endif()
   set(_src "${CMAKE_BINARY_DIR}/embr_espidf_anchor.c")
   file(WRITE "${_src}" "void app_main(void);\nvoid app_main(void)\n{\n}\n")
   add_executable(embr_espidf_anchor "${_src}")
   embr_espidf_add_app(embr_espidf_anchor)
+  idf_build_set_property(EXECUTABLE embr_espidf_anchor)
+  idf_build_set_property(EXECUTABLE_NAME embr_espidf_anchor)
+  idf_build_set_property(EXECUTABLE_DIR "${CMAKE_BINARY_DIR}")
 endfunction()
 
 macro(embr_espidf_configure_warnings)

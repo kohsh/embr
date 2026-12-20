@@ -27,6 +27,12 @@ include @renode/models/EmbrEspGpspi.cs
 
 machine LoadPlatformDescription @renode/boards/esp32p4_pico.repl
 
+# Run the two harts in turn on one thread. In parallel, a peripheral one hart
+# writes (a cross-core interrupt, a timer) updates the other hart's CLIC from
+# the wrong thread, racing that hart's own acknowledge, and can leave an
+# interrupt pending that the hart never sees: it then sleeps in WFI for good.
+machine SetSerialExecution true
+
 sysbus LoadBinary $rom 0x4FC00000
 sysbus LoadSymbolsFrom $romelf
 # The ROM dump stops 4 bytes short of the ROM end, where the chip keeps

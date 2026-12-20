@@ -149,6 +149,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 regs[(Spi1Base + W0) / 4] = ToFlashIdWord();
             }
+            else if((cmd & CmdPp) != 0)
+            {
+                // Native page program (spi_flash_hal_program_page): the
+                // address in bits 23:0, the byte count in 31:24, the data in
+                // W0..W15.
+                var length = (int)(addr >> 24);
+                var data = new byte[length];
+                for(var i = 0; i < length; i++)
+                {
+                    var word = regs[(Spi1Base + W0) / 4 + i / 4];
+                    data[i] = (byte)(word >> (8 * (i % 4)));
+                }
+                Program(addr & 0xFFFFFF, data);
+            }
             else if((cmd & CmdSe) != 0)
             {
                 Erase(addr & 0xFFFFFF, 0x1000);
@@ -263,6 +277,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 break;
             case -1:
+                // No command phase: with SPI_MEM_FASTRD_MODE the controller
+                // sends the read opcode of the configured mode itself (the
+                // mask ROM's esp_rom_spiflash_read in DIO, whose 28-bit
+                // address phase is 24 address bits and 4 mode bits).
+                if((user & UsrAddr) != 0 && misoBytes > 0)
+                {
+                    for(var i = 0; i < misoBytes; i++)
+                    {
+                        rx[i] = flash[((address & 0xFFFFFF) + i) % flashSize];
+                    }
+                }
                 break;
             default:
                 this.Log(LogLevel.Warning, "spi1: unhandled flash opcode 0x{0:X2} (addr 0x{1:X}, mosi {2}, miso {3})", opcode, address, mosiBytes, misoBytes);
@@ -339,6 +364,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             writeEnabled = false;
             RefreshMapped(address, size);
+            // The boot E2E counts erases by this line (as on the other flash twins).
+            for(var sector = address / 0x1000; sector < (address + size) / 0x1000; sector++)
+            {
+                this.Log(LogLevel.Info, "Erased sector {0}", sector);
+            }
         }
 
         private void MapEntry(uint idx)

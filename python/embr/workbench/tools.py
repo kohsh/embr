@@ -926,15 +926,15 @@ def install_espidf_portable() -> bool:
     env = os.environ.copy()
     env["IDF_PATH"] = str(idf_dir)
     env["IDF_TOOLS_PATH"] = str(tools_dir)
-    install_cmd = (
-        [os.environ.get("COMSPEC", "cmd.exe"), "/c", str(idf_dir / "install.bat"), "esp32p4,esp32s3"]
-        if IS_WINDOWS
-        else ["/bin/bash", str(idf_dir / "install.sh"), "esp32p4,esp32s3"]
-    )
-    rc = run_cmd_live(install_cmd, cwd=idf_dir, env=env)
-    if rc != 0:
-        print(c_red(f"  ESP-IDF: install script failed (exit {rc})."))
-        return False
+    # What install.sh / install.bat run, called directly: install.bat refuses
+    # an MSYS shell (Git Bash, as on CI runners) yet exits 0, and a direct
+    # call needs no shell at all.
+    idf_tools = [sys.executable, str(idf_dir / "tools" / "idf_tools.py")]
+    for args in (["install", "--targets=esp32p4,esp32s3"], ["install-python-env"]):
+        rc = run_cmd_live(idf_tools + args, cwd=idf_dir, env=env)
+        if rc != 0:
+            print(c_red(f"  ESP-IDF: idf_tools.py {args[0]} failed (exit {rc})."))
+            return False
     print(c_green(f"  Installed ESP-IDF {ESPIDF_VERSION} to {idf_dir}"))
     return True
 

@@ -4,6 +4,21 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## Unreleased
+
+### Fixed
+
+- **cmake (`rp2350`):** fetch pico-sdk 2.2.0 (was 2.1.1). 2.1.1's `pioasm`
+  host tool does not build with GCC 15 (missing `<cstdint>`), the compiler
+  on current Ubuntu and Windows runners.
+- **boot (tests):** `PowerCutTest`'s parameter-name generator no longer
+  shadows gtest's `info` (`-Wshadow` with GCC 15).
+- **workbench:** the portable ESP-IDF install runs `idf_tools.py install` and
+  `install-python-env` directly. `install.bat` refuses an MSYS shell (Git
+  Bash on Windows runners) yet exits 0, so the install silently did nothing.
+- **ci:** the ESP-IDF export step prints `idf_tools.py`'s output when it
+  fails and matches its PATH entries with normalised paths (Windows).
+
 ## 2.5.0 - 2026-12-20
 
 The ESP32-S3 twin gained the panel peripherals a product's front panel

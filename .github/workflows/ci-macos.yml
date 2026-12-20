@@ -17,6 +17,9 @@ on:
       - 'Doxyfile'
       - '**.md'
       - '.github/workflows/docs.yml'
+  # Every board, nightly (pull requests build and boot-test the F411 only).
+  schedule:
+    - cron: '17 6 * * *'
   workflow_dispatch:
 
 # macOS runners are scarce: 5 at a time for the whole account (shared across
@@ -39,14 +42,24 @@ jobs:
       run_tests: true
 
   firmware:
+    strategy:
+      fail-fast: false
+      matrix:
+        board: ${{ fromJSON(github.event_name == 'pull_request' && '["stm32f411ce_blackpill"]' || '["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv", "esp32p4_pico", "esp32s3_feather"]') }}
     uses: ./.github/workflows/_reusable-firmware.yml
     with:
       os: macos-latest
-      upload_artifact: embr-reference-firmware-macos
+      board: ${{ matrix.board }}
+      upload_artifact: embr-reference-firmware-macos-${{ matrix.board }}
 
   renode-boot:
     needs: [ firmware ]
+    strategy:
+      fail-fast: false
+      matrix:
+        board: ${{ fromJSON(github.event_name == 'pull_request' && '["stm32f411ce_blackpill"]' || '["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv", "esp32p4_pico", "esp32s3_feather"]') }}
     uses: ./.github/workflows/_reusable-renode.yml
     with:
       os: macos-latest
-      firmware_artifact: embr-reference-firmware-macos
+      board: ${{ matrix.board }}
+      firmware_artifact: embr-reference-firmware-macos-${{ matrix.board }}

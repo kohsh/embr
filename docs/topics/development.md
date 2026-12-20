@@ -63,7 +63,7 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
 | `format-check` | Fail if any file needs `format` |
 | `lint` | clang-tidy over every translation unit in the preset's `compile_commands.json` (`EMBR_LINT_SHARD=K/N` takes every Nth from the Kth) |
 | `docs` | Doxygen into `build/docs/html`, failing on any warning |
-| `renode-boot` | Build `firmware-release` + `host-debug` and run Embr Boot's end-to-end suite in Renode (`python/embr/renode/boot_e2e.py`) |
+| `renode-boot` | Build the active board's release preset + `host-debug` and run Embr Boot's end-to-end suite in Renode (`python/embr/renode/boot_e2e.py`; `--board all` for every board) |
 | `since` | Check every public symbol's `@since` tag and module `REQUIRES` (`check_since.py`) |
 | `versioning` | Run `since`, `api_diff.py`, and `min_builds.py` ([Versioning](versioning.md)) |
 | `gate` | `format-check`, `build` + `ctest` (and again with Ninja, in `build/<preset>-ninja`, when it is installed), `lint`, `docs`, `versioning` |
@@ -71,14 +71,24 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
 ## CI
 
 - **Ubuntu CI** (`ci-ubuntu.yml`): host-debug (Makefiles and Ninja),
-  host-asan, host-tsan, host-release, firmware (`firmware-debug`,
-  `firmware-release`, and `firmware-debug` with Ninja), `renode-boot` in
-  Renode, `versioning`, and `format-check` plus `clang-tidy` in three shards.
+  host-asan, host-tsan, host-release, firmware and `renode-boot` for every
+  reference board, `versioning`, and `format-check` plus `clang-tidy` in
+  three shards.
 - **macOS CI** and **Windows CI** (`ci-macos.yml`, `ci-windows.yml`):
   host-debug, host-release (Windows also with Ninja and MSVC), firmware
-  builds, and `renode-boot`. On macOS, where hosted runners are scarce, both
-  host presets run in one job (`_reusable-host.yml`'s `extra_presets`), and
-  runs on `main` queue one behind another instead of overlapping.
+  builds, and `renode-boot`: the F411 on pull requests, every reference board
+  on `main`, nightly and by hand. On macOS, where hosted runners are scarce,
+  both host presets run in one job (`_reusable-host.yml`'s `extra_presets`),
+  and runs on `main` queue one behind another instead of overlapping.
+
+Per board, `_reusable-firmware.yml` builds the debug and release presets and
+debug again with Ninja (ESP-IDF boards always with Ninja, ESP-IDF installed
+into `.espidf/` and cached), then checks the images with the vendor tools:
+`python3 -m embr.boot.validate_images --board <board> --build-dir <dir>`
+(`picotool info -a` on the RP2350 bootloader; `esptool image_info`,
+`gen_esp32part.py` and the merged image's layout on ESP32). For the ESP32
+boards, `_reusable-renode.yml` fetches the mask ROM
+(`python3 -m embr.renode.esp_rom --chip <chip>`) before E1-E9.
 - **Docs** (`docs.yml`): Doxygen on every pull request; on `main` it
   publishes to [kohsh.github.io/embr](https://kohsh.github.io/embr/).
 

@@ -9,12 +9,18 @@ on:
       firmware_artifact:
         required: true
         type: string
+      board:
+        required: false
+        type: string
+        default: stm32f411ce_blackpill
 
 jobs:
   e2e:
-    name: Renode Embr Boot E2E (${{ inputs.os }})
+    name: Renode Embr Boot E2E ${{ inputs.board }} (${{ inputs.os }})
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 25
+    # The ESP32 twins run the real mask ROM and two cores in serial: about
+    # 25 minutes for E1-E9 on a fast machine.
+    timeout-minutes: ${{ startsWith(inputs.board, 'esp32') && 90 || 25 }}
 
     steps:
       - uses: actions/checkout@v7
@@ -76,6 +82,16 @@ jobs:
             Remove-Item -Force $items[0].FullName
           }
 
+      # The ESP32 twins run the chip's mask ROM: fetched from pinned
+      # Espressif releases (SHA-256 checked) into .espidf/rom/.
+      - name: Fetch the ESP32 mask ROM
+        if: startsWith(inputs.board, 'esp32')
+        shell: bash
+        run: |
+          chip=$(echo "${{ inputs.board }}" | cut -d_ -f1)
+          if [[ "${{ runner.os }}" == "Windows" ]]; then py_cmd="python"; else py_cmd="python3"; fi
+          (cd python && ${py_cmd} -B -m embr.renode.esp_rom --chip "$chip")
+
       - name: Run Embr Boot's end-to-end suite
         shell: bash
         run: |
@@ -87,4 +103,4 @@ jobs:
           tool=$(find build/host-debug -type f \( -name embr_boot_tool -o -name embr_boot_tool.exe \) | head -n 1)
           test -n "$tool"
           if [[ "${{ runner.os }}" == "Windows" ]]; then py_cmd="python"; else py_cmd="python3"; fi
-          ${py_cmd} python/embr/renode/boot_e2e.py --firmware-dir "$fw" --fwtool "$tool"
+          ${py_cmd} python/embr/renode/boot_e2e.py --board "${{ inputs.board }}" --firmware-dir "$fw" --fwtool "$tool"

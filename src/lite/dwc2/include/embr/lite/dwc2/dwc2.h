@@ -49,7 +49,7 @@ typedef struct embrLiteDwc2Config
     uint16_t txFifoWords[4];
     /** @brief True for embedded full-speed PHY; false for external/UTMI. */
     bool bInternalPhy;
-    /** @brief True on a High-Speed OTG core running in FS or HS mode. */
+    /** @brief True on a High-Speed OTG core (always run at full speed). */
     bool bHighSpeedCore;
     /** @brief Number of device endpoints supported by this core (4..8). */
     uint8_t epCount;

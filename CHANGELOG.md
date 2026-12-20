@@ -8,6 +8,10 @@ first; the source archives are on
 
 ### Added
 
+- **hal (`espidf`):** `embr::hal_espidf 1.0.0`, the HAL on ESP-IDF v5.4
+  drivers for the ESP32-P4 and ESP32-S3: GPIO, LEDC PWM, PCNT quadrature
+  timers, SPI master with GDMA TX, UART, an `esp_timer` timebase, and the DWC2
+  USB OTG device controller through `embr::lite_dwc2`.
 - **renode (`esp32p4`):** ESP32-P4 (rev v3.x) digital twin
   (`renode/embr_esp32p4.resc`, `renode/boards/esp32p4_pico.repl`) that runs
   the chip's real ECO5 mask ROM, the ESP-IDF v5.4.5 2nd-stage bootloader, and
@@ -15,6 +19,15 @@ first; the source archives are on
   from pinned Espressif releases (SHA-256 checked; not redistributed);
   `python3 -m embr.renode.esp_regs` generates the status-bit behaviour from
   ESP-IDF register headers.
+- **os (`espidf`):** `embr::os_espidf 1.0.0`, the OS interface on ESP-IDF's
+  FreeRTOS (SMP): spinlock critical sections, stacks in words, `heap_caps`
+  heap figures.
+
+### Fixed
+
+- **lite_dwc2 1.0.1:** a high-speed core behind an external (UTMI/ULPI) PHY
+  now runs at full speed (`DCFG.DSPD` = 1) like every other configuration,
+  instead of negotiating high speed the stack does not support.
 
 ## 2.2.0 - 2026-12-19
 

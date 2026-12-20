@@ -1,11 +1,28 @@
 # ESP-IDF integration for EMBR_HAL_BACKEND=espidf (ESP32-P4 and ESP32-S3).
 #
-# Discovers an ESP-IDF installation from IDF_PATH, $ENV{IDF_PATH}, or the
-# repository-local .espidf/esp-idf checkout, selects IDF_TARGET (esp32p4 or
-# esp32s3), and isolates ESP-IDF's CMake scripts from Embr's strict warning
-# flags.
+# ESP-IDF is used as a library (tools/cmake/idf.cmake + idf_build_process()),
+# so Embr stays an ordinary CMake project and its targets link idf::<component>
+# targets. The installation comes from IDF_PATH, $ENV{IDF_PATH}, or the
+# repository-local .espidf/ (python/embr/workbench installs it there).
+#
+# Before project():  embr_configure_espidf_toolchain()
+#   - IDF_TARGET (esp32p4 or esp32s3), the ESP-IDF toolchain file, the
+#     toolchain's bin directory and ESP-IDF's Python environment, found under
+#     IDF_TOOLS_PATH so no `export.sh` is needed.
+# After project():   embr_init_espidf()
+#   - idf_build_process() with Embr's sdkconfig defaults, the board's
+#     (EMBR_ESPIDF_BOARD_SDKCONFIG), and a consumer's
+#     (EMBR_ESPIDF_SDKCONFIG_DEFAULTS, a list); ESP-IDF headers become
+#     SYSTEM includes so Embr's strict warnings stay on Embr's sources only.
+#   - With EMBR_ESPIDF_EMBR_BOOTLOADER, ESP-IDF's 2nd-stage bootloader is
+#     built with Embr Boot's boot decision (src/boot/port/espidf/idf).
+# Per image:         embr_espidf_add_app(<target>)
+#   - links the executable as an ESP-IDF app and writes <target>.bin with
+#     esptool elf2image, using the sdkconfig's flash and revision settings.
 
 include_guard(GLOBAL)
+
+set(_EMBR_ESPIDF_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
 function(embr_resolve_espidf_path out_var)
   set(_resolved "")
@@ -17,7 +34,7 @@ function(embr_resolve_espidf_path out_var)
   else()
     foreach(_cand IN ITEMS
       "${CMAKE_SOURCE_DIR}/.espidf/esp-idf"
-      "${CMAKE_CURRENT_LIST_DIR}/../.espidf/esp-idf"
+      "${_EMBR_ESPIDF_CMAKE_DIR}/../.espidf/esp-idf"
     )
       if(EXISTS "${_cand}/tools/cmake/idf.cmake")
         get_filename_component(_resolved "${_cand}" ABSOLUTE)
@@ -31,6 +48,60 @@ function(embr_resolve_espidf_path out_var)
   set(${out_var} "${_resolved}" PARENT_SCOPE)
 endfunction()
 
+# ESP-IDF's CMake predates Embr's strict CMake diagnostics (presets make
+# developer and deprecation warnings errors): quiet them for ESP-IDF only.
+# (No PUSH/POP: ESP-IDF's macros may return() out of the calling function;
+# the previous actions are read back and restored instead.)
+set(_EMBR_ESPIDF_QUIET_CATEGORIES AUTHOR DEPRECATED POLICY NON_TARGET_DIRECTIVE)
+macro(_embr_espidf_quiet_push)
+  if(COMMAND cmake_diagnostic)
+    foreach(_c IN LISTS _EMBR_ESPIDF_QUIET_CATEGORIES)
+      cmake_diagnostic(GET CMD_${_c} _embr_quiet_prev_${_c})
+      cmake_diagnostic(SET CMD_${_c} IGNORE RECURSE)
+    endforeach()
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+      cmake_diagnostic(GET CMD_STRICT _embr_quiet_prev_STRICT)
+      cmake_diagnostic(SET CMD_STRICT IGNORE RECURSE)
+    endif()
+  endif()
+  set(_embr_prev_warn_deprecated "${CMAKE_WARN_DEPRECATED}")
+  set(CMAKE_WARN_DEPRECATED OFF)
+  # The presets' -Werror=dev / -Werror=deprecated live in these cache entries.
+  foreach(_v IN ITEMS CMAKE_SUPPRESS_DEVELOPER_ERRORS CMAKE_SUPPRESS_DEVELOPER_WARNINGS
+                      CMAKE_ERROR_DEPRECATED CMAKE_WARN_DEPRECATED)
+    if(DEFINED CACHE{${_v}})
+      set(_embr_quiet_had_${_v} TRUE)
+      set(_embr_quiet_cache_${_v} "$CACHE{${_v}}")
+    else()
+      set(_embr_quiet_had_${_v} FALSE)
+    endif()
+  endforeach()
+  set(CMAKE_SUPPRESS_DEVELOPER_ERRORS TRUE CACHE INTERNAL "")
+  set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS TRUE CACHE INTERNAL "")
+  set(CMAKE_ERROR_DEPRECATED FALSE CACHE INTERNAL "")
+  set(CMAKE_WARN_DEPRECATED FALSE CACHE INTERNAL "")
+endmacro()
+
+macro(_embr_espidf_quiet_pop)
+  if(COMMAND cmake_diagnostic)
+    foreach(_c IN LISTS _EMBR_ESPIDF_QUIET_CATEGORIES)
+      cmake_diagnostic(SET CMD_${_c} ${_embr_quiet_prev_${_c}})
+    endforeach()
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+      cmake_diagnostic(SET CMD_STRICT ${_embr_quiet_prev_STRICT})
+    endif()
+  endif()
+  foreach(_v IN ITEMS CMAKE_SUPPRESS_DEVELOPER_ERRORS CMAKE_SUPPRESS_DEVELOPER_WARNINGS
+                      CMAKE_ERROR_DEPRECATED CMAKE_WARN_DEPRECATED)
+    if(_embr_quiet_had_${_v})
+      set(${_v} "${_embr_quiet_cache_${_v}}" CACHE INTERNAL "")
+    else()
+      unset(${_v} CACHE)
+    endif()
+  endforeach()
+  set(CMAKE_WARN_DEPRECATED "${_embr_prev_warn_deprecated}")
+endmacro()
+
 macro(embr_configure_espidf_toolchain)
   if(NOT IDF_TARGET)
     if(DEFINED ENV{IDF_TARGET} AND NOT "$ENV{IDF_TARGET}" STREQUAL "")
@@ -41,7 +112,6 @@ macro(embr_configure_espidf_toolchain)
       set(IDF_TARGET "esp32p4" CACHE STRING "ESP-IDF target chip" FORCE)
     endif()
   endif()
-
   if(NOT IDF_TARGET MATCHES "^(esp32p4|esp32s3)$")
     message(FATAL_ERROR "IDF_TARGET for EMBR_HAL_BACKEND=espidf must be 'esp32p4' or 'esp32s3' (got '${IDF_TARGET}').")
   endif()
@@ -51,14 +121,12 @@ macro(embr_configure_espidf_toolchain)
   if(NOT _embr_idf_path)
     message(FATAL_ERROR
       "ESP-IDF not found. Set IDF_PATH or install ESP-IDF into .espidf/esp-idf "
-      "(e.g. via `embr.workbench` prerequisite installer)."
+      "(python3 embr.py, prerequisites)."
     )
   endif()
-
   set(IDF_PATH "${_embr_idf_path}" CACHE PATH "Path to ESP-IDF" FORCE)
   set(ENV{IDF_PATH} "${_embr_idf_path}")
   set(ENV{IDF_TARGET} "${IDF_TARGET}")
-
   if(NOT DEFINED ENV{IDF_TOOLS_PATH} OR "$ENV{IDF_TOOLS_PATH}" STREQUAL "")
     get_filename_component(_embr_idf_parent "${_embr_idf_path}" DIRECTORY)
     if(IS_DIRECTORY "${_embr_idf_parent}/tools")
@@ -66,39 +134,65 @@ macro(embr_configure_espidf_toolchain)
     endif()
     unset(_embr_idf_parent)
   endif()
+  set(EMBR_IDF_TOOLS_PATH "$ENV{IDF_TOOLS_PATH}" CACHE PATH "ESP-IDF tools directory")
 
+  # The toolchain: on PATH (export.sh), else under IDF_TOOLS_PATH.
+  if(IDF_TARGET STREQUAL "esp32s3")
+    set(_embr_idf_gcc "xtensa-esp32s3-elf-gcc")
+    set(_embr_idf_tool_glob "tools/xtensa-esp-elf/*/xtensa-esp-elf/bin")
+  else()
+    set(_embr_idf_gcc "riscv32-esp-elf-gcc")
+    set(_embr_idf_tool_glob "tools/riscv32-esp-elf/*/riscv32-esp-elf/bin")
+  endif()
+  find_program(_embr_idf_gcc_path NAMES ${_embr_idf_gcc} NO_CACHE)
+  if(NOT _embr_idf_gcc_path AND EMBR_IDF_TOOLS_PATH)
+    file(GLOB _embr_idf_bins LIST_DIRECTORIES true "${EMBR_IDF_TOOLS_PATH}/${_embr_idf_tool_glob}")
+    list(SORT _embr_idf_bins)
+    list(REVERSE _embr_idf_bins)
+    foreach(_bin IN LISTS _embr_idf_bins)
+      if(EXISTS "${_bin}/${_embr_idf_gcc}")
+        set(_embr_idf_gcc_path "${_bin}/${_embr_idf_gcc}")
+        break()
+      endif()
+    endforeach()
+    unset(_embr_idf_bins)
+  endif()
+  if(NOT _embr_idf_gcc_path)
+    message(FATAL_ERROR
+      "${_embr_idf_gcc} not found on PATH or under IDF_TOOLS_PATH ('${EMBR_IDF_TOOLS_PATH}'). "
+      "Install the ESP-IDF tools (idf_tools.py install).")
+  endif()
+  get_filename_component(EMBR_IDF_TOOLCHAIN_BIN "${_embr_idf_gcc_path}" DIRECTORY CACHE)
+  list(APPEND CMAKE_PROGRAM_PATH "${EMBR_IDF_TOOLCHAIN_BIN}")
+  unset(_embr_idf_gcc_path)
+
+  # ESP-IDF's Python environment (its build scripts need its packages).
+  if(NOT PYTHON)
+    file(GLOB _embr_idf_pys "${EMBR_IDF_TOOLS_PATH}/python_env/idf*_env/bin/python"
+                            "${EMBR_IDF_TOOLS_PATH}/python_env/idf*_env/Scripts/python.exe")
+    if(_embr_idf_pys)
+      list(SORT _embr_idf_pys)
+      list(REVERSE _embr_idf_pys)
+      list(GET _embr_idf_pys 0 _embr_idf_py)
+      set(PYTHON "${_embr_idf_py}" CACHE FILEPATH "ESP-IDF Python")
+      unset(_embr_idf_py)
+    elseif(DEFINED ENV{IDF_PYTHON_ENV_PATH})
+      set(PYTHON "$ENV{IDF_PYTHON_ENV_PATH}/bin/python" CACHE FILEPATH "ESP-IDF Python")
+    else()
+      message(FATAL_ERROR "ESP-IDF's Python environment not found under '${EMBR_IDF_TOOLS_PATH}/python_env'.")
+    endif()
+    unset(_embr_idf_pys)
+  endif()
+
+  # ESP-IDF's toolchain file for IDF_TARGET, then its build system.
   set(_embr_had_suppress_dev FALSE)
   if(DEFINED CMAKE_SUPPRESS_DEVELOPER_WARNINGS)
     set(_embr_had_suppress_dev TRUE)
     set(_embr_prev_suppress_dev "${CMAKE_SUPPRESS_DEVELOPER_WARNINGS}")
   endif()
   set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS TRUE)
-  if(POLICY CMP0218)
-    cmake_policy(PUSH)
-    cmake_policy(SET CMP0218 NEW)
-    cmake_diagnostic(PUSH)
-    cmake_diagnostic(SET CMD_DEPRECATED IGNORE)
-    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
-      cmake_diagnostic(SET CMD_STRICT IGNORE RECURSE)
-    endif()
-  else()
-    set(_embr_prev_warn_deprecated "${CMAKE_WARN_DEPRECATED}")
-    set(CMAKE_WARN_DEPRECATED OFF)
-  endif()
-
-  set(_embr_idf_toolchain "${IDF_PATH}/tools/cmake/toolchain-${IDF_TARGET}.cmake")
-  if(EXISTS "${_embr_idf_toolchain}")
-    set(CMAKE_TOOLCHAIN_FILE "${_embr_idf_toolchain}")
-  endif()
-  include("${IDF_PATH}/tools/cmake/project.cmake" OPTIONAL)
-
-  if(POLICY CMP0218)
-    cmake_diagnostic(POP)
-    cmake_policy(POP)
-  else()
-    set(CMAKE_WARN_DEPRECATED "${_embr_prev_warn_deprecated}")
-    unset(_embr_prev_warn_deprecated)
-  endif()
+  set(CMAKE_TOOLCHAIN_FILE "${IDF_PATH}/tools/cmake/toolchain-${IDF_TARGET}.cmake")
+  include("${IDF_PATH}/tools/cmake/idf.cmake")
   if(_embr_had_suppress_dev)
     set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS "${_embr_prev_suppress_dev}")
     unset(_embr_prev_suppress_dev)
@@ -106,13 +200,148 @@ macro(embr_configure_espidf_toolchain)
     unset(CMAKE_SUPPRESS_DEVELOPER_WARNINGS)
   endif()
   unset(_embr_had_suppress_dev)
-  unset(_embr_idf_toolchain)
+  unset(_embr_idf_tool_glob)
+  unset(_embr_idf_gcc)
   unset(_embr_idf_path)
 
   set(_embr_languages_fw C CXX ASM)
 endmacro()
 
+option(EMBR_ESPIDF_EMBR_BOOTLOADER
+  "Build ESP-IDF's 2nd-stage bootloader with Embr Boot's boot decision" ON)
+set(EMBR_ESPIDF_BOARD_SDKCONFIG "" CACHE FILEPATH "The board's sdkconfig defaults")
+set(EMBR_ESPIDF_SDKCONFIG_DEFAULTS "" CACHE STRING "More sdkconfig defaults files (a list), applied last")
+set(EMBR_ESPIDF_PARTITIONS_CSV "" CACHE FILEPATH "The partition table (CSV)")
+
+# The ESP-IDF components Embr's modules and apps link.
+set(EMBR_ESPIDF_COMPONENTS
+  freertos esp_system esp_hw_support esp_timer esp_common log newlib
+  esp_driver_gpio esp_driver_ledc esp_driver_pcnt esp_driver_spi esp_driver_uart usb
+  spi_flash esp_partition app_update efuse bootloader_support
+  bootloader partition_table esptool_py
+  CACHE STRING "ESP-IDF components in the build")
+
+function(_embr_espidf_process)
+  set(_defaults "${_EMBR_ESPIDF_CMAKE_DIR}/espidf/sdkconfig.defaults")
+  if(EMBR_ESPIDF_BOARD_SDKCONFIG)
+    list(APPEND _defaults "${EMBR_ESPIDF_BOARD_SDKCONFIG}")
+  endif()
+  # Paths only known at configure time.
+  set(_gen "${CMAKE_BINARY_DIR}/embr_sdkconfig.defaults")
+  set(_text "")
+  if(EMBR_ESPIDF_PARTITIONS_CSV)
+    string(APPEND _text
+      "CONFIG_PARTITION_TABLE_CUSTOM=y\n"
+      "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"${EMBR_ESPIDF_PARTITIONS_CSV}\"\n")
+  endif()
+  file(WRITE "${_gen}" "${_text}")
+  list(APPEND _defaults "${_gen}")
+  foreach(_d IN LISTS EMBR_ESPIDF_SDKCONFIG_DEFAULTS)
+    list(APPEND _defaults "${_d}")
+  endforeach()
+
+  # The bootloader subproject finds its component overrides in
+  # ${PROJECT_SOURCE_DIR}/bootloader_components, and its compilers through
+  # CMAKE_PROGRAM_PATH (no PATH change at build time needed).
+  if(EMBR_ESPIDF_EMBR_BOOTLOADER)
+    set(PROJECT_SOURCE_DIR "${_EMBR_ESPIDF_CMAKE_DIR}/../src/boot/port/espidf/idf")
+  else()
+    set(PROJECT_SOURCE_DIR "${CMAKE_BINARY_DIR}/embr_no_bootloader_components")
+  endif()
+  get_filename_component(PROJECT_SOURCE_DIR "${PROJECT_SOURCE_DIR}" ABSOLUTE)
+  set(_extra
+    "-DCMAKE_PROGRAM_PATH=${EMBR_IDF_TOOLCHAIN_BIN}"
+    "-DEMBR_SOURCE_DIR=${_EMBR_ESPIDF_CMAKE_DIR}/.."
+    "-DEMBR_MONOCYPHER_DIR=${monocypher_SOURCE_DIR}"
+  )
+  idf_build_set_property(EXTRA_CMAKE_ARGS "${_extra}")
+
+  set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS TRUE)
+  _embr_espidf_quiet_push()
+  idf_build_process(${IDF_TARGET}
+    COMPONENTS ${EMBR_ESPIDF_COMPONENTS}
+    SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig"
+    SDKCONFIG_DEFAULTS ${_defaults}
+    BUILD_DIR "${CMAKE_BINARY_DIR}"
+  )
+  _embr_espidf_quiet_pop()
+
+  # ESP-IDF's headers are not Embr's: compile them as system headers.
+  # BUILD_COMPONENT_TARGETS names the component records (___idf_<name>);
+  # each one's COMPONENT_LIB is the library consumers link.
+  idf_build_get_property(_components BUILD_COMPONENTS)
+  foreach(_component IN LISTS _components)
+    idf_component_get_property(_lib ${_component} COMPONENT_LIB)
+    if(_lib AND TARGET ${_lib})
+      set_target_properties(${_lib} PROPERTIES SYSTEM TRUE)
+    endif()
+  endforeach()
+endfunction()
+
+macro(embr_init_espidf)
+  include(EmbrWarnings)
+  include(EmbrMonocypher)
+  embr_fetch_monocypher()
+  _embr_espidf_process()
+  cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _embr_espidf_anchor)
+  idf_build_get_config(EMBR_ESPIDF_FLASHMODE CONFIG_ESPTOOLPY_FLASHMODE)
+  idf_build_get_config(EMBR_ESPIDF_FLASHFREQ CONFIG_ESPTOOLPY_FLASHFREQ)
+  idf_build_get_config(EMBR_ESPIDF_FLASHSIZE CONFIG_ESPTOOLPY_FLASHSIZE)
+  idf_build_get_config(EMBR_ESPIDF_REV_MIN CONFIG_ESP_REV_MIN_FULL)
+  idf_build_get_config(EMBR_ESPIDF_REV_MAX CONFIG_ESP_REV_MAX_FULL)
+endmacro()
+
+# embr_espidf_add_app(<target>)
+#   Makes <target> (an executable) an ESP-IDF app: ESP-IDF's link options and
+#   startup, and <target>.bin from esptool elf2image next to the ELF.
+function(embr_espidf_add_app target)
+  target_link_libraries(${target} PRIVATE idf::freertos idf::esp_system idf::newlib)
+  idf_build_get_property(_link_options LINK_OPTIONS)
+  set_property(TARGET ${target} APPEND PROPERTY LINK_OPTIONS "${_link_options}")
+  idf_build_get_property(_link_depends __LINK_DEPENDS)
+  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_link_depends}")
+  add_dependencies(${target} __idf_build_target)
+  set_target_properties(${target} PROPERTIES SUFFIX ".elf")
+  # ESP-IDF's own build steps (esptool_py's app.bin, ldgen) name one
+  # executable; the first Embr app is it. Read at generate time.
+  idf_build_get_property(_exe EXECUTABLE)
+  if(NOT _exe)
+    idf_build_set_property(EXECUTABLE ${target})
+    idf_build_set_property(EXECUTABLE_NAME ${target})
+    get_target_property(_dir ${target} BINARY_DIR)
+    idf_build_set_property(EXECUTABLE_DIR "${_dir}")
+  endif()
+  target_link_options(${target} PRIVATE "-Wl,-Map=$<TARGET_FILE_DIR:${target}>/${target}.map")
+
+  idf_build_get_property(_python PYTHON)
+  set(_bin "$<TARGET_FILE_DIR:${target}>/${target}.bin")
+  add_custom_command(TARGET ${target} POST_BUILD
+    COMMAND ${_python} "${IDF_PATH}/components/esptool_py/esptool/esptool.py"
+            --chip ${IDF_TARGET} elf2image
+            --flash_mode ${EMBR_ESPIDF_FLASHMODE} --flash_freq ${EMBR_ESPIDF_FLASHFREQ}
+            --flash_size ${EMBR_ESPIDF_FLASHSIZE} --elf-sha256-offset 0xb0
+            --min-rev-full ${EMBR_ESPIDF_REV_MIN} --max-rev-full ${EMBR_ESPIDF_REV_MAX}
+            -o "${_bin}" "$<TARGET_FILE:${target}>"
+    COMMENT "Generating ${target}.bin"
+    VERBATIM
+  )
+endfunction()
+
+# _embr_espidf_anchor()
+#   Deferred to the end of the top directory: when the build has no Embr app
+#   (a configuration with only libraries), a minimal one stands in as the
+#   executable ESP-IDF's build steps need.
+function(_embr_espidf_anchor)
+  idf_build_get_property(_exe EXECUTABLE)
+  if(_exe)
+    return()
+  endif()
+  set(_src "${CMAKE_BINARY_DIR}/embr_espidf_anchor.c")
+  file(WRITE "${_src}" "void app_main(void);\nvoid app_main(void)\n{\n}\n")
+  add_executable(embr_espidf_anchor "${_src}")
+  embr_espidf_add_app(embr_espidf_anchor)
+endfunction()
+
 macro(embr_espidf_configure_warnings)
-  # ESP-IDF components remain exempt from Embr's strict compiler flags;
-  # first-party targets apply EmbrWarnings helpers explicitly per target.
+  # ESP-IDF components keep their own flags; Embr's targets add Embr's.
 endmacro()

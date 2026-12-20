@@ -9,3 +9,9 @@ The product's `FreeRTOSConfig.h` comes from `EMBR_FREERTOS_CONFIG_DIR`
 firmware target (`EMBR_FREERTOS_PORT`, e.g. `GCC_ARM_CM4F`). Stack overflow
 and allocation failure are reported through the hook the app passes to
 `embrOsCreate()`, then halt.
+
+On RP2350 Hazard3 (`RP2350_RISC-V`) this module also supplies the tick
+(`rp2350_riscv_tick.c`): the community port's single-core tick handler never
+switches context, so its weak `vPortSetupTimerInterrupt()` is replaced by one
+whose SIO machine-timer interrupt calls `vTaskSwitchContext()` when
+`xTaskIncrementTick()` asks for it.

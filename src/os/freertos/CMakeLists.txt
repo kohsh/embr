@@ -134,6 +134,23 @@ target_link_libraries(embr_os_freertos
     ${_embr_freertos_target}
 )
 
+if(EMBR_FREERTOS_PORT STREQUAL "RP2350_RISC-V")
+  # The tick: the port's single-core tick handler never switches context
+  # (rp2350_riscv_tick.c). The anchor makes the linker take this object so its
+  # strong vPortSetupTimerInterrupt() replaces the port's weak one.
+  target_sources(embr_os_freertos PRIVATE rp2350_riscv_tick.c)
+  target_link_libraries(embr_os_freertos
+    PRIVATE
+      hardware_clocks
+      hardware_irq
+      hardware_riscv_platform_timer
+  )
+  target_link_options(embr_os_freertos
+    INTERFACE "LINKER:--undefined=embrOsFreertosRp2350RiscvTickAnchor"
+  )
+  embr_enable_strict_c_warnings_on_sources(rp2350_riscv_tick.c)
+endif()
+
 target_compile_features(embr_os_freertos PUBLIC c_std_11)
 if(EMBR_HAL_BACKEND STREQUAL "rp2350")
   embr_enable_strict_c_warnings_on_sources(os_freertos.c)

@@ -12,6 +12,13 @@ STM32F4 option bytes the bootloader expects (docs/design/embr_boot_design.md):
   python3 -m embr.boot.install_bootloader --image full.hex --mcu stm32g4
   python3 -m embr.boot.install_bootloader --image full.hex --probe stlink
   python3 -m embr.boot.install_bootloader --image full.hex --dry-run
+
+On ESP32 (--mcu esp32p4 / esp32s3) the image is the raw full .bin
+(embr.boot.full_image), written from offset 0 with esptool through the mask
+ROM's download mode (hold BOOT, tap RESET); the ROM can't be overwritten, so
+the device always stays recoverable:
+
+  python3 -m embr.boot.install_bootloader --image full.bin --mcu esp32p4 --port /dev/ttyACM0
 """
 
 from __future__ import annotations
@@ -24,7 +31,9 @@ import tempfile
 from pathlib import Path
 
 #: Supported target MCUs.
-MCUS = ("stm32f4", "stm32g4", "rp2350")
+MCUS = ("stm32f4", "stm32g4", "rp2350", "esp32p4", "esp32s3")
+#: The MCUs esptool installs (the ROM's download mode, no debug probe).
+ESP_MCUS = ("esp32p4", "esp32s3")
 
 #: OpenOCD interface script and SWD transport for each probe. OpenOCD drives
 #: an ST-Link through its high-level adapter, whose SWD is `hla_swd`.
@@ -278,11 +287,34 @@ def picotool_command(picotool: str, image: Path) -> list[str]:
     return [picotool, "load", "-u", "-v", "-x", str(image)]
 
 
+def esptool_command(esptool: list[str], mcu: str, port: str | None, image: Path) -> list[str]:
+    """Return the esptool command line writing raw @p image from offset 0."""
+    command = [*esptool, "--chip", mcu]
+    if port:
+        command += ["--port", port]
+    return command + ["write_flash", "--flash_size", "keep", "0x0", str(image)]
+
+
+def _find_esptool(explicit: str | None) -> list[str] | None:
+    """esptool: @p explicit, esptool.py / esptool on PATH, or the module."""
+    if explicit:
+        return [explicit]
+    for name in ("esptool.py", "esptool"):
+        found = shutil.which(name)
+        if found:
+            return [found]
+    try:
+        import esptool  # noqa: F401  (only probing that it's installed)
+    except ImportError:
+        return None
+    return [sys.executable, "-m", "esptool"]
+
+
 def main(
     argv: list[str] | None = None,
     *,
     description: str | None = None,
-    image_help: str = "the full flash image (.hex, or .uf2/.elf on RP2350)",
+    image_help: str = "the full flash image (.hex, .uf2/.elf on RP2350, .bin on ESP32)",
     device_label: str = "device",
     proc_prefix: str = "embr",
     temp_prefix: str = "embr-install-",
@@ -296,11 +328,39 @@ def main(
     parser.add_argument("--openocd", default=None, help="OpenOCD (default: the one on PATH)")
     parser.add_argument("--picotool", default=None, help="picotool for RP2350 .uf2/.elf (default: PATH)")
     parser.add_argument("--speed", type=int, default=1000, help="SWD clock in kHz")
+    parser.add_argument("--esptool", default=None, help="esptool for ESP32 (default: PATH, or python -m esptool)")
+    parser.add_argument("--port", default=None, help="ESP32 serial port (default: esptool's auto-detection)")
     parser.add_argument("--dry-run", action="store_true", help="print what would run, and stop")
     args = parser.parse_args(argv)
 
     image = Path(args.image)
     suffix = image.suffix.lower()
+    if args.mcu in ESP_MCUS:
+        if not image.is_file() or suffix != ".bin":
+            print(f"install_bootloader: not a .bin file: {image}", file=sys.stderr)
+            return 2
+        esptool = _find_esptool(args.esptool)
+        cmd = esptool_command(esptool or ["esptool.py"], args.mcu, args.port, image)
+        if args.dry_run:
+            print(" ".join(cmd))
+            return 0
+        if esptool is None:
+            print(
+                "install_bootloader: esptool not found (pip install esptool, or the one in "
+                "ESP-IDF's environment; or --esptool PATH)",
+                file=sys.stderr,
+            )
+            return 2
+        print(f"Installing {image.name} with esptool (download mode). Don't unplug the {device_label}.")
+        if subprocess.run(cmd).returncode != 0:
+            print(
+                "install_bootloader: esptool failed; nothing is lost: put the "
+                f"{device_label} in download mode and run it again.",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"Done: the {device_label} runs the bootloader, which starts the app. Updates now go over USB.")
+        return 0
     if args.mcu == "rp2350":
         if not image.is_file() or suffix not in (".uf2", ".elf", ".hex"):
             print(f"install_bootloader: not a .uf2/.elf/.hex file: {image}", file=sys.stderr)

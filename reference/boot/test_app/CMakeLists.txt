@@ -4,6 +4,30 @@
 
 set(_embr_test_app_kinds good nusb hang crsh late)
 
+if(EMBR_HAL_BACKEND STREQUAL "espidf")
+  # ESP-IDF apps; <target>.bin (esptool elf2image) is the body the slot holds.
+  foreach(kind IN LISTS _embr_test_app_kinds)
+    list(FIND _embr_test_app_kinds ${kind} index)
+    math(EXPR kind_id "${index} + 1")
+    set(target embr_test_app_${kind})
+    add_executable(${target} main_espidf.c)
+    target_link_libraries(${target}
+      PRIVATE
+        embr::reference_esp32p4_bsp
+        embr::boot_app_espidf
+    )
+    embr_espidf_add_app(${target})
+    target_compile_definitions(${target}
+      PRIVATE
+        EMBR_REF_BOARD_ESP32P4_PICO
+        EMBR_TEST_APP_KIND=${kind_id}
+    )
+    target_compile_features(${target} PRIVATE c_std_11)
+  endforeach()
+  embr_enable_strict_c_warnings_on_sources(main_espidf.c)
+  return()
+endif()
+
 if(EMBR_REF_BOARD STREQUAL "stm32g474ce_weact")
   set(_embr_ref_bsp_target embr::reference_weact_g474_bsp)
   set(_embr_ref_board_def EMBR_REF_BOARD_STM32G474CE_WEACT)

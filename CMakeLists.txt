@@ -28,8 +28,8 @@ option(EMBR_SKIP_REQUIRES "Skip the REQUIRES checks (python/embr/versioning/min_
 # includes cmake/EmbrFirmwareTarget.cmake before its own project() (see
 # Development).
 if(EMBR_TARGET STREQUAL "firmware")
-  set(EMBR_HAL_BACKEND "stm32f4" CACHE STRING "HAL backend (host, stm32f4, stm32g4, or rp2350)")
-  set(EMBR_OS_BACKEND "freertos" CACHE STRING "OS backend (none or freertos)")
+  set(EMBR_HAL_BACKEND "stm32f4" CACHE STRING "HAL backend (host, stm32f4, stm32g4, rp2350, or espidf)")
+  set(EMBR_OS_BACKEND "freertos" CACHE STRING "OS backend (none, freertos, or espidf)")
   if(EMBR_HAL_BACKEND STREQUAL "stm32g4")
     set(EMBR_STM32_CHIP "STM32G474CE" CACHE STRING "STM32 chip for CMSIS and the HAL (e.g. STM32G474CE)")
     set(EMBR_STM32_DEVICE "G474xx" CACHE STRING "Its CMSIS device (the CMSIS::STM32::<device> target, e.g. G474xx)")
@@ -73,7 +73,7 @@ endif()
 
 project(
   embr
-  VERSION 2.2.0
+  VERSION 2.3.0
   DESCRIPTION "Embedded reuse: firmware modules and their host tooling"
   HOMEPAGE_URL "https://github.com/kohsh/embr"
   LANGUAGES ${_embr_languages}
@@ -97,7 +97,7 @@ if(EMBR_TARGET STREQUAL "firmware" AND EMBR_HAL_BACKEND MATCHES "^(stm32f4|stm32
   include(EmbrStm32)
   embr_find_stm32()
   include(EmbrBootApp)
-elseif(EMBR_TARGET STREQUAL "firmware" AND EMBR_HAL_BACKEND STREQUAL "rp2350")
+elseif(EMBR_TARGET STREQUAL "firmware" AND EMBR_HAL_BACKEND MATCHES "^(rp2350|espidf)$")
   include(EmbrBootApp)
 endif()
 

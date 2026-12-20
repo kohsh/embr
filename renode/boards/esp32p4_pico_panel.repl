@@ -1,0 +1,39 @@
+//
+// esp32p4_pico_panel.repl - The VMX Deck front panel on the Waveshare
+// ESP32-P4-Pico twin (load after esp32p4_pico.repl). Pins avoid strapping
+// GPIO34-38, flash/PSRAM and USB:
+//   LCD (SPI2 + AXI GDMA): GPIO28 SCLK, GPIO29 MOSI, GPIO30 CS (SPI2_CS0),
+//     GPIO31 DC, GPIO32 RST, GPIO33 backlight (LEDC ch0)
+//   K1 (encoder1): GPIO46 A, GPIO47 B (PCNT unit 0), GPIO48 switch
+//   K2 (encoder2): GPIO49 A, GPIO50 B (PCNT unit 1), GPIO51 switch
+//   status LED GPIO13 (active high), UART0 debug GPIO37/38 (ROM default)
+// EmbrPanelBridge reads the backlight from the LEDC duty-percent mirror of
+// channel 0; knobs are turned through its TCP port as on the other boards.
+//
+panel: Miscellaneous.EmbrSt7789 @ spi2
+    width: 320
+    height: 240
+
+knob1: Miscellaneous.EmbrQuadEncoder @ none
+    0 -> gpio@46
+    1 -> gpio@47
+    2 -> gpio@48
+
+knob2: Miscellaneous.EmbrQuadEncoder @ none
+    0 -> gpio@49
+    1 -> gpio@50
+    2 -> gpio@51
+
+panel_bridge: Miscellaneous.EmbrPanelBridge @ none
+    display: panel
+    port: 9100
+    encoder1: knob1
+    encoder2: knob2
+    backlightAddress: 0x500D3F00  // ledc: channel 0 duty, 0..100 %
+    backlightMax: 100
+    ledActiveLow: false
+
+gpio:
+    13 -> panel_bridge@0
+    31 -> panel@1
+    32 -> panel@2

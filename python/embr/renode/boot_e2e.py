@@ -53,8 +53,9 @@ from embr.e2e import find_renode  # noqa: E402
 DATA_PORT = 19011
 CMD_PORT = 19012
 # The emulator can run well below real time on a loaded machine (CI's macOS
-# runners): give each response longer than the tool's 500 ms default.
-EMULATOR_TIMEOUTS = ("--response-timeout-ms", "5000")
+# runners): give each response longer than the tool's 500 ms default (a board
+# whose twin runs slower sets its own, BootBoardProfile.response_timeout_ms).
+EMULATOR_RESPONSE_TIMEOUT_MS = 5000
 
 
 @dataclass
@@ -82,6 +83,12 @@ class BootBoard:
     reset_cause_address: Optional[str] = "0x60000004"
     #: Value written to @c reset_cause_address for a pin reset.
     reset_cause_pin: str = "0x04000000"
+    #: How long the host tool waits for each response, in ms.
+    response_timeout_ms: int = EMULATOR_RESPONSE_TIMEOUT_MS
+
+    def timeouts(self) -> tuple[str, str]:
+        """The host tool's response-timeout arguments for this board."""
+        return ("--response-timeout-ms", str(self.response_timeout_ms))
 
 
 @dataclass(frozen=True)
@@ -96,12 +103,17 @@ class BootBoardProfile:
     expected_option_bytes: Optional[str] = "0xaa0007"
     reset_cause_address: Optional[str] = "0x60000004"
     reset_cause_pin: str = "0x04000000"
+    #: What the Renode script loads as @c $elf, relative to the firmware
+    #: directory (a merged flash image on ESP boards).
+    bootloader_image_rel: str = "bootloader/embr_reference_bootloader.elf"
+    #: How long the host tool waits for each response, in ms.
+    response_timeout_ms: int = EMULATOR_RESPONSE_TIMEOUT_MS
 
     def to_board(self, repo: Path, firmware_dir: Optional[Path] = None) -> BootBoard:
         fw = firmware_dir if firmware_dir is not None else (repo / self.default_firmware_rel)
         return BootBoard(
             renode_script=self.renode_script,
-            bootloader_elf=fw / "bootloader/embr_reference_bootloader.elf",
+            bootloader_elf=fw / self.bootloader_image_rel,
             test_app=lambda kind, d=fw: d / f"test_app/embr_test_app_{kind}.bin",
             key=repo / "src/boot/tests/keys/test_signing_seed.hex",
             board_id=self.board_id,
@@ -110,6 +122,7 @@ class BootBoardProfile:
             expected_option_bytes=self.expected_option_bytes,
             reset_cause_address=self.reset_cause_address,
             reset_cause_pin=self.reset_cause_pin,
+            response_timeout_ms=self.response_timeout_ms,
         )
 
 
@@ -151,6 +164,20 @@ BOARD_PROFILES: dict[str, BootBoardProfile] = {
         expected_option_bytes="0x3000000",
         reset_cause_address="0x4010002C",
         reset_cause_pin="0x00040000",
+    ),
+    "esp32p4_pico": BootBoardProfile(
+        name="esp32p4_pico",
+        renode_script="include @renode/embr_esp32p4_usb.resc",
+        board_id="0xE5329401",
+        load_address="0x90000",
+        default_firmware_rel="build/firmware-esp32p4-release/reference/boot",
+        expected_option_bytes=None,
+        reset_cause_address="0x50111010",
+        reset_cause_pin="0x4080",
+        bootloader_image_rel="bootloader/embr_reference_bootloader-full.bin",
+        # The twin runs the real mask ROM and two harts in serial: on a loaded
+        # host it falls well behind the Cortex-M twins.
+        response_timeout_ms=20000,
     ),
 }
 
@@ -295,10 +322,10 @@ class Bench:
         return f"tcp:127.0.0.1:{DATA_PORT}"
 
     def info(self) -> dict[str, str]:
-        return self.run("info", "--port", self.port(), *EMULATOR_TIMEOUTS, timeout=60)
+        return self.run("info", "--port", self.port(), *self.board.timeouts(), timeout=60)
 
     def update(self, package: Path) -> dict[str, str]:
-        return self.run("update", str(package), "--port", self.port(), *EMULATOR_TIMEOUTS)
+        return self.run("update", str(package), "--port", self.port(), *self.board.timeouts())
 
     def ask_app(self, want: str = "kind=", timeout_s: float = 60) -> str:
         """The GOOD app's status line once it starts with @p want (it
@@ -399,7 +426,7 @@ def scenarios(bench: Bench, renode: Renode) -> None:
     print("E6 a reset in the middle of the upload")
     erases = renode.count("Erased sector")
     upload = subprocess.Popen(
-        [str(bench.fwtool), "update", str(good120), "--port", bench.port(), *EMULATOR_TIMEOUTS],
+        [str(bench.fwtool), "update", str(good120), "--port", bench.port(), *bench.board.timeouts()],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )
     assert upload.stdout

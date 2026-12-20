@@ -1,0 +1,26 @@
+# Embr's ESP-IDF defaults (every EMBR_HAL_BACKEND=espidf build). The board's
+# sdkconfig defaults (EMBR_ESPIDF_BOARD_SDKCONFIG) and a product's
+# (EMBR_ESPIDF_SDKCONFIG_DEFAULTS) are applied after these.
+
+# The 2nd-stage bootloader grows by Embr Boot's boot decision: give it room.
+CONFIG_PARTITION_TABLE_OFFSET=0x10000
+
+# Embr Boot's mailbox and boot handoff: RTC FAST memory at a fixed address
+# shared by the bootloader and every app (embr/boot/port/espidf/handoff.h).
+CONFIG_BOOTLOADER_CUSTOM_RESERVE_RTC=y
+CONFIG_BOOTLOADER_CUSTOM_RESERVE_RTC_SIZE=0x80
+
+# The bootloader's RTC watchdog stays armed into the app, which feeds it
+# (Embr Boot's watchdog contract); ESP-IDF's own app rollback is not used.
+# DISABLE_IN_USER_CODE=y is what keeps it armed: it leaves disabling it to
+# the app, where otherwise ESP-IDF's startup turns it off.
+CONFIG_BOOTLOADER_WDT_ENABLE=y
+CONFIG_BOOTLOADER_WDT_DISABLE_IN_USER_CODE=y
+CONFIG_BOOTLOADER_WDT_TIME_MS=8000
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=n
+
+# A crash restarts (Embr Boot counts crash loops).
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
+
+CONFIG_FREERTOS_HZ=1000
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y

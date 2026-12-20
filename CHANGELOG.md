@@ -4,6 +4,53 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.3.0 - 2026-12-20
+
+Added ESP-IDF support and the ESP32-P4 (`esp32p4_pico`, RISC-V dual-core)
+across the HAL, the OS interface on ESP-IDF's FreeRTOS, Embr Boot (the boot
+decision inside ESP-IDF's 2nd-stage bootloader, update mode from the
+`factory` app), esptool flashing, and a Renode twin that runs the chip's
+real mask ROM.
+
+### Added
+
+- **hal (`espidf`):** `embr::hal_espidf 1.0.0`, the HAL on ESP-IDF v5.4
+  drivers for the ESP32-P4 and ESP32-S3: GPIO, LEDC PWM, PCNT quadrature
+  timers, SPI master with GDMA TX, UART, an `esp_timer` timebase, and the DWC2
+  USB OTG device controller through `embr::lite_dwc2`.
+- **renode (`esp32p4`):** ESP32-P4 (rev v3.x) digital twin
+  (`renode/embr_esp32p4.resc`, `renode/boards/esp32p4_pico.repl`) that runs
+  the chip's real ECO5 mask ROM, the ESP-IDF v5.4.5 2nd-stage bootloader, and
+  a dual-core FreeRTOS app. `python3 -m embr.renode.esp_rom` fetches the ROM
+  from pinned Espressif releases (SHA-256 checked; not redistributed);
+  `python3 -m embr.renode.esp_regs` generates the status-bit behaviour from
+  ESP-IDF register headers.
+- **boot (`espidf`):** Embr Boot on ESP-IDF. `embr::boot_port_espidf 1.0.0`
+  runs the boot decision inside ESP-IDF's 2nd-stage bootloader (a
+  replacement `main` component, `src/boot/port/espidf/idf`), hands the
+  mailbox and decision to the app in RTC memory, and serves update mode from
+  the `factory` app (USB CDC on the DWC2 OTG core through `embr::lite_dwc2`).
+  `embr::boot_app_espidf 1.0.0` is the app's side, with panics recorded in
+  the mailbox. Layout addresses are flash offsets.
+- **reference (`esp32p4_pico`):** the ESP32-P4 reference board (board ID
+  `0xE5329401`, 16 MB flash map in `reference/esp32p4_bsp`), its update-mode
+  app and test apps, and a merged flash image
+  (`embr_reference_bootloader-full.bin`); `renode/embr_esp32p4_usb.resc` and
+  the `esp32p4_pico` boot E2E profile.
+- **tools (ESP32):** `embr.boot.full_image` writes a raw `.bin` (the
+  package overlaid on the merged flash image) and
+  `embr.boot.install_bootloader --mcu esp32p4|esp32s3` installs it with
+  esptool through the mask ROM's download mode.
+- **os (`espidf`):** `embr::os_espidf 1.0.0`, the OS interface on ESP-IDF's
+  FreeRTOS (SMP): spinlock critical sections, stacks in words, `heap_caps`
+  heap figures.
+
+### Fixed
+
+- **lite_dwc2 1.0.1:** a high-speed core behind an external (UTMI/ULPI) PHY
+  now runs at full speed (`DCFG.DSPD` = 1) like every other configuration,
+  instead of negotiating high speed the stack does not support.
+
 ## 2.2.0 - 2026-12-19
 
 Added full Raspberry Pi Pico 2 / RP2350 support (`rp2350_pico2` for both

@@ -64,8 +64,10 @@
 #define DWC2_PKT_SETUP_DATA (6U)
 
 #define DWC2_DCFG_DSPD_FS_INT (0x3UL)
-#define DWC2_DCFG_DAD_POS     (4U)
-#define DWC2_DCFG_DAD_MSK     (0x7FUL << 4U)
+/** DCFG.DSPD: full speed through a high-speed (UTMI/ULPI) PHY. */
+#define DWC2_DCFG_DSPD_FS_HS_PHY (0x1UL)
+#define DWC2_DCFG_DAD_POS        (4U)
+#define DWC2_DCFG_DAD_MSK        (0x7FUL << 4U)
 
 #define DWC2_DCTL_RWUSIG (1UL << 0U)
 #define DWC2_DCTL_SDIS   (1UL << 1U)
@@ -236,9 +238,16 @@ s_dwc2CoreInit(
 
     s_dwc2RegWrite(base, pPlatform, DWC2_PCGCCTL, 0U);
     uint32_t dcfg = s_dwc2RegRead(base, pPlatform, DWC2_DCFG);
+    /* The stack is full speed only: never let a high-speed PHY negotiate
+     * high speed. */
+    dcfg &= ~DWC2_DCFG_DSPD_FS_INT;
     if (pCfg->bInternalPhy || !pCfg->bHighSpeedCore)
     {
         dcfg |= DWC2_DCFG_DSPD_FS_INT;
+    }
+    else
+    {
+        dcfg |= DWC2_DCFG_DSPD_FS_HS_PHY;
     }
     s_dwc2RegWrite(base, pPlatform, DWC2_DCFG, dcfg);
 

@@ -125,7 +125,7 @@ macro(embr_configure_firmware_target_abi)
 
   elseif(EMBR_HAL_BACKEND STREQUAL "espidf")
     embr_espidf_configure_warnings()
-    set(EMBR_FREERTOS_PORT "ESP_IDF" CACHE STRING "FreeRTOS port matching active EMBR_HAL_BACKEND" FORCE)
+    embr_init_espidf()
 
   else()
     message(FATAL_ERROR

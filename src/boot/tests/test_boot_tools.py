@@ -157,6 +157,50 @@ class FullImageTest(unittest.TestCase):
             _ = layout
 
 
+class FullImageBinTest(unittest.TestCase):
+    """ESP32: the package overlaid on the merged flash image, as a raw .bin."""
+
+    LAYOUT = full_image.FlashLayout(slot_address=0x8FE00, slot_size=0x200200, flash_base=0)
+
+    def test_overlays_package_and_erases_the_rest_of_the_slot(self) -> None:
+        base = bytes([0x11]) * 0x8FE00 + bytes([0x22]) * 0x1000
+        header = bytes([0xA5]) * 256
+        body = bytes([0x5A, 0x01]) * 300
+        image = full_image.overlay_bin(base, header + body, self.LAYOUT)
+        self.assertEqual(image[:0x8FE00], base[:0x8FE00])
+        self.assertEqual(image[0x8FE00:0x8FF00], header)
+        self.assertEqual(image[0x8FF00:0x90000], b"\xff" * 0x100)
+        self.assertEqual(image[0x90000:0x90000 + len(body)], body)
+        # The base's old bytes in the slot are erased past the body.
+        self.assertEqual(image[0x90000 + len(body):len(base)], b"\xff" * (len(base) - 0x90000 - len(body)))
+
+    def test_grows_a_short_base_and_refuses_what_does_not_fit(self) -> None:
+        image = full_image.overlay_bin(bytes(16), bytes(256) + b"\x01\x02", self.LAYOUT)
+        self.assertEqual(len(image), 0x90002)
+        self.assertEqual(image[16:0x8FE00], b"\xff" * (0x8FE00 - 16))
+        with self.assertRaises(ValueError):
+            full_image.overlay_bin(bytes(16), bytes(256), self.LAYOUT)
+        with self.assertRaises(ValueError):
+            full_image.overlay_bin(bytes(16), bytes(256 + 0x200001), self.LAYOUT)
+
+    def test_cli_writes_bin(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            base = Path(work) / "base-full.bin"
+            base.write_bytes(bytes([0x33]) * 0x1000)
+            package = Path(work) / "app.embr"
+            package.write_bytes(bytes([0xA5]) * 256 + b"BODY")
+            out = Path(work) / "full.bin"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = full_image.main([
+                    "--bootloader", str(base), "--package", str(package), "--out", str(out),
+                    "--flash-base", "0", "--slot-address", "0x8FE00", "--slot-size", "0x200200",
+                ])
+            self.assertEqual(rc, 0)
+            data = out.read_bytes()
+            self.assertEqual(data[:0x1000], base.read_bytes())
+            self.assertEqual(data[0x90000:], b"BODY")
+
+
 class InstallBootloaderTest(unittest.TestCase):
     def test_script_unprotects_writes_then_protects_and_checks(self) -> None:
         image = Path("/tmp/full.hex")
@@ -265,6 +309,28 @@ class InstallBootloaderTest(unittest.TestCase):
                     0,
                 )
             self.assertIn("target/rp2350.cfg", out_hex.getvalue())
+
+    def test_esp32_esptool_dry_run_and_refuses_other_files(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            image = Path(work) / "full.bin"
+            image.write_bytes(bytes(16))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = install_bootloader.main([
+                    "--image", str(image), "--mcu", "esp32p4", "--port", "/dev/ttyACM0",
+                    "--esptool", "esptool.py", "--dry-run",
+                ])
+            self.assertEqual(rc, 0)
+            self.assertIn(
+                f"esptool.py --chip esp32p4 --port /dev/ttyACM0 write_flash --flash_size keep 0x0 {image}",
+                out.getvalue(),
+            )
+            hex_path = Path(work) / "full.hex"
+            hex_path.write_text(":00000001FF\n", encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    install_bootloader.main(["--image", str(hex_path), "--mcu", "esp32s3", "--dry-run"]), 2
+                )
 
 
 if __name__ == "__main__":

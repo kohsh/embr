@@ -2,11 +2,11 @@
  * @file main_espidf.c
  * @ingroup embr_reference_boot_test_app
  * @brief The bootloader test apps (main.c's five kinds) as ESP-IDF apps on
- *        the ESP32-P4 reference board: the slot is read through the flash
- *        driver, the mailbox lives in the bootloader's RTC handoff, a crash
- *        is an illegal instruction that ESP-IDF's panic handler reports (and
- *        embr::boot_app_espidf records in the mailbox), and HANG stops
- *        feeding the RTC watchdog.
+ *        the ESP reference boards (ESP32-P4, ESP32-S3): the slot is read
+ *        through the flash driver, the mailbox lives in the bootloader's
+ *        RTC handoff, a crash is an illegal instruction that ESP-IDF's panic
+ *        handler reports (and embr::boot_app_espidf records in the mailbox),
+ *        and HANG stops feeding the RTC watchdog.
  */
 
 /* ==== Library Includes ==================================================== */
@@ -16,8 +16,15 @@
 #include <embr/boot/port/espidf/hal.h>
 #include <embr/boot/port/espidf/handoff.h>
 #include <embr/boot/port/espidf/platform.h>
+#if defined(EMBR_REF_BOARD_ESP32S3_FEATHER)
+#include <embr/reference/esp32s3/board.h>
+#include <embr/reference/esp32s3/bsp.h>
+#define embrRefEspBsp embrRefEsp32s3Bsp
+#else
 #include <embr/reference/esp32p4/board.h>
 #include <embr/reference/esp32p4/bsp.h>
+#define embrRefEspBsp embrRefEsp32p4Bsp
+#endif
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>
@@ -105,7 +112,7 @@ appConfirmedAddress
     void
 )
 {
-    const embrBootLayout_t *pLayout = embrRefEsp32p4Bsp()->pLayout;
+    const embrBootLayout_t *pLayout = embrRefEspBsp()->pLayout;
     return pLayout->stateAddress +
            embrBootSlotStateOffset(
                EMBR_BOOT_STATE_IDX_CONFIRMED, pLayout->stateWordStride
@@ -147,7 +154,7 @@ appConfirm
         uint8_t buf[4];
         embrBootImageWriteU32(buf, EMBR_BOOT_SLOT_SET_CONFIRMED);
         (void)embrBootPortFlashProgram(
-            embrRefEsp32p4Bsp()->pLayout, appConfirmedAddress(), buf, sizeof buf
+            embrRefEspBsp()->pLayout, appConfirmedAddress(), buf, sizeof buf
         );
     }
     appMailboxUpdate(appMailboxOnConfirm);
@@ -277,7 +284,7 @@ app_main
         .pProduct      = "Embr Test App",
         .pSerialPrefix = "VXT-",
     };
-    const embrBootBsp_t *pBsp = embrRefEsp32p4Bsp();
+    const embrBootBsp_t *pBsp = embrRefEspBsp();
     if (!embrLiteClockInit(&pBsp->clock) ||
         !embrLiteUsbStart(&pBsp->usb, &kIdentity))
     {
@@ -315,7 +322,11 @@ app_main
     appWaitMs(TEST_APP_CRASH_MS);
     /* An illegal instruction: ESP-IDF's panic handler, recorded in the
      * mailbox by embr::boot_app_espidf, then a restart. */
+#if defined(__XTENSA__)
+    __asm volatile("ill");
+#else
     __asm volatile("unimp");
+#endif
 #endif
     /* HANG never feeds the watchdog again. */
     for (;;)

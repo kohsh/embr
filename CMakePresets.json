@@ -199,6 +199,54 @@
         "dev": false,
         "deprecated": false
       }
+    },
+    {
+      "name": "firmware-esp32s3-debug",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "firmware",
+        "EMBR_HAL_BACKEND": "espidf",
+        "EMBR_OS_BACKEND": "espidf",
+        "IDF_TARGET": "esp32s3",
+        "EMBR_REF_BOARD": "esp32s3_feather",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp32s3_bsp/sdkconfig.defaults",
+        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp32s3_bsp/partitions.csv",
+        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp32s3_bsp/bsp.c;${sourceDir}/reference/esp32s3_bsp/board.c",
+        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp32s3_bsp/include"
+      },
+      "warnings": {
+        "dev": false,
+        "deprecated": false
+      },
+      "errors": {
+        "dev": false,
+        "deprecated": false
+      }
+    },
+    {
+      "name": "firmware-esp32s3-release",
+      "inherits": "embr-base",
+      "cacheVariables": {
+        "EMBR_TARGET": "firmware",
+        "EMBR_HAL_BACKEND": "espidf",
+        "EMBR_OS_BACKEND": "espidf",
+        "IDF_TARGET": "esp32s3",
+        "EMBR_REF_BOARD": "esp32s3_feather",
+        "CMAKE_BUILD_TYPE": "Release",
+        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp32s3_bsp/sdkconfig.defaults",
+        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp32s3_bsp/partitions.csv",
+        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp32s3_bsp/bsp.c;${sourceDir}/reference/esp32s3_bsp/board.c",
+        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp32s3_bsp/include"
+      },
+      "warnings": {
+        "dev": false,
+        "deprecated": false
+      },
+      "errors": {
+        "dev": false,
+        "deprecated": false
+      }
     }
   ],
   "buildPresets": [
@@ -270,6 +318,16 @@
     {
       "name": "firmware-esp32p4-release",
       "configurePreset": "firmware-esp32p4-release",
+      "configuration": "Release"
+    },
+    {
+      "name": "firmware-esp32s3-debug",
+      "configurePreset": "firmware-esp32s3-debug",
+      "configuration": "Debug"
+    },
+    {
+      "name": "firmware-esp32s3-release",
+      "configurePreset": "firmware-esp32s3-release",
       "configuration": "Release"
     }
   ],

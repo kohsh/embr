@@ -78,6 +78,10 @@ CONFIG = WorkbenchConfig(
         "firmware-pico2-arm-release",
         "firmware-pico2-riscv-debug",
         "firmware-pico2-riscv-release",
+        "firmware-esp32p4-debug",
+        "firmware-esp32p4-release",
+        "firmware-esp32s3-debug",
+        "firmware-esp32s3-release",
     ),
     default_host_preset="host-debug",
     default_firmware_preset="firmware-debug",
@@ -113,6 +117,22 @@ CONFIG = WorkbenchConfig(
             firmware_release_preset="firmware-pico2-riscv-release",
             bootloader_board="rp2350_pico2_riscv",
             required_prereqs=("riscv_gcc", "picotool"),
+        ),
+        BoardPresetSpec(
+            name="esp32p4_pico",
+            label="Waveshare ESP32-P4-Pico",
+            firmware_debug_preset="firmware-esp32p4-debug",
+            firmware_release_preset="firmware-esp32p4-release",
+            bootloader_board="esp32p4_pico",
+            required_prereqs=("esp_idf",),
+        ),
+        BoardPresetSpec(
+            name="esp32s3_feather",
+            label="Adafruit ESP32-S3 Feather",
+            firmware_debug_preset="firmware-esp32s3-debug",
+            firmware_release_preset="firmware-esp32s3-release",
+            bootloader_board="esp32s3_feather",
+            required_prereqs=("esp_idf",),
         ),
     ),
     default_board="stm32f411ce_blackpill",
@@ -284,6 +304,46 @@ def _preset_specs(_hp: str, _fp: str, statuses: list[PrereqStatus]) -> list[Pres
             lambda: bool(
                 find_built_binary(
                     "firmware-pico2-riscv-release", "reference/boot/bootloader", "embr_reference_bootloader.elf"
+                )
+            ),
+            lambda: has_cmake,
+        ),
+        PresetSpec(
+            "firmware-esp32p4-debug",
+            "ESP32-P4 Reference Firmware Debug ELF",
+            lambda: bool(
+                find_built_binary(
+                    "firmware-esp32p4-debug", "reference/boot/bootloader", "embr_reference_bootloader.elf"
+                )
+            ),
+            lambda: has_cmake,
+        ),
+        PresetSpec(
+            "firmware-esp32p4-release",
+            "ESP32-P4 Reference Firmware Release ELF",
+            lambda: bool(
+                find_built_binary(
+                    "firmware-esp32p4-release", "reference/boot/bootloader", "embr_reference_bootloader.elf"
+                )
+            ),
+            lambda: has_cmake,
+        ),
+        PresetSpec(
+            "firmware-esp32s3-debug",
+            "ESP32-S3 Reference Firmware Debug ELF",
+            lambda: bool(
+                find_built_binary(
+                    "firmware-esp32s3-debug", "reference/boot/bootloader", "embr_reference_bootloader.elf"
+                )
+            ),
+            lambda: has_cmake,
+        ),
+        PresetSpec(
+            "firmware-esp32s3-release",
+            "ESP32-S3 Reference Firmware Release ELF",
+            lambda: bool(
+                find_built_binary(
+                    "firmware-esp32s3-release", "reference/boot/bootloader", "embr_reference_bootloader.elf"
                 )
             ),
             lambda: has_cmake,

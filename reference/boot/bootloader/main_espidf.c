@@ -18,8 +18,13 @@
 #include <embr/boot/port/espidf/handoff.h>
 #include <embr/boot/port/espidf/platform.h>
 #include <embr/boot/protocol/bl_protocol.h>
+#if defined(EMBR_REF_BOARD_ESP32S3_FEATHER)
+#include <embr/reference/esp32s3/board.h>
+#include <embr/reference/esp32s3/usb_identity.h>
+#else
 #include <embr/reference/esp32p4/board.h>
 #include <embr/reference/esp32p4/usb_identity.h>
+#endif
 
 /* ==== System Includes ===================================================== */
 #include <freertos/FreeRTOS.h>

@@ -7,8 +7,13 @@
 //   - mask ROM 0x4FC00000 (loaded by renode/embr_esp32p4.resc), L2MEM, TCM,
 //     LP SRAM, and the 64 MB flash XIP window fed by the flash MMU
 //   - SPI0/SPI1 memory controller + SPI NOR flash (EmbrEspSpiFlash), SHA,
-//     TIMG0/1 RTC calibration, SYSTIMER, interrupt matrix, HP_SYSTEM
-//     cross-core interrupts, UART0
+//     TIMG0/1 RTC calibration + MWDT, SYSTIMER, interrupt matrix, HP_SYSTEM
+//     cross-core interrupts and stall status, UART0
+//   - GPIO matrix + IO_MUX (EmbrEspP4Gpio), LEDC, PCNT, GPSPI2 + AXI GDMA:
+//     attach a front panel by registering an ISPIPeripheral `@ spi2` and
+//     wiring pads `gpio@<n>` (see renode/README.md)
+//   - the LP domain (EmbrEspP4Lp): kept across system resets, dynamic reset
+//     cause, HP core software reset and stall, RTC watchdog
 //   - every other peripheral range is a storage block (EmbrEspRegs) whose
 //     status bits come from renode/boards/esp32p4_regs.resc
 //
@@ -42,7 +47,9 @@ clic1: IRQControllers.CoreLocalInterruptController @ {
 rom: Memory.MappedMemory @ sysbus 0x4FC00000
     size: 0x20000
 
-l2mem: Memory.MappedMemory @ sysbus 0x4FF00000
+// L2MEM, also at its non-cacheable alias (SOC_NON_CACHEABLE_OFFSET 0x40000000)
+// where ESP-IDF keeps DMA descriptors.
+l2mem: Memory.MappedMemory @ { sysbus 0x4FF00000; sysbus 0x8FF00000 }
     size: 0xC0000
 
 tcm: Memory.MappedMemory @ sysbus 0x30100000
@@ -59,8 +66,19 @@ uart0: UART.ESP32_UART @ sysbus 0x500CA000
 hpcputcp: Miscellaneous.EmbrEspRegs @ sysbus 0x3FF00000
     size: 0x20000
 
-peri0: Miscellaneous.EmbrEspRegs @ sysbus 0x50000000
-    size: 0x8C000
+peri0: Miscellaneous.EmbrEspRegs @ sysbus 0x50040000
+    size: 0x4A000
+
+axidma: Miscellaneous.EmbrEspGdma @ sysbus 0x5008A000
+    In0 -> intmatrix@62
+    In1 -> intmatrix@63
+    In2 -> intmatrix@64
+    Out0 -> intmatrix@65
+    Out1 -> intmatrix@66
+    Out2 -> intmatrix@67
+
+peri0e: Miscellaneous.EmbrEspRegs @ sysbus 0x5008B000
+    size: 0x1000
 
 spiflash: Miscellaneous.EmbrEspSpiFlash @ sysbus 0x5008C000
     xip: flashwin
@@ -74,21 +92,47 @@ peri0c: Miscellaneous.EmbrEspRegs @ sysbus 0x50091100
     size: 0x30F00
 
 timg0: Miscellaneous.EmbrEspTimg @ sysbus 0x500C2000
+    resetController: lpaon
+    IRQ -> intmatrix@48
 
 timg1: Miscellaneous.EmbrEspTimg @ sysbus 0x500C3000
+    resetController: lpaon
+    IRQ -> intmatrix@51
 
 peri0d: Miscellaneous.EmbrEspRegs @ sysbus 0x500C4000
-    size: 0x6000
+    size: 0x5000
+
+pcnt: Miscellaneous.EmbrEspPcnt @ sysbus 0x500C9000
+    gpio: gpio
+    IRQ -> intmatrix@111
 
 peri1: Miscellaneous.EmbrEspRegs @ sysbus 0x500CB000
-    size: 0xB000
+    size: 0x5000
+
+spi2: Miscellaneous.EmbrEspGpspi @ sysbus 0x500D0000
+    dma: axidma
+    gpio: gpio
+    IRQ -> intmatrix@25
+
+peri1e: Miscellaneous.EmbrEspRegs @ sysbus 0x500D1000
+    size: 0x2000
+
+ledc: Miscellaneous.EmbrEspLedc @ sysbus 0x500D3000
+    gpio: gpio
+    IRQ -> intmatrix@52
+
+peri1f: Miscellaneous.EmbrEspRegs @ sysbus 0x500D4000
+    size: 0x2000
 
 intmatrix: Miscellaneous.EmbrEspIntMatrix @ sysbus 0x500D6000
     [0-63] -> clic@[0-63]
     [64-127] -> clic1@[0-63]
 
 peri1c: Miscellaneous.EmbrEspRegs @ sysbus 0x500D7000
-    size: 0xB000
+    size: 0x9000
+
+gpio: Miscellaneous.EmbrEspP4Gpio @ sysbus 0x500E0000
+    IRQ -> intmatrix@74
 
 systimer: Miscellaneous.EmbrEspSystimer @ sysbus 0x500E2000
     Target0 -> intmatrix@53
@@ -107,8 +151,11 @@ hpclkrst: Miscellaneous.EmbrEspP4HpClkrst @ sysbus 0x500E6000
 peri1b: Miscellaneous.EmbrEspRegs @ sysbus 0x500E7000
     size: 0x21000
 
-lpaon: Miscellaneous.EmbrEspRegs @ sysbus 0x50110000
-    size: 0x20000
+lpaon: Miscellaneous.EmbrEspP4Lp @ sysbus 0x50110000
+    cpu0: cpu
+    cpu1: cpu1
+    hpSystem: hpsys
+    Interrupt -> intmatrix@1
 
 core: Miscellaneous.EmbrEspP4Core @ sysbus 0x2FFFF000
     cpu: cpu

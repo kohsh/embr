@@ -3,8 +3,7 @@
 #
 # Reset cause POWERON on both HP cores (LP_CLKRST_RESET_CAUSE)
 lpaon Preset 0x1010 0x4080
-# GPIO strapping: SPI_FAST_FLASH_BOOT (GPIO_STRAP)
-peri1c Preset 0x9038 0x30F
+# GPIO strapping SPI_FAST_FLASH_BOOT: EmbrEspP4Gpio `strapping` (0x30F by default)
 # eFuse: chip revision v3.1 and a MAC address (RD_MAC_SYS_0..2)
 lpaon Preset 0x1D044 0xF9E59401
 lpaon Preset 0x1D048 0x6055

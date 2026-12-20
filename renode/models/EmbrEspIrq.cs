@@ -400,6 +400,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public IReadOnlyDictionary<int, IGPIO> Connections { get; }
 
+        // HP_SYSTEM_CPU_CORESTALLED_ST, driven by the PMU stall model.
+        public void SetStalled(int core, bool stalled)
+        {
+            var v = Peek(CoreStalledSt);
+            Poke(CoreStalledSt, stalled ? v | (1U << core) : v & ~(1U << core));
+        }
+
+        public override void Reset()
+        {
+            base.Reset();
+            foreach(var c in Connections.Values)
+            {
+                c.Set(false);
+            }
+        }
+
+        private const long CoreStalledSt = 0x64;
+
         protected override void OnWrite(long offset, uint value)
         {
             if(offset >= 0x10 && offset <= 0x1C)

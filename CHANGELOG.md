@@ -4,10 +4,27 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## Unreleased
+## 2.5.0 - 2026-12-20
+
+The ESP32-S3 twin gained the panel peripherals a product's front panel
+needs, updates on it run several times faster, and CI builds and
+boot-tests every reference board.
 
 ### Added
 
+- **ci:** `_reusable-firmware.yml` and `_reusable-renode.yml` take a
+  `board` input. `ci-ubuntu.yml` builds and boot-tests all six reference
+  boards; `ci-macos.yml` and `ci-windows.yml` build the Black Pill on pull
+  requests and the full matrix on `main`, on a nightly schedule and on
+  demand. ESP-IDF is installed and cached for the ESP boards.
+- **boot (tools):** `python3 -m embr.boot.validate_images` checks a build's
+  images with the vendor tools (`picotool info` on the RP2350, `esptool
+  image_info` and the partition table on the ESP32-P4 / S3), including the
+  RP2350 ISA and the ESP chip id; CI runs it on every variant.
+- **reference:** every board's `board.c` checks its flash map at compile
+  time (`_Static_assert`): slot bounds, the app header offset, the info page
+  and mailbox placement, sector or page alignment, and on the ESP boards
+  64 KB MMU alignment.
 - **renode (`esp32s3`):** the ESP32-S3 twin's panel peripherals, replacing
   storage blocks in `renode/boards/esp32s3_feather.repl`: interrupt-driven
   UART0 (source 27), GPIO with the GPIO matrix and IO_MUX (strap `0x8`,

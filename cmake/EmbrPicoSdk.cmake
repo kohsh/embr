@@ -8,7 +8,7 @@
 include_guard(GLOBAL)
 
 set(_EMBR_PICO_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
-set(EMBR_PICO_SDK_TAG "2.1.1" CACHE STRING "pico-sdk tag fetched when PICO_SDK_PATH is unset")
+set(EMBR_PICO_SDK_TAG "2.2.0" CACHE STRING "pico-sdk tag fetched when PICO_SDK_PATH is unset")
 
 macro(embr_configure_pico_sdk_toolchain)
   set(EMBR_RP2350_ISA "arm" CACHE STRING "RP2350 CPU ISA (arm or riscv)")

@@ -7,6 +7,11 @@ calls and heap, and `embrBoardWeActG474Clock`, the clock tree for its 8 MHz
 crystal (170 MHz SYSCLK in Range 1 Boost, 48 MHz HSI48+CRS USB). Linked as
 objects into the product's executable.
 
+The fault handlers, system calls and heap, and the build
+(`embr_board_stm32()`) are the STM32 boards' shared ones, in
+[`src/board/stm32_common/`](../stm32_common/); the board's own sources are its
+clock tree and its fault-hook setter.
+
 The default linker script runs the executable from the start of flash. An
 app the Embr Boot bootloader starts links into its slot instead, with
 `embr_boot_app_link()` (see [Embr Boot](../../boot/README.md)), and the board

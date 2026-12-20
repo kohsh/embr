@@ -1,14 +1,15 @@
 /**
  * @file faults.c
- * @ingroup embr_board_stm32f411ce_blackpill
- * @brief The Cortex-M fault handlers, replacing the start-up file's weak
- *        ones: each calls the product's fault hook, if it set one, then
- *        stops the core where a debugger can find it.
+ * @brief The STM32 boards' Cortex-M fault handlers, replacing the start-up
+ *        file's weak ones: each calls the product's fault hook, if it set
+ *        one, then stops the core where a debugger can find it. The board's
+ *        public setter (embrBoard<Board>SetFaultHook()) sets the hook through
+ *        embrBoardStm32SetFaultHook().
  */
 
 /* ==== Application Includes ================================================ */
 
-#include <embr/board/stm32f411ce_blackpill/board.h>
+#include "stm32_board.h"
 
 /* ==== Standard Library Includes =========================================== */
 
@@ -21,7 +22,7 @@
 
 /* ==== Private Variables =================================================== */
 
-static embrBoardBlackPillFaultHook_t s_faultHook = NULL;
+static embrBoardStm32FaultHook_t s_faultHook = NULL;
 
 /* ==== Private Function Implementations ==================================== */
 
@@ -44,9 +45,9 @@ faultStop
 /* ==== Public Function Implementations ===================================== */
 
 void
-embrBoardBlackPillSetFaultHook
+embrBoardStm32SetFaultHook
 (
-    embrBoardBlackPillFaultHook_t hook
+    embrBoardStm32FaultHook_t hook
 )
 {
     s_faultHook = hook;

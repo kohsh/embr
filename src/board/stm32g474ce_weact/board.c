@@ -8,6 +8,9 @@
 #include <embr/board/stm32g474ce_weact/board.h>
 #include <embr/hal/stm32g4/clock.h>
 
+/* ==== Application Includes ================================================ */
+#include "stm32_board.h"
+
 /* ==== Private Constants =================================================== */
 
 static const embrHalStm32ClockConfig_t kWeActG474Stm32Clock = {
@@ -30,3 +33,14 @@ const embrHalClockConfig_t embrBoardWeActG474Clock = {
     .sysClkHz       = EMBR_BOARD_WEACT_G474_SYSCLK_HZ,
     .pBackendConfig = &kWeActG474Stm32Clock,
 };
+
+/* ==== Public Function Implementations ===================================== */
+
+void
+embrBoardWeActG474SetFaultHook
+(
+    embrBoardWeActG474FaultHook_t hook
+)
+{
+    embrBoardStm32SetFaultHook(hook);
+}

@@ -8,6 +8,9 @@
 #include <embr/board/stm32f411ce_blackpill/board.h>
 #include <embr/hal/stm32f4/clock.h>
 
+/* ==== Application Includes ================================================ */
+#include "stm32_board.h"
+
 /* ==== Private Constants =================================================== */
 
 static const embrHalStm32ClockConfig_t kBlackPillStm32Clock = {
@@ -30,3 +33,14 @@ const embrHalClockConfig_t embrBoardBlackPillClock = {
     .sysClkHz       = EMBR_BOARD_BLACKPILL_SYSCLK_HZ,
     .pBackendConfig = &kBlackPillStm32Clock,
 };
+
+/* ==== Public Function Implementations ===================================== */
+
+void
+embrBoardBlackPillSetFaultHook
+(
+    embrBoardBlackPillFaultHook_t hook
+)
+{
+    embrBoardStm32SetFaultHook(hook);
+}

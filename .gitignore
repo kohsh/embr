@@ -7,3 +7,6 @@ __pycache__/
 
 # macOS metadata
 .DS_Store
+
+# ESP-IDF and its tools, installed by the workbench (embr.workbench)
+.espidf/

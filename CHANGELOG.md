@@ -40,6 +40,29 @@ UF2/image tooling, and Renode digital twins.
   `usbctrl_dpram` over `EmbrUsbHostServer.cs`), and
   `renode/models/EmbrRp2350PioEncoder.cs` (PIO0 RX FIFO encoder twin).
 
+### Fixed
+
+- **hal (`rp2350`):** GPIO goes through SIO's registers on both ISAs
+  (`PICO_USE_GPIO_COPROCESSOR=0`, option `EMBR_RP2350_GPIO_COPROCESSOR`): the
+  Cortex-M33 GPIO coprocessor has no Hazard3 counterpart and no Renode model.
+  The USB PCD splits IN transfers over 64 bytes into max-packet chunks.
+- **os_freertos (`RP2350_RISC-V`):** the tick switches context. The community
+  port's single-core tick handler discards `xTaskIncrementTick()`'s result,
+  so a task a tick wakes never ran; `rp2350_riscv_tick.c` replaces the port's
+  weak `vPortSetupTimerInterrupt()`.
+- **boot (`rp2350`):** an app's watchdog feeds reload the bootloader's full
+  timeout. pico-sdk's `watchdog_update()` reloads what `watchdog_enable()`
+  computed in the same image, so the app fed a zero period; the bootloader now
+  leaves its timeout in watchdog scratch 1-2 and `embr::boot_app_rp2350` arms
+  with it.
+- **renode (`rp2350`):** the DMA twin follows the datasheet's channel alias
+  map and RP2350 `CTRL` bits (`INCR_WRITE` bit 6, `IRQ_QUIET`); the SIO
+  machine timer honours `MTIME_CTRL.EN` and `FULLSPEED` (clk_sys, not 1 MHz);
+  the Cortex-M33 coprocessor trap uses the faulting code's stack (PSP in
+  tasks); Hazard3 IRQ-array CSR traps are emulated at trap entry, which a
+  late-added vector hook missed; and Hazard3 `h3.bextmi` (pico-sdk's
+  soft-float) is a native custom instruction.
+
 ## 2.1.0 - 2026-12-19
 
 Added full STM32G474CEU6 (`stm32g474ce_weact`, 170 MHz Cortex-M4F, strict

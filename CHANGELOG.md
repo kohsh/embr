@@ -45,11 +45,15 @@ STM32 and RP2350 reference images are byte-identical.
 - **cmake (`rp2350`):** fetch pico-sdk 2.2.0 (was 2.1.1). 2.1.1's `pioasm`
   host tool does not build with GCC 15 (missing `<cstdint>`), the compiler
   on current Ubuntu and Windows runners.
+- **reference (`rp2350`):** the bootloader and test apps no longer add their
+  own `.bin` rule: pico-sdk 2.2.0's `pico_add_extra_outputs` writes the same
+  file, which Ninja refuses as two rules for one output.
 - **boot (tests):** `PowerCutTest`'s parameter-name generator no longer
   shadows gtest's `info` (`-Wshadow` with GCC 15).
 - **workbench:** the portable ESP-IDF install runs `idf_tools.py install` and
-  `install-python-env` directly. `install.bat` refuses an MSYS shell (Git
-  Bash on Windows runners) yet exits 0, so the install silently did nothing.
+  `install-python-env` directly, without Git Bash's `MSYSTEM`. `install.bat`
+  refuses an MSYS shell yet exits 0, so on Windows runners the install
+  silently did nothing.
 - **ci:** the ESP-IDF export step prints `idf_tools.py`'s output when it
   fails and matches its PATH entries with normalised paths (Windows).
 

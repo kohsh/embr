@@ -100,19 +100,10 @@ if(EMBR_HAL_BACKEND STREQUAL "rp2350")
   )
   pico_set_linker_script(embr_reference_bootloader
     ${CMAKE_CURRENT_SOURCE_DIR}/bootloader_rp2350.ld)
-  set(_embr_ref_bl_bin "${CMAKE_CURRENT_BINARY_DIR}/embr_reference_bootloader.bin")
-  add_custom_command(
-    OUTPUT "${_embr_ref_bl_bin}"
-    COMMAND "${CMAKE_OBJCOPY}" -O binary
-            "$<TARGET_FILE:embr_reference_bootloader>" "${_embr_ref_bl_bin}"
-    DEPENDS embr_reference_bootloader
-    COMMENT "Generating embr_reference_bootloader.bin"
-    VERBATIM
-  )
-  add_custom_target(embr_reference_bootloader_bin ALL DEPENDS "${_embr_ref_bl_bin}")
   pico_enable_stdio_uart(embr_reference_bootloader 0)
   pico_enable_stdio_usb(embr_reference_bootloader 0)
   pico_set_printf_implementation(embr_reference_bootloader none)
+  # .bin / .hex / .uf2 beside the .elf (pico-sdk 2.2.0 writes the .bin).
   pico_add_extra_outputs(embr_reference_bootloader)
 else()
   target_link_libraries(embr_reference_bootloader

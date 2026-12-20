@@ -1,5 +1,5 @@
 //
-// Embr ESP32-P4 twin: ESP32-P4 SPI0/SPI1 memory controller + SPI NOR flash + flash MMU.
+// Embr ESP twins: the ESP32-P4/-S3 SPI0/SPI1 memory controller + SPI NOR flash + flash MMU.
 //
 // Mapped at SPI0 (0x5008C000, 0x1000) and SPI1 (0x5008D000, 0x1000) as one
 // 0x2000 block. SPI1 executes legacy command bits and user (USR) commands
@@ -22,9 +22,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class EmbrEspSpiFlash : IDoubleWordPeripheral, IKnownSize
     {
-        public EmbrEspSpiFlash(IMachine machine, MappedMemory xip, long flashSize = 0x1000000, uint jedecId = 0xEF4018)
+        // spi0Offset / spi1Offset: where SPI0 and SPI1 sit in the 0x2000 block
+        // (P4: SPI0 first; S3: SPI1 at 0x60002000, then SPI0). mmuFormat: "p4"
+        // (entries behind SPI0's MMU_ITEM_INDEX/CONTENT, valid bit 12, 11-bit
+        // page) or "s3" (EmbrEspMmuTable maps the table; invalid bit 14,
+        // PSRAM bit 15, 14-bit page).
+        public EmbrEspSpiFlash(IMachine machine, MappedMemory xip, long flashSize = 0x1000000, uint jedecId = 0xEF4018,
+            long spi0Offset = 0x0, long spi1Offset = 0x1000, uint mmuEntries = 1024, string mmuFormat = "p4")
         {
             this.xip = xip;
+            Spi0Base = spi0Offset;
+            Spi1Base = spi1Offset;
+            MmuEntries = mmuEntries;
+            s3Mmu = mmuFormat == "s3";
             this.flashSize = flashSize;
             this.jedecId = jedecId;
             flash = new byte[flashSize];
@@ -34,9 +44,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             regs = new uint[0x2000 / 4];
             mmu = new uint[MmuEntries];
+            ClearMmu();
         }
 
         public long Size => 0x2000;
+
+        public uint ReadMmuEntry(uint idx)
+        {
+            return idx < MmuEntries ? mmu[idx] : 0U;
+        }
+
+        public void WriteMmuEntry(uint idx, uint value)
+        {
+            if(idx < MmuEntries)
+            {
+                mmu[idx] = value;
+                MapEntry(idx);
+            }
+        }
 
         public void LoadImage(string path, long offset = 0)
         {
@@ -119,7 +144,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             // Flash and the MMU survive a reset like the chip's flash does;
             // the MMU is reprogrammed by the ROM and bootloader, so clear it.
             Array.Clear(regs, 0, regs.Length);
-            Array.Clear(mmu, 0, mmu.Length);
+            ClearMmu();
             mmuIndex = 0;
             writeEnabled = false;
             status = 0;
@@ -206,9 +231,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
             }
             long address = 0;
+            var addrBits = 0;
             if((user & UsrAddr) != 0)
             {
-                var addrBits = (int)((user1 >> 26) & 0x3F) + 1;
+                addrBits = (int)((user1 >> 26) & 0x3F) + 1;
                 address = addrBits >= 32 ? addrValue : (addrValue & ((1L << addrBits) - 1));
             }
             var mosiBytes = (user & UsrMosi) != 0 ? (int)(((regs[(Spi1Base + MosiDlen) / 4] & 0x3FF) + 1 + 7) / 8) : 0;
@@ -217,6 +243,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             for(var i = 0; i < mosiBytes; i++)
             {
                 tx[i] = (byte)(regs[(Spi1Base + W0) / 4 + i / 4] >> (8 * (i % 4)));
+            }
+            // The flash sees one bit stream: an address phase shorter than the
+            // opcode's address continues into the data phase. ESP-IDF sends
+            // an ESP32-S3 erase that way (spi_flash_hal_common_command: the
+            // high address bits as the address, the low byte as MOSI data,
+            // so that the PMS check applies).
+            var wantBits = AddressBits(opcode);
+            if(wantBits > 0 && addrBits > 0 && addrBits < wantBits && (wantBits - addrBits) % 8 == 0
+               && tx.Length >= (wantBits - addrBits) / 8)
+            {
+                var extra = (wantBits - addrBits) / 8;
+                for(var i = 0; i < extra; i++)
+                {
+                    address = (address << 8) | tx[i];
+                }
+                var rest = new byte[tx.Length - extra];
+                Array.Copy(tx, extra, rest, 0, rest.Length);
+                tx = rest;
             }
             var rx = new byte[misoBytes];
             switch(opcode)
@@ -304,6 +348,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // The address width of the opcodes that take one: 32 bits for the
+        // 4-byte-address forms, 24 for the rest, 0 for none.
+        private static int AddressBits(int opcode)
+        {
+            switch(opcode)
+            {
+            case 0x13: case 0x0C: case 0x3C: case 0xBC: case 0x6C: case 0xEC:
+            case 0x12: case 0x34: case 0x21: case 0xDC:
+                return 32;
+            case 0x03: case 0x0B: case 0x3B: case 0xBB: case 0x6B: case 0xEB:
+            case 0x02: case 0x32: case 0x20: case 0x52: case 0xD8:
+                return 24;
+            default:
+                return 0;
+            }
+        }
+
         private static void Fill(byte[] buf, byte value)
         {
             for(var i = 0; i < buf.Length; i++)
@@ -375,7 +436,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             var value = mmu[idx];
             var page = new byte[PageSize];
-            if((value & MmuValidFlash) != 0 && (value & MmuAccessPsram) == 0)
+            if(MapsFlash(value))
             {
                 var src = (long)(value & MmuPageMask) * PageSize;
                 if(src + PageSize <= flashSize)
@@ -391,7 +452,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             for(uint idx = 0; idx < MmuEntries; idx++)
             {
                 var value = mmu[idx];
-                if((value & MmuValidFlash) == 0 || (value & MmuAccessPsram) != 0)
+                if(!MapsFlash(value))
                 {
                     continue;
                 }
@@ -403,8 +464,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        private const long Spi0Base = 0x0000;
-        private const long Spi1Base = 0x1000;
+        private readonly long Spi0Base;
+        private readonly long Spi1Base;
         private const long Cmd = 0x00;
         private const long Addr = 0x04;
         private const long User = 0x18;
@@ -438,11 +499,26 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint UsrMiso = 1U << 28;
         private const uint UsrMosi = 1U << 27;
 
-        private const uint MmuEntries = 1024;
+        private readonly uint MmuEntries;
+        private readonly bool s3Mmu;
         private const int PageSize = 0x10000;
-        private const uint MmuValidFlash = 1U << 12;
-        private const uint MmuAccessPsram = 1U << 10;
-        private const uint MmuPageMask = 0x7FF;
+        // An S3 entry of 0 maps page 0: reset leaves every entry invalid.
+        private void ClearMmu()
+        {
+            for(var i = 0; i < mmu.Length; i++)
+            {
+                mmu[i] = s3Mmu ? (1U << 14) : 0U;
+            }
+        }
+
+        private uint MmuPageMask => s3Mmu ? 0x3FFFU : 0x7FFU;
+
+        private bool MapsFlash(uint value)
+        {
+            return s3Mmu
+                ? (value & (1U << 14)) == 0 && (value & (1U << 15)) == 0
+                : (value & (1U << 12)) != 0 && (value & (1U << 10)) == 0;
+        }
 
         private readonly MappedMemory xip;
         private readonly long flashSize;
@@ -455,5 +531,36 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint mmuIndex;
         private bool writeEnabled;
         private uint status;
+    }
+
+    // The ESP32-S3's flash MMU table (DR_REG_MMU_TABLE, 0x600C5000): one
+    // word per 64 KB page of the cache windows, kept by the flash twin.
+    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
+    public class EmbrEspMmuTable : IDoubleWordPeripheral, IKnownSize
+    {
+        public EmbrEspMmuTable(IMachine machine, EmbrEspSpiFlash flash, long size = 0x800)
+        {
+            this.flash = flash;
+            this.size = size;
+        }
+
+        public long Size => size;
+
+        public uint ReadDoubleWord(long offset)
+        {
+            return flash.ReadMmuEntry((uint)(offset / 4));
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            flash.WriteMmuEntry((uint)(offset / 4), value);
+        }
+
+        public void Reset()
+        {
+        }
+
+        private readonly EmbrEspSpiFlash flash;
+        private readonly long size;
     }
 }

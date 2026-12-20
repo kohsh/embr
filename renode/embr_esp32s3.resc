@@ -1,0 +1,43 @@
+#
+# embr_esp32s3.resc - ESP32-S3 (Adafruit ESP32-S3 Feather) digital twin
+# without firmware.
+#
+# Runs the chip's real mask ROM, which loads the ESP-IDF 2nd-stage bootloader
+# from flash, which loads the app through the flash MMU.
+# Set before including:
+#   $rom     esp32s3-rom.bin   the ROM (0x40000000, 384 KB)
+#   $drom    esp32s3-drom.bin  its data view (ROM offset 0x40000, 128 KB)
+#   $romelf  esp32s3_rev0_rom.elf (symbols only)
+#   (python3 -m embr.renode.esp_rom --chip esp32s3)
+# then load a merged flash image with `spiflash LoadImage @<image>`.
+#
+
+mach create "embr_esp32s3"
+
+include @renode/models/EmbrEspRegs.cs
+include @renode/models/EmbrEspSpiFlash.cs
+include @renode/models/EmbrEspSha.cs
+include @renode/models/EmbrEspIrq.cs
+include @renode/models/EmbrEspP4Lp.cs
+include @renode/models/EmbrXtensaEri.cs
+include @renode/models/EmbrEspS3.cs
+include @renode/models/EmbrEspTimg.cs
+
+machine LoadPlatformDescription @renode/boards/esp32s3_feather.repl
+
+# Run the two cores in turn on one thread (see embr_esp32p4.resc).
+machine SetSerialExecution true
+
+sysbus LoadBinary $rom 0x40000000
+sysbus LoadBinary $drom 0x3FF00000
+sysbus LoadSymbolsFrom $romelf
+
+include @renode/boards/esp32s3_regs.resc
+include @renode/boards/esp32s3_presets.resc
+
+sysbus.cpu PC 0x40000400
+
+macro reset
+"""
+    sysbus.cpu PC 0x40000400
+"""

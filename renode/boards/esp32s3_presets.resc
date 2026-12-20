@@ -1,0 +1,19 @@
+#
+# esp32s3_presets.resc - power-on register values of the ESP32-S3 twin.
+#
+# GPIO_STRAP: SPI_FAST_FLASH_BOOT (GPIO0 high); GPIO_IN: GPIO0 (BOOT) released
+gpio Preset 0x38 0x8
+gpio Preset 0x3C 0x1
+# eFuse: a MAC address (RD_MAC_SPI_SYS_0..1)
+efuse Preset 0x44 0xF9E55301
+efuse Preset 0x48 0x6055
+# RTC_CNTL_TIME_UPDATE: TIME_VALID
+rtccntl ForceBits 0x0C 0x40000000
+# RNG_DATA (0x6003507C): hardware random numbers
+peri4 RandomRegister 0x11F7C
+# I2C_MST_ANA_CONF0 (0x6000E040, soc/regi2c_defs.h): BBPLL_CAL_DONE
+regi2c ForceBits 0x40 0x01000000
+# Analog I2C_ULP (block 0x61) reg 3: O_DONE_FLAG (bit 0), BG_O_DONE_FLAG (bit 3)
+regi2c ForceAnalogBits 0x61 3 0x09
+# EXTMEM_CACHE_STATE: ICACHE_STATE and DCACHE_STATE idle (1)
+extmem Preset 0x130 0x1001

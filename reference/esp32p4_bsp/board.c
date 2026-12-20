@@ -10,6 +10,47 @@
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>
 
+/* The flash map, checked at compile time: the slot lies in flash, below it
+ * the info block, and the app starts one 512-byte header sector into it. */
+_Static_assert(
+    EMBR_REF_SLOT_ADDRESS + EMBR_REF_SLOT_SIZE <= 0UL + EMBR_REF_FLASH_SIZE,
+    "the update slot ends past the flash"
+);
+_Static_assert(
+    EMBR_REF_APP_LOAD_ADDRESS == EMBR_REF_SLOT_ADDRESS + 0x200UL,
+    "the app must start one 512-byte header sector into the slot"
+);
+_Static_assert(
+    EMBR_REF_INFO_BLOCK_ADDRESS < EMBR_REF_SLOT_ADDRESS,
+    "the bootloader info block must lie below the slot"
+);
+_Static_assert(
+    (EMBR_REF_APP_LOAD_ADDRESS % 0x10000UL) == 0U,
+    "the app (ota_0) must be 64 KB-aligned for the flash MMU"
+);
+_Static_assert(
+    (EMBR_REF_FACTORY_ADDRESS % 0x10000UL) == 0U,
+    "the factory app must be 64 KB-aligned"
+);
+_Static_assert(
+    EMBR_REF_STATE_ADDRESS == EMBR_REF_STATE_SECTOR_INDEX * 4096UL,
+    "the state sector's index and address disagree"
+);
+_Static_assert(
+    ((EMBR_REF_INFO_BLOCK_ADDRESS | EMBR_REF_STATE_ADDRESS) % 4096UL) == 0U,
+    "the info block and state sector must be whole 4 KB sectors"
+);
+_Static_assert(
+    EMBR_REF_STATE_ADDRESS < EMBR_REF_FACTORY_ADDRESS,
+    "the state sector must lie below the factory app"
+);
+_Static_assert(
+    ((EMBR_REF_SLOT_ADDRESS + EMBR_REF_SLOT_SIZE + 4095UL) / 4096UL) -
+            (EMBR_REF_SLOT_ADDRESS / 4096UL) ==
+        EMBR_REF_SLOT_SECTOR_COUNT,
+    "the slot's sector count and extent disagree"
+);
+
 /* ==== Private Variables =================================================== */
 
 static embrBootSector_t sSectors[EMBR_REF_SECTOR_COUNT];

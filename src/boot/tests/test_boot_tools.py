@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for embr.boot.full_image and embr.boot.install_bootloader."""
+"""Unit tests for embr.boot.full_image, install_bootloader and validate_images."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "python"))
-from embr.boot import full_image, install_bootloader  # noqa: E402
+from embr.boot import full_image, install_bootloader, validate_images  # noqa: E402
 
 
 def read_intel_hex(text: str) -> dict[int, int]:
@@ -331,6 +331,56 @@ class InstallBootloaderTest(unittest.TestCase):
                 self.assertEqual(
                     install_bootloader.main(["--image", str(hex_path), "--mcu", "esp32s3", "--dry-run"]), 2
                 )
+
+
+
+class ValidateImagesTest(unittest.TestCase):
+    PICOTOOL = (
+        "File boot.uf2 family ID 'rp2350-riscv':\n\nProgram Information\n"
+        " name:                embr_reference_bootloader\n"
+        " binary start:        0x10000000\n"
+        " target chip:         RP2350\n"
+        " image type:          RISC-V\n"
+    )
+    S3 = validate_images.ESP_BOARDS["esp32s3_feather"]
+
+    def test_picotool_report_needs_the_chip_isa_and_flash_base(self) -> None:
+        validate_images.check_picotool_info(self.PICOTOOL, "RISC-V")
+        with self.assertRaises(validate_images.ValidationError):
+            validate_images.check_picotool_info(self.PICOTOOL, "ARM Secure")
+        with self.assertRaises(validate_images.ValidationError):
+            validate_images.check_picotool_info(self.PICOTOOL.replace("0x10000000", "0x20000000"), "RISC-V")
+
+    def test_esptool_report_needs_the_chip_id_and_a_valid_hash(self) -> None:
+        good = "Chip ID: 9 (ESP32-S3)\nValidation hash: " + "ab" * 32 + " (valid)\n"
+        validate_images.check_esptool_image_info(good, self.S3)
+        for bad in (good.replace("Chip ID: 9", "Chip ID: 18"), good.replace("(valid)", "(invalid)")):
+            with self.assertRaises(validate_images.ValidationError):
+                validate_images.check_esptool_image_info(bad, self.S3)
+
+    def test_partitions_fit_the_flash_and_apps_are_64k_aligned(self) -> None:
+        rows = validate_images.parse_partition_csv(
+            "# ESP-IDF Partition Table\n# Name, Type, SubType, Offset, Size, Flags\n"
+            "nvs,data,nvs,0x11000,24K,\nfactory,app,factory,0x20000,444K,\nota_0,app,ota_0,0x90000,2M,\n"
+        )
+        self.assertEqual([r["name"] for r in rows], ["nvs", "factory", "ota_0"])
+        validate_images.check_partitions(rows, self.S3)
+        with self.assertRaises(validate_images.ValidationError):
+            validate_images.check_partitions(rows + [{"name": "x", "type": "app", "subtype": "ota_1",
+                                                      "offset": "0x298000", "size": "64K"}], self.S3)
+        with self.assertRaises(validate_images.ValidationError):
+            validate_images.check_partitions(rows + [{"name": "big", "type": "data", "subtype": "fat",
+                                                      "offset": "0x300000", "size": "2M"}], self.S3)
+
+    def test_full_image_has_the_flash_size_bootloader_and_table(self) -> None:
+        image = bytearray(b"\xff" * self.S3.flash_size)
+        image[0] = 0xE9
+        image[0x10000:0x10002] = b"\xaa\x50"
+        validate_images.check_full_bin(bytes(image), self.S3)
+        with self.assertRaises(validate_images.ValidationError):
+            validate_images.check_full_bin(bytes(image[:-1]), self.S3)
+        with self.assertRaises(validate_images.ValidationError):
+            validate_images.check_full_bin(bytes(image), validate_images.ESP_BOARDS["esp32p4_pico"])
 
 
 if __name__ == "__main__":

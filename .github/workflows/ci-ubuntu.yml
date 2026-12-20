@@ -56,17 +56,27 @@ jobs:
   # (EMBR_LINT_SHARD); together they lint them all.
 
   firmware:
+    strategy:
+      fail-fast: false
+      matrix:
+        board: ["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv", "esp32p4_pico", "esp32s3_feather"]
     uses: ./.github/workflows/_reusable-firmware.yml
     with:
       os: ubuntu-latest
-      upload_artifact: embr-reference-firmware-ubuntu
+      board: ${{ matrix.board }}
+      upload_artifact: embr-reference-firmware-ubuntu-${{ matrix.board }}
 
   renode-boot:
     needs: [ firmware ]
+    strategy:
+      fail-fast: false
+      matrix:
+        board: ["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv", "esp32p4_pico", "esp32s3_feather"]
     uses: ./.github/workflows/_reusable-renode.yml
     with:
       os: ubuntu-latest
-      firmware_artifact: embr-reference-firmware-ubuntu
+      board: ${{ matrix.board }}
+      firmware_artifact: embr-reference-firmware-ubuntu-${{ matrix.board }}
 
   # The versioning checks: @since and REQUIRES, the public API against the
   # last release tag, and each module built against its oldest supported

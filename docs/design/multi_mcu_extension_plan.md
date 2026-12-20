@@ -1,6 +1,6 @@
 # Multi-MCU Architecture & Extension Plan (`embr v2.0.0+`)
 
-**Status:** Proposed (decisions locked, ready for Phase 0).  
+**Status:** Implemented: Phase 0 `v2.0.0`, STM32G4 `v2.1.0`, RP2350 `v2.2.0`, ESP-IDF + ESP32-P4 `v2.3.0`, ESP32-S3 `v2.4.0`; the CI board matrix and vendor image checks followed (Section 6.2). The ESP32-S3 runs in Renode (Section 4.4, step 1): its Xtensa core boots the real ROM with `EmbrXtensaEri.cs` emulating RER/WER, so the `qemu-system-xtensa` fallback (step 2) was not needed.  
 **Target MCU families:** `STM32G4` (`STM32G474CEU6`) · `RP2350` (ARM Cortex-M33 **and** Hazard3 RISC-V) · `ESP32-P4` (RISC-V) · `ESP32-S3` (Xtensa LX7)  
 **Baseline:** `STM32F4` (`STM32F411CEU6`, Embr `v1.9.0`)
 

@@ -8,6 +8,30 @@
 #include <embr/boot/contract/slot_layout.h>
 #include <embr/reference/blackpill/board.h>
 
+/* The flash map, checked at compile time: the slot lies in flash, below it
+ * the info block, and the app starts one 512-byte header sector into it. */
+_Static_assert(
+    EMBR_REF_SLOT_ADDRESS + EMBR_REF_SLOT_SIZE <=
+        EMBR_REF_FLASH_BASE + EMBR_REF_FLASH_SIZE,
+    "the update slot ends past the flash"
+);
+_Static_assert(
+    EMBR_REF_APP_LOAD_ADDRESS == EMBR_REF_SLOT_ADDRESS + 0x200UL,
+    "the app must start one 512-byte header sector into the slot"
+);
+_Static_assert(
+    EMBR_REF_INFO_BLOCK_ADDRESS < EMBR_REF_SLOT_ADDRESS,
+    "the bootloader info block must lie below the slot"
+);
+_Static_assert(
+    EMBR_REF_MAILBOX_ADDRESS >= EMBR_REF_RAM_START,
+    "the reboot mailbox must lie in RAM"
+);
+_Static_assert(
+    EMBR_REF_MAILBOX_ADDRESS + 64UL <= EMBR_REF_RAM_START + EMBR_REF_RAM_SIZE,
+    "the reboot mailbox must lie in RAM"
+);
+
 /* ==== Private Variables =================================================== */
 
 static const embrBootSector_t kSectors[EMBR_REF_SECTOR_COUNT] = {

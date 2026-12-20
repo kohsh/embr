@@ -1,9 +1,11 @@
 name: Reusable Firmware Build
 
-# Every firmware variant, in one job: firmware-debug and firmware-release with
-# the preset's generator, and firmware-debug again with Ninja. Each build is
-# about a minute, most of a separate job would be runner start-up, and one job
-# leaves the runners (macOS ones especially) to the host builds.
+# Every firmware variant of one reference board, in one job: its debug and
+# release presets with the preset's generator, and debug again with Ninja.
+# Each build is about a minute, most of a separate job would be runner
+# start-up, and one job leaves the runners (macOS ones especially) to the host
+# builds. Then the vendor tools check the images (embr.boot.validate_images:
+# picotool on RP2350, esptool and gen_esp32part on ESP32).
 
 on:
   workflow_call:
@@ -11,6 +13,10 @@ on:
       os:
         required: true
         type: string
+      board:
+        required: false
+        type: string
+        default: stm32f411ce_blackpill
       upload_artifact:
         required: false
         type: string
@@ -18,7 +24,7 @@ on:
 
 jobs:
   build:
-    name: firmware (debug, release, debug Ninja)
+    name: firmware ${{ inputs.board }} (debug, release, debug Ninja)
     runs-on: ${{ inputs.os }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -26,6 +32,27 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+
+      # The board's presets, and what its toolchain needs. ESP-IDF builds with
+      # Ninja on every host (not Visual Studio).
+      - name: Resolve the board's presets
+        shell: bash
+        run: |
+          case "${{ inputs.board }}" in
+            stm32f411ce_blackpill) prefix=firmware ;;
+            stm32g474ce_weact)     prefix=firmware-g474 ;;
+            rp2350_pico2_arm)      prefix=firmware-pico2-arm ;;
+            rp2350_pico2_riscv)    prefix=firmware-pico2-riscv ;;
+            esp32p4_pico)          prefix=firmware-esp32p4 ;;
+            esp32s3_feather)       prefix=firmware-esp32s3 ;;
+            *) echo "unknown board ${{ inputs.board }}"; exit 1 ;;
+          esac
+          echo "FW_DEBUG=${prefix}-debug" >> "$GITHUB_ENV"
+          echo "FW_RELEASE=${prefix}-release" >> "$GITHUB_ENV"
+          gen=""
+          case "${{ inputs.board }}" in esp32*) gen="-G Ninja" ;; esac
+          echo "FW_GENERATOR=$gen" >> "$GITHUB_ENV"
+          if [[ "$RUNNER_OS" == Windows ]]; then echo "PY=python" >> "$GITHUB_ENV"; else echo "PY=python3" >> "$GITHUB_ENV"; fi
 
       - name: Ensure Ninja is installed
         shell: bash
@@ -42,16 +69,59 @@ jobs:
           fi
           ninja --version
 
-      - name: Build firmware-debug
+      - name: Cache ESP-IDF v5.4.5
+        if: startsWith(inputs.board, 'esp32')
+        id: cache-espidf
+        uses: actions/cache@v6
+        with:
+          path: .espidf
+          key: espidf-v5.4.5-esp32p4-esp32s3-${{ runner.os }}-${{ runner.arch }}-v1
+
+      # The workbench's installer: ESP-IDF into .espidf/esp-idf, the
+      # ESP32-P4 and ESP32-S3 tools into .espidf/tools/.
+      - name: Install ESP-IDF v5.4.5
+        if: startsWith(inputs.board, 'esp32') && steps.cache-espidf.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          cmake --preset firmware-debug
-          cmake --build --preset firmware-debug --parallel
+          $PY -c "import sys; sys.path.insert(0, 'python'); from embr.workbench.tools import install_espidf_portable as i; sys.exit(0 if i() else 1)"
+
+      # ESP-IDF's environment for every later step: its variables, and its
+      # own entries of the PATH it exports.
+      - name: Export the ESP-IDF environment
+        if: startsWith(inputs.board, 'esp32')
+        shell: bash
+        run: |
+          export IDF_PATH="$PWD/.espidf/esp-idf" IDF_TOOLS_PATH="$PWD/.espidf/tools"
+          echo "IDF_PATH=$IDF_PATH" >> "$GITHUB_ENV"
+          echo "IDF_TOOLS_PATH=$IDF_TOOLS_PATH" >> "$GITHUB_ENV"
+          $PY - <<'PYEOF'
+          import os, subprocess, sys
+          idf, tools = os.environ["IDF_PATH"], os.environ["IDF_TOOLS_PATH"]
+          out = subprocess.run([sys.executable, os.path.join(idf, "tools", "idf_tools.py"), "export", "--format", "key-value"],
+                               capture_output=True, text=True, check=True).stdout
+          with open(os.environ["GITHUB_ENV"], "a") as env, open(os.environ["GITHUB_PATH"], "a") as path:
+              for line in out.splitlines():
+                  key, _, value = line.partition("=")
+                  if key == "PATH":
+                      for entry in value.split(os.pathsep):
+                          if entry.startswith((idf, tools)):
+                              path.write(entry + "\n")
+                  elif key and key != "IDF_DEACTIVATE_FILE_PATH":
+                      env.write(f"{key}={value}\n")
+          PYEOF
+
+      - name: Build the debug preset
+        shell: bash
+        run: |
+          cmake --preset "$FW_DEBUG" $FW_GENERATOR
+          cmake --build --preset "$FW_DEBUG" --parallel
 
       # The debug build fetched the toolchain and every source dependency (so
       # the fetch path is exercised on every run); the other two builds reuse
-      # those downloads instead of fetching them twice more.
+      # those downloads instead of fetching them twice more (the F411; the
+      # other boards fetch again).
       - name: Reuse firmware-debug's downloads
+        if: inputs.board == 'stm32f411ce_blackpill'
         shell: bash
         run: |
           # On Windows the Visual Studio build drives an inner Ninja build,
@@ -72,26 +142,42 @@ jobs:
           done
           echo "EMBR_FW_REUSE_ARGS=$args" >> "$GITHUB_ENV"
 
-      - name: Build firmware-release
+      - name: Build the release preset
         shell: bash
         run: |
-          cmake --preset firmware-release $EMBR_FW_REUSE_ARGS
-          cmake --build --preset firmware-release --parallel
+          cmake --preset "$FW_RELEASE" $FW_GENERATOR $EMBR_FW_REUSE_ARGS
+          cmake --build --preset "$FW_RELEASE" --parallel
 
-      - name: Build firmware-debug (Ninja)
+      - name: Build the debug preset (Ninja)
         shell: bash
         run: |
-          cmake --preset firmware-debug -G Ninja -B build/firmware-debug-ninja $EMBR_FW_REUSE_ARGS
-          cmake --build build/firmware-debug-ninja --parallel
+          cmake --preset "$FW_DEBUG" -G Ninja -B "build/${FW_DEBUG}-ninja" $EMBR_FW_REUSE_ARGS
+          cmake --build "build/${FW_DEBUG}-ninja" --parallel
 
+      - name: Install picotool
+        if: startsWith(inputs.board, 'rp2350') && runner.os != 'Windows'
+        shell: bash
+        run: |
+          $PY -c "import sys; sys.path.insert(0, 'python'); from embr.workbench.tools import install_picotool_portable as i; sys.exit(0 if i() else 1)"
+          tool=$(command -v picotool || find .tools/picotool -type f -name picotool | head -n 1)
+          test -n "$tool"
+          echo "EMBR_PICOTOOL=$tool" >> "$GITHUB_ENV"
+
+      # The reference bootloader and test apps exist in every variant; the
+      # vendor tools check the board's images (picotool is not installed on
+      # Windows: there the RP2350 check is the files alone).
       - name: Verify the reference bootloader and test apps (every variant)
         shell: bash
         run: |
-          for dir in firmware-debug firmware-release firmware-debug-ninja; do
-            for elf in bootloader/embr_reference_bootloader.elf test_app/embr_test_app_good.elf; do
-              test -s "build/${dir}/reference/boot/${elf}"
-              ls -lh "build/${dir}/reference/boot/${elf}"
-            done
+          board="${{ inputs.board }}"
+          if [[ "$board" == rp2350* && "$RUNNER_OS" == Windows ]]; then board=files-only; fi
+          for dir in "$FW_DEBUG" "$FW_RELEASE" "${FW_DEBUG}-ninja"; do
+            d="build/${dir}"
+            # The Visual Studio build stages its images in the inner Ninja build.
+            if [[ ! -d "$d/reference/boot/bootloader" && -d "$d/ninja/reference/boot/bootloader" ]]; then d="$d/ninja"; fi
+            picotool_arg=""
+            if [[ -n "${EMBR_PICOTOOL:-}" ]]; then picotool_arg="--picotool $EMBR_PICOTOOL"; fi
+            (cd python && $PY -B -m embr.boot.validate_images --board "$board" --build-dir "../$d" $picotool_arg)
           done
 
       # The Renode suite takes the release images (.elf and the apps' .bin).
@@ -103,9 +189,9 @@ jobs:
         with:
           name: ${{ inputs.upload_artifact }}
           path: |
-            build/firmware-release/reference/boot/**/*.elf
-            build/firmware-release/reference/boot/**/*.bin
-            build/firmware-release/ninja/reference/boot/**/*.elf
-            build/firmware-release/ninja/reference/boot/**/*.bin
+            build/${{ env.FW_RELEASE }}/reference/boot/**/*.elf
+            build/${{ env.FW_RELEASE }}/reference/boot/**/*.bin
+            build/${{ env.FW_RELEASE }}/ninja/reference/boot/**/*.elf
+            build/${{ env.FW_RELEASE }}/ninja/reference/boot/**/*.bin
           if-no-files-found: error
           retention-days: 1

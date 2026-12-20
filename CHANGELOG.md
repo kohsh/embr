@@ -4,7 +4,13 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## Unreleased
+## 2.3.0 - 2026-12-20
+
+Added ESP-IDF support and the ESP32-P4 (`esp32p4_pico`, RISC-V dual-core)
+across the HAL, the OS interface on ESP-IDF's FreeRTOS, Embr Boot (the boot
+decision inside ESP-IDF's 2nd-stage bootloader, update mode from the
+`factory` app), esptool flashing, and a Renode twin that runs the chip's
+real mask ROM.
 
 ### Added
 

@@ -20,8 +20,10 @@ Every module, with its page and API. Embr Link's modules build only with
 - @subpage target_src_codec
 - @subpage target_src_os
 - @subpage target_src_os_freertos
+- @subpage target_src_os_espidf
 - @subpage target_src_hal
 - @subpage target_src_hal_host
+- @subpage target_src_hal_espidf
 - @subpage target_src_hal_rp2350
 - @subpage target_src_hal_stm32f4
 - @subpage target_src_hal_stm32g4
@@ -52,12 +54,14 @@ Every module, with its page and API. Embr Link's modules build only with
 - @subpage target_src_boot_contract
 - @subpage target_src_boot_core
 - @subpage target_src_boot_app
+- @subpage target_src_boot_app_espidf
 - @subpage target_src_boot_app_rp2350
 - @subpage target_src_boot_app_stm32f4
 - @subpage target_src_boot_app_stm32g4
 - @subpage target_src_boot_update
 - @subpage target_src_boot_bench
 - @subpage target_src_boot_tool
+- @subpage target_src_boot_port_espidf
 - @subpage target_src_boot_port_rp2350
 - @subpage target_src_boot_port_rp2350_display
 - @subpage target_src_boot_port_stm32f4

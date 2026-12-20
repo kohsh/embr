@@ -175,6 +175,19 @@ macro(embr_init_pico_sdk)
 
   pico_sdk_init()
 
+  # GPIO through SIO's memory-mapped registers on both ISAs. The Cortex-M33's
+  # GPIO coprocessor (gpioc, MCR/MCRR p0) has no Hazard3 equivalent and no
+  # Renode implementation: the digital twin can only emulate it by trapping
+  # every access as a fault, which makes the display's CS/DC toggling crawl.
+  # SIO is the same hardware on silicon, so one code path serves both ISAs.
+  option(EMBR_RP2350_GPIO_COPROCESSOR
+    "Use the RP2350 Cortex-M33 GPIO coprocessor (not modelled in Renode)" OFF)
+  if(EMBR_RP2350_GPIO_COPROCESSOR)
+    add_compile_definitions(PICO_USE_GPIO_COPROCESSOR=1)
+  else()
+    add_compile_definitions(PICO_USE_GPIO_COPROCESSOR=0)
+  endif()
+
   if(POLICY CMP0218)
     cmake_diagnostic(POP)
     cmake_policy(POP)

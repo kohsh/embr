@@ -4,6 +4,20 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## Unreleased
+
+### Added
+
+- **renode (`esp32s3`):** the ESP32-S3 twin's panel peripherals, replacing
+  storage blocks in `renode/boards/esp32s3_feather.repl`: interrupt-driven
+  UART0 (source 27), GPIO with the GPIO matrix and IO_MUX (strap `0x8`,
+  GPIO0's BOOT pull-up), LEDC (with the `+0xF00` duty mirror), PCNT, GPSPI2
+  and GDMA (five channel pairs), so a product's front panel runs on the S3
+  as it does on the ESP32-P4. `EmbrEspUart`, `EmbrEspP4Gpio`, `EmbrEspLedc`,
+  `EmbrEspPcnt` and `EmbrEspGdma` take an S3 layout switch (`s3: true`);
+  `EmbrEspIoMux` forwards IO_MUX to the GPIO twin. `esp32s3_regs.resc` is
+  regenerated from the new `ESP32S3_BLOCKS`.
+
 ## 2.4.0 - 2026-12-20
 
 Added the ESP32-S3 (`esp32s3_feather`, the Adafruit ESP32-S3 Feather, Xtensa

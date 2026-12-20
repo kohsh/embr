@@ -1,5 +1,5 @@
 //
-// Embr ESP32-P4 twin: LEDC PWM controller (0x500D3000): 4 timers, 8
+// Embr ESP twins: LEDC PWM controller (P4 0x500D3000): 4 timers, 8
 // channels, gamma fade RAM at +0x400.
 //
 // Timer settings (DUTY_RES, CLK_DIV 10.8 fixed point, PAUSE, RST) take
@@ -16,6 +16,12 @@
 // is high while the channel's duty is above 0 (a PWM waveform is not
 // simulated), IDLE_LV while SIG_OUT_EN is 0 or its timer is paused.
 //
+// ESP32-S3 layout (`s3: true`, 0x60019000): timer DUTY_RES is bits 3:0,
+// CLK_DIV from bit 4, PAUSE 22, RST 23, PARA_UP 25; the clock is
+// LEDC_CONF.APB_CLK_SEL (1 APB 80 MHz, 2 RC_FAST 17.5 MHz, 3 XTAL 40 MHz); a
+// fade is CHn_CONF1's single range (DUTY_INC/NUM/CYCLE/SCALE) instead of
+// gamma RAM; the output signal is LEDC_LS_SIG_OUTn (73+n).
+//
 // Observing it: `ledc GetDutyPercent <ch>`, `ledc GetFrequency <ch>`,
 // `ledc GetDuty <ch>`; read-only mirrors at +0xF00+4n (duty 0..100 % to the
 // nearest percent, for EmbrPanelBridge's backlightAddress with backlightMax
@@ -30,12 +36,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     public class EmbrEspLedc : EmbrEspRegs
     {
-        public EmbrEspLedc(IMachine machine, EmbrEspP4Gpio gpio = null, ulong clockSelectAddress = 0x500E609C)
+        public EmbrEspLedc(IMachine machine, EmbrEspP4Gpio gpio = null, ulong clockSelectAddress = 0x500E609C,
+                           bool s3 = false)
             : base(machine, 0x1000)
         {
             this.machine = machine;
             this.gpio = gpio;
             this.clockSelectAddress = clockSelectAddress;
+            this.s3 = s3;
+            timerPause = s3 ? 1U << 22 : 1U << 23;
+            timerRst = s3 ? 1U << 23 : 1U << 24;
+            timerParaUp = s3 ? 1U << 25 : 1U << 26;
+            sigOut0 = s3 ? 73 : 126;
             IRQ = new GPIO();
         }
 
@@ -114,16 +126,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 var t = (int)((offset - TimerBase) / TimerStride);
                 if((offset - TimerBase) % TimerStride == 0)
                 {
-                    base.WriteDoubleWord(offset, value & ~TimerParaUp);
-                    if((value & TimerRst) != 0)
+                    base.WriteDoubleWord(offset, value & ~timerParaUp);
+                    if((value & timerRst) != 0)
                     {
                         Poke(TimerBase + t * TimerStride + 4, 0);
                     }
-                    timerPaused[t] = (value & TimerPause) != 0;
-                    if((value & TimerParaUp) != 0)
+                    timerPaused[t] = (value & timerPause) != 0;
+                    if((value & timerParaUp) != 0)
                     {
-                        timerRes[t] = (int)(value & 0x1F);
-                        timerDiv[t] = (value >> 5) & 0x3FFFF;
+                        timerRes[t] = s3 ? (int)(value & 0xF) : (int)(value & 0x1F);
+                        timerDiv[t] = (value >> (s3 ? 4 : 5)) & 0x3FFFF;
                         this.Log(LogLevel.Info, "timer {0}: {1}-bit, {2:0.###} Hz", t, timerRes[t], TimerFrequency(t));
                         for(var c = 0; c < Channels; c++)
                         {
@@ -160,9 +172,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var start = Peek(ChBase(ch) + Duty) & 0x1FFFFFF;
             Poke(ChBase(ch) + DutyR, start);
             UpdateMirror(ch);
-            var entries = (int)(Peek(GammaConf + 4 * ch) & 0x1F);
+            var entries = s3 ? 0 : (int)(Peek(GammaConf + 4 * ch) & 0x1F);
             long duty = start >> 4;
             ulong periods = 0;
+            if(s3)
+            {
+                var c1 = Peek(ChBase(ch) + Conf1);
+                var num = (c1 >> 20) & 0x3FF;
+                if(num > 0)
+                {
+                    duty += (((c1 >> 30) & 1) != 0 ? 1 : -1) * (long)(c1 & 0x3FF) * num;
+                    periods = (ulong)Math.Max((c1 >> 10) & 0x3FF, 1U) * num;
+                }
+            }
             for(var i = 0; i < Math.Min(entries, 16); i++)
             {
                 var e = Peek(GammaRam + ch * 0x40 + i * 4);
@@ -211,6 +233,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             double clk;
             uint sel = 0;
+            if(s3)
+            {
+                switch(Peek(LedcConf) & 0x3)
+                {
+                case 2: clk = 17.5e6; break;
+                case 3: clk = 40e6; break;
+                default: clk = 80e6; break;
+                }
+                return clk / (timerDiv[t] / 256.0) / (1UL << timerRes[t]);
+            }
             try
             {
                 sel = machine.SystemBus.ReadDoubleWord(clockSelectAddress) & 0x3;
@@ -251,7 +283,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     level = GetDuty(ch) > 0;
                 }
-                gpio.SetSignalOutput(SigOut0 + ch, level);
+                gpio.SetSignalOutput(sigOut0 + ch, level);
             }
         }
 
@@ -270,10 +302,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const long ChStride = 0x14, Conf0 = 0x0, Duty = 0x8, Conf1 = 0xC, DutyR = 0x10;
         private const long TimerBase = 0xA0, TimerStride = 0x8;
         private const long IntRaw = 0xC0, IntSt = 0xC4, IntEna = 0xC8, IntClr = 0xCC;
+        private const long LedcConf = 0xD0;
         private const long GammaConf = 0x100, GammaRam = 0x400, MirrorBase = 0xF00;
         private const uint SigOutEn = 1U << 2, IdleLv = 1U << 3, ParaUp = 1U << 4, DutyStart = 1U << 31;
-        private const uint TimerPause = 1U << 23, TimerRst = 1U << 24, TimerParaUp = 1U << 26;
-        private const int SigOut0 = 126;
+        private readonly uint timerPause, timerRst, timerParaUp;
+        private readonly int sigOut0;
+        private readonly bool s3;
 
         private readonly IMachine machine;
         private readonly EmbrEspP4Gpio gpio;

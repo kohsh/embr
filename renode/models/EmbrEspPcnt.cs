@@ -26,8 +26,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     public class EmbrEspPcnt : EmbrEspRegs, IEmbrEspSignalSink
     {
-        public EmbrEspPcnt(IMachine machine, EmbrEspP4Gpio gpio) : base(machine, 0x1000)
+        // signalBase: the first GPIO-matrix input signal. P4 (141): signal
+        // ch0 of units 0..3, then signal ch1, control ch0, control ch1. S3
+        // (`perUnitSignals`, 33): per unit, signal ch0, signal ch1, control
+        // ch0, control ch1.
+        public EmbrEspPcnt(IMachine machine, EmbrEspP4Gpio gpio, int signalBase = 141, bool perUnitSignals = false)
+            : base(machine, 0x1000)
         {
+            SigBase = signalBase;
+            this.perUnitSignals = perUnitSignals;
             IRQ = new GPIO();
             gpio?.RegisterSignalSink(this, SigBase, 16);
         }
@@ -69,9 +76,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     return;
                 }
-                var ctrl = idx >= 8;
-                var ch = (idx % 8) / 4;
-                var unit = idx % 4;
+                var ctrl = perUnitSignals ? (idx % 4) >= 2 : idx >= 8;
+                var ch = perUnitSignals ? idx % 2 : (idx % 8) / 4;
+                var unit = perUnitSignals ? idx / 4 : idx % 4;
                 if(ctrl)
                 {
                     ctrlLevel[unit, ch] = level;
@@ -206,7 +213,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private static long UnitBase(int unit) => unit * 0xC;
 
-        private const int Units = 4, SigBase = 141;
+        private const int Units = 4;
+        private readonly int SigBase;
+        private readonly bool perUnitSignals;
         private const long Cnt = 0x30, IntRaw = 0x40, IntSt = 0x44, IntEna = 0x48, IntClr = 0x4C;
         private const long Status = 0x50, Ctrl = 0x60;
         private const uint Thres1Lat = 1U << 2, Thres0Lat = 1U << 3, LLimLat = 1U << 4, HLimLat = 1U << 5, ZeroLat = 1U << 6;

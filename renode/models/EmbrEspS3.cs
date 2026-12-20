@@ -327,6 +327,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(run && !running)
                 {
                     this.Log(LogLevel.Info, "APP core released from reset");
+                    // The app is starting (ESP-IDF's start_cpu0): its RER / WER
+                    // sites the 2nd-stage bootloader's code disarmed apply again.
+                    eri.Rearm();
                     core1.PC = resetVector;
                     core1.IsHalted = false;
                 }

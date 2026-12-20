@@ -77,6 +77,32 @@ namespace Antmicro.Renode.Peripherals.CPU
                 }
             }
             hooked.Clear();
+            foreach(var addr in disarmed)
+            {
+                foreach(var cpu in cpus)
+                {
+                    cpu.RemoveHook(addr, hook);
+                }
+            }
+            disarmed.Clear();
+        }
+
+        // Hooks again every site a mismatch disarmed: call when other code
+        // may now run at those addresses (the app, after the 2nd-stage
+        // bootloader).
+        public void Rearm()
+        {
+            foreach(var addr in disarmed)
+            {
+                if(hooked.Add(addr))
+                {
+                    foreach(var cpu in cpus)
+                    {
+                        cpu.AddHook(addr, hook);
+                    }
+                }
+            }
+            disarmed.Clear();
         }
 
         public void ResetRegisters()
@@ -146,7 +172,12 @@ namespace Antmicro.Renode.Peripherals.CPU
         {
             if(!Decode(sysbus.ReadByte(pc), sysbus.ReadByte(pc + 1), sysbus.ReadByte(pc + 2), out var write, out var t, out var s))
             {
-                return;   // the code here has changed: let the core run it
+                // Another image's site, or the code here has changed: let the
+                // core run it, and drop the hook, which would otherwise cost a
+                // call (and a translation-block break) on every pass of a hot
+                // loop that happens to sit at a stale site.
+                Disarm(pc);
+                return;
             }
             var x = (Xtensa)cpu;
             var reg = (uint)x.GetRegister(A0 + s).RawValue;
@@ -161,6 +192,19 @@ namespace Antmicro.Renode.Peripherals.CPU
             x.PC = RegisterValue.Create(pc + 3, 32);
         }
 
+        private void Disarm(ulong pc)
+        {
+            if(!hooked.Remove(pc))
+            {
+                return;
+            }
+            disarmed.Add(pc);
+            foreach(var c in cpus)
+            {
+                c.RemoveHook(pc, hook);
+            }
+        }
+
         private static uint Word(EmbrEspSpiFlash flash, long at) =>
             (uint)(flash.ReadFlashByte(at) | flash.ReadFlashByte(at + 1) << 8 | flash.ReadFlashByte(at + 2) << 16 | flash.ReadFlashByte(at + 3) << 24);
 
@@ -171,6 +215,7 @@ namespace Antmicro.Renode.Peripherals.CPU
         private readonly List<Xtensa> cpus;
         private readonly CpuAddressHook hook;
         private readonly HashSet<ulong> hooked = new HashSet<ulong>();
+        private readonly HashSet<ulong> disarmed = new HashSet<ulong>();
         private readonly Dictionary<uint, uint> eri = new Dictionary<uint, uint>();
     }
 }

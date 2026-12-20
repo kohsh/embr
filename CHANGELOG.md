@@ -18,6 +18,18 @@ first; the source archives are on
   `EmbrEspIoMux` forwards IO_MUX to the GPIO twin. `esp32s3_regs.resc` is
   regenerated from the new `ESP32S3_BLOCKS`.
 
+### Fixed
+
+- **renode (`esp32s3`):** updates over USB on the S3 twin ran up to 30x
+  slower after an app was installed. `EmbrXtensaEri` hooks every RER / WER
+  encoding in every flash image, and the installed app's false sites landed
+  in the factory app's spin loops at the same addresses. A hook whose code
+  is not RER / WER now disarms itself, and the APP core's release (the app's
+  start) re-arms them. The twin also runs a 10 us quantum (Renode's default
+  is 100 us), because ESP-IDF's flash operations make one core spin on the
+  other over IPC. A 175 KB install now takes 45 s host time (was 202 s), and
+  an upgrade 43 s (was more than 20 min).
+
 ## 2.4.0 - 2026-12-20
 
 Added the ESP32-S3 (`esp32s3_feather`, the Adafruit ESP32-S3 Feather, Xtensa

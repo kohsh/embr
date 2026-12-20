@@ -94,12 +94,14 @@ jobs:
           export IDF_PATH="$PWD/.espidf/esp-idf" IDF_TOOLS_PATH="$PWD/.espidf/tools"
           echo "IDF_PATH=$IDF_PATH" >> "$GITHUB_ENV"
           echo "IDF_TOOLS_PATH=$IDF_TOOLS_PATH" >> "$GITHUB_ENV"
-          # idf_tools.py refuses an MSYS environment (Git Bash's MSYSTEM).
-          env -u MSYSTEM $PY - <<'PYEOF'
+          $PY - <<'PYEOF'
           import os, subprocess, sys
           idf, tools = os.environ["IDF_PATH"], os.environ["IDF_TOOLS_PATH"]
+          # idf_tools.py refuses an MSYS environment, and Git Bash puts
+          # MSYSTEM back into a native program's environment: drop it here.
+          clean = {k: v for k, v in os.environ.items() if k != "MSYSTEM"}
           run = subprocess.run([sys.executable, os.path.join(idf, "tools", "idf_tools.py"), "export", "--format", "key-value"],
-                               capture_output=True, text=True)
+                               capture_output=True, text=True, env=clean)
           if run.returncode != 0:
               sys.exit(f"idf_tools.py export failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
           norm = lambda p: os.path.normcase(os.path.normpath(p))

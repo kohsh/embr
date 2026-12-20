@@ -4,6 +4,19 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## Unreleased
+
+### Fixed
+
+- **renode (`esp32p4`):** UART0 is `EmbrEspUart` (`renode/models/EmbrEspUart.cs`),
+  wired to the interrupt matrix (`ETS_UART0_INTR_SOURCE`): Renode's built-in
+  `ESP32_UART` raised no RX or TX-empty interrupts and reported no RX FIFO
+  count, so `embr::hal_espidf`'s interrupt-driven UART sent and received
+  nothing on the twin.
+- **renode (`esp32p4`):** the LEDC twin's duty mirror (+0xF00) and
+  `GetDutyPercent` round to the nearest percent: LEDC duty steps are powers
+  of two, so a whole percentage set through `embr::hal_espidf` read one low.
+
 ## 2.3.0 - 2026-12-20
 
 Added ESP-IDF support and the ESP32-P4 (`esp32p4_pico`, RISC-V dual-core)

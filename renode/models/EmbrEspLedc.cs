@@ -17,9 +17,9 @@
 // simulated), IDLE_LV while SIG_OUT_EN is 0 or its timer is paused.
 //
 // Observing it: `ledc GetDutyPercent <ch>`, `ledc GetFrequency <ch>`,
-// `ledc GetDuty <ch>`; read-only mirrors at +0xF00+4n (duty 0..100 %, for
-// EmbrPanelBridge's backlightAddress with backlightMax 100) and +0xF20+4n
-// (frequency in Hz).
+// `ledc GetDuty <ch>`; read-only mirrors at +0xF00+4n (duty 0..100 % to the
+// nearest percent, for EmbrPanelBridge's backlightAddress with backlightMax
+// 100) and +0xF20+4n (frequency in Hz).
 //
 using System;
 using Antmicro.Renode.Core;
@@ -50,7 +50,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return 0;
             }
             var max = 1UL << timerRes[ChTimer(ch)];
-            return (uint)Math.Min(100UL, (ulong)GetDuty(ch) * 100UL / max);
+            // To the nearest percent: LEDC duty steps are powers of two, so
+            // most whole percentages fall between two of them.
+            return (uint)Math.Min(100UL, ((ulong)GetDuty(ch) * 100UL + max / 2UL) / max);
         }
 
         public double GetFrequency(int ch)

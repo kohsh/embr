@@ -1,0 +1,17 @@
+#
+# embr_esp_models.resc - The models both ESP32 twins use (embr_esp32p4.resc,
+# embr_esp32s3.resc include it, then their chip's own).
+#
+
+include @renode/models/EmbrEspRegs.cs
+include @renode/models/EmbrEspSpiFlash.cs
+include @renode/models/EmbrEspSha.cs
+include @renode/models/EmbrEspIrq.cs
+include @renode/models/EmbrEspRtc.cs
+include @renode/models/EmbrEspTimg.cs
+include @renode/models/EmbrEspUart.cs
+include @renode/models/EmbrEspP4Gpio.cs
+include @renode/models/EmbrEspLedc.cs
+include @renode/models/EmbrEspPcnt.cs
+include @renode/models/EmbrEspGdma.cs
+include @renode/models/EmbrEspGpspi.cs

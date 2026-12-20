@@ -14,20 +14,9 @@
 
 mach create "embr_esp32s3"
 
-include @renode/models/EmbrEspRegs.cs
-include @renode/models/EmbrEspSpiFlash.cs
-include @renode/models/EmbrEspSha.cs
-include @renode/models/EmbrEspIrq.cs
-include @renode/models/EmbrEspP4Lp.cs
+include @renode/embr_esp_models.resc
 include @renode/models/EmbrXtensaEri.cs
 include @renode/models/EmbrEspS3.cs
-include @renode/models/EmbrEspTimg.cs
-include @renode/models/EmbrEspUart.cs
-include @renode/models/EmbrEspP4Gpio.cs
-include @renode/models/EmbrEspLedc.cs
-include @renode/models/EmbrEspPcnt.cs
-include @renode/models/EmbrEspGdma.cs
-include @renode/models/EmbrEspGpspi.cs
 
 machine LoadPlatformDescription @renode/boards/esp32s3_feather.repl
 

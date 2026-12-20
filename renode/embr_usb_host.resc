@@ -1,0 +1,16 @@
+#
+# embr_usb_host.resc - The emulated computer on the other end of a twin's USB
+# cable (EmbrUsbHostServer.cs), reached over two TCP ports. Every
+# embr_<board>_usb.resc includes it after its board, then adds its board's USB
+# controller and starts the sockets (`sysbus.usb StartSockets $usbDataPort
+# $usbCmdPort`).
+#
+# Variables (set before `include`):
+#   $usbDataPort - TCP port carrying the CDC serial bytes (default: 19011)
+#   $usbCmdPort  - TCP port taking the computer's commands (default: 19012)
+#
+
+$usbDataPort?=19011
+$usbCmdPort?=19012
+
+include @renode/models/EmbrUsbHostServer.cs

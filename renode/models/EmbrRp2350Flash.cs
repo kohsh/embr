@@ -345,7 +345,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint spinlocks;
         private uint riscvSoftIrq;
         private uint mtimeCtrl = 0x0000000DU;
-        private long mtimeBaseOffsetUs;
+        // MTIME counts from mtimeAnchorValue at mtimeAnchorSeconds of virtual
+        // time, at 1 MHz (the tick generator) or, with MTIME_CTRL.FULLSPEED,
+        // at clk_sys; MTIME_CTRL.EN stops it.
+        private const double MtimeFullSpeedHz = 150000000.0;
+        private const double MtimeTickHz = 1000000.0;
+        private ulong mtimeAnchorValue;
+        private double mtimeAnchorSeconds;
         private ulong mtimeCmp = ulong.MaxValue;
         private ulong mtimeGen;
 
@@ -414,7 +420,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 spinlocks = 0;
                 riscvSoftIrq = 0;
                 mtimeCtrl = 0x0000000DU;
-                mtimeBaseOffsetUs = -(long)NowUs();
+                mtimeAnchorValue = 0;
+                mtimeAnchorSeconds = NowSeconds();
                 mtimeCmp = ulong.MaxValue;
                 mtimeGen++;
                 MtimeIrq.Set(false);
@@ -504,6 +511,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         SoftIrq.Set((riscvSoftIrq & 1U) != 0);
                         return;
                     case 0x1A4:
+                        ReanchorMtime(ReadMtime());
                         mtimeCtrl = value;
                         ScheduleMtime();
                         return;
@@ -511,7 +519,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         {
                             ulong cur = ReadMtime();
                             ulong next = (cur & 0xFFFFFFFF00000000UL) | value;
-                            mtimeBaseOffsetUs = (long)next - (long)NowUs();
+                            ReanchorMtime(next);
                             ScheduleMtime();
                             return;
                         }
@@ -519,7 +527,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         {
                             ulong cur = ReadMtime();
                             ulong next = (cur & 0x00000000FFFFFFFFUL) | ((ulong)value << 32);
-                            mtimeBaseOffsetUs = (long)next - (long)NowUs();
+                            ReanchorMtime(next);
                             ScheduleMtime();
                             return;
                         }
@@ -574,12 +582,31 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        private ulong NowUs() => (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds;
+        private double NowSeconds() => machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds;
+
+        private double MtimeHz()
+        {
+            if ((mtimeCtrl & 1U) == 0)
+            {
+                return 0.0;
+            }
+            return (mtimeCtrl & 2U) != 0 ? MtimeFullSpeedHz : MtimeTickHz;
+        }
 
         private ulong ReadMtime()
         {
-            long val = (long)NowUs() + mtimeBaseOffsetUs;
-            return val < 0 ? 0UL : (ulong)val;
+            double elapsed = NowSeconds() - mtimeAnchorSeconds;
+            if (elapsed < 0.0)
+            {
+                elapsed = 0.0;
+            }
+            return mtimeAnchorValue + (ulong)(elapsed * MtimeHz());
+        }
+
+        private void ReanchorMtime(ulong value)
+        {
+            mtimeAnchorValue = value;
+            mtimeAnchorSeconds = NowSeconds();
         }
 
         private void ScheduleMtime()
@@ -598,7 +625,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return;
             }
             MtimeIrq.Set(false);
-            ulong delta = mtimeCmp - now;
+            double hz = MtimeHz();
+            if (hz <= 0.0)
+            {
+                return; // Stopped: a write to MTIME_CTRL reschedules.
+            }
+            ulong delta = (ulong)Math.Ceiling((mtimeCmp - now) * 1000000.0 / hz);
+            if (delta < 1UL)
+            {
+                delta = 1UL;
+            }
             if (delta > 10000000UL)
             {
                 delta = 10000000UL;
@@ -1310,10 +1346,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     int sub = (int)(regOff & 0x3F);
                     switch (sub)
                     {
-                        case 0x00: case 0x18: case 0x24: case 0x3C: return readAddr[ch];
-                        case 0x04: case 0x14: case 0x2C: case 0x38: return writeAddr[ch];
-                        case 0x08: case 0x10: case 0x28: case 0x34: return transCount[ch];
-                        case 0x0C: case 0x1C: case 0x20: case 0x30: return ctrl[ch];
+                        // RP2350 datasheet 12.6.10: each channel's four
+                        // alias groups order READ_ADDR, WRITE_ADDR,
+                        // TRANS_COUNT and CTRL differently; the last word of
+                        // each group is its trigger.
+                        case 0x00: case 0x14: case 0x28: case 0x3C: return readAddr[ch];
+                        case 0x04: case 0x18: case 0x2C: case 0x34: return writeAddr[ch];
+                        case 0x08: case 0x1C: case 0x24: case 0x38: return transCount[ch];
+                        case 0x0C: case 0x10: case 0x20: case 0x30: return ctrl[ch];
                     }
                 }
                 switch (regOff)
@@ -1338,22 +1378,26 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     bool trigger = false;
                     switch (sub)
                     {
+                        // Alias 0: READ_ADDR, WRITE_ADDR, TRANS_COUNT, CTRL_TRIG
                         case 0x00: readAddr[ch] = value; break;
                         case 0x04: writeAddr[ch] = value; break;
                         case 0x08: transCount[ch] = value; break;
                         case 0x0C: ctrl[ch] = value; trigger = true; break;
+                        // Alias 1: CTRL, READ_ADDR, WRITE_ADDR, TRANS_COUNT_TRIG
                         case 0x10: ctrl[ch] = value; break;
-                        case 0x14: writeAddr[ch] = value; break;
-                        case 0x18: transCount[ch] = value; break;
-                        case 0x1C: readAddr[ch] = value; trigger = true; break;
-                        case 0x20: transCount[ch] = value; break;
-                        case 0x24: ctrl[ch] = value; break;
+                        case 0x14: readAddr[ch] = value; break;
+                        case 0x18: writeAddr[ch] = value; break;
+                        case 0x1C: transCount[ch] = value; trigger = true; break;
+                        // Alias 2: CTRL, TRANS_COUNT, READ_ADDR, WRITE_ADDR_TRIG
+                        case 0x20: ctrl[ch] = value; break;
+                        case 0x24: transCount[ch] = value; break;
                         case 0x28: readAddr[ch] = value; break;
                         case 0x2C: writeAddr[ch] = value; trigger = true; break;
-                        case 0x30: writeAddr[ch] = value; break;
-                        case 0x34: ctrl[ch] = value; break;
-                        case 0x38: readAddr[ch] = value; break;
-                        case 0x3C: transCount[ch] = value; trigger = true; break;
+                        // Alias 3: CTRL, WRITE_ADDR, TRANS_COUNT, READ_ADDR_TRIG
+                        case 0x30: ctrl[ch] = value; break;
+                        case 0x34: writeAddr[ch] = value; break;
+                        case 0x38: transCount[ch] = value; break;
+                        case 0x3C: readAddr[ch] = value; trigger = true; break;
                     }
                     if (trigger && (ctrl[ch] & 1U) != 0)
                     {
@@ -1388,8 +1432,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             uint c = ctrl[ch];
             int dataSize = 1 << (int)((c >> 2) & 0x3U);
             if (dataSize > 4) dataSize = 1;
+            // RP2350 CTRL: INCR_READ bit 4, INCR_WRITE bit 6 (bits 5 and 7
+            // are the _REV directions, unused by Embr), IRQ_QUIET bit 23.
             bool incrR = (c & (1U << 4)) != 0;
-            bool incrW = (c & (1U << 5)) != 0;
+            bool incrW = (c & (1U << 6)) != 0;
+            bool irqQuiet = (c & (1U << 23)) != 0;
             uint count = transCount[ch] & 0x0FFFFFFFU;
             uint r = readAddr[ch];
             uint w = writeAddr[ch];
@@ -1413,7 +1460,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             readAddr[ch] = r;
             writeAddr[ch] = w;
             transCount[ch] = 0;
-            intr |= 1U << ch;
+            if (!irqQuiet)
+            {
+                intr |= 1U << ch;
+            }
             ints0 = intr & inte0;
             connections[0].Set(ints0 != 0);
         }
@@ -1510,10 +1560,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint pmpcfgm0;
         private uint msleep;
 
-        private readonly HashSet<ulong> hookedVectors = new HashSet<ulong>();
-        private bool pendingTrap;
-        private ulong trapPc;
-        private uint trapInsn;
+        private bool pendingReturn;
+        private ulong returnPc;
+        private ulong savedMtvec;
 
         public EmbrRp2350Hazard3Irq(IMachine machine, RiscV32 cpu, ulong romMretAddress = 0x000000F0)
         {
@@ -1521,6 +1570,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
             this.romMretAddress = romMretAddress;
             this.cpu.AddHookAtInterruptBegin(OnInterruptBegin);
+            this.cpu.AddHook(romMretAddress, OnMretStub);
+            // Xh3bextm h3.bextmi (custom-0, funct3 100), which pico-sdk's
+            // Hazard3 soft-float emits: rd = (rs1 >> shamt) & ((1 << n) - 1),
+            // with n - 1 in bits 28:26 and shamt in bits 24:20.
+            this.cpu.InstallCustomInstruction(
+                "000xxx0xxxxxxxxxx100xxxxx0001011", ExecuteBextmi, "h3.bextmi");
             this.cpu.RegisterCSR(0xBD0, () => { lock (sync) { return pmpcfgm0; } },
                 v => { lock (sync) { pmpcfgm0 = (uint)v & 0xFFFFU; } }, "pmpcfgm0");
             this.cpu.RegisterCSR(0xBF0, () => { lock (sync) { return msleep; } },
@@ -1619,7 +1674,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 meicontext = 0x00008000U;
                 pmpcfgm0 = 0;
                 msleep = 0;
-                pendingTrap = false;
+                pendingReturn = false;
                 cpu.OnGPIO(11, false);
             }
         }
@@ -1646,6 +1701,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // Hazard3's IRQ-array CSRs index a window with the written value, so
+        // tlib's read-modify-write CSR callbacks can't express them: the hart
+        // raises an illegal-instruction trap, which is emulated here. A hook
+        // added while the hart is already trapping only takes effect from the
+        // next translation block, so the trap is not caught at its vector:
+        // at interrupt begin (PC still the CSR instruction) the CSR access is
+        // emulated and MTVEC is pointed at the ROM's `mret` stub, whose hook
+        // (installed up front) steps MEPC past the instruction and restores
+        // MTVEC before the `mret` returns.
         private void OnInterruptBegin(ulong idx)
         {
             if (idx != 2)
@@ -1669,56 +1733,58 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return;
             }
 
-            ulong mtvecBase = cpu.MTVEC.RawValue & ~3UL;
-            lock (sync)
-            {
-                if (!hookedVectors.Contains(mtvecBase))
-                {
-                    hookedVectors.Add(mtvecBase);
-                    cpu.AddHook(mtvecBase, OnTrapEntry);
-                }
-                pendingTrap = true;
-                trapPc = pc;
-                trapInsn = insn;
-            }
-        }
-
-        private void OnTrapEntry(ICPU c, ulong addr)
-        {
-            ulong pc;
-            uint insn;
-            lock (sync)
-            {
-                if (!pendingTrap)
-                {
-                    return;
-                }
-                pendingTrap = false;
-                pc = trapPc;
-                insn = trapInsn;
-            }
-
-            uint funct3 = (insn >> 12) & 0x7U;
             int rd = (int)((insn >> 7) & 0x1FU);
             int rs1 = (int)((insn >> 15) & 0x1FU);
-            uint csr = (insn >> 20) & 0xFFFU;
             uint wval = (funct3 & 0x4U) != 0
                 ? (uint)rs1
-                : (rs1 == 0 ? 0U : (uint)cpu.GetRegisterUnsafe(rs1).RawValue);
+                : (rs1 == 0 ? 0U : (uint)cpu.GetRegister(rs1).RawValue);
 
             uint rval;
             lock (sync)
             {
                 rval = ExecuteHazard3Csr(csr, funct3 & 0x3U, rd != 0, wval, rs1 != 0);
                 EvaluateMeipLocked();
+                pendingReturn = true;
+                returnPc = pc + 4;
+                savedMtvec = cpu.MTVEC.RawValue;
             }
-
             if (rd != 0)
             {
-                cpu.SetRegisterUnsafe(rd, RegisterValue.Create(rval, 32));
+                cpu.SetRegister(rd, RegisterValue.Create(rval, 32));
             }
-            cpu.MEPC = RegisterValue.Create(pc + 4, 32);
-            cpu.PC = RegisterValue.Create(romMretAddress, 32);
+            cpu.MTVEC = RegisterValue.Create(romMretAddress, 32);
+        }
+
+        private void ExecuteBextmi(ulong insn)
+        {
+            int rd = (int)((insn >> 7) & 0x1FUL);
+            int rs1 = (int)((insn >> 15) & 0x1FUL);
+            int shamt = (int)((insn >> 20) & 0x1FUL);
+            int nbits = (int)((insn >> 26) & 0x7UL) + 1;
+            uint src = rs1 == 0 ? 0U : (uint)cpu.GetRegister(rs1).RawValue;
+            uint val = (src >> shamt) & ((1U << nbits) - 1U);
+            if (rd != 0)
+            {
+                cpu.SetRegister(rd, RegisterValue.Create(val, 32));
+            }
+        }
+
+        private void OnMretStub(ICPU c, ulong addr)
+        {
+            ulong ret;
+            ulong mtvec;
+            lock (sync)
+            {
+                if (!pendingReturn)
+                {
+                    return;
+                }
+                pendingReturn = false;
+                ret = returnPc;
+                mtvec = savedMtvec;
+            }
+            cpu.MTVEC = RegisterValue.Create(mtvec, 32);
+            cpu.MEPC = RegisterValue.Create(ret, 32);
         }
 
         private static bool IsHazard3Csr(uint csr)
@@ -1972,6 +2038,8 @@ namespace Antmicro.Renode.Peripherals.MTD
         private int spiByteIndex;
         private byte spiCmd;
 
+        // tlib's Cortex-M register index of the current-security PSP.
+        private const int ArmPspCurrRegister = 108;
         private readonly HashSet<ulong> hookedArmFaults = new HashSet<ulong>();
         private bool armPendingFault;
         private ulong armFaultPc;
@@ -2580,7 +2648,12 @@ namespace Antmicro.Renode.Peripherals.MTD
             machine.SystemBus.WriteDoubleWord(0xE000ED28U, cfsr & 0x00090000U);
             machine.SystemBus.WriteDoubleWord(0xE000ED2CU, 0x40000000U);
 
-            ulong sp = arm.SP.RawValue;
+            // The exception frame sits on the stack the faulting code used:
+            // EXC_RETURN bit 2 selects the process stack (FreeRTOS tasks run
+            // on PSP), otherwise the main stack (bare-metal code, handlers).
+            ulong sp = ((arm.LR.RawValue & 0x4UL) != 0)
+                ? arm.GetRegister(ArmPspCurrRegister).RawValue
+                : arm.SP.RawValue;
             if ((hw0 & 0xFFF0U) == 0xEE10U && (hw1 & 0x0FF0U) == 0x0430U)
             {
                 int rt = (int)((hw1 >> 12) & 0xFU);

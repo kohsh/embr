@@ -33,6 +33,11 @@ machine LoadPlatformDescription @renode/boards/esp32s3_feather.repl
 
 # Run the two cores in turn on one thread (see embr_esp32p4.resc).
 machine SetSerialExecution true
+# A 10 us quantum (Renode's default is 100 us): ESP-IDF's flash operations
+# park the other core over IPC and spin until it answers, so the waiting core
+# burns its whole quantum each turn. 10 us makes an update over USB about 4x
+# faster (the deck's 175 KB install: 202 s -> 45 s host time).
+emulation SetGlobalQuantum "0.00001"
 
 sysbus LoadBinary $rom 0x40000000
 sysbus LoadBinary $drom 0x3FF00000

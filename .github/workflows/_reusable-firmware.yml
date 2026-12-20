@@ -89,14 +89,18 @@ jobs:
           $PY - <<'PYEOF'
           import os, subprocess, sys
           idf, tools = os.environ["IDF_PATH"], os.environ["IDF_TOOLS_PATH"]
-          out = subprocess.run([sys.executable, os.path.join(idf, "tools", "idf_tools.py"), "export", "--format", "key-value"],
-                               capture_output=True, text=True, check=True).stdout
+          run = subprocess.run([sys.executable, os.path.join(idf, "tools", "idf_tools.py"), "export", "--format", "key-value"],
+                               capture_output=True, text=True)
+          if run.returncode != 0:
+              sys.exit(f"idf_tools.py export failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
+          norm = lambda p: os.path.normcase(os.path.normpath(p))
+          roots = (norm(idf), norm(tools))
           with open(os.environ["GITHUB_ENV"], "a") as env, open(os.environ["GITHUB_PATH"], "a") as path:
-              for line in out.splitlines():
+              for line in run.stdout.splitlines():
                   key, _, value = line.partition("=")
                   if key == "PATH":
                       for entry in value.split(os.pathsep):
-                          if entry.startswith((idf, tools)):
+                          if norm(entry).startswith(roots):
                               path.write(entry + "\n")
                   elif key and key != "IDF_DEACTIVATE_FILE_PATH":
                       env.write(f"{key}={value}\n")

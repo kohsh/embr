@@ -97,16 +97,7 @@ foreach(kind IN LISTS _embr_test_app_kinds)
   target_compile_features(${target} PRIVATE c_std_11)
   embr_enable_strict_c_warnings_on_sources(main.c)
   if(EMBR_HAL_BACKEND STREQUAL "rp2350")
-    set(_embr_app_bin "${CMAKE_CURRENT_BINARY_DIR}/${target}.bin")
-    add_custom_command(
-      OUTPUT "${_embr_app_bin}"
-      COMMAND "${CMAKE_OBJCOPY}" -O binary
-              "$<TARGET_FILE:${target}>" "${_embr_app_bin}"
-      DEPENDS ${target}
-      COMMENT "Generating ${target}.bin"
-      VERBATIM
-    )
-    add_custom_target(${target}_bin ALL DEPENDS "${_embr_app_bin}")
+    # .bin / .hex / .uf2 beside the .elf (pico-sdk 2.2.0 writes the .bin).
     pico_add_extra_outputs(${target})
   else()
     stm32_print_size_of_target(${target})

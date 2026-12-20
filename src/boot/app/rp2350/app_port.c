@@ -30,6 +30,15 @@ extern char __flash_binary_start[];
 
 #define RP2350_FLASH_SIZE_BYTES (4UL * 1024UL * 1024UL)
 
+/* Where the bootloader leaves the watchdog timeout it armed, and its
+ * complement (src/boot/port/rp2350/platform.c). */
+#define RP2350_WDG_TIMEOUT_SCRATCH       1U
+#define RP2350_WDG_TIMEOUT_CHECK_SCRATCH 2U
+
+/* ==== Private Variables =================================================== */
+
+static bool s_bWatchdogArmed = false;
+
 /* ==== Private Function Implementations ==================================== */
 
 static bool __no_inline_not_in_flash_func(portProgramSram)(
@@ -87,6 +96,22 @@ portWatchdogKick
 )
 {
     (void)pCtx;
+    /* watchdog_update() reloads the value watchdog_enable() computed in this
+     * image, which is none until the app arms it: re-arm once with the
+     * bootloader's timeout, so each feed reloads the full period. */
+    if (!s_bWatchdogArmed)
+    {
+        s_bWatchdogArmed = true;
+        const uint32_t timeoutMs =
+            watchdog_hw->scratch[RP2350_WDG_TIMEOUT_SCRATCH];
+        const uint32_t check =
+            watchdog_hw->scratch[RP2350_WDG_TIMEOUT_CHECK_SCRATCH];
+        if ((timeoutMs != 0U) && (check == ~timeoutMs))
+        {
+            watchdog_enable(timeoutMs, true);
+            return;
+        }
+    }
     watchdog_update();
 }
 

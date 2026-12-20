@@ -33,6 +33,10 @@
 
 #define RP2350_RESET_SCRATCH_TAG_MASK 0xFFFF0000UL
 #define RP2350_RESET_SCRATCH_TAG_VAL  0xE3B70000UL
+/* The watchdog timeout for the app's feeds, and its complement (scratch[0]
+ * is the reset tag; pico-sdk owns scratch[4..7]). */
+#define RP2350_WDG_TIMEOUT_SCRATCH       1U
+#define RP2350_WDG_TIMEOUT_CHECK_SCRATCH 2U
 
 /* ==== Private Variables =================================================== */
 
@@ -47,6 +51,11 @@ embrLiteChipWatchdogStart
     uint32_t timeoutMs
 )
 {
+    /* pico-sdk's watchdog_update() reloads a value only watchdog_enable()
+     * sets, in the image that called it: hand the timeout to the app
+     * (src/boot/app/rp2350/app_port.c reads it back to arm its own feeds). */
+    watchdog_hw->scratch[RP2350_WDG_TIMEOUT_SCRATCH]       = timeoutMs;
+    watchdog_hw->scratch[RP2350_WDG_TIMEOUT_CHECK_SCRATCH] = ~timeoutMs;
     watchdog_enable(timeoutMs, true);
 }
 

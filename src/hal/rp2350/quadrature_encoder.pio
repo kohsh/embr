@@ -1,0 +1,65 @@
+;
+; Copyright (c) 2026 Embr contributors
+; 4-edge quadrature encoder decoder on two adjacent GPIO pins (A = pin 0, B = pin 1).
+; Tracks 32-bit signed position in X and pushes updated counts to the RX FIFO
+; whenever a valid quadrature transition occurs.
+;
+
+.program quadrature_encoder
+.origin 0
+
+    ; Jump table indexed by (old_AB << 2) | new_AB (0..15)
+    jmp delta0      ; 00 -> 00
+    jmp plus1       ; 00 -> 01
+    jmp minus1      ; 00 -> 10
+    jmp delta0      ; 00 -> 11
+    jmp minus1      ; 01 -> 00
+    jmp delta0      ; 01 -> 01
+    jmp delta0      ; 01 -> 10
+    jmp plus1       ; 01 -> 11
+    jmp plus1       ; 10 -> 00
+    jmp delta0      ; 10 -> 01
+    jmp delta0      ; 10 -> 10
+    jmp minus1      ; 10 -> 11
+    jmp delta0      ; 11 -> 00
+    jmp minus1      ; 11 -> 01
+    jmp plus1       ; 11 -> 10
+    jmp delta0      ; 11 -> 11
+
+.wrap_target
+public delta0:
+    mov isr, null
+    in osr, 2
+    in pins, 2
+    mov osr, isr
+    mov pc, isr
+
+plus1:
+    mov x, ~x
+    jmp x-- plus1_done
+plus1_done:
+    mov x, ~x
+    jmp push_sample
+
+minus1:
+    jmp x-- push_sample
+push_sample:
+    mov isr, x
+    push noblock
+.wrap
+
+% c-sdk {
+#include "hardware/gpio.h"
+
+static inline void
+quadrature_encoder_program_init(PIO pio, uint sm, uint offset, uint pin_a, float clkdiv)
+{
+    pio_sm_set_consecutive_pindirs(pio, sm, pin_a, 2, false);
+    pio_sm_config c = quadrature_encoder_program_get_default_config(offset);
+    sm_config_set_in_pins(&c, pin_a);
+    sm_config_set_in_shift(&c, false, false, 32);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_NONE);
+    sm_config_set_clkdiv(&c, clkdiv);
+    pio_sm_init(pio, sm, offset + quadrature_encoder_offset_delta0, &c);
+}
+%}

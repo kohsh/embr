@@ -1,0 +1,42 @@
+// Raspberry Pi Pico 2 (RP2350 Hazard3 RISC-V RV32IMAC @ 150 MHz) digital twin for Renode.
+
+using "renode/boards/rp2350_pico2_common.repl"
+
+cpu: CPU.RiscV32 @ sysbus
+    cpuType: "rv32imac_zicsr_zifencei_zba_zbb_zbs_zbkb_zca_zcb_zcmp"
+    privilegedArchitecture: PrivilegedArchitecture.Priv1_10
+    timeProvider: empty
+
+hazard3_irq: Miscellaneous.EmbrRp2350Hazard3Irq @ sysbus 0x400E4000
+    cpu: cpu
+
+flash_ctl: MTD.EmbrRp2350Flash @ sysbus 0x400D0000
+    flash: flash
+    rom: rom
+    cpu: cpu
+    sio: gpio
+
+gpio:
+    MtimeIrq -> hazard3_irq@29
+    SoftIrq -> cpu@3
+
+timer0:
+    [0-3] -> hazard3_irq@[0-3]
+
+timer1:
+    [0-3] -> hazard3_irq@[4-7]
+
+dma:
+    0 -> hazard3_irq@10
+
+spi0:
+    IRQ -> hazard3_irq@31
+
+spi1:
+    IRQ -> hazard3_irq@32
+
+uart0:
+    IRQ -> hazard3_irq@33
+
+uart1:
+    IRQ -> hazard3_irq@34

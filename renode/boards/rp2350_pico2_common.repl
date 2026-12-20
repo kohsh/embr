@@ -1,0 +1,99 @@
+// Shared Raspberry Pi Pico 2 (RP2350) SoC platform description for Renode
+// (ARM Cortex-M33 & Hazard3 RISC-V): 4 MB QSPI flash, 520 KB SRAM, BootROM,
+// QMI, clocks, resets, SIO GPIO, PIO0/PIO1, SPI0/1, UART0/1, PWM, DMA,
+// TIMER0/1, watchdog, powman, and GP22 active-low KEY button.
+
+rom: Memory.MappedMemory @ sysbus 0x00000000
+    size: 0x00008000
+
+flash: Memory.MappedMemory @ { sysbus 0x10000000; sysbus 0x14000000 }
+    size: 0x00400000
+
+xip_cache: Memory.ArrayMemory @ sysbus 0x1BFFC000
+    size: 0x00004000
+
+sram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x00082000
+
+sysinfo: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40000000
+    kind: "sysinfo"
+
+syscfg: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40008000
+
+clocks: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40010000
+    kind: "clocks"
+
+psm: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40018000
+
+resets: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40020000
+    kind: "resets"
+
+io_bank0: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40028000
+
+io_qspi: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40030000
+
+pads_bank0: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40038000
+
+pads_qspi: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40040000
+
+xosc: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40048000
+    kind: "xosc"
+
+pll_sys: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40050000
+    kind: "pll"
+
+pll_usb: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40058000
+    kind: "pll"
+
+accessctrl: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40060000
+
+uart0: Miscellaneous.EmbrRp2350Uart @ sysbus 0x40070000
+
+uart1: Miscellaneous.EmbrRp2350Uart @ sysbus 0x40078000
+
+spi0: Miscellaneous.EmbrRp2350Spi @ sysbus 0x40080000
+
+spi1: Miscellaneous.EmbrRp2350Spi @ sysbus 0x40088000
+
+pwm: Miscellaneous.EmbrRp2350Pwm @ sysbus 0x400A8000
+
+timer0: Miscellaneous.EmbrRp2350Timer @ sysbus 0x400B0000
+
+timer1: Miscellaneous.EmbrRp2350Timer @ sysbus 0x400B8000
+
+xip_ctrl: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x400C8000
+
+bootram: Miscellaneous.EmbrRp2350Bootram @ sysbus 0x400E0000
+
+rosc: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x400E8000
+
+powman: Miscellaneous.EmbrRp2350Powman @ sysbus 0x40100000
+
+ticks: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40108000
+
+otp_data: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40130000
+
+dma: Miscellaneous.EmbrRp2350Dma @ sysbus 0x50000000
+
+pio0: Miscellaneous.EmbrRp2350PioEncoder @ sysbus 0x50200000
+
+pio1: Miscellaneous.EmbrRp2350PioEncoder @ sysbus 0x50300000
+
+gpio: Miscellaneous.EmbrRp2350Sio @ sysbus 0xD0000000
+
+watchdog: Miscellaneous.EmbrRp2350Watchdog @ sysbus 0x400D8000
+    powman: powman
+
+key: Miscellaneous.Button @ none
+    invert: true
+    -> gpio@22
+
+sysbus:
+    init:
+        Tag <0x40068000, 0x40068FFF> "BUSCTRL"
+        Tag <0x40090000, 0x40090FFF> "I2C0"
+        Tag <0x40098000, 0x40098FFF> "I2C1"
+        Tag <0x400A0000, 0x400A0FFF> "ADC"
+        Tag <0x400F0000, 0x400F0FFF> "TRNG"
+        Tag <0x400F8000, 0x400F8FFF> "SHA256"
+        Tag <0x40120000, 0x40120FFF> "OTP"

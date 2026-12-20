@@ -1,0 +1,91 @@
+/**
+ * @file rp2350_riscv_tick.c
+ * @ingroup embr_os
+ * @brief The FreeRTOS tick on RP2350 Hazard3 (`RP2350_RISC-V` port),
+ *        replacing the port's weak `vPortSetupTimerInterrupt()`.
+ *
+ * The community `RP2350_RISC-V` port's assembly tick handler
+ * (`freertos_risc_v_mtimer_interrupt_handler`) loses the result of
+ * `xTaskIncrementTick()` when built for one core: it reloads `a0` from the
+ * value `callTaskEnterCriticalFromISR()` returned (always 0 on one core)
+ * before testing it, so the tick never switches context. Tasks a tick wakes
+ * stay ready while the idle task keeps running, and nothing that waits with a
+ * timeout or delays ever resumes. This file sets the same SIO machine timer
+ * up as the port does, but with an interrupt handler that switches context
+ * when the tick asks for it. The handler runs inside the port's external
+ * interrupt dispatcher (`freertos_risc_v_interrupt_handler`), which saves the
+ * interrupted task's context and restores `pxCurrentTCB`'s on exit, exactly
+ * as for the port's own handler.
+ *
+ * Built only for `EMBR_FREERTOS_PORT=RP2350_RISC-V`; the linker is told to
+ * keep this object (`embrOsFreertosRp2350RiscvTickAnchor`) so its strong
+ * definition replaces the port's weak one. Module-scoped state is the tick's
+ * next compare value and its increment, owned by the one tick interrupt.
+ */
+
+/* ==== System Includes ===================================================== */
+#include <FreeRTOS.h>
+#include <task.h>
+
+#include <hardware/clocks.h>
+#include <hardware/irq.h>
+#include <hardware/riscv_platform_timer.h>
+
+/* ==== Standard Library Includes =========================================== */
+#include <stdint.h>
+
+/* ==== Public Function Declarations ======================================== */
+
+/** @brief Kept by the linker so the strong tick setup below is linked. */
+extern const uint8_t embrOsFreertosRp2350RiscvTickAnchor;
+
+/** @brief FreeRTOS hook: start the tick interrupt (replaces the weak one). */
+void vPortSetupTimerInterrupt(void);
+
+/* ==== Private Variables =================================================== */
+
+const uint8_t embrOsFreertosRp2350RiscvTickAnchor = 0U;
+
+static uint64_t s_nextCompare;
+static uint64_t s_ticksPerTick;
+
+/* ==== Forward Declarations ================================================ */
+
+static void s_tickIrq(void);
+
+/* ==== Public Function Implementations ===================================== */
+
+void
+vPortSetupTimerInterrupt
+(
+    void
+)
+{
+    /* As the port: MTIME at clk_sys, one compare per tick period. */
+    riscv_timer_set_fullspeed(true);
+    s_ticksPerTick =
+        (uint64_t)clock_get_hz(clk_sys) / (uint64_t)configTICK_RATE_HZ;
+    s_nextCompare = riscv_timer_get_mtime() + s_ticksPerTick;
+    riscv_timer_set_mtimecmp(s_nextCompare);
+
+    irq_set_exclusive_handler(SIO_IRQ_MTIMECMP, s_tickIrq);
+    irq_set_enabled(SIO_IRQ_MTIMECMP, true);
+}
+
+/* ==== Static Function Implementations ===================================== */
+
+static void
+s_tickIrq
+(
+    void
+)
+{
+    /* Writing the next compare value deasserts the timer interrupt. */
+    s_nextCompare += s_ticksPerTick;
+    riscv_timer_set_mtimecmp(s_nextCompare);
+
+    if (xTaskIncrementTick() != pdFALSE)
+    {
+        vTaskSwitchContext();
+    }
+}

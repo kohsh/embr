@@ -24,7 +24,7 @@ import tempfile
 from pathlib import Path
 
 #: Supported target MCUs.
-MCUS = ("stm32f4", "stm32g4")
+MCUS = ("stm32f4", "stm32g4", "rp2350")
 
 #: OpenOCD interface script and SWD transport for each probe. OpenOCD drives
 #: an ST-Link through its high-level adapter, whose SWD is `hla_swd`.
@@ -247,14 +247,42 @@ def target_cfg_for_mcu(mcu: str, default_cfg: str = "target/stm32f4x.cfg") -> st
     """Return the OpenOCD target config path for @p mcu."""
     if mcu == "stm32g4":
         return "target/stm32g4x.cfg"
+    if mcu == "rp2350":
+        return "target/rp2350.cfg"
     return default_cfg
+
+
+def openocd_rp2350_script(
+    image: Path,
+    speed_khz: int,
+    *,
+    device_label: str = "device",
+) -> str:
+    """OpenOCD Tcl script for flashing an RP2350 full image over SWD."""
+    path = image.resolve().as_posix()
+    lines = [
+        f"adapter speed {speed_khz}",
+        "init",
+        "reset halt",
+        'echo "Programming RP2350 QSPI flash"',
+        f"program {{{path}}} verify",
+        f'echo "Installed. Starting the {device_label}."',
+        "reset run",
+        "shutdown",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def picotool_command(picotool: str, image: Path) -> list[str]:
+    """Return the `picotool` command line for loading @p image over BOOTSEL USB."""
+    return [picotool, "load", "-u", "-v", "-x", str(image)]
 
 
 def main(
     argv: list[str] | None = None,
     *,
     description: str | None = None,
-    image_help: str = "the full flash image (.hex)",
+    image_help: str = "the full flash image (.hex, or .uf2/.elf on RP2350)",
     device_label: str = "device",
     proc_prefix: str = "embr",
     temp_prefix: str = "embr-install-",
@@ -266,28 +294,56 @@ def main(
     parser.add_argument("--mcu", choices=MCUS, default=default_mcu, help="Target MCU family")
     parser.add_argument("--probe", choices=sorted(PROBES), default="cmsis-dap")
     parser.add_argument("--openocd", default=None, help="OpenOCD (default: the one on PATH)")
+    parser.add_argument("--picotool", default=None, help="picotool for RP2350 .uf2/.elf (default: PATH)")
     parser.add_argument("--speed", type=int, default=1000, help="SWD clock in kHz")
     parser.add_argument("--dry-run", action="store_true", help="print what would run, and stop")
     args = parser.parse_args(argv)
 
     image = Path(args.image)
-    if not image.is_file() or image.suffix.lower() != ".hex":
-        print(f"install_bootloader: not a .hex file: {image}", file=sys.stderr)
-        return 2
-    if args.mcu == "stm32g4":
-        script_text = openocd_g4_script(
-            image,
-            args.speed,
-            proc_prefix=proc_prefix,
-            device_label=device_label,
-        )
+    suffix = image.suffix.lower()
+    if args.mcu == "rp2350":
+        if not image.is_file() or suffix not in (".uf2", ".elf", ".hex"):
+            print(f"install_bootloader: not a .uf2/.elf/.hex file: {image}", file=sys.stderr)
+            return 2
+        if suffix in (".uf2", ".elf"):
+            pt = args.picotool or shutil.which("picotool") or "picotool"
+            cmd = picotool_command(pt, image)
+            if args.dry_run:
+                print(" ".join(cmd))
+                return 0
+            if not (args.picotool or shutil.which("picotool")):
+                print(
+                    "install_bootloader: picotool not found (macOS: brew install picotool; "
+                    "or --picotool PATH)",
+                    file=sys.stderr,
+                )
+                return 2
+            print(f"Installing {image.name} with picotool (BOOTSEL). Don't unplug the {device_label}.")
+            result = subprocess.run(cmd)
+            if result.returncode != 0:
+                print("install_bootloader: picotool failed.", file=sys.stderr)
+                return 1
+            print(f"Done: the {device_label} runs the bootloader, which starts the app.")
+            return 0
+        script_text = openocd_rp2350_script(image, args.speed, device_label=device_label)
     else:
-        script_text = openocd_script(
-            image,
-            args.speed,
-            proc_prefix=proc_prefix,
-            device_label=device_label,
-        )
+        if not image.is_file() or suffix != ".hex":
+            print(f"install_bootloader: not a .hex file: {image}", file=sys.stderr)
+            return 2
+        if args.mcu == "stm32g4":
+            script_text = openocd_g4_script(
+                image,
+                args.speed,
+                proc_prefix=proc_prefix,
+                device_label=device_label,
+            )
+        else:
+            script_text = openocd_script(
+                image,
+                args.speed,
+                proc_prefix=proc_prefix,
+                device_label=device_label,
+            )
     resolved_cfg = target_cfg_for_mcu(args.mcu, target_cfg)
     openocd = args.openocd or shutil.which("openocd") or "openocd"
     with tempfile.TemporaryDirectory(prefix=temp_prefix) as work:

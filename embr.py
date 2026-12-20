@@ -69,7 +69,16 @@ CONFIG = WorkbenchConfig(
     title="Embr",
     prog="python3 embr.py",
     host_presets=("host-debug", "host-release"),
-    firmware_presets=("firmware-debug", "firmware-release", "firmware-g474-debug", "firmware-g474-release"),
+    firmware_presets=(
+        "firmware-debug",
+        "firmware-release",
+        "firmware-g474-debug",
+        "firmware-g474-release",
+        "firmware-pico2-arm-debug",
+        "firmware-pico2-arm-release",
+        "firmware-pico2-riscv-debug",
+        "firmware-pico2-riscv-release",
+    ),
     default_host_preset="host-debug",
     default_firmware_preset="firmware-debug",
     boards=(
@@ -89,6 +98,22 @@ CONFIG = WorkbenchConfig(
             bootloader_board="stm32g474ce_weact",
             required_prereqs=("arm_gcc",),
         ),
+        BoardPresetSpec(
+            name="rp2350_pico2_arm",
+            label="Pico 2 RP2350 (ARM)",
+            firmware_debug_preset="firmware-pico2-arm-debug",
+            firmware_release_preset="firmware-pico2-arm-release",
+            bootloader_board="rp2350_pico2_arm",
+            required_prereqs=("arm_gcc", "picotool"),
+        ),
+        BoardPresetSpec(
+            name="rp2350_pico2_riscv",
+            label="Pico 2 RP2350 (RISC-V)",
+            firmware_debug_preset="firmware-pico2-riscv-debug",
+            firmware_release_preset="firmware-pico2-riscv-release",
+            bootloader_board="rp2350_pico2_riscv",
+            required_prereqs=("riscv_gcc", "picotool"),
+        ),
     ),
     default_board="stm32f411ce_blackpill",
     format_roots=("src", "reference"),
@@ -97,7 +122,7 @@ CONFIG = WorkbenchConfig(
 )
 
 PREREQS = PrereqRegistry().add_standard(
-    ("git", "cmake", "cxx", "arm_gcc", "renode", "docs", "llvm"),
+    ("git", "cmake", "cxx", "arm_gcc", "riscv_gcc", "picotool", "renode", "docs", "llvm"),
     renode_category="optional",
 )
 
@@ -105,13 +130,21 @@ PREREQS = PrereqRegistry().add_standard(
 def recipe_renode_boot(board: str | None = None) -> int:
     """Build reference firmware + host tool, then run Embr Boot's Renode e2e suite."""
     board_name = board or CONFIG.default_board
-    spec = CONFIG.find_board(board_name) if board_name else None
-    fw_preset = (spec.firmware_release_preset if spec else None) or "firmware-release"
-    for preset in (fw_preset, CONFIG.default_host_preset):
+    if board_name == "all":
+        presets = [
+            *(s.firmware_release_preset for s in CONFIG.boards if s.firmware_release_preset),
+            CONFIG.default_host_preset,
+        ]
+        boot_board = "all"
+    else:
+        spec = CONFIG.find_board(board_name) if board_name else None
+        fw_preset = (spec.firmware_release_preset if spec else None) or "firmware-release"
+        presets = [fw_preset, CONFIG.default_host_preset]
+        boot_board = spec.bootloader_board if (spec and spec.bootloader_board) else board_name
+    for preset in presets:
         rc = build_preset(CONFIG, preset)
         if rc != 0:
             return rc
-    boot_board = spec.bootloader_board if (spec and spec.bootloader_board) else board_name
     print(c_cyan("\nRunning Embr Boot's end-to-end suite in Renode..."), flush=True)
     cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/renode/boot_e2e.py")]
     if boot_board:
@@ -215,6 +248,46 @@ def _preset_specs(_hp: str, _fp: str, statuses: list[PrereqStatus]) -> list[Pres
             ),
             lambda: has_cmake,
         ),
+        PresetSpec(
+            "firmware-pico2-arm-debug",
+            "RP2350 Pico 2 (ARM) Reference Firmware Debug ELF",
+            lambda: bool(
+                find_built_binary(
+                    "firmware-pico2-arm-debug", "reference/boot/bootloader", "embr_reference_bootloader.elf"
+                )
+            ),
+            lambda: has_cmake,
+        ),
+        PresetSpec(
+            "firmware-pico2-arm-release",
+            "RP2350 Pico 2 (ARM) Reference Firmware Release ELF",
+            lambda: bool(
+                find_built_binary(
+                    "firmware-pico2-arm-release", "reference/boot/bootloader", "embr_reference_bootloader.elf"
+                )
+            ),
+            lambda: has_cmake,
+        ),
+        PresetSpec(
+            "firmware-pico2-riscv-debug",
+            "RP2350 Pico 2 (RISC-V) Reference Firmware Debug ELF",
+            lambda: bool(
+                find_built_binary(
+                    "firmware-pico2-riscv-debug", "reference/boot/bootloader", "embr_reference_bootloader.elf"
+                )
+            ),
+            lambda: has_cmake,
+        ),
+        PresetSpec(
+            "firmware-pico2-riscv-release",
+            "RP2350 Pico 2 (RISC-V) Reference Firmware Release ELF",
+            lambda: bool(
+                find_built_binary(
+                    "firmware-pico2-riscv-release", "reference/boot/bootloader", "embr_reference_bootloader.elf"
+                )
+            ),
+            lambda: has_cmake,
+        ),
     ]
 
 
@@ -225,6 +298,8 @@ def _render_status(hp: str, fp: str, statuses: list[PrereqStatus]) -> list[str]:
             status_pill("CMake", pmap.get("cmake", False)),
             status_pill("C++20", pmap.get("cxx", False)),
             status_pill("ArmGCC", pmap.get("arm_gcc", False), opt=True),
+            status_pill("RiscvGCC", pmap.get("riscv_gcc", False), opt=True),
+            status_pill("picotool", pmap.get("picotool", False), opt=True),
             status_pill("Renode", pmap.get("renode", False), opt=True),
             status_pill("LLVM", pmap.get("llvm", False), opt=True),
             status_pill("Doxygen", pmap.get("docs", False), opt=True),

@@ -36,6 +36,14 @@
 #include <embr/reference/weact_g474/bsp.h>
 #include <stm32g4xx.h>
 #define embrRefBoardBspFn() embrRefG4Bsp()
+#elif defined(EMBR_REF_BOARD_RP2350_PICO2_ARM) ||                              \
+    defined(EMBR_REF_BOARD_RP2350_PICO2_RISCV)
+#include <embr/board/rp2350_pico2/board.h>
+#include <embr/boot/port/rp2350/hal.h>
+#include <embr/boot/port/rp2350/platform.h>
+#include <embr/reference/pico2/board.h>
+#include <embr/reference/pico2/bsp.h>
+#define embrRefBoardBspFn() embrRefPico2Bsp()
 #else
 #include <embr/boot/port/stm32f4/hal.h>
 #include <embr/lite/stm32f4/chip.h>
@@ -97,30 +105,33 @@ __attribute__((
     used
 )) static embrBootMailbox_t s_mailbox;
 
-/** @brief The startup file's vector table, linked at 0x08010200. */
+#if !defined(EMBR_REF_BOARD_RP2350_PICO2_ARM) &&                               \
+    !defined(EMBR_REF_BOARD_RP2350_PICO2_RISCV)
+/** @brief The startup file's vector table, linked at slot + 0x200. */
 extern const uint32_t g_pfnVectors[];
+#endif
 
 /* ==== Private Function Implementations ==================================== */
 
-#ifdef TEST_APP_CONFIRM_MS
+#if defined(TEST_APP_CONFIRM_MS) || TEST_APP_USB
 static uint32_t
-appSlotWord
+appReadWord
 (
-    uint32_t offset
+    uint32_t address
 )
 {
     /* NOLINTNEXTLINE(performance-no-int-to-ptr) */
-    return *(const volatile uint32_t *)(EMBR_REF_SLOT_ADDRESS + offset);
+    return *(const volatile uint32_t *)address;
 }
 
 static uint32_t
-appConfirmedOffset
+appConfirmedAddress
 (
     void
 )
 {
     const embrBootLayout_t *pLayout = embrRefBoardBspFn()->pLayout;
-    return EMBR_BOOT_SLOT_OFF_STATE +
+    return pLayout->stateAddress +
            embrBootSlotStateOffset(
                EMBR_BOOT_STATE_IDX_CONFIRMED, pLayout->stateWordStride
            );
@@ -132,7 +143,7 @@ appConfirmed
     void
 )
 {
-    return appSlotWord(appConfirmedOffset()) == EMBR_BOOT_SLOT_SET_CONFIRMED;
+    return appReadWord(appConfirmedAddress()) == EMBR_BOOT_SLOT_SET_CONFIRMED;
 }
 #endif
 
@@ -178,11 +189,11 @@ appConfirm
         const uint16_t          granule = (pLayout->programGranuleBytes != 0U)
                                               ? pLayout->programGranuleBytes
                                               : 4U;
-        uint8_t                 buf[8];
-        (void)memset(buf, 0xFF, sizeof(buf));
+        uint8_t                 buf[256];
+        (void)memset(buf, 0xFF, granule);
         embrBootImageWriteU32(buf, EMBR_BOOT_SLOT_SET_CONFIRMED);
         (void)embrBootPortFlashProgram(
-            pLayout, EMBR_REF_SLOT_ADDRESS + appConfirmedOffset(), buf, granule
+            pLayout, appConfirmedAddress(), buf, granule
         );
     }
     appMailboxUpdate(appMailboxOnConfirm);
@@ -263,7 +274,10 @@ appReport
 {
     char   line[80];
     size_t pos = appPutText(line, 0U, "kind=" TEST_APP_NAME " version=");
-    pos        = appPutHex(line, pos, appSlotWord(EMBR_BOOT_IMAGE_OFF_VERSION));
+    pos        = appPutHex(
+        line, pos,
+        appReadWord(EMBR_REF_SLOT_ADDRESS + EMBR_BOOT_IMAGE_OFF_VERSION)
+    );
     pos =
         appPutText(line, pos, appConfirmed() ? " confirmed=1" : " confirmed=0");
     pos = appPutText(line, pos, " crashes=");
@@ -296,6 +310,31 @@ appWaitMs
 
 /* ==== Fault Handler ======================================================= */
 
+#if defined(EMBR_REF_BOARD_RP2350_PICO2_ARM) ||                                \
+    defined(EMBR_REF_BOARD_RP2350_PICO2_RISCV)
+static uint32_t s_faultValue = 0U;
+
+static void
+appMailboxRecordFault
+(
+    embrBootMailbox_t *pMailbox
+)
+{
+    pMailbox->faultRecorded = 1U;
+    pMailbox->lastFault     = s_faultValue;
+}
+
+static void
+appOnFault
+(
+    uint32_t faultStatus
+)
+{
+    s_faultValue = (faultStatus != 0U) ? faultStatus : 1U;
+    appMailboxUpdate(appMailboxRecordFault);
+    embrLiteChipReset();
+}
+#else
 void HardFault_Handler(void);
 
 static void
@@ -318,6 +357,7 @@ HardFault_Handler
     appMailboxUpdate(appMailboxRecordFault);
     embrLiteChipReset();
 }
+#endif
 
 /* ==== Entry Point ========================================================= */
 
@@ -329,8 +369,13 @@ main
     void
 )
 {
+#if defined(EMBR_REF_BOARD_RP2350_PICO2_ARM) ||                                \
+    defined(EMBR_REF_BOARD_RP2350_PICO2_RISCV)
+    embrBoardPico2SetFaultHook(appOnFault);
+#else
     SCB->VTOR = (uint32_t)g_pfnVectors;
     __DSB();
+#endif
     embrLiteChipWatchdogKick();
 
 #if TEST_APP_USB
@@ -379,8 +424,12 @@ main
 #endif
 #ifdef TEST_APP_CRASH_MS
     appWaitMs(TEST_APP_CRASH_MS);
+#if defined(__riscv)
+    __asm volatile("unimp");
+#else
     /* An undefined instruction: a UsageFault, escalated to HardFault. */
     __asm volatile("udf #0");
+#endif
 #endif
     /* HANG never feeds the watchdog again. */
     for (;;)

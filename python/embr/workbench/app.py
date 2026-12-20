@@ -141,10 +141,13 @@ class WorkbenchApp:
             )
         if self.config.boards:
             default_board = self.config.default_board or self.config.boards[0].name
+            board_choices = [b.name for b in self.config.boards]
+            if "all" not in board_choices:
+                board_choices.append("all")
             parser.add_argument(
                 "--board",
                 default=default_board,
-                choices=[b.name for b in self.config.boards],
+                choices=board_choices,
                 help=f"Active target board (default: {default_board})",
             )
         parser.add_argument(
@@ -544,8 +547,11 @@ class WorkbenchApp:
         args = self.build_parser().parse_args(argv)
         Style.init(no_color=args.no_color, plain=args.plain)
 
-        host_preset = getattr(args, "preset", None) or getattr(args, "host_preset", self.config.default_host_preset)
+        host_dest = "preset" if self.preset_arg_name == "--preset" else "host_preset"
+        host_preset = getattr(args, host_dest, self.config.default_host_preset)
         board_name = getattr(args, "board", "")
+        if board_name == "all" and not args.run:
+            board_name = ""
         if board_name:
             self.active_board = board_name
         else:

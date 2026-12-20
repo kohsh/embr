@@ -163,5 +163,15 @@ function(embr_boot_app_package target)
 
   if(DEFINED arg_UF2_OUTPUT AND EMBR_HAL_BACKEND STREQUAL "rp2350" AND COMMAND pico_add_extra_outputs)
     pico_add_extra_outputs(${target})
+    get_filename_component(_embr_uf2_dir "${arg_UF2_OUTPUT}" DIRECTORY)
+    add_custom_command(
+      TARGET ${target} POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${_embr_uf2_dir}"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+              "$<TARGET_FILE_DIR:${target}>/$<TARGET_FILE_BASE_NAME:${target}>.uf2"
+              "${arg_UF2_OUTPUT}"
+      COMMENT "Copying ${target}.uf2 to ${arg_UF2_OUTPUT}"
+      VERBATIM
+    )
   endif()
 endfunction()

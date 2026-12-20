@@ -8,17 +8,25 @@
 
 #if defined(__ICCARM__) || defined(__CC_ARM) || defined(__GNUC__)
 #include <stdint.h>
+#if !defined(PICO_RP2350)
 extern uint32_t SystemCoreClock;
+#endif
 #endif
 
 /* ==== Core Scheduler Settings ============================================ */
 #define configUSE_PREEMPTION                    1
+#if defined(PICO_RP2350)
+#define configUSE_PORT_OPTIMISED_TASK_SELECTION 0
+#define configCPU_CLOCK_HZ                      ( 150000000UL )
+#define configMINIMAL_STACK_SIZE                ( ( uint16_t ) 256 )
+#else
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION 1
-#define configUSE_TICKLESS_IDLE                 0
 #define configCPU_CLOCK_HZ                      ( SystemCoreClock )
+#define configMINIMAL_STACK_SIZE                ( ( uint16_t ) 128 )
+#endif
+#define configUSE_TICKLESS_IDLE                 0
 #define configTICK_RATE_HZ                      ( ( TickType_t ) 1000 )
 #define configMAX_PRIORITIES                    ( 7 )
-#define configMINIMAL_STACK_SIZE                ( ( uint16_t ) 128 )
 #define configMAX_TASK_NAME_LEN                 ( 16 )
 #define configTICK_TYPE_WIDTH_IN_BITS           TICK_TYPE_WIDTH_32_BITS
 #define configIDLE_SHOULD_YIELD                 1
@@ -78,6 +86,20 @@ extern uint32_t SystemCoreClock;
 #define INCLUDE_xTaskGetHandle                  0
 #define INCLUDE_xTaskResumeFromISR              1
 
+#if defined(PICO_RP2350)
+/* ==== RP2350 SMP & Architecture Settings ================================= */
+#define configNUMBER_OF_CORES                   1
+#define configUSE_CORE_AFFINITY                 0
+#define configUSE_PASSIVE_IDLE_HOOK             0
+#define configTICK_CORE                         0
+#if !defined(__riscv)
+#define configENABLE_MPU                        0
+#define configENABLE_TRUSTZONE                  0
+#define configRUN_FREERTOS_SECURE_ONLY          1
+#define configENABLE_FPU                        1
+#define configMAX_SYSCALL_INTERRUPT_PRIORITY    16
+#endif
+#else
 /* ==== Cortex-M4F NVIC Interrupt Priorities =============================== */
 /* STM32F4 implements 4 priority bits (0 = highest, 15 = lowest). */
 #ifdef __NVIC_PRIO_BITS
@@ -101,16 +123,28 @@ extern uint32_t SystemCoreClock;
 
 #define configMAX_SYSCALL_INTERRUPT_PRIORITY \
     ( configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY << ( 8 - configPRIO_BITS ) )
+#endif
 
 /* ==== Assertions ========================================================= */
+#if defined(PICO_RP2350)
+#define configASSERT( x ) \
+    if ( ( x ) == 0 )     \
+    {                     \
+        portDISABLE_INTERRUPTS(); \
+        for ( ;; ) {}     \
+    }
+#else
 #define configASSERT( x ) \
     if ( ( x ) == 0 )     \
     {                     \
         taskDISABLE_INTERRUPTS(); \
         for ( ;; ) {}     \
     }
+#endif
 
+#if !defined(PICO_RP2350)
 /* ==== Map FreeRTOS Port Handlers to CMSIS Vector Names =================== */
 #define vPortSVCHandler     SVC_Handler
 #define xPortPendSVHandler  PendSV_Handler
 #define xPortSysTickHandler SysTick_Handler
+#endif

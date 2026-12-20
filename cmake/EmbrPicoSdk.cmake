@@ -27,6 +27,33 @@ macro(embr_configure_pico_sdk_toolchain)
     include("${_EMBR_PICO_CMAKE_DIR}/EmbrRiscvToolchain.cmake")
     embr_resolve_riscv_toolchain()
     set(PICO_TOOLCHAIN_PATH "${EMBR_RISCV_TOOLCHAIN_PATH}" CACHE PATH "Pico SDK toolchain root" FORCE)
+    if(EMBR_RISCV_TOOLCHAIN_PREFIX)
+      set(PICO_GCC_TRIPLE "${EMBR_RISCV_TOOLCHAIN_PREFIX}" CACHE STRING "Pico SDK RISC-V GCC triple" FORCE)
+    endif()
+  endif()
+
+  # Discover pre-installed picotool (PATH, repo-local .tools/picotool/, Homebrew)
+  # so pico-sdk skips building it from source when already available.
+  if(NOT picotool_DIR AND NOT PICOTOOL_PATH)
+    find_program(_embr_picotool_exe
+      NAMES picotool
+      HINTS
+        "${CMAKE_SOURCE_DIR}/.tools/picotool"
+        "${CMAKE_SOURCE_DIR}/.tools/picotool/bin"
+        "${_EMBR_PICO_CMAKE_DIR}/../.tools/picotool"
+        "${_EMBR_PICO_CMAKE_DIR}/../.tools/picotool/bin"
+        "/opt/homebrew/bin"
+        "/usr/local/bin"
+    )
+    if(_embr_picotool_exe)
+      get_filename_component(_embr_picotool_bin "${_embr_picotool_exe}" DIRECTORY)
+      get_filename_component(_embr_picotool_root "${_embr_picotool_bin}" DIRECTORY)
+      if(EXISTS "${_embr_picotool_root}/lib/cmake/picotool/picotoolConfig.cmake")
+        set(picotool_DIR "${_embr_picotool_root}/lib/cmake/picotool" CACHE PATH "picotool CMake config dir")
+      endif()
+      set(PICOTOOL_PATH "${_embr_picotool_exe}" CACHE FILEPATH "Path to picotool executable")
+    endif()
+    unset(_embr_picotool_exe CACHE)
   endif()
 
   if(NOT PICO_BOARD)
@@ -147,6 +174,19 @@ macro(embr_init_pico_sdk)
   endif()
 
   pico_sdk_init()
+
+  # GPIO through SIO's memory-mapped registers on both ISAs. The Cortex-M33's
+  # GPIO coprocessor (gpioc, MCR/MCRR p0) has no Hazard3 equivalent and no
+  # Renode implementation: the digital twin can only emulate it by trapping
+  # every access as a fault, which makes the display's CS/DC toggling crawl.
+  # SIO is the same hardware on silicon, so one code path serves both ISAs.
+  option(EMBR_RP2350_GPIO_COPROCESSOR
+    "Use the RP2350 Cortex-M33 GPIO coprocessor (not modelled in Renode)" OFF)
+  if(EMBR_RP2350_GPIO_COPROCESSOR)
+    add_compile_definitions(PICO_USE_GPIO_COPROCESSOR=1)
+  else()
+    add_compile_definitions(PICO_USE_GPIO_COPROCESSOR=0)
+  endif()
 
   if(POLICY CMP0218)
     cmake_diagnostic(POP)

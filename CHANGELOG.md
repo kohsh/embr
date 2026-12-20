@@ -4,6 +4,65 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.2.0 - 2026-12-19
+
+Added full Raspberry Pi Pico 2 / RP2350 support (`rp2350_pico2` for both
+ARM Cortex-M33 Secure and Hazard3 RISC-V `rv32imac` architectures) across the
+HAL, FreeRTOS port, board support, Embr Boot bootloader and app ports, Python
+UF2/image tooling, and Renode digital twins.
+
+### Added
+
+- **hal & os & board (`rp2350`):** `embr::hal_rp2350 1.0.0` (`pico-sdk` 2.1.1
+  via `FetchContent`, 150 MHz system clock, GPIO, PWM, PIO quadrature encoders,
+  SPI with DMA, UART, USB PCD), `embr::os_freertos 1.0.0` FreeRTOS port
+  extensions for RP2350 ARM Cortex-M33 and Hazard3 RISC-V (`FreeRTOS-Kernel`
+  V11.3.3 via `FetchContent`), and `embr::board_rp2350_pico2 1.0.0`.
+- **boot (`rp2350`):** `embr::boot_port_rp2350 1.0.0` (4 KB flash sector erase,
+  256-byte page program, dedicated state sector at `0x10010000`, SRAM mailbox at
+  `0x20081FC0`, RP2350 USB CDC-ACM device + DPRAM, ARM Cortex-M33 and RISC-V
+  `PICOBIN` app entry), `embr::boot_port_rp2350_display 1.0.0`,
+  `embr::boot_app_rp2350 1.0.0`, Pico 2 reference BSP
+  (`EMBR_REF_BOARD=rp2350_pico2`, ARM `BOARD_ID = 0x23500E01`, RISC-V
+  `BOARD_ID = 0x23500E02`, slot `0x10011000`, load address `0x10011200`),
+  `python/embr/boot/uf2.py` + `full_image.py` + `--mcu rp2350` in
+  `python/embr/boot/install_bootloader.py` with unit tests.
+- **presets & workbench:** `firmware-pico2-arm-{debug,release}` and
+  `firmware-pico2-riscv-{debug,release}` CMake presets (`FetchContent` RISC-V
+  toolchain `xpack-riscv-none-elf-gcc` when needed), and `rp2350_pico2_arm` /
+  `rp2350_pico2_riscv` board registration in `embr.py` and
+  `python/embr/renode/boot_e2e.py`.
+- **renode:** `renode/boards/rp2350_pico2_{common,arm,riscv}.repl`,
+  `renode/embr_rp2350_{arm,arm_usb,riscv,riscv_usb}.resc`,
+  `renode/models/EmbrRp2350Flash.cs` (4 MB QSPI XIP flash, SRAM-caller check,
+  QMI/BootROM/SoC peripheral twin, Cortex-M33 coprocessor and Hazard3 IRQ CSR
+  support), `renode/models/EmbrRp2350Usb.cs` (`usbctrl_hw` + 4 KB
+  `usbctrl_dpram` over `EmbrUsbHostServer.cs`), and
+  `renode/models/EmbrRp2350PioEncoder.cs` (PIO0 RX FIFO encoder twin).
+
+### Fixed
+
+- **hal (`rp2350`):** GPIO goes through SIO's registers on both ISAs
+  (`PICO_USE_GPIO_COPROCESSOR=0`, option `EMBR_RP2350_GPIO_COPROCESSOR`): the
+  Cortex-M33 GPIO coprocessor has no Hazard3 counterpart and no Renode model.
+  The USB PCD splits IN transfers over 64 bytes into max-packet chunks.
+- **os_freertos (`RP2350_RISC-V`):** the tick switches context. The community
+  port's single-core tick handler discards `xTaskIncrementTick()`'s result,
+  so a task a tick wakes never ran; `rp2350_riscv_tick.c` replaces the port's
+  weak `vPortSetupTimerInterrupt()`.
+- **boot (`rp2350`):** an app's watchdog feeds reload the bootloader's full
+  timeout. pico-sdk's `watchdog_update()` reloads what `watchdog_enable()`
+  computed in the same image, so the app fed a zero period; the bootloader now
+  leaves its timeout in watchdog scratch 1-2 and `embr::boot_app_rp2350` arms
+  with it.
+- **renode (`rp2350`):** the DMA twin follows the datasheet's channel alias
+  map and RP2350 `CTRL` bits (`INCR_WRITE` bit 6, `IRQ_QUIET`); the SIO
+  machine timer honours `MTIME_CTRL.EN` and `FULLSPEED` (clk_sys, not 1 MHz);
+  the Cortex-M33 coprocessor trap uses the faulting code's stack (PSP in
+  tasks); Hazard3 IRQ-array CSR traps are emulated at trap entry, which a
+  late-added vector hook missed; and Hazard3 `h3.bextmi` (pico-sdk's
+  soft-float) is a native custom instruction.
+
 ## 2.1.0 - 2026-12-19
 
 Added full STM32G474CEU6 (`stm32g474ce_weact`, 170 MHz Cortex-M4F, strict

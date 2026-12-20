@@ -17,13 +17,14 @@ simulator component into your SDL2 (or other GUI / headless) simulator.
 | Firmware Driver | Renode Digital Twin | Host Simulator Drop-In |
 | :-- | :-- | :-- |
 | `embr::drv_st7789` (`src/drv/st7789/`) | `renode/models/EmbrSt7789.cs` wired to `EmbrPanelBridge.cs` (`display:`) | `embr::sim::RenodeBridgeClient` (`PanelSnapshot::framebuffer`, RGB565) + `computePanelLayout()` (`PanelLayout::lcd`) |
-| `embr::drv_encoder` (`src/drv/encoder/`) | `renode/models/EmbrQuadEncoder.cs` wired to `EmbrPanelBridge.cs` (`encoder1:`..`encoder4:`) | `embr::sim::KnobController` + `KnobWidget` (wheel, click-or-drag-to-detent, timed long-press -> `PanelCommand`) |
+| `embr::drv_encoder` (`src/drv/encoder/`) | `renode/models/EmbrQuadEncoder.cs` wired to `EmbrPanelBridge.cs` (`encoder1:`..`encoder4:`, STM32 TIM CNT) and `renode/models/EmbrRp2350PioEncoder.cs` (RP2350 PIO0 RX FIFO mirrors) | `embr::sim::KnobController` + `KnobWidget` (wheel, click-or-drag-to-detent, timed long-press -> `PanelCommand`) |
 | `embr::drv_backlight` (`src/drv/backlight/`) | `renode/models/EmbrPanelBridge.cs` (`backlightAddress:`, PWM CCR 0..100) | `embr::sim::PanelSnapshot::backlightPct` + `backlightOverlayAlpha()` |
 | `embr::drv_led` (`src/drv/led/`) | `renode/models/EmbrPanelBridge.cs` (GPIO input 0 via `-> bridge@0`, `ledActiveLow:`) | `embr::sim::PanelSnapshot::bLedOn` |
-| `embr::drv_serial_usb` (`src/drv/serial_usb/`) | `renode/models/EmbrUsbOtgFs.cs` (F411) or `renode/models/EmbrStm32UsbFs.cs` (G474) (command + data TCP ports) | `embr::sim::UsbHostLink` (sleep, DTR, 1200-baud touch, reset, power cycle); with Embr Boot: `embr::boot::BenchHost`, `BenchSidebar`, `FirmwareBench` |
-| `embr::drv_serial_uart` (`src/drv/serial_uart/`) | Renode built-in UART (`usart1` / `CreateServerSocketTerminal`) | `embr::link::TcpClientTransport` / `embr::link::SerialTransport` |
+| `embr::drv_serial_usb` (`src/drv/serial_usb/`) | `renode/models/EmbrUsbOtgFs.cs` (F411), `renode/models/EmbrStm32UsbFs.cs` (G474), or `renode/models/EmbrRp2350Usb.cs` (RP2350 `usbctrl_hw` + DPRAM) (command + data TCP ports) | `embr::sim::UsbHostLink` (sleep, DTR, 1200-baud touch, reset, power cycle); with Embr Boot: `embr::boot::BenchHost`, `BenchSidebar`, `FirmwareBench` |
+| `embr::drv_serial_uart` (`src/drv/serial_uart/`) | Renode built-in UART (`usart1` / `CreateServerSocketTerminal`) or `EmbrRp2350Uart` (`uart0`) | `embr::link::TcpClientTransport` / `embr::link::SerialTransport` |
 | STM32F411 flash (`embr::lite_stm32f4` / Embr Boot) | `renode/models/EmbrStm32F4Flash.cs` | `embr::boot::FirmwareBench` + `FaultyTransport` (fault-injected updates over `EmbrUsbOtgFs`) |
 | STM32G474 flash (`embr::lite_stm32g4` / Embr Boot) | `renode/models/EmbrStm32G4Flash.cs` (dual-bank 2 KB pages + strict 64-bit ECC validation) | `embr::boot::FirmwareBench` + `FaultyTransport` (fault-injected updates over `EmbrStm32UsbFs`) |
+| RP2350 QSPI flash (`embr::boot_port_rp2350` / Embr Boot) | `renode/models/EmbrRp2350Flash.cs` (4 MB XIP flash at `0x10000000`, 4 KB sectors / 256-byte pages, SRAM-caller check, QMI/BootROM/SoC twin) | `embr::boot::FirmwareBench` + `FaultyTransport` (fault-injected updates over `EmbrRp2350Usb`) |
 
 ## Drop-In Pattern for a Product
 

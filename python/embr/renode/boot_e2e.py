@@ -132,6 +132,26 @@ BOARD_PROFILES: dict[str, BootBoardProfile] = {
         expected_option_bytes="0x3aa00ff",
         reset_cause_address="0x60000004",
     ),
+    "rp2350_pico2_arm": BootBoardProfile(
+        name="rp2350_pico2_arm",
+        renode_script="include @renode/embr_rp2350_arm_usb.resc",
+        board_id="0x23500E01",
+        load_address="0x10011200",
+        default_firmware_rel="build/firmware-pico2-arm-release/reference/boot",
+        expected_option_bytes="0x3000000",
+        reset_cause_address="0x4010002C",
+        reset_cause_pin="0x00040000",
+    ),
+    "rp2350_pico2_riscv": BootBoardProfile(
+        name="rp2350_pico2_riscv",
+        renode_script="include @renode/embr_rp2350_riscv_usb.resc",
+        board_id="0x23500E02",
+        load_address="0x10011200",
+        default_firmware_rel="build/firmware-pico2-riscv-release/reference/boot",
+        expected_option_bytes="0x3000000",
+        reset_cause_address="0x4010002C",
+        reset_cause_pin="0x00040000",
+    ),
 }
 
 

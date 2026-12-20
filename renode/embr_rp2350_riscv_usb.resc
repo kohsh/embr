@@ -1,0 +1,25 @@
+#
+# embr_rp2350_riscv_usb.resc - Runs an ELF on the Pico 2 (RP2350 Hazard3 RISC-V)
+# with usbctrl_hw + 4 KB usbctrl_dpram (EmbrRp2350Usb.cs) and EmbrUsbHostServer.
+#
+# Variables (set before `include`):
+#   $elf         - The ELF to run (required)
+#   $usbDataPort - TCP port carrying the CDC serial bytes (default: 19011)
+#   $usbCmdPort  - TCP port taking the computer's commands (default: 19012)
+#
+
+$usbDataPort?=19011
+$usbCmdPort?=19012
+
+include @renode/embr_rp2350_riscv.resc
+include @renode/models/EmbrUsbHostServer.cs
+include @renode/models/EmbrRp2350Usb.cs
+
+machine LoadPlatformDescriptionFromString "usb_dpram: Memory.ArrayMemory @ sysbus 0x50100000 { size: 0x1000 }"
+machine LoadPlatformDescriptionFromString "usb: USB.EmbrRp2350Usb @ sysbus 0x50110000 { dpram: usb_dpram; -> hazard3_irq@14 }"
+sysbus.usb StartSockets $usbDataPort $usbCmdPort
+
+sysbus LoadELF $elf
+sysbus.cpu PC 0x00007DFC
+
+start

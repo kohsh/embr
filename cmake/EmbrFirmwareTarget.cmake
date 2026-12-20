@@ -115,6 +115,8 @@ macro(embr_configure_firmware_target_abi)
 
   elseif(EMBR_HAL_BACKEND STREQUAL "rp2350")
     embr_init_pico_sdk()
+    string(APPEND CMAKE_C_FLAGS " -ffunction-sections -fdata-sections")
+    string(APPEND CMAKE_CXX_FLAGS " -ffunction-sections -fdata-sections")
     if(EMBR_RP2350_ISA STREQUAL "riscv")
       set(EMBR_FREERTOS_PORT "RP2350_RISC-V" CACHE STRING "FreeRTOS port matching active EMBR_HAL_BACKEND" FORCE)
     else()

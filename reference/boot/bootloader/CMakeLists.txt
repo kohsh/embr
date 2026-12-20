@@ -33,6 +33,14 @@ if(EMBR_REF_BOARD STREQUAL "stm32g474ce_weact")
   set(_embr_ref_board_id_hex 0x04740E01)
   set(_embr_ref_bsp_target embr::reference_weact_g474_bsp)
   set(_embr_ref_board_def EMBR_REF_BOARD_STM32G474CE_WEACT)
+elseif(EMBR_REF_BOARD STREQUAL "rp2350_pico2_arm")
+  set(_embr_ref_board_id_hex 0x23500E01)
+  set(_embr_ref_bsp_target embr::reference_pico2_bsp)
+  set(_embr_ref_board_def EMBR_REF_BOARD_RP2350_PICO2_ARM)
+elseif(EMBR_REF_BOARD STREQUAL "rp2350_pico2_riscv")
+  set(_embr_ref_board_id_hex 0x23500E02)
+  set(_embr_ref_bsp_target embr::reference_pico2_bsp)
+  set(_embr_ref_board_def EMBR_REF_BOARD_RP2350_PICO2_RISCV)
 else()
   set(_embr_ref_board_id_hex 0x0F411E01)
   set(_embr_ref_bsp_target embr::reference_blackpill_bsp)
@@ -50,14 +58,42 @@ _embr_crc32_mpeg2_words(_embr_ref_bl_info_crc
 
 add_executable(embr_reference_bootloader main.c)
 
-target_link_libraries(embr_reference_bootloader
-  PRIVATE
-    ${_embr_ref_bsp_target}
-    CMSIS::STM32::${EMBR_STM32_DEVICE}
-    STM32::NoSys
-)
-stm32_add_linker_script(embr_reference_bootloader PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/bootloader.ld)
+if(EMBR_HAL_BACKEND STREQUAL "rp2350")
+  target_link_libraries(embr_reference_bootloader
+    PRIVATE
+      ${_embr_ref_bsp_target}
+  )
+  pico_set_linker_script(embr_reference_bootloader
+    ${CMAKE_CURRENT_SOURCE_DIR}/bootloader_rp2350.ld)
+  set(_embr_ref_bl_bin "${CMAKE_CURRENT_BINARY_DIR}/embr_reference_bootloader.bin")
+  add_custom_command(
+    OUTPUT "${_embr_ref_bl_bin}"
+    COMMAND "${CMAKE_OBJCOPY}" -O binary
+            "$<TARGET_FILE:embr_reference_bootloader>" "${_embr_ref_bl_bin}"
+    DEPENDS embr_reference_bootloader
+    COMMENT "Generating embr_reference_bootloader.bin"
+    VERBATIM
+  )
+  add_custom_target(embr_reference_bootloader_bin ALL DEPENDS "${_embr_ref_bl_bin}")
+  pico_enable_stdio_uart(embr_reference_bootloader 0)
+  pico_enable_stdio_usb(embr_reference_bootloader 0)
+  pico_set_printf_implementation(embr_reference_bootloader none)
+  pico_add_extra_outputs(embr_reference_bootloader)
+else()
+  target_link_libraries(embr_reference_bootloader
+    PRIVATE
+      ${_embr_ref_bsp_target}
+      CMSIS::STM32::${EMBR_STM32_DEVICE}
+      STM32::NoSys
+  )
+  stm32_add_linker_script(embr_reference_bootloader PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/bootloader.ld)
+  # The image runs from RAM (bootloader.ld), so its load segment is RWX.
+  target_link_options(embr_reference_bootloader PRIVATE -Wl,--no-warn-rwx-segments)
+  stm32_print_size_of_target(embr_reference_bootloader)
+  stm32_generate_binary_file(embr_reference_bootloader)
+  stm32_generate_hex_file(embr_reference_bootloader)
+endif()
 
 target_compile_definitions(embr_reference_bootloader
   PRIVATE
@@ -71,12 +107,4 @@ target_compile_definitions(embr_reference_bootloader
 
 target_compile_options(embr_reference_bootloader PRIVATE -Os)
 target_compile_features(embr_reference_bootloader PRIVATE c_std_11)
-embr_enable_strict_c_warnings(embr_reference_bootloader)
-# The image runs from RAM (bootloader.ld), so its load segment is RWX.
-target_link_options(embr_reference_bootloader PRIVATE -Wl,--no-warn-rwx-segments)
-
-# ==== Outputs =================================================================
-
-stm32_print_size_of_target(embr_reference_bootloader)
-stm32_generate_binary_file(embr_reference_bootloader)
-stm32_generate_hex_file(embr_reference_bootloader)
+embr_enable_strict_c_warnings_on_sources(main.c)

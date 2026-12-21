@@ -1,9 +1,10 @@
 """Declarative prerequisite discovery, cross-platform installation, and TUI management.
 
-Embr ships standard prerequisite specs for its toolchain (`git`, `cmake`, `cxx`,
-`arm_gcc`, `renode`, `docs`, `flash`, `llvm`, `web`). A product builds a
-`PrereqRegistry`, adds whichever standard specs it needs, and appends any
-product-specific specs (such as Swift on macOS or .NET on Windows).
+Embr ships standard prerequisite specs for its multi-MCU toolchain (`git`,
+`cmake`, `cxx`, `ninja`, `arm_gcc`, `riscv_gcc`, `picotool`, `esp_idf`,
+`renode`, `docs`, `flash`, `llvm`, `web`, plus legacy `qemu_esp`). A product
+builds a `PrereqRegistry`, adds whichever standard specs it needs, and appends
+any product-specific specs (such as Swift on macOS or .NET on Windows).
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from embr.workbench.tools import (
     find_flash_tools,
     find_graphviz_dot,
     find_llvm_tool,
+    find_ninja,
     find_picotool,
     find_qemu_esp,
     find_renode,
@@ -56,17 +58,19 @@ STANDARD_PREREQ_KEYS: tuple[str, ...] = (
     "git",
     "cmake",
     "cxx",
+    "ninja",
     "arm_gcc",
     "riscv_gcc",
     "picotool",
     "esp_idf",
-    "qemu_esp",
     "renode",
     "docs",
     "flash",
     "llvm",
     "web",
 )
+
+_ALL_BUILTIN_PREREQ_KEYS: tuple[str, ...] = STANDARD_PREREQ_KEYS + ("qemu_esp",)
 
 
 @dataclass(frozen=True)
@@ -128,11 +132,24 @@ def _check_cxx(config: WorkbenchConfig, _search_path: str) -> PrereqStatus:
     )
 
 
+def _check_ninja(_config: WorkbenchConfig, search_path: str) -> PrereqStatus:
+    ninja_p = find_ninja(search_path)
+    return PrereqStatus(
+        "ninja",
+        "Ninja (ESP-IDF & fast builds)",
+        "optional",
+        bool(ninja_p),
+        path=ninja_p or "",
+        version=cmd_version([ninja_p, "--version"]) if ninja_p else "",
+        note="" if ninja_p else "Required for ESP32-P4/S3 ESP-IDF builds; optional for faster CMake & gate parity",
+    )
+
+
 def _check_arm_gcc(_config: WorkbenchConfig, _search_path: str) -> PrereqStatus:
     arm_gcc, arm_root = find_arm_toolchain()
     return PrereqStatus(
         "arm_gcc",
-        "Arm GNU Toolchain (arm-none-eabi-gcc)",
+        "Arm GNU Toolchain (STM32 / RP2350)",
         "optional",
         bool(arm_gcc),
         path=arm_gcc or "",
@@ -149,7 +166,7 @@ def _check_riscv_gcc(_config: WorkbenchConfig, search_path: str) -> PrereqStatus
     riscv_gcc, riscv_root = find_riscv_toolchain(search_path)
     return PrereqStatus(
         "riscv_gcc",
-        "RISC-V GCC Toolchain (RP2350 Hazard3)",
+        "RISC-V GCC (RP2350 Hazard3)",
         "optional",
         bool(riscv_gcc),
         path=riscv_gcc or "",
@@ -166,29 +183,46 @@ def _check_picotool(_config: WorkbenchConfig, search_path: str) -> PrereqStatus:
     pt = find_picotool(search_path)
     return PrereqStatus(
         "picotool",
-        "Raspberry Pi picotool (RP2350 UF2 & info)",
+        "picotool (RP2350 UF2 & flashing)",
         "optional",
         bool(pt),
         path=pt or "",
         version=cmd_version([pt, "version"]) if pt else "",
-        note="" if pt else "Optional (for RP2350 .uf2 inspection & flashing; installs into .tools/picotool/)",
+        note="" if pt else "Optional (for RP2350 .uf2 inspection & BOOTSEL flashing; installs into .tools/picotool/)",
     )
 
 
+def _read_espidf_version(idf_path: Path, tools_path: Optional[Path]) -> str:
+    ver_cmake = idf_path / "tools" / "cmake" / "version.cmake"
+    if ver_cmake.is_file():
+        text = ver_cmake.read_text(encoding="utf-8", errors="replace")
+        maj = re.search(r"set\(IDF_VERSION_MAJOR\s+(\d+)\)", text)
+        mnr = re.search(r"set\(IDF_VERSION_MINOR\s+(\d+)\)", text)
+        pat = re.search(r"set\(IDF_VERSION_PATCH\s+(\d+)\)", text)
+        if maj and mnr and pat:
+            return f"ESP-IDF v{maj.group(1)}.{mnr.group(1)}.{pat.group(1)}"
+    idf_py = idf_path / "tools" / "idf.py"
+    if idf_py.is_file() and tools_path:
+        py_glob = "python_env/idf*_env/Scripts/python.exe" if IS_WINDOWS else "python_env/idf*_env/bin/python"
+        pythons = sorted(tools_path.glob(py_glob))
+        if pythons:
+            ver = cmd_version([str(pythons[-1]), str(idf_py), "--version"])
+            if ver and "No module named" not in ver:
+                return ver
+    return str(idf_path)
+
+
 def _check_esp_idf(config: WorkbenchConfig, _search_path: str) -> PrereqStatus:
-    idf_path, _tools_path = find_espidf()
-    idf_py = (idf_path / "tools" / "idf.py") if idf_path else None
-    ver = ""
-    if idf_py and idf_py.is_file():
-        ver = cmd_version([sys.executable, str(idf_py), "--version"])
+    idf_path, tools_path = find_espidf()
+    ver = _read_espidf_version(idf_path, tools_path) if idf_path else ""
     return PrereqStatus(
         "esp_idf",
         f"ESP-IDF ({config.espidf_version} for ESP32-P4/S3)",
         "optional",
         bool(idf_path),
         path=str(idf_path) if idf_path else "",
-        version=ver or (str(idf_path) if idf_path else ""),
-        note="" if idf_path else "Optional (installs isolated checkout & tools into .espidf/)",
+        version=ver,
+        note="" if idf_path else "Optional (installs isolated checkout, toolchains & esptool into .espidf/)",
     )
 
 
@@ -210,7 +244,7 @@ def _make_check_renode(category: str = "emulation") -> Callable[[WorkbenchConfig
         renode_p = find_renode()
         return PrereqStatus(
             "renode",
-            f"Renode (v{config.renode_version} STM32 emulator)",
+            f"Renode (v{config.renode_version} multi-MCU emulator)",
             category,
             bool(renode_p),
             path=renode_p or "",
@@ -238,12 +272,14 @@ def _check_flash(_config: WorkbenchConfig, search_path: str) -> PrereqStatus:
     flash_tools = find_flash_tools(search_path)
     return PrereqStatus(
         "flash",
-        "SWD Flasher (OpenOCD for CMSIS-DAP / ST-Link)",
+        "SWD Flasher (OpenOCD: STM32/RP2350)",
         "optional",
         bool(flash_tools),
         path=next(iter(flash_tools.values()), ""),
         version=", ".join(sorted(flash_tools.keys())) if flash_tools else "",
-        note="" if flash_tools else "Optional (install openocd/probe-rs/pyocd/dfu-util to flash hardware)",
+        note=""
+        if flash_tools
+        else "Optional (openocd/probe-rs/pyocd for SWD; RP2350 also uses picotool, ESP32 uses esptool via ESP-IDF)",
     )
 
 
@@ -252,7 +288,7 @@ def _check_llvm(config: WorkbenchConfig, search_path: str) -> PrereqStatus:
     ct_p = find_llvm_tool("clang-tidy", search_path)
     return PrereqStatus(
         "llvm",
-        "LLVM Code Quality (clang-format + clang-tidy)",
+        "LLVM (clang-format + clang-tidy)",
         "optional",
         bool(cf_p and ct_p),
         path=ct_p or cf_p or "",
@@ -267,7 +303,7 @@ def _check_web(_config: WorkbenchConfig, search_path: str) -> PrereqStatus:
     node_p = shutil.which("node", path=search_path)
     return PrereqStatus(
         "web",
-        "Emscripten + Node (WebAssembly client)",
+        "Emscripten + Node (WebAssembly)",
         "optional",
         bool(emcc_p and node_p),
         path=emcc_p or node_p or "",
@@ -302,6 +338,8 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
                 formulae.append("git")
             if "cmake" in keys:
                 formulae.append("cmake")
+            if "ninja" in keys:
+                formulae.append("ninja")
             if "docs" in keys:
                 formulae += ["doxygen", "graphviz"]
             if "flash" in keys:
@@ -329,6 +367,8 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
                 pkgs.append("git")
             if "cmake" in keys:
                 pkgs.append("cmake")
+            if "ninja" in keys:
+                pkgs.append("ninja-build")
             if "cxx" in keys:
                 pkgs.append("build-essential")
             if "arm_gcc" in keys:
@@ -349,6 +389,8 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
                 pkgs.append("git")
             if "cmake" in keys:
                 pkgs.append("cmake")
+            if "ninja" in keys:
+                pkgs.append("ninja-build")
             if "cxx" in keys:
                 pkgs += ["gcc-c++", "make"]
             if "arm_gcc" in keys:
@@ -366,6 +408,8 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
                 pkgs.append("git")
             if "cmake" in keys:
                 pkgs.append("cmake")
+            if "ninja" in keys:
+                pkgs.append("ninja")
             if "cxx" in keys:
                 pkgs.append("base-devel")
             if "arm_gcc" in keys:
@@ -385,16 +429,6 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
         if "renode" in keys:
             install_renode_portable()
 
-    # Cross-platform repo-local tool installers (.tools/, .espidf/)
-    if "riscv_gcc" in keys and not find_riscv_toolchain()[0]:
-        install_riscv_gcc_portable()
-    if "picotool" in keys and not find_picotool():
-        install_picotool_portable()
-    if "esp_idf" in keys and not find_espidf()[0]:
-        install_espidf_portable()
-    if "qemu_esp" in keys and not find_qemu_esp():
-        install_qemu_esp_portable()
-
     elif IS_WINDOWS:
         winget = shutil.which("winget")
         choco = shutil.which("choco")
@@ -403,6 +437,7 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
             wg_map = {
                 "git": "Git.Git",
                 "cmake": "Kitware.CMake",
+                "ninja": "Ninja-build.Ninja",
                 "arm_gcc": "Arm.GnuArmEmbeddedToolchain",
                 "cxx": "Microsoft.VisualStudio.2022.BuildTools",
                 "llvm": "LLVM.LLVM",
@@ -434,6 +469,7 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
             choco_map = {
                 "git": "git",
                 "cmake": "cmake",
+                "ninja": "ninja",
                 "arm_gcc": "gcc-arm-embedded",
                 "flash": "openocd",
                 "llvm": "llvm",
@@ -491,6 +527,7 @@ class PrereqRegistry:
             "git": PrereqSpec("git", _check_git),
             "cmake": PrereqSpec("cmake", _check_cmake),
             "cxx": PrereqSpec("cxx", _check_cxx),
+            "ninja": PrereqSpec("ninja", _check_ninja),
             "arm_gcc": PrereqSpec("arm_gcc", _check_arm_gcc),
             "riscv_gcc": PrereqSpec("riscv_gcc", _check_riscv_gcc),
             "picotool": PrereqSpec("picotool", _check_picotool),
@@ -520,7 +557,11 @@ class PrereqRegistry:
         if not keys:
             return
         print(c_bold(f"\nInstalling prerequisites for {platform.system()} ({ARCH}): {', '.join(sorted(keys))}"))
-        standard = {k for k in keys if k in STANDARD_PREREQ_KEYS and self._by_key.get(k, PrereqSpec(k, _check_git)).install is None}
+        standard = {
+            k
+            for k in keys
+            if k in _ALL_BUILTIN_PREREQ_KEYS and self._by_key.get(k, PrereqSpec(k, _check_git)).install is None
+        }
         if standard:
             _install_standard_keys(config, standard)
         for spec in self._specs:

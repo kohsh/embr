@@ -478,8 +478,39 @@ def get_windows_registry_path() -> list[str]:
     return dirs
 
 
+def find_ninja(search_path: Optional[str] = None) -> Optional[str]:
+    """Locate Ninja on PATH, Homebrew, Visual Studio, or repo-local .espidf/tools/."""
+    exe = "ninja.exe" if IS_WINDOWS else "ninja"
+    p = shutil.which("ninja", path=search_path)
+    if p:
+        return p
+    if IS_MACOS:
+        for cand in (f"/opt/homebrew/bin/{exe}", f"/usr/local/bin/{exe}"):
+            if Path(cand).is_file():
+                return cand
+    elif IS_WINDOWS:
+        vs_patterns = (
+            r"C:\Program Files\Microsoft Visual Studio\*\*\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe",
+            r"C:\Program Files (x86)\Microsoft Visual Studio\*\*\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe",
+        )
+        for pattern in vs_patterns:
+            matches = sorted(glob.glob(pattern), reverse=True)
+            if matches:
+                return matches[0]
+    _, tools_dir = find_espidf()
+    for root in [d for d in (ESPIDF_PORTABLE_DIR / "tools", tools_dir) if d]:
+        for pattern in (
+            str(root / "tools" / "ninja" / "*" / exe),
+            str(root / "tools" / "ninja" / "*" / "bin" / exe),
+        ):
+            matches = sorted(glob.glob(pattern), reverse=True)
+            if matches:
+                return matches[0]
+    return None
+
+
 def find_flash_tools(search_path: Optional[str] = None) -> dict[str, str]:
-    """Discover installed STM32 flashing backends (OpenOCD, probe-rs, pyocd, dfu-util)."""
+    """Discover installed SWD / DFU flashing backends (OpenOCD, probe-rs, pyocd, dfu-util)."""
     env_path = search_path if search_path is not None else os.environ.get("PATH", "")
     if IS_MACOS:
         prefix = find_brew_prefix()
@@ -507,6 +538,9 @@ def find_arm_objcopy() -> Optional[str]:
     objcopy = shutil.which("arm-none-eabi-objcopy")
     if objcopy:
         return objcopy
+    ninja_p = find_ninja()
+    if ninja_p:
+        extra_paths.append(str(Path(ninja_p).parent))
     arm_gcc, _ = find_arm_toolchain()
     if arm_gcc:
         cand = Path(arm_gcc).parent / ("arm-none-eabi-objcopy.exe" if IS_WINDOWS else "arm-none-eabi-objcopy")
@@ -583,6 +617,9 @@ def build_child_env() -> dict[str, str]:
                 extra_paths.append(str(wg_links))
         for reg_dir in get_windows_registry_path():
             extra_paths.append(reg_dir)
+    ninja_p = find_ninja()
+    if ninja_p:
+        extra_paths.append(str(Path(ninja_p).parent))
     arm_gcc, _ = find_arm_toolchain()
     if arm_gcc:
         extra_paths.append(str(Path(arm_gcc).parent))

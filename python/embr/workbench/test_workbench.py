@@ -33,6 +33,7 @@ from embr.workbench.tools import (  # noqa: E402
     build_child_env,
     current_config,
     find_espidf,
+    find_ninja,
     find_picotool,
     find_qemu_esp,
     find_riscv_toolchain,
@@ -208,12 +209,22 @@ class PrereqRegistryTest(unittest.TestCase):
                 self.assertEqual(child_env.get("IDF_TOOLS_PATH"), str(root / ".espidf" / "tools"))
                 self.assertIn(str(riscv_gcc.parent), child_env.get("PATH", ""))
 
-                reg = PrereqRegistry().add_standard(("riscv_gcc", "picotool", "esp_idf", "qemu_esp"))
+                reg = PrereqRegistry().add_standard(("ninja", "riscv_gcc", "picotool", "esp_idf", "qemu_esp", "renode"))
                 with mock.patch("embr.workbench.prereqs.cmd_version", return_value="1.0.0"):
                     statuses = {s.key: s for s in reg.check_all(cfg)}
                 for key in ("riscv_gcc", "picotool", "esp_idf", "qemu_esp"):
                     self.assertTrue(statuses[key].found, f"expected {key} to be found")
                     self.assertEqual(statuses[key].category, "optional")
+                self.assertIn("multi-MCU emulator", statuses["renode"].name)
+                self.assertNotIn("STM32", statuses["renode"].name)
+                self.assertEqual(statuses["ninja"].category, "optional")
+
+                # Verify find_ninja also discovers ESP-IDF's bundled ninja
+                idf_ninja = root / ".espidf" / "tools" / "tools" / "ninja" / "1.12.1" / f"ninja{exe_sfx}"
+                idf_ninja.parent.mkdir(parents=True)
+                idf_ninja.write_text("", encoding="utf-8")
+                with mock.patch("embr.workbench.tools.IS_MACOS", False), mock.patch("embr.workbench.tools.IS_WINDOWS", False):
+                    self.assertEqual(find_ninja(""), str(idf_ninja))
 
 
 class PacksTest(unittest.TestCase):

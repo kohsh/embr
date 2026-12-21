@@ -92,7 +92,7 @@ CONFIG = WorkbenchConfig(
 )
 
 PREREQS = PrereqRegistry().add_standard(
-    ("git", "cmake", "cxx", "arm_gcc", "riscv_gcc", "picotool", "renode", "docs", "llvm"),
+    ("git", "cmake", "cxx", "ninja", "arm_gcc", "riscv_gcc", "picotool", "esp_idf", "renode", "docs", "llvm"),
     renode_category="optional",
 )
 
@@ -177,6 +177,16 @@ def _preset_specs(_hp: str, _fp: str, statuses: list[PrereqStatus]) -> list[Pres
     pmap = {s.key: s.found for s in statuses}
     has_cmake = pmap.get("cmake", False)
     has_cxx = pmap.get("cxx", False)
+    has_ninja = pmap.get("ninja", False)
+    has_esp_idf = pmap.get("esp_idf", False)
+
+    def _board_ready(req: tuple[str, ...]) -> bool:
+        if not has_cmake:
+            return False
+        if "esp_idf" in req:
+            return has_esp_idf and has_ninja
+        return True
+
     return [
         PresetSpec(
             "host-debug",
@@ -195,7 +205,7 @@ def _preset_specs(_hp: str, _fp: str, statuses: list[PrereqStatus]) -> list[Pres
                 preset,
                 f"{b.chip_label} Reference Firmware {kind} ELF",
                 lambda p=preset: bool(find_built_binary(p, "reference/boot/bootloader", "embr_reference_bootloader.elf")),
-                lambda: has_cmake,
+                lambda req=b.required_prereqs: _board_ready(req),
             )
             for b in REFERENCE_BOARDS
             for kind, preset in zip(("Debug", "Release"), b.presets)
@@ -209,9 +219,11 @@ def _render_status(hp: str, fp: str, statuses: list[PrereqStatus]) -> list[str]:
         [
             status_pill("CMake", pmap.get("cmake", False)),
             status_pill("C++20", pmap.get("cxx", False)),
+            status_pill("Ninja", pmap.get("ninja", False), opt=True),
             status_pill("ArmGCC", pmap.get("arm_gcc", False), opt=True),
             status_pill("RiscvGCC", pmap.get("riscv_gcc", False), opt=True),
             status_pill("picotool", pmap.get("picotool", False), opt=True),
+            status_pill("ESP-IDF", pmap.get("esp_idf", False), opt=True),
             status_pill("Renode", pmap.get("renode", False), opt=True),
             status_pill("LLVM", pmap.get("llvm", False), opt=True),
             status_pill("Doxygen", pmap.get("docs", False), opt=True),
@@ -264,8 +276,8 @@ def _build_items(
         WorkbenchItem(
             key="renode-boot",
             section="EMULATION",
-            label="Run Embr Boot Renode E2E Suite",
-            description="Build reference firmware + host tool and run Embr Boot's end-to-end Renode tests.",
+            label=f"Run Embr Boot Renode E2E Suite ({board or CONFIG.default_board})",
+            description="Build the active board's reference firmware + host tool and run Embr Boot's Renode E2E tests.",
             enabled=has_renode,
             missing_tools=[] if has_renode else ["Renode"],
             badge="ready" if has_renode else "missing Renode",

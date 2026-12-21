@@ -78,9 +78,10 @@ embrLitePinOutput
     bool          bHigh
 )
 {
-    embrLitePinWrite(pin, bHigh); /* the level first: no glitch */
+    RCC->AHB1ENR |= 1UL << pin.port;
+    (void)RCC->AHB1ENR;
+    embrLitePinWrite(pin, bHigh); /* clock on, level first: no glitch */
     (void)pinSetUp(pin, PIN_MODE_OUTPUT, PIN_SPEED_HIGH, PIN_PULL_NONE);
-    embrLitePinWrite(pin, bHigh);
 }
 
 void

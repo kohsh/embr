@@ -62,7 +62,9 @@ s_usbIsr
 )
 {
     (void)pArg;
+    portENTER_CRITICAL_ISR(&s_lock);
     embrLiteDwc2CdcIrqHandler(&s_cdc);
+    portEXIT_CRITICAL_ISR(&s_lock);
 }
 
 static uint32_t

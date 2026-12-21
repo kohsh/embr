@@ -100,6 +100,19 @@ embrLiteChipCrc
     return crc;
 }
 
+static void
+iwdgWaitIdle
+(
+    void
+)
+{
+    for (uint32_t i = 0U;
+         (i < 100000UL) && ((IWDG->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) != 0U);
+         ++i)
+    {
+    }
+}
+
 void
 embrLiteChipWatchdogStart
 (
@@ -112,11 +125,13 @@ embrLiteChipWatchdogStart
     {
         reload = 0xFFFU;
     }
-    IWDG->KR  = CHIP_IWDG_KEY_START;
-    IWDG->KR  = CHIP_IWDG_KEY_ACCESS;
+    IWDG->KR = CHIP_IWDG_KEY_START;
+    IWDG->KR = CHIP_IWDG_KEY_ACCESS;
+    iwdgWaitIdle();
     IWDG->PR  = 4U; /* /64 */
     IWDG->RLR = reload;
-    IWDG->KR  = CHIP_IWDG_KEY_RELOAD;
+    iwdgWaitIdle();
+    IWDG->KR = CHIP_IWDG_KEY_RELOAD;
 }
 
 void

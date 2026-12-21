@@ -6,6 +6,7 @@
 
 /* ==== Application Includes ================================================ */
 #include <embr/drv/serial_uart/serial_uart.h>
+#include <embr/hal/atomic.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>
@@ -127,7 +128,7 @@ embrDrvSerialUartRead
 
     size_t   count = 0U;
     uint32_t tail  = pDev->rxTail;
-    uint32_t head  = pDev->rxHead;
+    uint32_t head  = embrHalAtomicLoadU32Acq(&pDev->rxHead);
 
     while (count < maxLen && tail != head)
     {
@@ -135,7 +136,7 @@ embrDrvSerialUartRead
         tail++;
     }
 
-    pDev->rxTail = tail;
+    embrHalAtomicStoreU32Rel(&pDev->rxTail, tail);
     return count;
 }
 
@@ -172,7 +173,7 @@ embrDrvSerialUartWrite
 
     memcpy(pDev->txBuf, pData, len);
     pDev->txPos = 0U;
-    pDev->txLen = (uint32_t)len;
+    embrHalAtomicStoreU32Rel(&pDev->txLen, (uint32_t)len);
 
     /* Ensure semaphore is clear before arming TXE interrupt. */
     (void)embrOsSemTake(&pDev->os, pDev->pTxDoneSem, 0U);
@@ -182,7 +183,7 @@ embrDrvSerialUartWrite
     if (!bOk)
     {
         pDev->uart.iface.pOps->setTxIrq(pDev->uart.iface.pCtx, false);
-        pDev->txLen = 0U;
+        embrHalAtomicStoreU32Rel(&pDev->txLen, 0U);
     }
 
     embrOsMutexUnlock(&pDev->os, pDev->pTxMutex);
@@ -251,10 +252,12 @@ embrDrvSerialUartOnRxByteIsr
     }
 
     uint32_t head = pDev->rxHead;
-    if ((head - pDev->rxTail) < EMBR_DRV_SERIAL_UART_RX_RING_SIZE)
+    uint32_t tail = embrHalAtomicLoadU32Acq(&pDev->rxTail);
+    if ((head - tail) < EMBR_DRV_SERIAL_UART_RX_RING_SIZE)
     {
         pDev->rxRing[head & RX_RING_MASK] = byte;
-        pDev->rxHead                      = head + 1U;
+        head++;
+        embrHalAtomicStoreU32Rel(&pDev->rxHead, head);
     }
 
     /*
@@ -262,8 +265,7 @@ embrDrvSerialUartOnRxByteIsr
      * batch wakeups.
      */
     if (pDev->pRxNotifyTask != NULL &&
-        (byte == pDev->rxWakeByte ||
-         ((pDev->rxHead - pDev->rxTail) & 63U) == 0U))
+        (byte == pDev->rxWakeByte || ((head - tail) & 63U) == 0U))
     {
         embrOsTaskNotifyGiveFromIsr(&pDev->os, pDev->pRxNotifyTask);
     }
@@ -280,14 +282,17 @@ embrDrvSerialUartOnTxEmptyIsr
         return;
     }
 
-    if (pDev->txPos < pDev->txLen &&
-        pDev->uart.iface.pOps->writeByteIsr != NULL)
+    uint32_t txLen = embrHalAtomicLoadU32Acq(&pDev->txLen);
+    uint32_t txPos = pDev->txPos;
+    if (txPos < txLen && pDev->uart.iface.pOps->writeByteIsr != NULL)
     {
         pDev->uart.iface.pOps->writeByteIsr(
-            pDev->uart.iface.pCtx, pDev->txBuf[pDev->txPos++]
+            pDev->uart.iface.pCtx, pDev->txBuf[txPos]
         );
+        txPos++;
+        pDev->txPos = txPos;
     }
-    if (pDev->txPos >= pDev->txLen)
+    if (txPos >= txLen)
     {
         if (pDev->uart.iface.pOps->setTxIrq != NULL)
         {

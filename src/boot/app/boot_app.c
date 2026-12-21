@@ -8,6 +8,7 @@
 
 #include <embr/boot/app/boot_app.h>
 #include <embr/boot/contract/slot_layout.h>
+#include <embr/hal/mmio.h>
 
 /* ==== Standard Library Includes =========================================== */
 
@@ -89,12 +90,7 @@ appReadBytes
     {
         return pPort->pfnRead(pPort->pCtx, address, pOut, len);
     }
-    /* NOLINTNEXTLINE(performance-no-int-to-ptr) */
-    const volatile uint8_t *pSrc = (const volatile uint8_t *)address;
-    for (size_t i = 0U; i < len; ++i)
-    {
-        pOut[i] = pSrc[i];
-    }
+    embrHalMmioCopyRead(pOut, address, len);
     return true;
 }
 

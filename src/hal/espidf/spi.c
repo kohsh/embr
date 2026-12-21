@@ -13,6 +13,7 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include <embr/hal/atomic.h>
 #include <embr/hal/spi.h>
 
 /* ==== System Includes ===================================================== */
@@ -41,7 +42,6 @@ typedef struct espIdfSpi
     embrHalSpiTxCpltFn_t txCpltCb;
     void                *pTxCpltCtx;
     volatile bool        bDmaInFlight;
-    volatile bool        bDmaDone;
     bool                 bResultPending;
     bool                 bHasDma;
 } espIdfSpi_t;
@@ -173,12 +173,11 @@ embrHalSpiDmaTxIrqHandler
         return;
     }
     espIdfSpi_t *pHw = (espIdfSpi_t *)pObj->iface.pCtx;
-    if (!pHw->bHasDma || !pHw->bDmaInFlight)
+    if (!pHw->bHasDma || !embrHalAtomicLoadBoolAcq(&pHw->bDmaInFlight))
     {
         return;
     }
-    pHw->bDmaInFlight = false;
-    pHw->bDmaDone     = true;
+    embrHalAtomicStoreBoolRel(&pHw->bDmaInFlight, false);
     if (pHw->txCpltCb != NULL)
     {
         pHw->txCpltCb(pHw->pTxCpltCtx);
@@ -283,7 +282,7 @@ s_reapDma
         return false;
     }
     pHw->bResultPending = false;
-    pHw->bDmaInFlight   = false;
+    embrHalAtomicStoreBoolRel(&pHw->bDmaInFlight, false);
     return true;
 }
 
@@ -340,7 +339,7 @@ s_spiTransmitDma
 {
     espIdfSpi_t *pHw = (espIdfSpi_t *)pCtx;
     if (pHw == NULL || !pHw->bHasDma || pHw->dev == NULL || pData == NULL ||
-        len == 0U || pHw->bDmaInFlight)
+        len == 0U || embrHalAtomicLoadBoolAcq(&pHw->bDmaInFlight))
     {
         return false;
     }
@@ -354,11 +353,10 @@ s_spiTransmitDma
     pHw->dmaTrans.length    = (size_t)len * 8U;
     pHw->dmaTrans.tx_buffer = pData;
     pHw->dmaTrans.user      = pHw->pOwner;
-    pHw->bDmaDone           = false;
-    pHw->bDmaInFlight       = true;
+    embrHalAtomicStoreBoolRel(&pHw->bDmaInFlight, true);
     if (spi_device_queue_trans(pHw->dev, &pHw->dmaTrans, 0U) != ESP_OK)
     {
-        pHw->bDmaInFlight = false;
+        embrHalAtomicStoreBoolRel(&pHw->bDmaInFlight, false);
         return false;
     }
     pHw->bResultPending = true;

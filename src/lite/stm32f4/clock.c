@@ -103,6 +103,12 @@ embrLiteClockInit
     PWR->CR    |= PWR_CR_VOS; /* scale 1 */
     FLASH->ACR  = (uint32_t)pClock->flashLatency | FLASH_ACR_PRFTEN |
                   FLASH_ACR_ICEN | FLASH_ACR_DCEN;
+    if (!clockWait(
+            &FLASH->ACR, FLASH_ACR_LATENCY, (uint32_t)pClock->flashLatency
+        ))
+    {
+        return false;
+    }
     RCC->PLLCFGR =
         (uint32_t)pClock->pllM |
         ((uint32_t)pClock->pllN << RCC_PLLCFGR_PLLN_Pos) |

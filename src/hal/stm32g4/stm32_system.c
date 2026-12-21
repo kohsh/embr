@@ -36,6 +36,7 @@ embrHalSystemInit
      * this executable's interrupts either way. */
     SCB->VTOR = (uint32_t)g_pfnVectors;
     __DSB();
+    __ISB();
 
     if (HAL_Init() != HAL_OK)
     {

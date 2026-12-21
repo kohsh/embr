@@ -50,6 +50,8 @@ target_link_libraries(embr_lite_stm32g4
   PUBLIC
     CMSIS::STM32::G4
     STM32::${EMBR_STM32_DEVICE}
+  PRIVATE
+    embr::hal
 )
 
 # ==== Compile Features & Options ==============================================

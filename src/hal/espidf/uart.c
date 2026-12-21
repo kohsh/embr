@@ -17,6 +17,7 @@
 #include <driver/uart.h>
 #include <esp_intr_alloc.h>
 #include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
 #include <hal/uart_ll.h>
 #include <soc/uart_periph.h>
 
@@ -40,6 +41,7 @@ typedef struct espIdfUart
     uart_port_t            port;
     uart_dev_t            *pDev;
     intr_handle_t          intr;
+    portMUX_TYPE           lock;
     embrHalUartRxByteFn_t  rxByteCb;
     embrHalUartTxEmptyFn_t txEmptyCb;
     void                  *pCbCtx;
@@ -105,6 +107,7 @@ embrHalUartCreate
     memset(pHw, 0, sizeof(*pHw));
     pHw->port      = port;
     pHw->pDev      = UART_LL_GET_HW(port);
+    pHw->lock      = (portMUX_TYPE)portMUX_INITIALIZER_UNLOCKED;
     pHw->rxByteCb  = pCfg->rxByteCb;
     pHw->txEmptyCb = pCfg->txEmptyCb;
     pHw->pCbCtx    = pCfg->pCbCtx;
@@ -189,16 +192,19 @@ embrHalUartIrqHandler
     if ((status & (uint32_t)UART_INTR_TXFIFO_EMPTY) != 0U)
     {
         uart_ll_clr_intsts_mask(pHw->pDev, (uint32_t)UART_INTR_TXFIFO_EMPTY);
-        if (pHw->bTxIrq && pHw->txEmptyCb != NULL)
-        {
-            pHw->txEmptyCb(pHw->pCbCtx);
-        }
-        else
+        portENTER_CRITICAL_SAFE(&pHw->lock);
+        const bool bTxEnabled = pHw->bTxIrq;
+        if (!bTxEnabled || pHw->txEmptyCb == NULL)
         {
             pHw->bTxIrq = false;
             uart_ll_disable_intr_mask(
                 pHw->pDev, (uint32_t)UART_INTR_TXFIFO_EMPTY
             );
+        }
+        portEXIT_CRITICAL_SAFE(&pHw->lock);
+        if (bTxEnabled && pHw->txEmptyCb != NULL)
+        {
+            pHw->txEmptyCb(pHw->pCbCtx);
         }
     }
 
@@ -268,9 +274,11 @@ s_uartEnableRxIrq
     {
         return false;
     }
+    portENTER_CRITICAL_SAFE(&pHw->lock);
     pHw->bRxIrq = true;
     uart_ll_clr_intsts_mask(pHw->pDev, ESPIDF_UART_RX_INTR_MASK);
     uart_ll_ena_intr_mask(pHw->pDev, ESPIDF_UART_RX_INTR_MASK);
+    portEXIT_CRITICAL_SAFE(&pHw->lock);
     return true;
 }
 
@@ -286,6 +294,7 @@ s_uartSetTxIrq
     {
         return;
     }
+    portENTER_CRITICAL_SAFE(&pHw->lock);
     pHw->bTxIrq = bEnable;
     if (bEnable)
     {
@@ -295,6 +304,7 @@ s_uartSetTxIrq
     {
         uart_ll_disable_intr_mask(pHw->pDev, (uint32_t)UART_INTR_TXFIFO_EMPTY);
     }
+    portEXIT_CRITICAL_SAFE(&pHw->lock);
 }
 
 static bool

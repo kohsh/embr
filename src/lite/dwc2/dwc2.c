@@ -18,14 +18,14 @@ typedef struct dwc2PcdState
     embrLiteDwc2Config_t   dwcCfg;
     embrHalUsbPcdConfig_t  pcdCfg;
     embrLiteDwc2Platform_t platform;
-    bool                   bStarted;
+    volatile bool          bStarted;
     uint8_t                setup[8];
     uint8_t               *pOutBuf[EMBR_LITE_DWC2_MAX_EPS];
     uint32_t               outMaxLen[EMBR_LITE_DWC2_MAX_EPS];
-    uint32_t               outRxCount[EMBR_LITE_DWC2_MAX_EPS];
+    volatile uint32_t      outRxCount[EMBR_LITE_DWC2_MAX_EPS];
     const uint8_t         *pInBuf[EMBR_LITE_DWC2_MAX_EPS];
-    uint32_t               inTotal[EMBR_LITE_DWC2_MAX_EPS];
-    uint32_t               inSent[EMBR_LITE_DWC2_MAX_EPS];
+    volatile uint32_t      inTotal[EMBR_LITE_DWC2_MAX_EPS];
+    volatile uint32_t      inSent[EMBR_LITE_DWC2_MAX_EPS];
     uint16_t               inMaxPkt[EMBR_LITE_DWC2_MAX_EPS];
     uint16_t               outMaxPkt[EMBR_LITE_DWC2_MAX_EPS];
 } dwc2PcdState_t;
@@ -174,7 +174,7 @@ s_onRxLevel
     else if ((pkt == DWC2_PKT_OUT_DATA) && (ep < EMBR_LITE_DWC2_MAX_EPS))
     {
         s_readFifo(pHw, pHw->pOutBuf[ep], pHw->outMaxLen[ep], count);
-        pHw->outRxCount[ep] = count;
+        embrHalAtomicStoreU32Rel(&pHw->outRxCount[ep], count);
     }
     else
     {
@@ -262,7 +262,7 @@ s_pcdStart
     {
         return false;
     }
-    pHw->bStarted = true;
+    embrHalAtomicStoreBoolRel(&pHw->bStarted, true);
     if (pHw->platform.irqEnable != NULL)
     {
         pHw->platform.irqEnable(pHw->platform.pCtx, true);
@@ -482,9 +482,9 @@ s_pcdEpTransmit
     {
         return false;
     }
-    pHw->pInBuf[epNum]  = pBuf;
-    pHw->inTotal[epNum] = len;
-    pHw->inSent[epNum]  = 0U;
+    pHw->pInBuf[epNum] = pBuf;
+    embrHalAtomicStoreU32Rel(&pHw->inTotal[epNum], len);
+    embrHalAtomicStoreU32Rel(&pHw->inSent[epNum], 0U);
     s_sendNextInPacket(pHw, epNum);
     return true;
 }
@@ -504,9 +504,9 @@ s_pcdEpReceive
     {
         return false;
     }
-    pHw->pOutBuf[epNum]    = pBuf;
-    pHw->outMaxLen[epNum]  = len;
-    pHw->outRxCount[epNum] = 0U;
+    pHw->pOutBuf[epNum]   = pBuf;
+    pHw->outMaxLen[epNum] = len;
+    embrHalAtomicStoreU32Rel(&pHw->outRxCount[epNum], 0U);
 
     const uintptr_t               base  = pHw->dwcCfg.baseAddr;
     const embrLiteDwc2Platform_t *pPlat = &pHw->platform;
@@ -535,7 +535,7 @@ s_pcdEpGetRxCount
     {
         return 0U;
     }
-    return pHw->outRxCount[epNum];
+    return embrHalAtomicLoadU32Acq(&pHw->outRxCount[epNum]);
 }
 
 static void
@@ -670,7 +670,7 @@ embrLiteDwc2PcdIrqHandler
         return;
     }
     dwc2PcdState_t *pHw = (dwc2PcdState_t *)pObj->iface.pCtx;
-    if (!pHw->bStarted)
+    if (!embrHalAtomicLoadBoolAcq(&pHw->bStarted))
     {
         return;
     }

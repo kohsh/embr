@@ -32,6 +32,8 @@ target_link_libraries(embr_boot_port_stm32f4
     embr::boot_core
     embr::boot_contract
     embr::lite_stm32f4
+  PRIVATE
+    embr::hal
 )
 
 # ==== Compile Features & Options ==============================================

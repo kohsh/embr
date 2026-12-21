@@ -9,6 +9,7 @@
 #include <embr/boot/contract/mailbox.h>
 #include <embr/boot/port/rp2350/hal.h>
 #include <embr/boot/port/rp2350/platform.h>
+#include <embr/hal/mmio.h>
 
 /* ==== System Includes ===================================================== */
 #include <hardware/flash.h>
@@ -121,8 +122,7 @@ halFlashRead
 )
 {
     (void)pCtx;
-    /* NOLINTNEXTLINE(performance-no-int-to-ptr) */
-    (void)memcpy(pOut, (const void *)address, len);
+    embrHalMmioCopyRead(pOut, address, len);
 }
 
 static bool

@@ -29,6 +29,7 @@ target_include_directories(embr_boot_app
 
 target_link_libraries(embr_boot_app
   PUBLIC embr::boot_contract
+  PRIVATE embr::hal
 )
 
 # ==== Compile Features & Options ==============================================

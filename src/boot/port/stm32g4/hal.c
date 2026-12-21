@@ -7,6 +7,7 @@
 /* ==== Library Includes ==================================================== */
 #include <embr/boot/contract/mailbox.h>
 #include <embr/boot/port/stm32g4/hal.h>
+#include <embr/hal/mmio.h>
 #include <embr/lite/stm32g4/button.h>
 #include <embr/lite/stm32g4/chip.h>
 #include <embr/lite/stm32g4/clock.h>
@@ -70,8 +71,7 @@ halFlashRead
 )
 {
     (void)pCtx;
-    /* NOLINTNEXTLINE(performance-no-int-to-ptr) */
-    (void)memcpy(pOut, (const void *)address, len);
+    embrHalMmioCopyRead(pOut, address, len);
 }
 
 static bool

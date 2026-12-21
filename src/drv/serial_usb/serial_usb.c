@@ -6,6 +6,7 @@
 
 /* ==== Application Includes ================================================ */
 #include <embr/drv/serial_usb/serial_usb.h>
+#include <embr/hal/atomic.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdint.h>
@@ -344,7 +345,7 @@ embrDrvSerialUsbIsPresent
     const embrDrvSerialUsbDev_t *pDev
 )
 {
-    return (pDev != NULL) && pDev->bUsbPresent;
+    return (pDev != NULL) && embrHalAtomicLoadBoolAcq(&pDev->bUsbPresent);
 }
 
 bool
@@ -353,8 +354,9 @@ embrDrvSerialUsbIsReady
     const embrDrvSerialUsbDev_t *pDev
 )
 {
-    return (pDev != NULL) && pDev->bUsbPresent && pDev->bUsbConfigured &&
-           !pDev->bUsbSuspended;
+    return (pDev != NULL) && embrHalAtomicLoadBoolAcq(&pDev->bUsbPresent) &&
+           embrHalAtomicLoadBoolAcq(&pDev->bUsbConfigured) &&
+           !embrHalAtomicLoadBoolAcq(&pDev->bUsbSuspended);
 }
 
 bool
@@ -363,8 +365,10 @@ embrDrvSerialUsbIsDtrActive
     const embrDrvSerialUsbDev_t *pDev
 )
 {
-    return (pDev != NULL) && pDev->bUsbPresent && pDev->bUsbConfigured &&
-           !pDev->bUsbSuspended && pDev->bUsbDtr;
+    return (pDev != NULL) && embrHalAtomicLoadBoolAcq(&pDev->bUsbPresent) &&
+           embrHalAtomicLoadBoolAcq(&pDev->bUsbConfigured) &&
+           !embrHalAtomicLoadBoolAcq(&pDev->bUsbSuspended) &&
+           embrHalAtomicLoadBoolAcq(&pDev->bUsbDtr);
 }
 
 uint32_t
@@ -377,10 +381,7 @@ embrDrvSerialUsbLineCodingBaud
     {
         return 0U;
     }
-    return (uint32_t)pDev->lineCoding[0] |
-           ((uint32_t)pDev->lineCoding[1] << 8U) |
-           ((uint32_t)pDev->lineCoding[2] << 16U) |
-           ((uint32_t)pDev->lineCoding[3] << 24U);
+    return embrHalAtomicReadU32Le(pDev->lineCoding);
 }
 
 uint32_t
@@ -394,11 +395,7 @@ embrDrvSerialUsbTakeEvents
         return 0U;
     }
 
-    embrOsEnterCritical(&pDev->os);
-    uint32_t ev     = pDev->usbEvents;
-    pDev->usbEvents = 0U;
-    embrOsExitCritical(&pDev->os);
-    return ev;
+    return embrHalAtomicExchangeU32(&pDev->usbEvents, 0U);
 }
 
 size_t
@@ -416,7 +413,7 @@ embrDrvSerialUsbRead
 
     size_t   count = 0U;
     uint32_t tail  = pDev->rxTail;
-    uint32_t head  = pDev->rxHead;
+    uint32_t head  = embrHalAtomicLoadU32Acq(&pDev->rxHead);
 
     while (count < maxLen && tail != head)
     {
@@ -424,7 +421,7 @@ embrDrvSerialUsbRead
         tail++;
     }
 
-    pDev->rxTail = tail;
+    embrHalAtomicStoreU32Rel(&pDev->rxTail, tail);
     return count;
 }
 
@@ -462,24 +459,27 @@ embrDrvSerialUsbWrite
      * If a previous packet is still waiting in EP1 IN, wait briefly for it to
      * drain.
      */
-    if (pDev->bTxBusy &&
-        (!embrOsSemTake(&pDev->os, pDev->pTxDoneSem, 50U) || pDev->bTxBusy))
+    if (embrHalAtomicLoadBoolAcq(&pDev->bTxBusy) &&
+        (!embrOsSemTake(&pDev->os, pDev->pTxDoneSem, 50U) ||
+         embrHalAtomicLoadBoolAcq(&pDev->bTxBusy)))
     {
         embrOsMutexUnlock(&pDev->os, pDev->pTxMutex);
         return false;
     }
 
     memcpy(pDev->txBuf, pData, len);
-    pDev->bTxNeedsZlp = ((len % EMBR_DRV_SERIAL_USB_CDC_DATA_MAX_PKT) == 0U);
-    pDev->bTxBusy     = true;
+    embrHalAtomicStoreBoolRel(
+        &pDev->bTxNeedsZlp, ((len % EMBR_DRV_SERIAL_USB_CDC_DATA_MAX_PKT) == 0U)
+    );
+    embrHalAtomicStoreBoolRel(&pDev->bTxBusy, true);
 
     (void)embrOsSemTake(&pDev->os, pDev->pTxDoneSem, 0U);
     if (!pDev->pcd.iface.pOps->epTransmit(
             pDev->pcd.iface.pCtx, USB_EP_CDC_IN, pDev->txBuf, (uint32_t)len
         ))
     {
-        pDev->bTxBusy     = false;
-        pDev->bTxNeedsZlp = false;
+        embrHalAtomicStoreBoolRel(&pDev->bTxBusy, false);
+        embrHalAtomicStoreBoolRel(&pDev->bTxNeedsZlp, false);
         embrOsMutexUnlock(&pDev->os, pDev->pTxMutex);
         return false;
     }
@@ -706,6 +706,7 @@ embrDrvSerialUsbOnDataOutIsr
         if (pDev->ep0State == EMBR_DRV_SERIAL_USB_EP0_DATA_OUT_LINE_CODING)
         {
             memcpy(pDev->lineCoding, pDev->lineCodingRx, 7U);
+            embrHalAtomicFenceRel();
             s_ep0SendStatusIn(pDev);
         }
         else
@@ -724,16 +725,17 @@ embrDrvSerialUsbOnDataOutIsr
         {
             rxCount = EMBR_DRV_SERIAL_USB_CDC_DATA_MAX_PKT;
         }
+        uint32_t head = pDev->rxHead;
+        uint32_t tail = embrHalAtomicLoadU32Acq(&pDev->rxTail);
         for (uint32_t i = 0U; i < rxCount; ++i)
         {
-            uint8_t  byte = pDev->ep1OutBuf[i];
-            uint32_t head = pDev->rxHead;
-            if ((head - pDev->rxTail) < EMBR_DRV_SERIAL_USB_RX_RING_SIZE)
+            if ((head - tail) < EMBR_DRV_SERIAL_USB_RX_RING_SIZE)
             {
-                pDev->rxRing[head & USB_RX_RING_MASK] = byte;
-                pDev->rxHead                          = head + 1U;
+                pDev->rxRing[head & USB_RX_RING_MASK] = pDev->ep1OutBuf[i];
+                head++;
             }
         }
+        embrHalAtomicStoreU32Rel(&pDev->rxHead, head);
 
         /* Re-arm Bulk OUT immediately to keep USB throughput high. */
         (void)pDev->pcd.iface.pOps->epReceive(
@@ -930,9 +932,9 @@ s_releaseTxWaiterFromIsr
     embrDrvSerialUsbDev_t *pDev
 )
 {
-    bool bWasBusy     = pDev->bTxBusy;
-    pDev->bTxBusy     = false;
-    pDev->bTxNeedsZlp = false;
+    bool bWasBusy = embrHalAtomicLoadBoolAcq(&pDev->bTxBusy);
+    embrHalAtomicStoreBoolRel(&pDev->bTxBusy, false);
+    embrHalAtomicStoreBoolRel(&pDev->bTxNeedsZlp, false);
     if (bWasBusy && pDev->pTxDoneSem != NULL &&
         embrOsIsSchedulerRunning(&pDev->os))
     {
@@ -947,7 +949,7 @@ s_postUsbEventFromIsr
     uint32_t               eventBits
 )
 {
-    pDev->usbEvents |= eventBits;
+    (void)embrHalAtomicFetchOrU32(&pDev->usbEvents, eventBits);
     if (pDev->pRxNotifyTask != NULL && embrOsIsSchedulerRunning(&pDev->os))
     {
         embrOsTaskNotifyGiveFromIsr(&pDev->os, pDev->pRxNotifyTask);

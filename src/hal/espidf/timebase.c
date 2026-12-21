@@ -9,6 +9,7 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include <embr/hal/atomic.h>
 #include <embr/hal/timebase.h>
 
 /* ==== System Includes ===================================================== */
@@ -25,7 +26,7 @@ typedef struct espIdfTimebase
     esp_timer_handle_t timer;
     uint64_t           periodUs;
     volatile uint32_t  tickMs;
-    bool               bActive;
+    volatile bool      bActive;
 } espIdfTimebase_t;
 
 _Static_assert(
@@ -82,9 +83,10 @@ embrHalTimebaseIrqHandler
         return;
     }
     espIdfTimebase_t *pTb = (espIdfTimebase_t *)(void *)pObj->storage;
-    if (pTb->bActive)
+    if (embrHalAtomicLoadBoolAcq(&pTb->bActive))
     {
-        pTb->tickMs++;
+        const uint32_t next = embrHalAtomicLoadU32Acq(&pTb->tickMs) + 1U;
+        embrHalAtomicStoreU32Rel(&pTb->tickMs, next);
     }
 }
 
@@ -124,10 +126,10 @@ embrEspIdfTimebaseStart
     {
         return false;
     }
-    pTb->bActive = true;
+    embrHalAtomicStoreBoolRel(&pTb->bActive, true);
     if (esp_timer_start_periodic(pTb->timer, pTb->periodUs) != ESP_OK)
     {
-        pTb->bActive = false;
+        embrHalAtomicStoreBoolRel(&pTb->bActive, false);
         (void)esp_timer_delete(pTb->timer);
         pTb->timer = NULL;
         return false;
@@ -145,9 +147,9 @@ embrEspIdfTimebaseGetTickMs
     {
         const espIdfTimebase_t *pTb =
             (const espIdfTimebase_t *)(void *)s_pTimebaseObj->storage;
-        if (pTb->bActive)
+        if (embrHalAtomicLoadBoolAcq(&pTb->bActive))
         {
-            return pTb->tickMs;
+            return embrHalAtomicLoadU32Acq(&pTb->tickMs);
         }
     }
     return (uint32_t)((uint64_t)esp_timer_get_time() / 1000ULL);

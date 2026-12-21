@@ -9,6 +9,7 @@
 /* ==== System Includes ===================================================== */
 #include <hardware/gpio.h>
 #include <hardware/irq.h>
+#include <hardware/sync.h>
 #include <hardware/uart.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -24,8 +25,8 @@ typedef struct rp2350Uart
     embrHalUartRxByteFn_t  rxByteCb;
     embrHalUartTxEmptyFn_t txEmptyCb;
     void                  *pCbCtx;
-    bool                   bRxIrq;
-    bool                   bTxIrq;
+    volatile bool          bRxIrq;
+    volatile bool          bTxIrq;
 } rp2350Uart_t;
 
 _Static_assert(
@@ -164,8 +165,10 @@ embrHalUartIrqHandler
         }
         else
         {
-            pHw->bTxIrq = false;
+            const uint32_t saved = save_and_disable_interrupts();
+            pHw->bTxIrq          = false;
             uart_set_irq_enables(pHw->pUart, pHw->bRxIrq, false);
+            restore_interrupts(saved);
         }
     }
 }
@@ -223,8 +226,10 @@ s_uartEnableRxIrq
     {
         return false;
     }
-    pHw->bRxIrq = true;
+    const uint32_t saved = save_and_disable_interrupts();
+    pHw->bRxIrq          = true;
     uart_set_irq_enables(pHw->pUart, true, pHw->bTxIrq);
+    restore_interrupts(saved);
     return true;
 }
 
@@ -240,8 +245,10 @@ s_uartSetTxIrq
     {
         return;
     }
-    pHw->bTxIrq = bEnable;
+    const uint32_t saved = save_and_disable_interrupts();
+    pHw->bTxIrq          = bEnable;
     uart_set_irq_enables(pHw->pUart, pHw->bRxIrq, bEnable);
+    restore_interrupts(saved);
 }
 
 static bool

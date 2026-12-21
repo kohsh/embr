@@ -3,6 +3,6 @@
 embr_module(drv_serial_usb
   VERSION 1.1.0
   REQUIRES
-    hal 2.0
+    hal 2.1
     os 1.0
 )

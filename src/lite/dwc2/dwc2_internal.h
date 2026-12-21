@@ -5,6 +5,7 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
+#include <embr/hal/atomic.h>
 #include <embr/lite/dwc2/dwc2.h>
 
 /* ==== Register Offsets ==================================================== */

@@ -6,6 +6,7 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include <embr/hal/atomic.h>
 #include <embr/lite/stm32g4/chip.h>
 #include <embr/lite/stm32g4/clock.h>
 #include <embr/lite/stm32g4/usb_cdc.h>
@@ -162,7 +163,7 @@ static bool                         s_bEp0Zlp     = false;
 static usbEp0State_t                s_ep0State    = USB_EP0_IDLE;
 static uint8_t                      s_pendingAddr = 0U;
 static uint8_t                      s_lineCoding[7];
-static uint32_t                     s_baud        = 115200U;
+static volatile uint32_t            s_baud        = 115200U;
 static volatile bool                s_bDtr        = false;
 static volatile bool                s_bTouch      = false;
 static volatile bool                s_bConfigured = false;
@@ -628,9 +629,11 @@ handleEp0Rx
     {
         pmaRead(PMA_EP0_RX_ADDR, s_lineCoding, 7U);
         epClearCtrRx(0U);
-        s_baud = (uint32_t)s_lineCoding[0] | ((uint32_t)s_lineCoding[1] << 8U) |
-                 ((uint32_t)s_lineCoding[2] << 16U) |
-                 ((uint32_t)s_lineCoding[3] << 24U);
+        const uint32_t baud = (uint32_t)s_lineCoding[0] |
+                              ((uint32_t)s_lineCoding[1] << 8U) |
+                              ((uint32_t)s_lineCoding[2] << 16U) |
+                              ((uint32_t)s_lineCoding[3] << 24U);
+        embrHalAtomicStoreU32Rel(&s_baud, baud);
         ep0StatusIn();
         return;
     }
@@ -685,7 +688,9 @@ rxRingFree
     void
 )
 {
-    const uint32_t used = (s_rxHead - s_rxTail) & CDC_RX_RING_MASK;
+    const uint32_t head = embrHalAtomicLoadU32Acq(&s_rxHead);
+    const uint32_t tail = embrHalAtomicLoadU32Acq(&s_rxTail);
+    const uint32_t used = (head - tail) & CDC_RX_RING_MASK;
     return (CDC_RX_RING_SIZE - 1U) - used;
 }
 
@@ -706,15 +711,18 @@ handleEp1Rx
     }
     epClearCtrRx(CDC_EP_DATA);
 
+    uint32_t       head = s_rxHead;
+    const uint32_t tail = embrHalAtomicLoadU32Acq(&s_rxTail);
     for (uint16_t i = 0U; i < count; ++i)
     {
-        const uint32_t next = (s_rxHead + 1U) & CDC_RX_RING_MASK;
-        if (next != s_rxTail)
+        const uint32_t next = (head + 1U) & CDC_RX_RING_MASK;
+        if (next != tail)
         {
-            s_rxRing[s_rxHead] = pkt[i];
-            s_rxHead           = next;
+            s_rxRing[head] = pkt[i];
+            head           = next;
         }
     }
+    embrHalAtomicStoreU32Rel(&s_rxHead, head);
 
     if (rxRingFree() >= CDC_BULK_SIZE)
     {
@@ -739,8 +747,8 @@ handleBusReset
     s_bRxPaused   = false;
     s_pendingAddr = 0U;
     s_ep0State    = USB_EP0_IDLE;
-    s_baud        = 115200U;
-    s_bDtr        = false;
+    embrHalAtomicStoreU32Rel(&s_baud, 115200U);
+    s_bDtr = false;
     (void)memcpy(s_lineCoding, kDefaultLineCoding, sizeof(s_lineCoding));
 
     epInit(
@@ -846,7 +854,7 @@ embrLiteUsbStart
     s_bRxPaused   = false;
     s_bDtr        = false;
     s_bTouch      = false;
-    s_baud        = 115200U;
+    embrHalAtomicStoreU32Rel(&s_baud, 115200U);
     (void)memcpy(s_lineCoding, kDefaultLineCoding, sizeof(s_lineCoding));
     buildDeviceDesc();
 
@@ -881,12 +889,15 @@ embrLiteUsbRead
     {
         return 0U;
     }
-    size_t n = 0U;
-    while ((n < maxLen) && (s_rxTail != s_rxHead))
+    size_t         n    = 0U;
+    uint32_t       tail = s_rxTail;
+    const uint32_t head = embrHalAtomicLoadU32Acq(&s_rxHead);
+    while ((n < maxLen) && (tail != head))
     {
-        pDst[n++] = s_rxRing[s_rxTail];
-        s_rxTail  = (s_rxTail + 1U) & CDC_RX_RING_MASK;
+        pDst[n++] = s_rxRing[tail];
+        tail      = (tail + 1U) & CDC_RX_RING_MASK;
     }
+    embrHalAtomicStoreU32Rel(&s_rxTail, tail);
     if (s_bRxPaused && (rxRingFree() >= CDC_BULK_SIZE))
     {
         NVIC_DisableIRQ(USB_LP_IRQn);
@@ -917,10 +928,17 @@ embrLiteUsbWrite
         const uint16_t chunk = ((len - off) > CDC_BULK_SIZE)
                                    ? CDC_BULK_SIZE
                                    : (uint16_t)(len - off);
-        s_bTxBusy            = true;
+        NVIC_DisableIRQ(USB_LP_IRQn);
+        if (!s_bConfigured || s_bSuspended)
+        {
+            NVIC_EnableIRQ(USB_LP_IRQn);
+            return false;
+        }
+        s_bTxBusy = true;
         pmaWrite(PMA_EP1_TX_ADDR, &pData[off], chunk);
         usbBtable(CDC_EP_DATA)->countTx = chunk;
         epSetTxStatus(CDC_EP_DATA, USB_EP_TX_VALID);
+        NVIC_EnableIRQ(USB_LP_IRQn);
 
         const uint32_t start = embrLiteClockNowMs();
         while (s_bTxBusy)
@@ -929,7 +947,9 @@ embrLiteUsbWrite
                 ((uint32_t)(embrLiteClockNowMs() - start) >=
                  CDC_WRITE_TIMEOUT_MS))
             {
+                NVIC_DisableIRQ(USB_LP_IRQn);
                 s_bTxBusy = false;
+                NVIC_EnableIRQ(USB_LP_IRQn);
                 return false;
             }
         }
@@ -944,7 +964,7 @@ embrLiteUsbBaud
     void
 )
 {
-    return s_baud;
+    return embrHalAtomicLoadU32Acq(&s_baud);
 }
 
 bool

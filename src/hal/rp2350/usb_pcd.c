@@ -5,6 +5,7 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include <embr/hal/mmio.h>
 #include <embr/hal/usb_pcd.h>
 
 /* ==== System Includes ===================================================== */
@@ -35,7 +36,7 @@ typedef struct rp2350UsbPcd
     embrHalUsbPcdConfig_t cfg;
     uint8_t              *pOutBuf[RP2350_USB_NUM_EPS];
     uint32_t              outMaxLen[RP2350_USB_NUM_EPS];
-    uint32_t              lastRxCount[RP2350_USB_NUM_EPS];
+    volatile uint32_t     lastRxCount[RP2350_USB_NUM_EPS];
     const uint8_t        *pInBuf[RP2350_USB_NUM_EPS];
     uint32_t              inRemain[RP2350_USB_NUM_EPS];
     uint32_t              inSent[RP2350_USB_NUM_EPS];
@@ -45,7 +46,7 @@ typedef struct rp2350UsbPcd
     uint8_t               outPid[RP2350_USB_NUM_EPS];
     uint8_t               pendingAddr;
     bool                  bAddrPending;
-    bool                  bStarted;
+    volatile bool         bStarted;
     uint8_t               uid[8];
     bool                  bUidCached;
 } rp2350UsbPcd_t;
@@ -395,7 +396,7 @@ s_usbStart
 
     reset_block(RESETS_RESET_USBCTRL_BITS);
     unreset_block_wait(RESETS_RESET_USBCTRL_BITS);
-    memset((void *)usb_dpram, 0, RP2350_USB_DPRAM_SIZE);
+    embrHalMmioZero32(usb_dpram, RP2350_USB_DPRAM_SIZE);
 
     usb_hw->muxing = USB_USB_MUXING_TO_PHY_BITS | USB_USB_MUXING_SOFTCON_BITS;
     usb_hw->pwr =
@@ -575,6 +576,7 @@ s_usbEpSetStall
     {
         return;
     }
+    const uint32_t saved = save_and_disable_interrupts();
     if (epNum == 0U)
     {
         hw_set_bits(
@@ -590,6 +592,7 @@ s_usbEpSetStall
     {
         usb_dpram->ep_buf_ctrl[epNum].out |= USB_BUF_CTRL_STALL;
     }
+    restore_interrupts(saved);
 }
 
 static void
@@ -610,6 +613,7 @@ s_usbEpClrStall
     {
         return;
     }
+    const uint32_t saved = save_and_disable_interrupts();
     if (bIn)
     {
         pHw->inPid[epNum]                 = 0U;
@@ -620,6 +624,7 @@ s_usbEpClrStall
         pHw->outPid[epNum]                 = 0U;
         usb_dpram->ep_buf_ctrl[epNum].out &= ~USB_BUF_CTRL_STALL;
     }
+    restore_interrupts(saved);
 }
 
 static bool
@@ -645,6 +650,7 @@ s_usbEpTransmit
     {
         return false;
     }
+    const uint32_t saved  = save_and_disable_interrupts();
     const uint32_t maxPkt = (pHw->inMaxPkt[epNum] != 0U)
                                 ? pHw->inMaxPkt[epNum]
                                 : RP2350_USB_EP0_MAX_PKT;
@@ -671,6 +677,7 @@ s_usbEpTransmit
                                                USB_BUF_CTRL_FULL | pid |
                                                USB_BUF_CTRL_AVAIL
     );
+    restore_interrupts(saved);
     return true;
 }
 
@@ -693,6 +700,7 @@ s_usbEpReceive
     {
         return false;
     }
+    const uint32_t saved  = save_and_disable_interrupts();
     const uint32_t maxPkt = (pHw->outMaxPkt[epNum] != 0U)
                                 ? pHw->outMaxPkt[epNum]
                                 : RP2350_USB_EP0_MAX_PKT;
@@ -708,6 +716,7 @@ s_usbEpReceive
         &usb_dpram->ep_buf_ctrl[epNum].out,
         (rxLen & USB_BUF_CTRL_LEN_MASK) | pid | USB_BUF_CTRL_AVAIL
     );
+    restore_interrupts(saved);
     return true;
 }
 

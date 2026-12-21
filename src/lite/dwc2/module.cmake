@@ -3,5 +3,5 @@
 embr_module(lite_dwc2
   VERSION 1.0.1
   REQUIRES
-    hal 2.0
+    hal 2.1
 )

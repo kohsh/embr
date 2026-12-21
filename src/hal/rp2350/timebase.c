@@ -21,7 +21,7 @@ typedef struct rp2350Timebase
     uint32_t          alarmNum;
     uint32_t          periodUs;
     volatile uint32_t tickMs;
-    bool              bActive;
+    volatile bool     bActive;
 } rp2350Timebase_t;
 
 _Static_assert(

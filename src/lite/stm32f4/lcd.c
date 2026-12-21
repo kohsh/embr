@@ -57,25 +57,30 @@ lcdSpiClockOn
     if (pSpi == SPI1)
     {
         RCC->APB2ENR |= RCC_APB2ENR_SPI1EN;
+        (void)RCC->APB2ENR;
     }
     else if (pSpi == SPI2)
     {
         RCC->APB1ENR |= RCC_APB1ENR_SPI2EN;
+        (void)RCC->APB1ENR;
     }
     else if (pSpi == SPI3)
     {
         RCC->APB1ENR |= RCC_APB1ENR_SPI3EN;
+        (void)RCC->APB1ENR;
     }
 #if defined(SPI4)
     else if (pSpi == SPI4)
     {
         RCC->APB2ENR |= RCC_APB2ENR_SPI4EN;
+        (void)RCC->APB2ENR;
     }
 #endif
 #if defined(SPI5)
     else if (pSpi == SPI5)
     {
         RCC->APB2ENR |= RCC_APB2ENR_SPI5EN;
+        (void)RCC->APB2ENR;
     }
 #endif
     else
@@ -264,13 +269,14 @@ embrLiteLcdWrite
     {
         pDma->HIFCR = clear;
     }
-    pStream->PAR       = (uint32_t)&s_pLcd->pSpi->DR;
-    pStream->M0AR      = (uint32_t)pPixels;
-    pStream->NDTR      = count * 2U;
-    pStream->FCR       = 0U; /* direct mode */
-    pStream->CR        = ((uint32_t)s_pLcd->dmaChannel << DMA_SxCR_CHSEL_Pos) |
-                         DMA_SxCR_MINC | DMA_SxCR_DIR_0;
-    s_bBusy            = true;
+    pStream->PAR  = (uint32_t)&s_pLcd->pSpi->DR;
+    pStream->M0AR = (uint32_t)pPixels;
+    pStream->NDTR = count * 2U;
+    pStream->FCR  = 0U; /* direct mode */
+    pStream->CR   = ((uint32_t)s_pLcd->dmaChannel << DMA_SxCR_CHSEL_Pos) |
+                    DMA_SxCR_MINC | DMA_SxCR_DIR_0;
+    s_bBusy       = true;
+    __DSB();
     pStream->CR       |= DMA_SxCR_EN;
     s_pLcd->pSpi->CR2 |= SPI_CR2_TXDMAEN;
 }

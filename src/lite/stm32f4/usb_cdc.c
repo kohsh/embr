@@ -69,10 +69,10 @@ s_usbGetUid
 )
 {
     (void)pCtx;
-    const uint32_t *pUid = (const uint32_t *)UID_BASE;
-    uidOut[0]            = pUid[0];
-    uidOut[1]            = pUid[1];
-    uidOut[2]            = pUid[2];
+    const volatile uint32_t *pUid = (const volatile uint32_t *)UID_BASE;
+    uidOut[0]                     = pUid[0];
+    uidOut[1]                     = pUid[1];
+    uidOut[2]                     = pUid[2];
 }
 
 /* ==== Interrupt Handlers ================================================== */

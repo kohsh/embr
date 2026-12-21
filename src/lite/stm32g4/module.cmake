@@ -2,4 +2,6 @@
 
 embr_module(lite_stm32g4
   VERSION 1.0.0
+  REQUIRES
+    hal 2.1
 )

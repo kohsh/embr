@@ -7,6 +7,8 @@
 
 /* ==== Application Includes ================================================ */
 #include <embr/boot/port/rp2350/platform.h>
+#include <embr/hal/atomic.h>
+#include <embr/hal/mmio.h>
 
 /* ==== System Includes ===================================================== */
 #include <hardware/irq.h>
@@ -531,7 +533,9 @@ rxRingFree
     void
 )
 {
-    const uint32_t used = (s_rxHead - s_rxTail) & CDC_RX_RING_MASK;
+    const uint32_t head = embrHalAtomicLoadU32Acq(&s_rxHead);
+    const uint32_t tail = embrHalAtomicLoadU32Acq(&s_rxTail);
+    const uint32_t used = (head - tail) & CDC_RX_RING_MASK;
     return (CDC_RX_RING_SIZE - 1U) - used;
 }
 
@@ -605,15 +609,18 @@ handleEp1Out
     }
     const volatile uint8_t *pSrc =
         (const volatile uint8_t *)usb_dpram + DPRAM_EP1_OUT_OFF;
+    uint32_t       head = s_rxHead;
+    const uint32_t tail = embrHalAtomicLoadU32Acq(&s_rxTail);
     for (uint16_t i = 0U; i < count; ++i)
     {
-        const uint32_t next = (s_rxHead + 1U) & CDC_RX_RING_MASK;
-        if (next != s_rxTail)
+        const uint32_t next = (head + 1U) & CDC_RX_RING_MASK;
+        if (next != tail)
         {
-            s_rxRing[s_rxHead] = pSrc[i];
-            s_rxHead           = next;
+            s_rxRing[head] = pSrc[i];
+            head           = next;
         }
     }
+    embrHalAtomicStoreU32Rel(&s_rxHead, head);
     if (rxRingFree() >= CDC_BULK_SIZE)
     {
         armEp1Out();
@@ -755,7 +762,7 @@ embrLiteUsbStart
 
     reset_block(RESETS_RESET_USBCTRL_BITS);
     unreset_block_wait(RESETS_RESET_USBCTRL_BITS);
-    (void)memset((void *)usb_dpram, 0, 4096U);
+    embrHalMmioZero32(usb_dpram, 4096U);
 
     usb_hw->muxing = USB_USB_MUXING_TO_PHY_BITS | USB_USB_MUXING_SOFTCON_BITS;
     usb_hw->pwr =
@@ -785,12 +792,15 @@ embrLiteUsbRead
     {
         return 0U;
     }
-    size_t n = 0U;
-    while ((n < maxLen) && (s_rxTail != s_rxHead))
+    size_t         n    = 0U;
+    uint32_t       tail = s_rxTail;
+    const uint32_t head = embrHalAtomicLoadU32Acq(&s_rxHead);
+    while ((n < maxLen) && (tail != head))
     {
-        pDst[n++] = s_rxRing[s_rxTail];
-        s_rxTail  = (s_rxTail + 1U) & CDC_RX_RING_MASK;
+        pDst[n++] = s_rxRing[tail];
+        tail      = (tail + 1U) & CDC_RX_RING_MASK;
     }
+    embrHalAtomicStoreU32Rel(&s_rxTail, tail);
     if (s_bRxPaused && (rxRingFree() >= CDC_BULK_SIZE))
     {
         const uint32_t saved = save_and_disable_interrupts();
@@ -821,7 +831,13 @@ embrLiteUsbWrite
         const uint16_t chunk = ((len - off) > CDC_BULK_SIZE)
                                    ? CDC_BULK_SIZE
                                    : (uint16_t)(len - off);
-        s_bTxBusy            = true;
+        const uint32_t saved = save_and_disable_interrupts();
+        if (!s_bConfigured || s_bSuspended)
+        {
+            restore_interrupts(saved);
+            return false;
+        }
+        s_bTxBusy = true;
         volatile uint8_t *pDst =
             (volatile uint8_t *)usb_dpram + DPRAM_EP1_IN_OFF;
         for (uint16_t i = 0U; i < chunk; ++i)
@@ -835,6 +851,7 @@ embrLiteUsbWrite
             &usb_dpram->ep_buf_ctrl[CDC_EP_DATA].in,
             (uint32_t)chunk | USB_BUF_CTRL_FULL | pid | USB_BUF_CTRL_AVAIL
         );
+        restore_interrupts(saved);
 
         const uint32_t start = embrLiteClockNowMs();
         while (s_bTxBusy)
@@ -842,7 +859,9 @@ embrLiteUsbWrite
             if (!s_bConfigured || s_bSuspended ||
                 ((uint32_t)(embrLiteClockNowMs() - start) >= CDC_WRITE_TMO_MS))
             {
-                s_bTxBusy = false;
+                const uint32_t savedTmo = save_and_disable_interrupts();
+                s_bTxBusy               = false;
+                restore_interrupts(savedTmo);
                 return false;
             }
         }

@@ -52,14 +52,17 @@ lcdSpiClockOn
     if (pSpi == SPI1)
     {
         RCC->APB2ENR |= RCC_APB2ENR_SPI1EN;
+        (void)RCC->APB2ENR;
     }
     else if (pSpi == SPI2)
     {
         RCC->APB1ENR1 |= RCC_APB1ENR1_SPI2EN;
+        (void)RCC->APB1ENR1;
     }
     else if (pSpi == SPI3)
     {
         RCC->APB1ENR1 |= RCC_APB1ENR1_SPI3EN;
+        (void)RCC->APB1ENR1;
     }
     else
     {
@@ -239,15 +242,16 @@ embrLiteLcdWrite
     while ((pCh->CCR & DMA_CCR_EN) != 0U)
     {
     }
-    pDma->IFCR               = 0xFUL << shift;
-    lcdDmamuxChannel()->CCR  = s_pLcd->dmamuxReqId;
-    pCh->CPAR                = (uint32_t)&s_pLcd->pSpi->DR;
-    pCh->CMAR                = (uint32_t)pPixels;
-    pCh->CNDTR               = count * 2U;
-    pCh->CCR                 = DMA_CCR_MINC | DMA_CCR_DIR;
-    s_bBusy                  = true;
-    pCh->CCR                |= DMA_CCR_EN;
-    s_pLcd->pSpi->CR2       |= SPI_CR2_TXDMAEN;
+    pDma->IFCR              = 0xFUL << shift;
+    lcdDmamuxChannel()->CCR = s_pLcd->dmamuxReqId;
+    pCh->CPAR               = (uint32_t)&s_pLcd->pSpi->DR;
+    pCh->CMAR               = (uint32_t)pPixels;
+    pCh->CNDTR              = count * 2U;
+    pCh->CCR                = DMA_CCR_MINC | DMA_CCR_DIR;
+    s_bBusy                 = true;
+    __DSB();
+    pCh->CCR          |= DMA_CCR_EN;
+    s_pLcd->pSpi->CR2 |= SPI_CR2_TXDMAEN;
 }
 
 void

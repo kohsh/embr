@@ -41,9 +41,10 @@ _Static_assert(
 static USART_TypeDef *s_mapUart(embrHalUartId_t id);
 static void           s_enableUartClk(embrHalUartId_t id);
 static IRQn_Type      s_mapUartIrqn(embrHalUartId_t id);
-static bool           s_uartEnableRxIrq(void *pCtx);
-static void           s_uartSetTxIrq(void *pCtx, bool bEnable);
-static bool           s_uartTransmitBlocking(
+static void s_uartSetItMasked(stm32Uart_t *pHw, uint32_t it, bool bEnable);
+static bool s_uartEnableRxIrq(void *pCtx);
+static void s_uartSetTxIrq(void *pCtx, bool bEnable);
+static bool s_uartTransmitBlocking(
     void          *pCtx,
     const uint8_t *pData,
     uint16_t       len,
@@ -159,7 +160,7 @@ embrHalUartIrqHandler
         }
         else
         {
-            __HAL_UART_DISABLE_IT(&pHw->huart, UART_IT_TXE);
+            s_uartSetItMasked(pHw, UART_IT_TXE, false);
         }
     }
 }
@@ -211,6 +212,27 @@ s_mapUartIrqn
     }
 }
 
+static void
+s_uartSetItMasked
+(
+    stm32Uart_t *pHw,
+    uint32_t     it,
+    bool         bEnable
+)
+{
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    if (bEnable)
+    {
+        __HAL_UART_ENABLE_IT(&pHw->huart, it);
+    }
+    else
+    {
+        __HAL_UART_DISABLE_IT(&pHw->huart, it);
+    }
+    __set_PRIMASK(primask);
+}
+
 static bool
 s_uartEnableRxIrq
 (
@@ -222,7 +244,7 @@ s_uartEnableRxIrq
     {
         return false;
     }
-    __HAL_UART_ENABLE_IT(&pHw->huart, UART_IT_RXNE);
+    s_uartSetItMasked(pHw, UART_IT_RXNE, true);
     return true;
 }
 
@@ -238,14 +260,7 @@ s_uartSetTxIrq
     {
         return;
     }
-    if (bEnable)
-    {
-        __HAL_UART_ENABLE_IT(&pHw->huart, UART_IT_TXE);
-    }
-    else
-    {
-        __HAL_UART_DISABLE_IT(&pHw->huart, UART_IT_TXE);
-    }
+    s_uartSetItMasked(pHw, UART_IT_TXE, bEnable);
 }
 
 static bool

@@ -334,14 +334,16 @@ s_dataReceive
     embrLiteDwc2Cdc_t *pDev
 )
 {
-    const uint16_t used = (uint16_t)((uint16_t)(pDev->rxHead - pDev->rxTail) &
-                                     (EMBR_LITE_DWC2_CDC_RX_RING - 1U));
+    const uint16_t head = pDev->rxHead;
+    const uint16_t tail = embrHalAtomicLoadU16Acq(&pDev->rxTail);
+    const uint16_t used =
+        (uint16_t)((uint16_t)(head - tail) & (EMBR_LITE_DWC2_CDC_RX_RING - 1U));
     if ((EMBR_LITE_DWC2_CDC_RX_RING - 1U - used) < CDC_BULK_SIZE)
     {
-        pDev->bOutPaused = true;
+        embrHalAtomicStoreBoolRel(&pDev->bOutPaused, true);
         return;
     }
-    pDev->bOutPaused                    = false;
+    embrHalAtomicStoreBoolRel(&pDev->bOutPaused, false);
     const uintptr_t               base  = pDev->cfg.baseAddr;
     const embrLiteDwc2Platform_t *pPlat = &pDev->platform;
     s_dwc2RegWrite(
@@ -547,12 +549,19 @@ s_onRxLevel
             s_readFifo(pDev, NULL, count - CDC_BULK_SIZE);
         }
         const uint32_t take = (count <= CDC_BULK_SIZE) ? count : CDC_BULK_SIZE;
+        uint16_t       head = pDev->rxHead;
+        const uint16_t tail = embrHalAtomicLoadU16Acq(&pDev->rxTail);
         for (uint32_t i = 0U; i < take; ++i)
         {
-            pDev->rx[pDev->rxHead] = packet[i];
-            pDev->rxHead = (uint16_t)((pDev->rxHead + 1U) &
-                                      (EMBR_LITE_DWC2_CDC_RX_RING - 1U));
+            const uint16_t next =
+                (uint16_t)((head + 1U) & (EMBR_LITE_DWC2_CDC_RX_RING - 1U));
+            if (next != tail)
+            {
+                pDev->rx[head] = packet[i];
+                head           = next;
+            }
         }
+        embrHalAtomicStoreU16Rel(&pDev->rxHead, head);
     }
     else
     {
@@ -582,6 +591,7 @@ s_onOutEndpoints
                 (void)memcpy(
                     pDev->lineCoding, pDev->ep0Buf, sizeof(pDev->lineCoding)
                 );
+                embrHalAtomicFenceRel();
                 s_ep0Status(pDev);
             }
             else if (pDev->ep0State == EMBR_LITE_DWC2_EP0_STATUS_OUT)
@@ -650,7 +660,7 @@ s_onInEndpoints
         s_dwc2RegWrite(
             base, pPlat, DWC2_DIEPINT(CDC_EP_DATA), DWC2_DIEPINT_XFRC
         );
-        pDev->bTxBusy = false;
+        embrHalAtomicStoreBoolRel(&pDev->bTxBusy, false);
     }
 }
 
@@ -844,20 +854,23 @@ embrLiteDwc2CdcRead
         return 0U;
     }
 
-    size_t n = 0U;
-    while ((n < maxLen) && (pDev->rxTail != pDev->rxHead))
+    size_t         n    = 0U;
+    uint16_t       tail = pDev->rxTail;
+    const uint16_t head = embrHalAtomicLoadU16Acq(&pDev->rxHead);
+    while ((n < maxLen) && (tail != head))
     {
-        pDst[n++] = pDev->rx[pDev->rxTail];
-        pDev->rxTail =
-            (uint16_t)((pDev->rxTail + 1U) & (EMBR_LITE_DWC2_CDC_RX_RING - 1U));
+        pDst[n++] = pDev->rx[tail];
+        tail      = (uint16_t)((tail + 1U) & (EMBR_LITE_DWC2_CDC_RX_RING - 1U));
     }
-    if (pDev->bOutPaused)
+    embrHalAtomicStoreU16Rel(&pDev->rxTail, tail);
+    if (embrHalAtomicLoadBoolAcq(&pDev->bOutPaused))
     {
         if (pDev->platform.irqEnable != NULL)
         {
             pDev->platform.irqEnable(pDev->platform.pCtx, false);
         }
-        if (pDev->bOutPaused && pDev->bConfigured)
+        if (embrHalAtomicLoadBoolAcq(&pDev->bOutPaused) &&
+            embrHalAtomicLoadBoolAcq(&pDev->bConfigured))
         {
             s_dataReceive(pDev);
         }
@@ -934,9 +947,7 @@ embrLiteDwc2CdcBaud
     {
         return 0U;
     }
-    const uint8_t *pCoding = pDev->lineCoding;
-    return (uint32_t)pCoding[0] | ((uint32_t)pCoding[1] << 8U) |
-           ((uint32_t)pCoding[2] << 16U) | ((uint32_t)pCoding[3] << 24U);
+    return embrHalAtomicReadU32Le(pDev->lineCoding);
 }
 
 bool
@@ -945,7 +956,8 @@ embrLiteDwc2CdcDtr
     const embrLiteDwc2Cdc_t *pDev
 )
 {
-    return (pDev != NULL) && pDev->bStarted && pDev->bDtr;
+    return (pDev != NULL) && embrHalAtomicLoadBoolAcq(&pDev->bStarted) &&
+           embrHalAtomicLoadBoolAcq(&pDev->bDtr);
 }
 
 bool

@@ -22,8 +22,10 @@ flash, survives resets or talks USB.
 | `embr_stm32g474.resc` | `embr::board_stm32g474ce_weact` | — | the G474CE board with dual-bank strict-ECC flash, RM0440 reset causes, option bytes (`BOR_LEV=3`, `WRP1AR`), and UID |
 | `embr_rp2350_arm.resc` | `embr::board_rp2350_pico2` | — | Pico 2 ARM Cortex-M33 with QSPI XIP flash, BootROM, and RP2350 SoC peripherals |
 | `embr_rp2350_riscv.resc` | `embr::board_rp2350_pico2` | — | Pico 2 Hazard3 RISC-V with QSPI XIP flash, BootROM, and RP2350 SoC peripherals |
+| `embr_esp_models.resc` | — | — | the models both ESP32 twins load (each machine adds its chip's own) |
 | `embr_esp32p4.resc` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | ESP32-P4 running its real ECO5 mask ROM (`$rom`, `$romelf` from `python3 -m embr.renode.esp_rom`), then the ESP-IDF bootloader and app from `spiflash LoadImage`; runs its two harts in serial (`machine SetSerialExecution true`), since Renode's CLIC is not safe against a write from the other hart's thread |
 | `embr_esp32s3.resc` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | ESP32-S3 running its real mask ROM (`$rom`, `$drom`, `$romelf` from `python3 -m embr.renode.esp_rom --chip esp32s3`), then the ESP-IDF bootloader and app from `spiflash LoadImage`; two cores in serial, like the ESP32-P4 |
+| `embr_usb_host.resc` | `embr::drv_serial_usb` | `UsbHostLink` / `BenchHost` | the emulated computer every `*_usb.resc` adds (`EmbrUsbHostServer.cs`; `$usbDataPort`, default 19011, and `$usbCmdPort`, default 19012) |
 | `embr_stm32f411_usb.resc` | `embr::drv_serial_usb` | `UsbHostLink` / `BenchHost` | ...plus USB OTG_FS and an emulated computer; loads `$elf` |
 | `embr_stm32g474_usb.resc` | `embr::drv_serial_usb` / `embr::lite_stm32g4` | `UsbHostLink` / `BenchHost` | ...plus RM0440 USB_FS + 1 KB PMA SRAM and an emulated computer; loads `$elf` |
 | `embr_rp2350_arm_usb.resc` | `embr::drv_serial_usb` / `embr::boot_port_rp2350` | `UsbHostLink` / `BenchHost` | Pico 2 ARM plus RP2350 USB controller (`usbctrl_hw` + DPRAM) and emulated computer; loads `$elf` |
@@ -46,9 +48,11 @@ flash, survives resets or talks USB.
 | `models/EmbrEspP4Core.cs` | ESP32-P4 | — | HP core vendor CSRs (cycle counter `0x7E2`, MHCR/MHINT, PMA) |
 | `models/EmbrEspSha.cs` | ESP32 twins | — | SHA-1/224/256 accelerator (typical mode), used by the ROM to verify the bootloader |
 | `models/EmbrEspP4HpClkrst.cs` | ESP32-P4 | — | HP_SYS_CLKRST: releases HP core 1 into the ROM |
+| `models/EmbrEspRtc.cs` | ESP32 twins | — | what the two chips' always-on domains share: the four-stage watchdog engine (`EmbrEspWdt`, also the timer groups'), ESP-IDF reset reasons, and `EmbrEspRtcDomain` (reset cause, chip vs. system reset, core stall, RTC watchdog and its interrupt) |
+| `models/EmbrEspP4Lp.cs` | ESP32-P4 | — | the LP domain on `EmbrEspRtcDomain`: `LP_CLKRST_RESET_CAUSE`, HP core software reset, PMU core stall with `HP_SYSTEM_CPU_CORESTALLED_ST`, LP_WDT |
 | `models/EmbrEspTimg.cs` | ESP32 twins | — | timer group RTC slow-clock calibration |
 | `models/EmbrEspIrq.cs` | ESP32 twins | — | interrupt matrix (sources to CLIC ids per core on the P4, to Xtensa interrupt numbers on the S3), SYSTIMER (16 MHz, 3 comparators), HP_SYSTEM cross-core interrupts |
-| `models/EmbrEspS3.cs` | ESP32-S3 | — | RTC_CNTL (reset causes, software resets, core stall, RWDT, RTC timer), the analog I2C host behind `rom_i2c_*`, SYSTEM (releases core 1, cross-core interrupts, sets each core's PRID, rescans for RER/WER) |
+| `models/EmbrEspS3.cs` | ESP32-S3 | — | RTC_CNTL on `EmbrEspRtcDomain` (reset causes, software resets, core stall, RWDT, RTC timer), the analog I2C host behind `rom_i2c_*`, SYSTEM (releases core 1, cross-core interrupts, sets each core's PRID, rescans for RER/WER) |
 | `models/EmbrXtensaEri.cs` | ESP32-S3 | — | RER/WER, which Renode's Xtensa core does not implement: hooks every encoding in the ROM and the flash's ESP images and emulates it over an ERI register store (no debugger attached) |
 | `models/EmbrEspP4Gpio.cs` | ESP32-P4 | — | GPIO + GPIO matrix + IO_MUX: pads (`gpio SetPin/ReleasePin/GetPin/GetOutput`), peripheral signal routing, pad interrupts |
 | `models/EmbrEspLedc.cs` | ESP32-P4 | — | LEDC: timers, PARA_UP/DUTY_START, gamma fades on virtual time, duty %/Hz (`ledc GetDutyPercent/GetFrequency`, mirror at +0xF00, duty to the nearest percent) |

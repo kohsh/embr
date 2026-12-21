@@ -4,15 +4,11 @@
 #
 # Variables (set before `include`):
 #   $elf         - The ELF to run (required)
-#   $usbDataPort - TCP port carrying the CDC serial bytes (default: 19011)
-#   $usbCmdPort  - TCP port taking the computer's commands (default: 19012)
+#   $usbDataPort, $usbCmdPort - The USB sockets (embr_usb_host.resc)
 #
 
-$usbDataPort?=19011
-$usbCmdPort?=19012
-
 include @renode/embr_rp2350_arm.resc
-include @renode/models/EmbrUsbHostServer.cs
+include @renode/embr_usb_host.resc
 include @renode/models/EmbrRp2350Usb.cs
 
 machine LoadPlatformDescriptionFromString "usb_dpram: Memory.ArrayMemory @ sysbus 0x50100000 { size: 0x1000 }"

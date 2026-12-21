@@ -50,6 +50,7 @@ from typing import Callable, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from embr.e2e import find_renode  # noqa: E402
+from embr.reference_boards import DEFAULT_BOARD, find_board  # noqa: E402
 
 # The USB sockets: EMBR_BOOT_E2E_DATA_PORT / EMBR_BOOT_E2E_CMD_PORT move them,
 # so that two runs can share a machine.
@@ -129,72 +130,50 @@ class BootBoardProfile:
         )
 
 
+def _profile(name: str, renode: str, board_id: str, load_address: str, **twin: object) -> BootBoardProfile:
+    """The profile of reference board @p name: its twin's script
+    (renode/embr_<renode>_usb.resc) and facts, and its release preset's
+    images (embr.reference_boards)."""
+    board = find_board(name)
+    assert board is not None, name
+    return BootBoardProfile(
+        name=name,
+        renode_script=f"include @renode/embr_{renode}_usb.resc",
+        board_id=board_id,
+        load_address=load_address,
+        default_firmware_rel=f"build/{board.release_preset}/reference/boot",
+        **twin,  # type: ignore[arg-type]
+    )
+
+
+# The RP2350 twins (either ISA): one chip, so one INFO option-bytes word and
+# one reset-cause register for E6's pin reset.
+_RP2350_TWIN = dict(expected_option_bytes="0x3000000", reset_cause_address="0x4010002C", reset_cause_pin="0x00040000")
+# The ESP32 twins boot a merged flash image, have no option bytes, and run the
+# real mask ROM and two cores in serial: on a loaded host they fall well
+# behind the Cortex-M twins.
+_ESP_TWIN = dict(
+    expected_option_bytes=None,
+    bootloader_image_rel="bootloader/embr_reference_bootloader-full.bin",
+    response_timeout_ms=20000,
+)
+
 BOARD_PROFILES: dict[str, BootBoardProfile] = {
-    "stm32f411ce_blackpill": BootBoardProfile(
-        name="stm32f411ce_blackpill",
-        renode_script="include @renode/embr_stm32f411_usb.resc",
-        board_id="0x0F411E01",
-        load_address="0x08010200",
-        default_firmware_rel="build/firmware-release/reference/boot",
-        expected_option_bytes="0xaa0007",
-        reset_cause_address="0x60000004",
-    ),
-    "stm32g474ce_weact": BootBoardProfile(
-        name="stm32g474ce_weact",
-        renode_script="include @renode/embr_stm32g474_usb.resc",
-        board_id="0x04740E01",
-        load_address="0x0800C200",
-        default_firmware_rel="build/firmware-g474-release/reference/boot",
-        expected_option_bytes="0x3aa00ff",
-        reset_cause_address="0x60000004",
-    ),
-    "rp2350_pico2_arm": BootBoardProfile(
-        name="rp2350_pico2_arm",
-        renode_script="include @renode/embr_rp2350_arm_usb.resc",
-        board_id="0x23500E01",
-        load_address="0x10011200",
-        default_firmware_rel="build/firmware-pico2-arm-release/reference/boot",
-        expected_option_bytes="0x3000000",
-        reset_cause_address="0x4010002C",
-        reset_cause_pin="0x00040000",
-    ),
-    "rp2350_pico2_riscv": BootBoardProfile(
-        name="rp2350_pico2_riscv",
-        renode_script="include @renode/embr_rp2350_riscv_usb.resc",
-        board_id="0x23500E02",
-        load_address="0x10011200",
-        default_firmware_rel="build/firmware-pico2-riscv-release/reference/boot",
-        expected_option_bytes="0x3000000",
-        reset_cause_address="0x4010002C",
-        reset_cause_pin="0x00040000",
-    ),
-    "esp32p4_pico": BootBoardProfile(
-        name="esp32p4_pico",
-        renode_script="include @renode/embr_esp32p4_usb.resc",
-        board_id="0xE5329401",
-        load_address="0x90000",
-        default_firmware_rel="build/firmware-esp32p4-release/reference/boot",
-        expected_option_bytes=None,
-        reset_cause_address="0x50111010",
-        reset_cause_pin="0x4080",
-        bootloader_image_rel="bootloader/embr_reference_bootloader-full.bin",
-        # The twin runs the real mask ROM and two harts in serial: on a loaded
-        # host it falls well behind the Cortex-M twins.
-        response_timeout_ms=20000,
-    ),
-    "esp32s3_feather": BootBoardProfile(
-        name="esp32s3_feather",
-        renode_script="include @renode/embr_esp32s3_usb.resc",
-        board_id="0xE5325301",
-        load_address="0x90000",
-        default_firmware_rel="build/firmware-esp32s3-release/reference/boot",
-        expected_option_bytes=None,
-        reset_cause_address="0x60008038",
-        reset_cause_pin="0x41",
-        bootloader_image_rel="bootloader/embr_reference_bootloader-full.bin",
-        # Like the ESP32-P4 twin: the real mask ROM and two cores in serial.
-        response_timeout_ms=20000,
-    ),
+    p.name: p
+    for p in (
+        _profile("stm32f411ce_blackpill", "stm32f411", "0x0F411E01", "0x08010200"),
+        _profile("stm32g474ce_weact", "stm32g474", "0x04740E01", "0x0800C200", expected_option_bytes="0x3aa00ff"),
+        _profile("rp2350_pico2_arm", "rp2350_arm", "0x23500E01", "0x10011200", **_RP2350_TWIN),
+        _profile("rp2350_pico2_riscv", "rp2350_riscv", "0x23500E02", "0x10011200", **_RP2350_TWIN),
+        _profile(
+            "esp32p4_pico", "esp32p4", "0xE5329401", "0x90000",
+            reset_cause_address="0x50111010", reset_cause_pin="0x4080", **_ESP_TWIN,
+        ),
+        _profile(
+            "esp32s3_feather", "esp32s3", "0xE5325301", "0x90000",
+            reset_cause_address="0x60008038", reset_cause_pin="0x41", **_ESP_TWIN,
+        ),
+    )
 }
 
 
@@ -606,9 +585,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument(
         "--board",
-        default="stm32f411ce_blackpill",
+        default=DEFAULT_BOARD,
         choices=[*registered_boards(), "all"],
-        help="Target board to run E1-E9 against, or 'all' (default: stm32f411ce_blackpill)",
+        help=f"Target board to run E1-E9 against, or 'all' (default: {DEFAULT_BOARD})",
     )
     parser.add_argument(
         "--firmware-dir",

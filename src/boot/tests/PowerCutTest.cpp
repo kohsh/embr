@@ -349,7 +349,7 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values(
         FlashGeometry{
             .name          = "Stm32f4_4B",
-            .pLayout       = embrRefBoardLayout(),
+            .pLayout       = embrRefBlackPillBoardLayout(),
             .smallBodySize = 2052U,
         },
         FlashGeometry{

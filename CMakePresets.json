@@ -21,30 +21,40 @@
       "description": "Shared by every preset: CMake's developer and deprecation warnings (ours and those of fetched dependencies) are errors."
     },
     {
-      "name": "host-debug",
+      "name": "debug",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "release",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "host",
+      "hidden": true,
       "inherits": "embr-base",
       "cacheVariables": {
         "EMBR_TARGET": "host",
-        "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
+    },
+    {
+      "name": "host-debug",
+      "inherits": ["host", "debug"]
     },
     {
       "name": "host-release",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "host",
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
-      }
+      "inherits": ["host", "release"]
     },
     {
       "name": "host-asan",
-      "inherits": "embr-base",
+      "inherits": ["host", "debug"],
       "cacheVariables": {
-        "EMBR_TARGET": "host",
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -g",
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -g",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
@@ -52,290 +62,252 @@
     },
     {
       "name": "host-tsan",
-      "inherits": "embr-base",
+      "inherits": ["host", "debug"],
       "cacheVariables": {
-        "EMBR_TARGET": "host",
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "CMAKE_C_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer -g",
         "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer -g",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=thread"
       }
     },
     {
-      "name": "firmware-debug",
+      "name": "firmware",
+      "hidden": true,
       "inherits": "embr-base",
       "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "CMAKE_BUILD_TYPE": "Debug"
+        "EMBR_TARGET": "firmware"
+      },
+      "description": "A reference board's firmware; each board's hidden preset (board-<board>) adds its backends and board, and its <prefix>-debug / <prefix>-release presets (python/embr/reference_boards.py) a build type."
+    },
+    {
+      "name": "board-stm32f411ce_blackpill",
+      "hidden": true,
+      "inherits": "firmware"
+    },
+    {
+      "name": "board-stm32g474ce_weact",
+      "hidden": true,
+      "inherits": "firmware",
+      "cacheVariables": {
+        "EMBR_HAL_BACKEND": "stm32g4",
+        "EMBR_OS_BACKEND": "freertos",
+        "EMBR_STM32_CHIP": "STM32G474CE",
+        "EMBR_STM32_DEVICE": "G474xx",
+        "EMBR_REF_BOARD": "stm32g474ce_weact"
       }
+    },
+    {
+      "name": "board-rp2350",
+      "hidden": true,
+      "inherits": "firmware",
+      "cacheVariables": {
+        "EMBR_HAL_BACKEND": "rp2350",
+        "EMBR_OS_BACKEND": "freertos"
+      }
+    },
+    {
+      "name": "board-rp2350_pico2_arm",
+      "hidden": true,
+      "inherits": "board-rp2350",
+      "cacheVariables": {
+        "EMBR_RP2350_ISA": "arm",
+        "EMBR_REF_BOARD": "rp2350_pico2_arm"
+      }
+    },
+    {
+      "name": "board-rp2350_pico2_riscv",
+      "hidden": true,
+      "inherits": "board-rp2350",
+      "cacheVariables": {
+        "EMBR_RP2350_ISA": "riscv",
+        "EMBR_REF_BOARD": "rp2350_pico2_riscv"
+      }
+    },
+    {
+      "name": "board-esp",
+      "hidden": true,
+      "inherits": "firmware",
+      "cacheVariables": {
+        "EMBR_HAL_BACKEND": "espidf",
+        "EMBR_OS_BACKEND": "espidf",
+        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp_bsp/partitions.csv",
+        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp_bsp/bsp.c;${sourceDir}/reference/esp_bsp/board.c"
+      },
+      "warnings": {
+        "dev": false,
+        "deprecated": false
+      },
+      "errors": {
+        "dev": false,
+        "deprecated": false
+      }
+    },
+    {
+      "name": "board-esp32p4_pico",
+      "hidden": true,
+      "inherits": "board-esp",
+      "cacheVariables": {
+        "IDF_TARGET": "esp32p4",
+        "EMBR_REF_BOARD": "esp32p4_pico",
+        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp_bsp/esp32p4_pico/sdkconfig.defaults",
+        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp_bsp/include;${sourceDir}/reference/esp_bsp/esp32p4_pico/include;${sourceDir}/reference/common/include"
+      }
+    },
+    {
+      "name": "board-esp32s3_feather",
+      "hidden": true,
+      "inherits": "board-esp",
+      "cacheVariables": {
+        "IDF_TARGET": "esp32s3",
+        "EMBR_REF_BOARD": "esp32s3_feather",
+        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp_bsp/esp32s3_feather/sdkconfig.defaults",
+        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp_bsp/include;${sourceDir}/reference/esp_bsp/esp32s3_feather/include;${sourceDir}/reference/common/include"
+      }
+    },
+    {
+      "name": "firmware-debug",
+      "inherits": ["board-stm32f411ce_blackpill", "debug"]
     },
     {
       "name": "firmware-release",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "CMAKE_BUILD_TYPE": "Release"
-      }
+      "inherits": ["board-stm32f411ce_blackpill", "release"]
     },
     {
       "name": "firmware-g474-debug",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "EMBR_HAL_BACKEND": "stm32g4",
-        "EMBR_OS_BACKEND": "freertos",
-        "EMBR_STM32_CHIP": "STM32G474CE",
-        "EMBR_STM32_DEVICE": "G474xx",
-        "EMBR_REF_BOARD": "stm32g474ce_weact",
-        "CMAKE_BUILD_TYPE": "Debug"
-      }
+      "inherits": ["board-stm32g474ce_weact", "debug"]
     },
     {
       "name": "firmware-g474-release",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "EMBR_HAL_BACKEND": "stm32g4",
-        "EMBR_OS_BACKEND": "freertos",
-        "EMBR_STM32_CHIP": "STM32G474CE",
-        "EMBR_STM32_DEVICE": "G474xx",
-        "EMBR_REF_BOARD": "stm32g474ce_weact",
-        "CMAKE_BUILD_TYPE": "Release"
-      }
+      "inherits": ["board-stm32g474ce_weact", "release"]
     },
     {
       "name": "firmware-pico2-arm-debug",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "EMBR_HAL_BACKEND": "rp2350",
-        "EMBR_RP2350_ISA": "arm",
-        "EMBR_OS_BACKEND": "freertos",
-        "EMBR_REF_BOARD": "rp2350_pico2_arm",
-        "CMAKE_BUILD_TYPE": "Debug"
-      }
+      "inherits": ["board-rp2350_pico2_arm", "debug"]
     },
     {
       "name": "firmware-pico2-arm-release",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "EMBR_HAL_BACKEND": "rp2350",
-        "EMBR_RP2350_ISA": "arm",
-        "EMBR_OS_BACKEND": "freertos",
-        "EMBR_REF_BOARD": "rp2350_pico2_arm",
-        "CMAKE_BUILD_TYPE": "Release"
-      }
+      "inherits": ["board-rp2350_pico2_arm", "release"]
     },
     {
       "name": "firmware-pico2-riscv-debug",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "EMBR_HAL_BACKEND": "rp2350",
-        "EMBR_RP2350_ISA": "riscv",
-        "EMBR_OS_BACKEND": "freertos",
-        "EMBR_REF_BOARD": "rp2350_pico2_riscv",
-        "CMAKE_BUILD_TYPE": "Debug"
-      }
+      "inherits": ["board-rp2350_pico2_riscv", "debug"]
     },
     {
       "name": "firmware-pico2-riscv-release",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "EMBR_HAL_BACKEND": "rp2350",
-        "EMBR_RP2350_ISA": "riscv",
-        "EMBR_OS_BACKEND": "freertos",
-        "EMBR_REF_BOARD": "rp2350_pico2_riscv",
-        "CMAKE_BUILD_TYPE": "Release"
-      }
+      "inherits": ["board-rp2350_pico2_riscv", "release"]
     },
     {
       "name": "firmware-esp32p4-debug",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "EMBR_HAL_BACKEND": "espidf",
-        "EMBR_OS_BACKEND": "espidf",
-        "IDF_TARGET": "esp32p4",
-        "EMBR_REF_BOARD": "esp32p4_pico",
-        "CMAKE_BUILD_TYPE": "Debug",
-        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp32p4_bsp/sdkconfig.defaults",
-        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp32p4_bsp/partitions.csv",
-        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp32p4_bsp/bsp.c;${sourceDir}/reference/esp32p4_bsp/board.c",
-        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp32p4_bsp/include"
-      },
-      "warnings": {
-        "dev": false,
-        "deprecated": false
-      },
-      "errors": {
-        "dev": false,
-        "deprecated": false
-      }
+      "inherits": ["board-esp32p4_pico", "debug"]
     },
     {
       "name": "firmware-esp32p4-release",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "EMBR_HAL_BACKEND": "espidf",
-        "EMBR_OS_BACKEND": "espidf",
-        "IDF_TARGET": "esp32p4",
-        "EMBR_REF_BOARD": "esp32p4_pico",
-        "CMAKE_BUILD_TYPE": "Release",
-        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp32p4_bsp/sdkconfig.defaults",
-        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp32p4_bsp/partitions.csv",
-        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp32p4_bsp/bsp.c;${sourceDir}/reference/esp32p4_bsp/board.c",
-        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp32p4_bsp/include"
-      },
-      "warnings": {
-        "dev": false,
-        "deprecated": false
-      },
-      "errors": {
-        "dev": false,
-        "deprecated": false
-      }
+      "inherits": ["board-esp32p4_pico", "release"]
     },
     {
       "name": "firmware-esp32s3-debug",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "EMBR_HAL_BACKEND": "espidf",
-        "EMBR_OS_BACKEND": "espidf",
-        "IDF_TARGET": "esp32s3",
-        "EMBR_REF_BOARD": "esp32s3_feather",
-        "CMAKE_BUILD_TYPE": "Debug",
-        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp32s3_bsp/sdkconfig.defaults",
-        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp32s3_bsp/partitions.csv",
-        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp32s3_bsp/bsp.c;${sourceDir}/reference/esp32s3_bsp/board.c",
-        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp32s3_bsp/include"
-      },
-      "warnings": {
-        "dev": false,
-        "deprecated": false
-      },
-      "errors": {
-        "dev": false,
-        "deprecated": false
-      }
+      "inherits": ["board-esp32s3_feather", "debug"]
     },
     {
       "name": "firmware-esp32s3-release",
-      "inherits": "embr-base",
-      "cacheVariables": {
-        "EMBR_TARGET": "firmware",
-        "EMBR_HAL_BACKEND": "espidf",
-        "EMBR_OS_BACKEND": "espidf",
-        "IDF_TARGET": "esp32s3",
-        "EMBR_REF_BOARD": "esp32s3_feather",
-        "CMAKE_BUILD_TYPE": "Release",
-        "EMBR_ESPIDF_BOARD_SDKCONFIG": "${sourceDir}/reference/esp32s3_bsp/sdkconfig.defaults",
-        "EMBR_ESPIDF_PARTITIONS_CSV": "${sourceDir}/reference/esp32s3_bsp/partitions.csv",
-        "EMBR_ESPIDF_BOOTLOADER_SOURCES": "${sourceDir}/reference/esp32s3_bsp/bsp.c;${sourceDir}/reference/esp32s3_bsp/board.c",
-        "EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS": "${sourceDir}/reference/esp32s3_bsp/include"
-      },
-      "warnings": {
-        "dev": false,
-        "deprecated": false
-      },
-      "errors": {
-        "dev": false,
-        "deprecated": false
-      }
+      "inherits": ["board-esp32s3_feather", "release"]
     }
   ],
   "buildPresets": [
     {
-      "name": "host-debug",
-      "configurePreset": "host-debug",
+      "name": "debug",
+      "hidden": true,
       "configuration": "Debug"
+    },
+    {
+      "name": "release",
+      "hidden": true,
+      "configuration": "Release"
+    },
+    {
+      "name": "host-debug",
+      "inherits": "debug",
+      "configurePreset": "host-debug"
     },
     {
       "name": "host-release",
-      "configurePreset": "host-release",
-      "configuration": "Release"
+      "inherits": "release",
+      "configurePreset": "host-release"
     },
     {
       "name": "host-asan",
-      "configurePreset": "host-asan",
-      "configuration": "Debug"
+      "inherits": "debug",
+      "configurePreset": "host-asan"
     },
     {
       "name": "host-tsan",
-      "configurePreset": "host-tsan",
-      "configuration": "Debug"
+      "inherits": "debug",
+      "configurePreset": "host-tsan"
     },
     {
       "name": "firmware-debug",
-      "configurePreset": "firmware-debug",
-      "configuration": "Debug"
+      "inherits": "debug",
+      "configurePreset": "firmware-debug"
     },
     {
       "name": "firmware-release",
-      "configurePreset": "firmware-release",
-      "configuration": "Release"
+      "inherits": "release",
+      "configurePreset": "firmware-release"
     },
     {
       "name": "firmware-g474-debug",
-      "configurePreset": "firmware-g474-debug",
-      "configuration": "Debug"
+      "inherits": "debug",
+      "configurePreset": "firmware-g474-debug"
     },
     {
       "name": "firmware-g474-release",
-      "configurePreset": "firmware-g474-release",
-      "configuration": "Release"
+      "inherits": "release",
+      "configurePreset": "firmware-g474-release"
     },
     {
       "name": "firmware-pico2-arm-debug",
-      "configurePreset": "firmware-pico2-arm-debug",
-      "configuration": "Debug"
+      "inherits": "debug",
+      "configurePreset": "firmware-pico2-arm-debug"
     },
     {
       "name": "firmware-pico2-arm-release",
-      "configurePreset": "firmware-pico2-arm-release",
-      "configuration": "Release"
+      "inherits": "release",
+      "configurePreset": "firmware-pico2-arm-release"
     },
     {
       "name": "firmware-pico2-riscv-debug",
-      "configurePreset": "firmware-pico2-riscv-debug",
-      "configuration": "Debug"
+      "inherits": "debug",
+      "configurePreset": "firmware-pico2-riscv-debug"
     },
     {
       "name": "firmware-pico2-riscv-release",
-      "configurePreset": "firmware-pico2-riscv-release",
-      "configuration": "Release"
+      "inherits": "release",
+      "configurePreset": "firmware-pico2-riscv-release"
     },
     {
       "name": "firmware-esp32p4-debug",
-      "configurePreset": "firmware-esp32p4-debug",
-      "configuration": "Debug"
+      "inherits": "debug",
+      "configurePreset": "firmware-esp32p4-debug"
     },
     {
       "name": "firmware-esp32p4-release",
-      "configurePreset": "firmware-esp32p4-release",
-      "configuration": "Release"
+      "inherits": "release",
+      "configurePreset": "firmware-esp32p4-release"
     },
     {
       "name": "firmware-esp32s3-debug",
-      "configurePreset": "firmware-esp32s3-debug",
-      "configuration": "Debug"
+      "inherits": "debug",
+      "configurePreset": "firmware-esp32s3-debug"
     },
     {
       "name": "firmware-esp32s3-release",
-      "configurePreset": "firmware-esp32s3-release",
-      "configuration": "Release"
+      "inherits": "release",
+      "configurePreset": "firmware-esp32s3-release"
     }
   ],
   "testPresets": [
     {
-      "name": "host-debug",
-      "configurePreset": "host-debug",
-      "configuration": "Debug",
+      "name": "host-tests",
+      "hidden": true,
       "output": {
         "outputOnFailure": true
       },
@@ -343,42 +315,30 @@
         "jobs": 0,
         "noTestsAction": "error"
       }
+    },
+    {
+      "name": "host-debug",
+      "inherits": "host-tests",
+      "configurePreset": "host-debug",
+      "configuration": "Debug"
     },
     {
       "name": "host-release",
+      "inherits": "host-tests",
       "configurePreset": "host-release",
-      "configuration": "Release",
-      "output": {
-        "outputOnFailure": true
-      },
-      "execution": {
-        "jobs": 0,
-        "noTestsAction": "error"
-      }
+      "configuration": "Release"
     },
     {
       "name": "host-asan",
+      "inherits": "host-tests",
       "configurePreset": "host-asan",
-      "configuration": "Debug",
-      "output": {
-        "outputOnFailure": true
-      },
-      "execution": {
-        "jobs": 0,
-        "noTestsAction": "error"
-      }
+      "configuration": "Debug"
     },
     {
       "name": "host-tsan",
+      "inherits": "host-tests",
       "configurePreset": "host-tsan",
-      "configuration": "Debug",
-      "output": {
-        "outputOnFailure": true
-      },
-      "execution": {
-        "jobs": 0,
-        "noTestsAction": "error"
-      }
+      "configuration": "Debug"
     }
   ]
 }

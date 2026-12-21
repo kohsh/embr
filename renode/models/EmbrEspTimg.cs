@@ -112,11 +112,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             if(action == 2)
             {
-                resetController.SystemReset(EmbrEspP4Lp.CpuMwdt, "MWDT CPU reset");
+                resetController.SystemReset(EmbrEspResetReason.CpuMwdt, "MWDT CPU reset");
             }
             else
             {
-                resetController.SystemReset(EmbrEspP4Lp.CoreMwdt, "MWDT system reset");
+                resetController.SystemReset(EmbrEspResetReason.CoreMwdt, "MWDT system reset");
             }
         }
 

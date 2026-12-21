@@ -2,6 +2,7 @@
 # clock tree, with no product pins. Firmware only.
 
 if(EMBR_TARGET STREQUAL "firmware")
+  include(stm32_common/EmbrBoardStm32.cmake)
   if(EMBR_HAL_BACKEND STREQUAL "stm32f4")
     add_subdirectory(stm32f411ce_blackpill)
   elseif(EMBR_HAL_BACKEND STREQUAL "stm32g4")

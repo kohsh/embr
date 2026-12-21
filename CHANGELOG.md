@@ -4,7 +4,41 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## Unreleased
+## 2.5.1 - 2026-12-20
+
+The reference boards share their board-support code: like boards are built
+the same way from one set of sources, and CI's pico-sdk and ESP-IDF installs
+work on current runners. No public header or module version changed; the
+STM32 and RP2350 reference images are byte-identical.
+
+### Changed
+
+- **reference:** `reference/common` (`embr::reference_common`) holds the
+  flash-map checks every board ran (`EMBR_REF_CHECK_FLASH_MAP`,
+  `EMBR_REF_CHECK_MAILBOX`, `EMBR_REF_CHECK_SECTOR_AT`), the sector table
+  helper, the USB identity's common strings and the test signing key.
+  `reference/esp_bsp` serves both ESP boards (as `pico2_bsp` serves both
+  RP2350 ISAs) and replaces `esp32p4_bsp` and `esp32s3_bsp`; each board's
+  directory keeps only its data and sdkconfig defaults. The Black Pill and
+  WeAct G474 BSPs have the same layout; their functions are
+  `embrRef<Board>Bsp()` / `embrRef<Board>BoardLayout()` (`BlackPill`,
+  `WeActG474`, `Esp`). `reference/CMakeLists.txt` is the one board dispatch
+  for the bootloader and test apps, reading each board's ID, slot and RAM
+  from its header.
+- **board (`stm32f411ce_blackpill`, `stm32g474ce_weact`):** the fault
+  handlers, newlib system calls and heap, and the build are shared in
+  `src/board/stm32_common`; each board keeps its clock tree and its fault
+  hook setter.
+- **renode:** `EmbrEspRtc.cs` (`EmbrEspRtcDomain`) is the reset cause, chip
+  reset, core stall and RTC watchdog the ESP32-P4 LP domain and the ESP32-S3
+  RTC_CNTL each implemented; `embr_esp_models.resc` loads the models both
+  ESP twins use, and `embr_usb_host.resc` the emulated computer every
+  `*_usb.resc` set up itself.
+- **workbench, ci:** `python/embr/reference_boards.py` is the one table of
+  reference boards and their presets, used by `embr.py`, the Renode boot
+  suite and the firmware workflow.
+- **build:** `CMakePresets.json` builds every preset from hidden presets for
+  its build type, target and board; every preset resolves as before.
 
 ### Fixed
 

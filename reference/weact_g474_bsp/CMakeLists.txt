@@ -1,9 +1,10 @@
 # Targets:
 # - embr_reference_weact_g474_board (`embr::reference_weact_g474_board`): the
-#   WeAct STM32G474CE reference board's flash map for Embr Boot (256 x 2 KB
-#   dual-bank pages, 8-byte double-word strict ECC), pure data, shared by its
-#   firmware and the host simulator in Embr Boot's tests. Embr's own; no
-#   product links it.
+#   STM32G474CE reference board's flash map for Embr Boot (256 x 2 KB dual-bank pages, 8-byte double-word strict ECC),
+#   pure data, shared by its firmware and the host simulator in Embr Boot's
+#   tests. Embr's own; no product links it.
+# - embr_reference_weact_g474_bsp (`embr::reference_weact_g474_bsp`, firmware
+#   only): the board's embrBootBsp_t (clocks, PC13 button, USB; no panel).
 
 # ==== Sources =================================================================
 
@@ -28,7 +29,9 @@ target_include_directories(embr_reference_weact_g474_board
 # ==== Link Libraries ==========================================================
 
 target_link_libraries(embr_reference_weact_g474_board
-  PUBLIC embr::boot_core
+  PUBLIC
+    embr::boot_core
+    embr::reference_common
 )
 
 # ==== Compile Features & Options ==============================================
@@ -38,8 +41,6 @@ embr_enable_strict_c_warnings(embr_reference_weact_g474_board)
 
 # ==== Firmware BSP ============================================================
 
-# - embr_reference_weact_g474_bsp (`embr::reference_weact_g474_bsp`): the
-#   board's embrBootBsp_t (clocks, PC13 button, USB; no panel). Firmware only.
 if(EMBR_TARGET STREQUAL "firmware" AND EMBR_HAL_BACKEND STREQUAL "stm32g4")
   add_library(embr_reference_weact_g474_bsp STATIC
     bsp.c

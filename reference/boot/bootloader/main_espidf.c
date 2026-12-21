@@ -1,8 +1,8 @@
 /**
  * @file main_espidf.c
  * @ingroup embr_reference_bootloader
- * @brief The reference bootloader's update mode on the ESP32-P4 reference
- *        board: the ESP-IDF `factory` app.
+ * @brief The reference bootloader's update mode on the ESP reference
+ *        boards: the ESP-IDF `factory` app.
  *
  * ESP-IDF's 2nd-stage bootloader (with Embr Boot's boot decision,
  * src/boot/port/espidf/idf) already ran embrBootBoot() and starts this app
@@ -18,13 +18,8 @@
 #include <embr/boot/port/espidf/handoff.h>
 #include <embr/boot/port/espidf/platform.h>
 #include <embr/boot/protocol/bl_protocol.h>
-#if defined(EMBR_REF_BOARD_ESP32S3_FEATHER)
-#include <embr/reference/esp32s3/board.h>
-#include <embr/reference/esp32s3/usb_identity.h>
-#else
-#include <embr/reference/esp32p4/board.h>
-#include <embr/reference/esp32p4/usb_identity.h>
-#endif
+#include <embr/reference/esp/board.h>
+#include <embr/reference/esp/usb_identity.h>
 
 /* ==== System Includes ===================================================== */
 #include <freertos/FreeRTOS.h>

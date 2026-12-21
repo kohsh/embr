@@ -29,42 +29,12 @@ function(_embr_crc32_mpeg2_words out_var)
   set(${out_var} "${crc}" PARENT_SCOPE)
 endfunction()
 
-if(EMBR_REF_BOARD STREQUAL "stm32g474ce_weact")
-  set(_embr_ref_board_id_hex 0x04740E01)
-  set(_embr_ref_bsp_target embr::reference_weact_g474_bsp)
-  set(_embr_ref_board_def EMBR_REF_BOARD_STM32G474CE_WEACT)
-elseif(EMBR_REF_BOARD STREQUAL "rp2350_pico2_arm")
-  set(_embr_ref_board_id_hex 0x23500E01)
-  set(_embr_ref_bsp_target embr::reference_pico2_bsp)
-  set(_embr_ref_board_def EMBR_REF_BOARD_RP2350_PICO2_ARM)
-elseif(EMBR_REF_BOARD STREQUAL "esp32p4_pico")
-  set(_embr_ref_board_id_hex 0xE5329401)
-  set(_embr_ref_bsp_target embr::reference_esp32p4_bsp)
-  set(_embr_ref_board_def EMBR_REF_BOARD_ESP32P4_PICO)
-  set(_embr_ref_esp_bootloader_offset 0x2000)
-  set(_embr_ref_esp_flash_size 16MB)
-elseif(EMBR_REF_BOARD STREQUAL "esp32s3_feather")
-  set(_embr_ref_board_id_hex 0xE5325301)
-  set(_embr_ref_bsp_target embr::reference_esp32s3_bsp)
-  set(_embr_ref_board_def EMBR_REF_BOARD_ESP32S3_FEATHER)
-  set(_embr_ref_esp_bootloader_offset 0x0)
-  set(_embr_ref_esp_flash_size 4MB)
-elseif(EMBR_REF_BOARD STREQUAL "rp2350_pico2_riscv")
-  set(_embr_ref_board_id_hex 0x23500E02)
-  set(_embr_ref_bsp_target embr::reference_pico2_bsp)
-  set(_embr_ref_board_def EMBR_REF_BOARD_RP2350_PICO2_RISCV)
-else()
-  set(_embr_ref_board_id_hex 0x0F411E01)
-  set(_embr_ref_bsp_target embr::reference_blackpill_bsp)
-  set(_embr_ref_board_def EMBR_REF_BOARD_STM32F411CE_BLACKPILL)
-endif()
-
 math(EXPR _embr_ref_bl_version
   "(${EMBR_REF_BL_VERSION_MAJOR} << 24) | (${EMBR_REF_BL_VERSION_MINOR} << 16) | ${EMBR_REF_BL_VERSION_PATCH}"
   OUTPUT_FORMAT HEXADECIMAL)
 # magic "EMBL", version, protocol 1.0, capabilities, board ID, reserved x2
 _embr_crc32_mpeg2_words(_embr_ref_bl_info_crc
-  0x4C424D45 ${_embr_ref_bl_version} 0x00010000 0x2B ${_embr_ref_board_id_hex} 0 0)
+  0x4C424D45 ${_embr_ref_bl_version} 0x00010000 0x2B ${EMBR_REF_BOARD_ID_HEX} 0 0)
 
 # ==== Target Definition =======================================================
 
@@ -72,11 +42,11 @@ if(EMBR_HAL_BACKEND STREQUAL "espidf")
   # Update mode is the ESP-IDF `factory` app; the boot decision runs in
   # ESP-IDF's 2nd-stage bootloader (src/boot/port/espidf/idf).
   add_executable(embr_reference_bootloader main_espidf.c)
-  target_link_libraries(embr_reference_bootloader PRIVATE ${_embr_ref_bsp_target})
+  target_link_libraries(embr_reference_bootloader PRIVATE ${EMBR_REF_BSP_TARGET})
   embr_espidf_add_app(embr_reference_bootloader)
   target_compile_definitions(embr_reference_bootloader
     PRIVATE
-      ${_embr_ref_board_def}
+      ${EMBR_REF_BOARD_DEFINE}
       EMBR_REF_BL_VERSION=${_embr_ref_bl_version}U
   )
   target_compile_options(embr_reference_bootloader PRIVATE -Os)
@@ -89,7 +59,7 @@ if(EMBR_HAL_BACKEND STREQUAL "espidf")
   add_custom_command(
     OUTPUT "${_embr_bl_info}"
     COMMAND ${_embr_python} -c
-            "import struct,sys; open(sys.argv[1],'wb').write(struct.pack('<8I',0x4C424D45,${_embr_ref_bl_version},0x00010000,0x2B,${_embr_ref_board_id_hex},0,0,${_embr_ref_bl_info_crc}))"
+            "import struct,sys; open(sys.argv[1],'wb').write(struct.pack('<8I',0x4C424D45,${_embr_ref_bl_version},0x00010000,0x2B,${EMBR_REF_BOARD_ID_HEX},0,0,${_embr_ref_bl_info_crc}))"
             "${_embr_bl_info}"
     COMMENT "Generating embr_reference_bl_info.bin"
     VERBATIM
@@ -103,8 +73,8 @@ if(EMBR_HAL_BACKEND STREQUAL "espidf")
   add_custom_command(
     OUTPUT "${_embr_full}"
     COMMAND ${_embr_python} "${IDF_PATH}/components/esptool_py/esptool/esptool.py"
-            --chip ${IDF_TARGET} merge_bin --fill-flash-size ${_embr_ref_esp_flash_size} -o "${_embr_full}"
-            ${_embr_ref_esp_bootloader_offset} "${CMAKE_BINARY_DIR}/bootloader/bootloader.bin"
+            --chip ${IDF_TARGET} merge_bin --fill-flash-size ${EMBR_REF_ESP_FLASH_SIZE} -o "${_embr_full}"
+            ${EMBR_REF_ESP_BOOTLOADER_OFFSET} "${CMAKE_BINARY_DIR}/bootloader/bootloader.bin"
             0x10000 "${CMAKE_BINARY_DIR}/partition_table/partition-table.bin"
             0x17000 "${_embr_bl_info}"
             0x20000 "$<TARGET_FILE_DIR:embr_reference_bootloader>/embr_reference_bootloader.bin"
@@ -126,7 +96,7 @@ add_executable(embr_reference_bootloader main.c)
 if(EMBR_HAL_BACKEND STREQUAL "rp2350")
   target_link_libraries(embr_reference_bootloader
     PRIVATE
-      ${_embr_ref_bsp_target}
+      ${EMBR_REF_BSP_TARGET}
   )
   pico_set_linker_script(embr_reference_bootloader
     ${CMAKE_CURRENT_SOURCE_DIR}/bootloader_rp2350.ld)
@@ -138,7 +108,7 @@ if(EMBR_HAL_BACKEND STREQUAL "rp2350")
 else()
   target_link_libraries(embr_reference_bootloader
     PRIVATE
-      ${_embr_ref_bsp_target}
+      ${EMBR_REF_BSP_TARGET}
       CMSIS::STM32::${EMBR_STM32_DEVICE}
       STM32::NoSys
   )
@@ -153,7 +123,7 @@ endif()
 
 target_compile_definitions(embr_reference_bootloader
   PRIVATE
-    ${_embr_ref_board_def}
+    ${EMBR_REF_BOARD_DEFINE}
     EMBR_REF_BL_VERSION=${_embr_ref_bl_version}U
     EMBR_REF_BL_INFO_CRC=${_embr_ref_bl_info_crc}U
     EMBR_REF_BL_REQUIRE_BOR=$<BOOL:${EMBR_REF_BL_REQUIRE_BOR}>

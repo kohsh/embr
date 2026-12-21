@@ -57,7 +57,7 @@ resolveLayout
 )
 {
     return (options.pLayout != nullptr) ? options.pLayout
-                                        : embrRefBoardLayout();
+                                        : embrRefBlackPillBoardLayout();
 }
 } // namespace
 

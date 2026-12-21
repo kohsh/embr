@@ -1,9 +1,9 @@
 /**
  * @file bsp.c
  * @ingroup embr_reference_blackpill_board
- * @brief The bare STM32F411CE Black Pill as Embr Boot's port needs it: its
- *        25 MHz crystal, its KEY button (PA0, to ground) and USB-C. The
- *        example to copy when writing a board's BSP.
+ * @brief The bare STM32F411CE Black Pill as Embr Boot's STM32F4 port needs
+ *        it: its 25 MHz crystal, its KEY button (PA0, active low) and USB-C
+ *        (`PA11`/`PA12`). The example to copy when writing a board's BSP.
  */
 
 /* ==== Application Includes ================================================ */
@@ -16,7 +16,7 @@
 /* ==== Private Variables =================================================== */
 
 static const embrBootBsp_t kBsp = {
-    .pLayout = NULL, /* set by embrRefBsp() */
+    .pLayout = NULL, /* set by embrRefBlackPillBsp() */
     /* 25 MHz crystal: 96 MHz SYSCLK, 48 MHz USB and APB1. */
     .clock =
         {
@@ -28,7 +28,7 @@ static const embrBootBsp_t kBsp = {
             .flashLatency = 3U,
             .sysclkHz     = 96000000UL,
         },
-    /* The KEY button, active low. */
+    /* The KEY button on PA0, active low. */
     .button = {.pin = {EMBR_LITE_PORT_A, 0U}, .bActiveLow = true},
     .usb =
         {
@@ -43,7 +43,7 @@ static const embrBootBsp_t kBsp = {
 /* ==== Public Function Implementations ===================================== */
 
 const embrBootBsp_t *
-embrRefBsp
+embrRefBlackPillBsp
 (
     void
 )
@@ -52,7 +52,7 @@ embrRefBsp
     if (bsp.pLayout == NULL)
     {
         bsp         = kBsp;
-        bsp.pLayout = embrRefBoardLayout();
+        bsp.pLayout = embrRefBlackPillBoardLayout();
     }
     return &bsp;
 }

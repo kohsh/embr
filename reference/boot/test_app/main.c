@@ -35,7 +35,7 @@
 #include <embr/reference/weact_g474/board.h>
 #include <embr/reference/weact_g474/bsp.h>
 #include <stm32g4xx.h>
-#define embrRefBoardBspFn() embrRefG4Bsp()
+#define embrRefBoardBspFn() embrRefWeActG474Bsp()
 #elif defined(EMBR_REF_BOARD_RP2350_PICO2_ARM) ||                              \
     defined(EMBR_REF_BOARD_RP2350_PICO2_RISCV)
 #include <embr/board/rp2350_pico2/board.h>
@@ -52,7 +52,7 @@
 #include <embr/reference/blackpill/board.h>
 #include <embr/reference/blackpill/bsp.h>
 #include <stm32f4xx.h>
-#define embrRefBoardBspFn() embrRefBsp()
+#define embrRefBoardBspFn() embrRefBlackPillBsp()
 #endif
 
 /* ==== Standard Library Includes =========================================== */

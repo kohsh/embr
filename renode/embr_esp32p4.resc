@@ -11,20 +11,10 @@
 
 mach create "embr_esp32p4"
 
-include @renode/models/EmbrEspRegs.cs
-include @renode/models/EmbrEspSpiFlash.cs
+include @renode/embr_esp_models.resc
 include @renode/models/EmbrEspP4Core.cs
-include @renode/models/EmbrEspSha.cs
 include @renode/models/EmbrEspP4HpClkrst.cs
-include @renode/models/EmbrEspIrq.cs
 include @renode/models/EmbrEspP4Lp.cs
-include @renode/models/EmbrEspTimg.cs
-include @renode/models/EmbrEspP4Gpio.cs
-include @renode/models/EmbrEspLedc.cs
-include @renode/models/EmbrEspPcnt.cs
-include @renode/models/EmbrEspGdma.cs
-include @renode/models/EmbrEspGpspi.cs
-include @renode/models/EmbrEspUart.cs
 
 machine LoadPlatformDescription @renode/boards/esp32p4_pico.repl
 

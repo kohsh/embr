@@ -1,39 +1,22 @@
 /**
  * @file board.c
- * @brief The reference board's flash map for Embr Boot.
+ * @ingroup embr_reference_blackpill_board
+ * @brief The STM32F411CE reference board's flash map for Embr Boot.
  */
 
 /* ==== Application Includes ================================================ */
 
 #include <embr/boot/contract/slot_layout.h>
 #include <embr/reference/blackpill/board.h>
+#include <embr/reference/common/flash_map.h>
 
-/* The flash map, checked at compile time: the slot lies in flash, below it
- * the info block, and the app starts one 512-byte header sector into it. */
-_Static_assert(
-    EMBR_REF_SLOT_ADDRESS + EMBR_REF_SLOT_SIZE <=
-        EMBR_REF_FLASH_BASE + EMBR_REF_FLASH_SIZE,
-    "the update slot ends past the flash"
-);
-_Static_assert(
-    EMBR_REF_APP_LOAD_ADDRESS == EMBR_REF_SLOT_ADDRESS + 0x200UL,
-    "the app must start one 512-byte header sector into the slot"
-);
-_Static_assert(
-    EMBR_REF_INFO_BLOCK_ADDRESS < EMBR_REF_SLOT_ADDRESS,
-    "the bootloader info block must lie below the slot"
-);
-_Static_assert(
-    EMBR_REF_MAILBOX_ADDRESS >= EMBR_REF_RAM_START,
-    "the reboot mailbox must lie in RAM"
-);
-_Static_assert(
-    EMBR_REF_MAILBOX_ADDRESS + 64UL <= EMBR_REF_RAM_START + EMBR_REF_RAM_SIZE,
-    "the reboot mailbox must lie in RAM"
-);
+/* The flash map, checked at compile time. */
+EMBR_REF_CHECK_FLASH_MAP();
+EMBR_REF_CHECK_MAILBOX();
 
 /* ==== Private Variables =================================================== */
 
+/* The F411's sectors: four of 16 KB, one of 64 KB, three of 128 KB. */
 static const embrBootSector_t kSectors[EMBR_REF_SECTOR_COUNT] = {
     {0U, 0x08000000UL, 16UL * 1024UL},  {1U, 0x08004000UL, 16UL * 1024UL},
     {2U, 0x08008000UL, 16UL * 1024UL},  {3U, 0x0800C000UL, 16UL * 1024UL},
@@ -60,7 +43,7 @@ static const embrBootLayout_t kLayout = {
 /* ==== Public Function Implementations ===================================== */
 
 const embrBootLayout_t *
-embrRefBoardLayout
+embrRefBlackPillBoardLayout
 (
     void
 )

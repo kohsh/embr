@@ -44,6 +44,8 @@ extern "C"
 #define EMBR_REF_FLASH_SIZE (4UL * 1024UL * 1024UL)
 /** @brief Number of 4 KB erase sectors. */
 #define EMBR_REF_SECTOR_COUNT 1024U
+/** @brief The erase sector size. */
+#define EMBR_REF_SECTOR_SIZE 4096UL
 
 /** @brief Dedicated 4 KB state sector (sector 16). */
 #define EMBR_REF_STATE_ADDRESS 0x10010000UL

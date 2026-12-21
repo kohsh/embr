@@ -4,6 +4,48 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.6.0 - 2026-12-21
+
+### Added
+
+- **hal (`2.1.0`):** Added `<embr/hal/atomic.h>` (portable GCC/Clang/MSVC
+  acquire/release atomic loads, stores, `FetchOr`/`Exchange`, fences, and
+  tear-resistant little-endian `embrHalAtomicReadU32Le()`) and
+  `<embr/hal/mmio.h>` (`embrHalMmioCopyRead()` volatile byte copy for
+  programmed flash/MMIO windows and `embrHalMmioZero32()` volatile 32-bit
+  zeroing for peripheral SRAM/DPRAM).
+
+### Fixed
+
+- **drv / lite / hal (ISR & SMP synchronization):**
+  - Replaced bare `volatile` SPSC ring-buffer indices with acquire/release
+    atomics across `drv_serial_usb`, `drv_serial_uart`, `lite_dwc2`,
+    `lite_stm32g4`, and `boot_port_rp2350`.
+  - Replaced the one-sided task critical section on `usbEvents` in
+    `drv_serial_usb` with atomic `FetchOr`/`Exchange`, preventing lost USB
+    lifecycle events on dual-core ESP32-S3/P4.
+  - Made USB CDC line-coding baud reads tear-resistant in `drv_serial_usb` and
+    `lite_dwc2`, made `s_baud` volatile/atomic in `lite_stm32g4`, and updated
+    cross-core DMA/timebase flags in `hal_espidf` (`spi.c`, `timebase.c`) and
+    `hal_rp2350` (`timebase.c`, `uart.c`).
+- **hal / lite / boot (register RMW masking & silicon sequencing):**
+  - Masked USB IRQs around `embrLiteUsbWrite()` (`lite_stm32g4`,
+    `boot_port_rp2350`), endpoint transmit/receive/stall (`hal_rp2350`), and
+    `s_usbIsr()` (`boot_port_espidf`).
+  - Guarded `UART->int_ena` with `portENTER_CRITICAL_SAFE` in `hal_espidf`,
+    masked `USART->CR1` RMWs in `hal_stm32g4`/`hal_stm32f4`, and masked
+    `uart_set_irq_enables()` in `hal_rp2350`.
+  - Enabled GPIO port clocks before writing `BSRR` in `embrLitePinOutput()`
+    (`lite_stm32g4`, `lite_stm32f4`); added `FLASH->ACR` latency readback
+    waits in `clock.c`, SPI APB RCC readbacks and `__DSB()` before DMA start
+    in `lcd.c`, `IWDG->SR` (`PVU`/`RVU`) waits in `chip.c`, `__ISB()` after
+    `SCB->VTOR` in `hal_stm32*`, and `volatile` qualification on `UID_BASE`
+    in `lite_stm32f4`.
+  - Replaced `memset((void *)usb_dpram, ...)` with `embrHalMmioZero32()`
+    (`hal_rp2350`, `boot_port_rp2350`) and non-`volatile` flash `memcpy()`
+    with `embrHalMmioCopyRead()` (`boot_app`, `boot_port_stm32g4`,
+    `boot_port_stm32f4`, `boot_port_rp2350`).
+
 ## 2.5.6 - 2026-12-21
 
 ### Fixed

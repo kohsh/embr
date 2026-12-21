@@ -158,7 +158,7 @@ jobs:
         shell: bash
         run: |
           $PY -c "import sys; sys.path.insert(0, 'python'); from embr.workbench.tools import install_picotool_portable as i; sys.exit(0 if i() else 1)"
-          tool=$(command -v picotool || find .tools/picotool -type f -name picotool | head -n 1)
+          tool=$(command -v picotool || find "$PWD/.tools/picotool" -type f -name picotool | head -n 1)
           test -n "$tool"
           echo "EMBR_PICOTOOL=$tool" >> "$GITHUB_ENV"
 

@@ -42,6 +42,10 @@ STM32 and RP2350 reference images are byte-identical.
 
 ### Fixed
 
+- **cmake (`espidf`):** the ESP-IDF build drops `MSYSTEM` from its
+  environment, so ESP-IDF's Python checks run under Git Bash on Windows.
+- **ci:** the picotool CI step records picotool's absolute path (the image
+  check runs from `python/`).
 - **cmake (`rp2350`):** fetch pico-sdk 2.2.0 (was 2.1.1). 2.1.1's `pioasm`
   host tool does not build with GCC 15 (missing `<cstdint>`), the compiler
   on current Ubuntu and Windows runners.

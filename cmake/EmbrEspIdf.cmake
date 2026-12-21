@@ -192,6 +192,10 @@ macro(embr_configure_espidf_toolchain)
   endif()
   set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS TRUE)
   set(CMAKE_TOOLCHAIN_FILE "${IDF_PATH}/tools/cmake/toolchain-${IDF_TARGET}.cmake")
+  # ESP-IDF's Python tools refuse an MSYS environment (MSYSTEM, set by Git
+  # Bash on Windows) though the toolchain is native; idf.cmake's own use of
+  # it is for Windows hosts, which CMAKE_HOST_WIN32 covers anyway.
+  unset(ENV{MSYSTEM})
   include("${IDF_PATH}/tools/cmake/idf.cmake")
   if(_embr_had_suppress_dev)
     set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS "${_embr_prev_suppress_dev}")

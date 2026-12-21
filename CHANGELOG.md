@@ -4,6 +4,21 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.5.6 - 2026-12-21
+
+### Fixed
+
+- **lite (`stm32g4`):** Emit `__ISB()` after `FLASH->KEYR = FLASH_KEY2` in
+  `flashUnlock()` (`src/lite/stm32g4/flash.c`). On Renode x86_64 with
+  `EmbrStm32G4Flash.cs`'s dynamic memory-access hook, GCC previously placed
+  `KEYR = KEY2` and the two 32-bit flash stores in a single TCG translation
+  block; at 1 KB SoftMMU page boundaries (such as `0x0801FC00`), the first
+  store missed the TLB (firing `OnMemoryAccess`) while the second hit the
+  stale fast path (skipping it), causing spurious `ECC PGSERR` incomplete
+  double-word errors during large uploads. Terminating the block with `__ISB()`
+  ensures both stores always execute with the newly armed hook active while
+  preserving 0% hook overhead during normal firmware execution.
+
 ## 2.5.5 - 2026-12-21
 
 ### Fixed

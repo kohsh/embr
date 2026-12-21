@@ -965,6 +965,46 @@ def install_espidf_portable() -> bool:
     return True
 
 
+def export_espidf_github_env() -> bool:
+    """Writes the portable ESP-IDF's environment for a GitHub Actions job's later
+    steps: IDF_PATH, IDF_TOOLS_PATH and idf_tools.py's variables to
+    $GITHUB_ENV, and its own PATH entries to $GITHUB_PATH."""
+    idf_dir = ESPIDF_PORTABLE_DIR / "esp-idf"
+    tools_dir = ESPIDF_PORTABLE_DIR / "tools"
+    env = os.environ.copy()
+    env["IDF_PATH"] = str(idf_dir)
+    env["IDF_TOOLS_PATH"] = str(tools_dir)
+    # idf_tools.py refuses an MSYS environment; Git Bash puts MSYSTEM back into
+    # a native program's environment, so it is dropped here.
+    env.pop("MSYSTEM", None)
+    run = subprocess.run(
+        [sys.executable, str(idf_dir / "tools" / "idf_tools.py"), "export", "--format", "key-value"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    if run.returncode != 0:
+        print(c_red(f"  ESP-IDF: idf_tools.py export failed (exit {run.returncode}):\n{run.stdout}\n{run.stderr}"))
+        return False
+
+    def norm(path: str) -> str:
+        return os.path.normcase(os.path.normpath(path))
+
+    roots = (norm(str(idf_dir)), norm(str(tools_dir)))
+    with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as genv, open(
+        os.environ["GITHUB_PATH"], "a", encoding="utf-8"
+    ) as gpath:
+        genv.write(f"IDF_PATH={idf_dir}\nIDF_TOOLS_PATH={tools_dir}\n")
+        for line in run.stdout.splitlines():
+            key, _, value = line.partition("=")
+            if key == "PATH":
+                gpath.writelines(f"{entry}\n" for entry in value.split(os.pathsep) if norm(entry).startswith(roots))
+            elif key and key not in ("IDF_PATH", "IDF_TOOLS_PATH", "IDF_DEACTIVATE_FILE_PATH"):
+                genv.write(f"{key}={value}\n")
+    return True
+
+
 def install_qemu_esp_portable() -> bool:
     """Install Espressif qemu-system-xtensa into .espidf/tools/ via ESP-IDF idf_tools.py."""
     idf_path, tools_dir = find_espidf()

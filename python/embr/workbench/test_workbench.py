@@ -391,6 +391,40 @@ class WorkbenchAppTest(unittest.TestCase):
             self.assertIn("[host-debug | fw-g474-debug | g474]", rendered)
 
 
+class EspIdfGithubEnvTest(unittest.TestCase):
+    """export_espidf_github_env(): the job environment from idf_tools.py's export."""
+
+    def test_writes_variables_and_own_path_entries_without_msystem(self) -> None:
+        from embr.workbench import tools
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            portable = root / ".espidf"
+            own = portable / "tools" / "xtensa" / "bin"
+            exported = os.pathsep.join([str(own), "/usr/bin"])
+            seen: dict[str, dict[str, str]] = {}
+
+            def fake_run(cmd, **kwargs):  # type: ignore[no-untyped-def]
+                seen["env"] = kwargs["env"]
+                out = f"PATH={exported}\nESP_ROM_ELF_DIR=/roms\nIDF_DEACTIVATE_FILE_PATH=/x\n"
+                return mock.Mock(returncode=0, stdout=out, stderr="")
+
+            genv, gpath = root / "env", root / "path"
+            environ = {"GITHUB_ENV": str(genv), "GITHUB_PATH": str(gpath), "MSYSTEM": "MINGW64"}
+            with (
+                mock.patch.object(tools, "ESPIDF_PORTABLE_DIR", portable),
+                mock.patch.object(tools.subprocess, "run", fake_run),
+                mock.patch.dict(os.environ, environ),
+            ):
+                self.assertTrue(tools.export_espidf_github_env())
+            self.assertNotIn("MSYSTEM", seen["env"])
+            lines = genv.read_text(encoding="utf-8").splitlines()
+            self.assertIn(f"IDF_PATH={portable / 'esp-idf'}", lines)
+            self.assertIn("ESP_ROM_ELF_DIR=/roms", lines)
+            self.assertFalse(any(line.startswith("IDF_DEACTIVATE_FILE_PATH") for line in lines))
+            self.assertEqual(gpath.read_text(encoding="utf-8").splitlines(), [str(own)])
+
+
 if __name__ == "__main__":
     os.environ["NO_COLOR"] = "1"
     unittest.main()

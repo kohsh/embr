@@ -4,6 +4,16 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.5.2 - 2026-12-20
+
+### Added
+
+- **workbench:** `export_espidf_github_env()` writes the portable ESP-IDF's
+  environment for a GitHub Actions job's later steps (its variables to
+  `$GITHUB_ENV`, its own PATH entries to `$GITHUB_PATH`), without Git Bash's
+  `MSYSTEM`. Embr's firmware workflow calls it, and so can a product's, in
+  place of its own copy of the step.
+
 ## 2.5.1 - 2026-12-20
 
 The reference boards share their board-support code: like boards are built

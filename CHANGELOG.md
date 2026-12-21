@@ -13,6 +13,10 @@ STM32 and RP2350 reference images are byte-identical.
 
 ### Changed
 
+- **reference:** one CMake function, `embr_reference_board()`
+  (`reference/common/EmbrReferenceBoard.cmake`), defines every reference
+  board's `_board` and `_bsp` targets; the Black Pill, WeAct G474, Pico 2 and
+  ESP packages had each written the same targets out.
 - **reference:** `reference/common` (`embr::reference_common`) holds the
   flash-map checks every board ran (`EMBR_REF_CHECK_FLASH_MAP`,
   `EMBR_REF_CHECK_MAILBOX`, `EMBR_REF_CHECK_SECTOR_AT`), the sector table

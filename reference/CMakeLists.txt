@@ -2,6 +2,7 @@
 # tests and CI, and the example to copy when porting a board; products never
 # link it.
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/common/EmbrReferenceBoard.cmake)
 add_subdirectory(common)
 add_subdirectory(blackpill_bsp)
 add_subdirectory(weact_g474_bsp)

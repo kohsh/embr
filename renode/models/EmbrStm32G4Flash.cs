@@ -25,7 +25,6 @@ namespace Antmicro.Renode.Peripherals.MTD
             this.cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
 
             FillErased();
-            this.cpu.SetHookAtMemoryAccess(OnMemoryAccess);
             ResetVolatile();
         }
 
@@ -35,8 +34,11 @@ namespace Antmicro.Renode.Peripherals.MTD
 
         public void Reset()
         {
-            ResetVolatile();
-            SyncShadowFromFlash();
+            lock (sync)
+            {
+                ResetVolatile();
+                shadowSynced = false;
+            }
         }
 
         public uint ReadDoubleWord(long offset)
@@ -120,7 +122,15 @@ namespace Antmicro.Renode.Peripherals.MTD
                         {
                             unlockStage = 0;
                             cr &= ~CrLock;
-                            SyncShadowFromFlash();
+                            if (!shadowSynced)
+                            {
+                                SyncShadowFromFlash();
+                                if (cpu.ExecutedInstructions > 0)
+                                {
+                                    shadowSynced = true;
+                                }
+                            }
+                            UpdateMemoryAccessHook();
                         }
                         else
                         {
@@ -213,6 +223,25 @@ namespace Antmicro.Renode.Peripherals.MTD
             pendingBase = 0;
             pendingLow = 0;
             pendingHigh = 0;
+            UpdateMemoryAccessHook();
+        }
+
+        private void UpdateMemoryAccessHook()
+        {
+            bool needHook = (cr & CrLock) == 0;
+            if (needHook == memoryHookEnabled)
+            {
+                return;
+            }
+            memoryHookEnabled = needHook;
+            if (needHook)
+            {
+                cpu.SetHookAtMemoryAccess(OnMemoryAccess);
+            }
+            else
+            {
+                cpu.SetHookAtMemoryAccess(null);
+            }
         }
 
         private void FillErased()
@@ -229,14 +258,8 @@ namespace Antmicro.Renode.Peripherals.MTD
 
         private void SyncShadowFromFlash()
         {
-            for (int off = 0; off < FlashSize; off += 4)
-            {
-                uint word = flash.ReadDoubleWord(off);
-                shadow[off + 0] = (byte)(word & 0xFF);
-                shadow[off + 1] = (byte)((word >> 8) & 0xFF);
-                shadow[off + 2] = (byte)((word >> 16) & 0xFF);
-                shadow[off + 3] = (byte)((word >> 24) & 0xFF);
-            }
+            byte[] data = flash.ReadBytes(0, FlashSize);
+            Buffer.BlockCopy(data, 0, shadow, 0, FlashSize);
         }
 
         private void HandleControlWrite(uint value)
@@ -268,6 +291,7 @@ namespace Antmicro.Renode.Peripherals.MTD
             }
 
             cr = newCr;
+            UpdateMemoryAccessHook();
 
             if ((cr & CrOptStrt) != 0)
             {
@@ -686,6 +710,8 @@ namespace Antmicro.Renode.Peripherals.MTD
         private int unlockStage;
         private int optUnlockStage;
         private int erasePollsRemaining;
+        private bool shadowSynced;
+        private bool memoryHookEnabled;
 
         private uint pendingBase;
         private int pendingMask;

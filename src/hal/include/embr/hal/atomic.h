@@ -284,7 +284,11 @@ embrHalAtomicFenceAcq(
     void
 )
 {
+#if defined(__SANITIZE_THREAD__) && !defined(__clang__)
+    __atomic_signal_fence(__ATOMIC_ACQUIRE);
+#else
     __atomic_thread_fence(__ATOMIC_ACQUIRE);
+#endif
 }
 
 /**
@@ -296,7 +300,11 @@ embrHalAtomicFenceRel(
     void
 )
 {
+#if defined(__SANITIZE_THREAD__) && !defined(__clang__)
+    __atomic_signal_fence(__ATOMIC_RELEASE);
+#else
     __atomic_thread_fence(__ATOMIC_RELEASE);
+#endif
 }
 
 #endif

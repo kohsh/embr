@@ -4,6 +4,35 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.5.4 - 2026-12-21
+
+### Fixed
+
+- **renode (`stm32g4`):** `EmbrStm32G4Flash.cs` now attaches its CPU
+  memory-access hook only while flash is unlocked (`FLASH_CR.LOCK == 0`)
+  instead of permanently in its constructor, and caches its shadow copy via
+  `flash.ReadBytes()` once post-boot instead of scanning all 512 KB on every
+  unlock. STM32G474 Renode execution speeds up ~7× (1.0 s virtual time drops
+  from ~11.7 s to ~1.6 s) while preserving strict 64-bit ECC `PROGERR`/`PGSERR`
+  validation.
+- **workbench:** Fixed `_install_standard_keys()` control flow where the
+  Windows installer branch was attached to the `qemu_esp` check and
+  cross-platform installers were duplicated; fixed `_check_esp_idf()` reading
+  ESP-IDF's version from `version.cmake` / its venv instead of invoking system
+  Python.
+
+### Changed
+
+- **workbench:** Relabeled Renode as a multi-MCU emulator across prerequisite
+  checks, added Ninja discovery and installation (`find_ninja` / `ninja`),
+  omitted unused `qemu_esp` from default standard prerequisites, and added
+  `ninja` and `esp_idf` to `embr.py`'s prerequisite registry, status strip,
+  and board preset gating.
+- **docs:** Updated top-level, topic, reference, Renode, and module READMEs
+  so all six supported reference boards (STM32F411CE, STM32G474CE, RP2350
+  Pico 2 ARM/RISC-V, ESP32-P4-Pico, ESP32-S3 Feather) are documented as
+  first-class equals.
+
 ## 2.5.3 - 2026-12-20
 
 ### Fixed

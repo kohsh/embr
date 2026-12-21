@@ -220,7 +220,7 @@ class PrereqRegistryTest(unittest.TestCase):
                 self.assertEqual(statuses["ninja"].category, "optional")
 
                 # Verify find_ninja also discovers ESP-IDF's bundled ninja
-                idf_ninja = root / ".espidf" / "tools" / "tools" / "ninja" / "1.12.1" / f"ninja{exe_sfx}"
+                idf_ninja = root / ".espidf" / "tools" / "tools" / "ninja" / "1.12.1" / "ninja"
                 idf_ninja.parent.mkdir(parents=True)
                 idf_ninja.write_text("", encoding="utf-8")
                 with mock.patch("embr.workbench.tools.IS_MACOS", False), mock.patch("embr.workbench.tools.IS_WINDOWS", False):

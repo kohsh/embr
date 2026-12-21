@@ -4,6 +4,26 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.5.5 - 2026-12-21
+
+### Fixed
+
+- **workbench (`test_workbench.py`):** Create a POSIX `ninja` fixture when
+  mocking `IS_WINDOWS=False` in `test_multi_mcu_standard_prereqs_probe_repo_local_dirs`
+  so `Workbench.Python` passes on Windows runners.
+
+### Performance
+
+- **renode (`stm32g4`):** Debounce disarming `cpu.SetHookAtMemoryAccess(null)`
+  in `EmbrStm32G4Flash.cs` with a 200 µs virtual-time timer so 256-byte flash
+  `WRITE` bursts avoid toggling the CPU memory-access hook (and flushing the
+  JIT cache) on every 8-byte double-word while preserving strict 64-bit ECC
+  validation and zero overhead during normal execution.
+- **renode (`esp32`):** Set `emulation SetGlobalQuantum "0.00001"` in
+  `embr_esp32p4.resc` (matching `embr_esp32s3.resc`) and update only the
+  modified XIP slice without 64 KB allocations in `EmbrEspSpiFlash.cs`,
+  cutting ESP32-P4 bootloader E2E virtual time nearly in half.
+
 ## 2.5.4 - 2026-12-21
 
 ### Fixed

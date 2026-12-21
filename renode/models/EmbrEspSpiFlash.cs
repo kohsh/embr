@@ -435,20 +435,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void MapEntry(uint idx)
         {
             var value = mmu[idx];
-            var page = new byte[PageSize];
             if(MapsFlash(value))
             {
                 var src = (long)(value & MmuPageMask) * PageSize;
                 if(src + PageSize <= flashSize)
                 {
-                    Array.Copy(flash, src, page, 0, PageSize);
+                    xip.WriteBytes((long)idx * PageSize, flash, (int)src, PageSize);
+                    return;
                 }
             }
-            xip.WriteBytes((long)idx * PageSize, page, 0, PageSize);
+            xip.WriteBytes((long)idx * PageSize, ZeroPage, 0, PageSize);
         }
 
         private void RefreshMapped(long start, long length)
         {
+            if(length <= 0)
+            {
+                return;
+            }
+            var end = start + length;
             for(uint idx = 0; idx < MmuEntries; idx++)
             {
                 var value = mmu[idx];
@@ -457,9 +462,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     continue;
                 }
                 var src = (long)(value & MmuPageMask) * PageSize;
-                if(src < start + length && start < src + PageSize)
+                var srcEnd = src + PageSize;
+                if(src < end && start < srcEnd && srcEnd <= flashSize)
                 {
-                    MapEntry(idx);
+                    var ovStart = Math.Max(src, start);
+                    var ovEnd = Math.Min(srcEnd, end);
+                    xip.WriteBytes((long)idx * PageSize + (ovStart - src), flash, (int)ovStart, (int)(ovEnd - ovStart));
                 }
             }
         }
@@ -502,6 +510,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly uint MmuEntries;
         private readonly bool s3Mmu;
         private const int PageSize = 0x10000;
+        private static readonly byte[] ZeroPage = new byte[PageSize];
         // An S3 entry of 0 maps page 0: reset leaves every entry invalid.
         private void ClearMmu()
         {

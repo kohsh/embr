@@ -23,6 +23,10 @@ machine LoadPlatformDescription @renode/boards/esp32p4_pico.repl
 # the wrong thread, racing that hart's own acknowledge, and can leave an
 # interrupt pending that the hart never sees: it then sleeps in WFI for good.
 machine SetSerialExecution true
+# A 10 us quantum (Renode's default is 100 us): ESP-IDF's flash operations
+# park the other hart over IPC and spin until it answers, so the waiting hart
+# burns its whole quantum each turn (matches embr_esp32s3.resc).
+emulation SetGlobalQuantum "0.00001"
 
 sysbus LoadBinary $rom 0x4FC00000
 sysbus LoadSymbolsFrom $romelf

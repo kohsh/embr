@@ -13,6 +13,7 @@ using Antmicro.Renode.Logging.Profiling;
 using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Peripherals.CPU;
 using Antmicro.Renode.Peripherals.Memory;
+using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.MTD
 {
@@ -223,18 +224,77 @@ namespace Antmicro.Renode.Peripherals.MTD
             pendingBase = 0;
             pendingLow = 0;
             pendingHigh = 0;
-            UpdateMemoryAccessHook();
+            memoryHookDisarmGen++;
+            memoryHookDisarmScheduled = false;
+            SetMemoryAccessHook(false);
         }
 
         private void UpdateMemoryAccessHook()
         {
-            bool needHook = (cr & CrLock) == 0;
-            if (needHook == memoryHookEnabled)
+            bool unlocked = (cr & CrLock) == 0;
+            if (unlocked)
+            {
+                memoryHookDisarmGen++;
+                SetMemoryAccessHook(true);
+                return;
+            }
+            if (!memoryHookEnabled)
             {
                 return;
             }
-            memoryHookEnabled = needHook;
-            if (needHook)
+            if (cpu.ExecutedInstructions == 0)
+            {
+                memoryHookDisarmGen++;
+                memoryHookDisarmScheduled = false;
+                SetMemoryAccessHook(false);
+                return;
+            }
+            // Short virtual-time debounce (200 us): keeps the hook armed across the
+            // 32 back-to-back double-words of a 256-byte WRITE chunk (~30x fewer JIT
+            // flushes), then disarms before LCD redraw / USB wait so normal execution
+            // pays zero memory-hook overhead.
+            uint gen = ++memoryHookDisarmGen;
+            if (!memoryHookDisarmScheduled)
+            {
+                memoryHookDisarmScheduled = true;
+                machine.ScheduleAction(
+                    TimeInterval.FromMicroseconds(MemoryHookDisarmDelayUs),
+                    _ => DisarmMemoryAccessHookIfIdle(gen));
+            }
+        }
+
+        private void DisarmMemoryAccessHookIfIdle(uint gen)
+        {
+            lock (sync)
+            {
+                memoryHookDisarmScheduled = false;
+                if (!memoryHookEnabled || (cr & CrLock) == 0)
+                {
+                    return;
+                }
+                if (gen != memoryHookDisarmGen)
+                {
+                    // Another unlock/lock burst finished while this timer was pending;
+                    // reschedule once for a quiet window after the latest lock.
+                    uint latestGen = memoryHookDisarmGen;
+                    memoryHookDisarmScheduled = true;
+                    machine.ScheduleAction(
+                        TimeInterval.FromMicroseconds(MemoryHookDisarmDelayUs),
+                        _ => DisarmMemoryAccessHookIfIdle(latestGen));
+                    return;
+                }
+                SetMemoryAccessHook(false);
+            }
+        }
+
+        private void SetMemoryAccessHook(bool enable)
+        {
+            if (enable == memoryHookEnabled)
+            {
+                return;
+            }
+            memoryHookEnabled = enable;
+            if (enable)
             {
                 cpu.SetHookAtMemoryAccess(OnMemoryAccess);
             }
@@ -632,6 +692,7 @@ namespace Antmicro.Renode.Peripherals.MTD
         private const int PageSize = 2048;
         private const int PagesPerBank = 128;
         private const int TotalPages = 256;
+        private const ulong MemoryHookDisarmDelayUs = 200;
 
         private const long RegAcr = 0x00;
         private const long RegPdKeyr = 0x04;
@@ -712,6 +773,8 @@ namespace Antmicro.Renode.Peripherals.MTD
         private int erasePollsRemaining;
         private bool shadowSynced;
         private bool memoryHookEnabled;
+        private bool memoryHookDisarmScheduled;
+        private uint memoryHookDisarmGen;
 
         private uint pendingBase;
         private int pendingMask;

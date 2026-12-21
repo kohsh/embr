@@ -4,6 +4,15 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.6.1 - 2026-12-21
+
+### Fixed
+
+- **hal (`2.1.1`):** Avoid GCC `-Werror=tsan` on `__atomic_thread_fence()`
+  in `embrHalAtomicFenceAcq()` / `embrHalAtomicFenceRel()`
+  (`<embr/hal/atomic.h>`) under `-fsanitize=thread` by using
+  `__atomic_signal_fence()` when `__SANITIZE_THREAD__` is enabled on GCC.
+
 ## 2.6.0 - 2026-12-21
 
 ### Added

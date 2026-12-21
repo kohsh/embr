@@ -1,5 +1,5 @@
 //
-// esp32p4_pico_panel.repl - The VMX Deck front panel on the Waveshare
+// esp32p4_pico_panel.repl - Example front panel on the Waveshare
 // ESP32-P4-Pico twin (load after esp32p4_pico.repl). Pins avoid strapping
 // GPIO34-38, flash/PSRAM and USB:
 //   LCD (SPI2 + AXI GDMA): GPIO28 SCLK, GPIO29 MOSI, GPIO30 CS (SPI2_CS0),

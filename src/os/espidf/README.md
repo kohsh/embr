@@ -2,8 +2,8 @@
 
 **Backend** (C11, firmware; `embr::os_espidf`). The [OS interface](../README.md)
 on ESP-IDF's own FreeRTOS (SMP across both cores of the ESP32-P4 and
-ESP32-S3), for `EMBR_HAL_BACKEND=espidf`. ESP-IDF's headers stay private to
-this module.
+ESP32-S3), for `EMBR_OS_BACKEND=espidf` / `EMBR_HAL_BACKEND=espidf`. ESP-IDF's
+headers stay private to this module.
 
 What differs from [`embr::os_freertos`](../freertos/README.md):
 

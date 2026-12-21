@@ -15,8 +15,9 @@ from a desktop simulator, on the emulated computer's port:
   customizable labels (`BenchSidebarLabels`).
 - `BenchHost`: drop-in controller wiring `UsbHostLink`, `FirmwareBench`,
   `BenchSidebar` and reset-while-holding-button timers together for any
-  front-panel simulator (host counterpart to `embr::drv_serial_usb` +
-  `EmbrUsbOtgFs.cs` + Embr Boot; see
+  front-panel simulator (host counterpart to `embr::drv_serial_usb` + the
+  board's USB twin — `EmbrUsbOtgFs.cs`, `EmbrStm32UsbFs.cs`, or
+  `EmbrRp2350Usb.cs` on `EmbrUsbHostServer.cs` — + Embr Boot; see
   [Digital Twins](../../../docs/topics/digital_twins.md)).
 
 The consent prompt is the product's to name (`consentPrompt`).

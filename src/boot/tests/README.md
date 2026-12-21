@@ -1,8 +1,8 @@
 # Embr Boot Tests
 
 **Tests** (C++20, executable `embr_boot_tests`, ctest label `boot`).
-Embr Boot's host tests, on the [reference board](../../../reference/README.md)'s
-flash map:
+Embr Boot's host tests, run against [reference board](../../../reference/README.md)
+flash maps and parameterized across flash geometries:
 
 - `FirmwareImageTest`, `BootloaderProtocolTest`: the shared formats
 - `BootDecisionTest` (B01-B12), `UpdateFlowTest` (H01-H15): the
@@ -11,7 +11,9 @@ flash map:
   simulated device (`sim/SimDevice`) whose flash (`sim/FakeFlash`) only
   clears bits, takes time to erase and can lose power at any operation
 - `PowerCutTest` (X01-X04): a power cut at every flash operation of an
-  update; the device must stay safe and converge
+  update, parameterized across STM32F4 (4 B word), STM32G4 (8 B strict ECC),
+  and QSPI (256 B page + dedicated state sector) geometries; the device must
+  stay safe and converge
 - `StreamTransportTest` (H16-H17): an update over TCP
 - `LinkByteTransportTest`: `embr::boot::LinkByteTransport` framing and timeouts
   over Embr Link transports

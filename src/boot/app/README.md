@@ -21,7 +21,9 @@ fed (nothing started it). So one app's sources build both ways.
 The platform comes as an `embrBootAppPort_t`: granule-sized flash
 programming (`pfnProgram`), optional flash read (`pfnRead`), the watchdog,
 reset, the vector table's address, and an optional confirm hook (`pfnOnConfirm`).
-[Embr Boot App Port: STM32F4](stm32f4/README.md) is the STM32F4 one; the
-host tests (A-* in [Embr Boot Tests](../tests/README.md)) use a fake.
+Built-in ports cover [STM32F4](stm32f4/README.md),
+[STM32G4](stm32g4/README.md), [RP2350](rp2350/README.md), and
+[ESP-IDF](espidf/README.md); the host tests (A-* in
+[Embr Boot Tests](../tests/README.md)) use a fake.
 
 API: [`embr_boot_app`](https://kohsh.github.io/embr/group__embr__boot__app.html).

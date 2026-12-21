@@ -13,17 +13,19 @@ only its board configuration and window drawing. See
 - `FrameStreamParser`, `parseFrameHeader`, `encodeEncoderCmd` and
   `encodeButtonCmd`: the bridge's wire format, parsed from chunks of any
   size.
-- `KnobController` and `KnobWidget`: host-side twin of `embr::drv_encoder` /
-  `EmbrQuadEncoder.cs` — any number of rotary knobs with wheel, click-or-drag
-  detents and timed long-presses.
+- `KnobController` and `KnobWidget`: host-side twin of `embr::drv_encoder`
+  (`EmbrQuadEncoder.cs`, `EmbrRp2350PioEncoder.cs`, `EmbrEspPcnt.cs`) — any
+  number of rotary knobs with wheel, click-or-drag detents and timed
+  long-presses.
 - `computePanelLayout`, `PanelRect` and `PanelLayout`: LCD upscaling, knob row
   placement and optional sidebar strip.
 - `parsePanelSimOptions`, `takeDueSteps` and `wrapPanelText`: CLI options,
   scripted timed steps (`--press`, `--snapshot`, `--caption`, `--quit-after`)
   and text wrapping.
-- `UsbHostLink`: host-side twin of `embr::drv_serial_usb` / `EmbrUsbOtgFs.cs`
-  (sleep and wake, opening the serial port, the 1200-baud touch, resets and
-  power cuts).
+- `UsbHostLink`: host-side twin of `embr::drv_serial_usb`
+  (`EmbrUsbHostServer.cs` with `EmbrUsbOtgFs.cs`, `EmbrStm32UsbFs.cs`, or
+  `EmbrRp2350Usb.cs`: sleep and wake, opening the serial port, the 1200-baud
+  touch, resets and power cuts).
 
 [Embr Boot's firmware bench](../../boot/bench/README.md) adds `BenchHost` and
 `BenchSidebar` on top of `UsbHostLink` for fault-injected updates.

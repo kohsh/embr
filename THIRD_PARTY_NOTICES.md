@@ -9,4 +9,8 @@ repository. Each keeps its own licence.
 | [Standalone Asio](https://github.com/chriskohlhoff/asio) | Embr Boot Update: TCP transport (host) | Boost Software License 1.0 |
 | [CLI11](https://github.com/CLIUtils/CLI11) | Embr Boot Tool (host) | BSD 3-Clause |
 | [GoogleTest](https://github.com/google/googletest) | Unit tests (host) | BSD 3-Clause |
+| [FreeRTOS Kernel](https://github.com/FreeRTOS/FreeRTOS-Kernel) | `embr::os_freertos` (STM32F4, STM32G4, RP2350 firmware) | MIT |
+| [stm32-cmake](https://github.com/ObKo/stm32-cmake), [STM32CubeF4](https://github.com/STMicroelectronics/STM32CubeF4), [STM32CubeG4](https://github.com/STMicroelectronics/STM32CubeG4) | STM32F4 & STM32G4 HAL / board modules | MIT, BSD 3-Clause, Apache 2.0 |
+| [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) | RP2350 HAL / board / bootloader modules | BSD 3-Clause |
+| [ESP-IDF](https://github.com/espressif/esp-idf) | ESP32-P4 & ESP32-S3 HAL / OS / bootloader modules (external install) | Apache 2.0 |
 | [doxygen-awesome-css](https://github.com/jothepro/doxygen-awesome-css) | The documentation site's theme (`docs/theme/`, copied) | MIT (`docs/theme/LICENSE`) |

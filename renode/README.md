@@ -1,8 +1,22 @@
 # Renode
 
 **Test support.** Embr's [Renode](https://renode.io) machines and the
-peripheral models they need beyond Renode's own, for firmware that writes
-flash, survives resets or talks USB.
+peripheral models they need beyond Renode's own, covering all six supported
+boards (STM32F4, STM32G4, RP2350 ARM & RISC-V, ESP32-P4, ESP32-S3) for
+firmware that writes flash, survives resets or talks USB.
+
+## Supported Boards
+
+| Board | MCU / ISA | Bare Board `.repl` | Runner / USB Scripts |
+| :-- | :-- | :-- | :-- |
+| WeAct Black Pill (`stm32f411ce_blackpill`) | STM32F411CE (Cortex-M4F) | `boards/stm32f411ce_blackpill.repl` | `embr_stm32f411.resc`, `embr_stm32f411_usb.resc` |
+| WeAct STM32G474CE (`stm32g474ce_weact`) | STM32G474CE (Cortex-M4F) | `boards/stm32g474ce_weact.repl` | `embr_stm32g474.resc`, `embr_stm32g474_usb.resc` |
+| Raspberry Pi Pico 2, ARM (`rp2350_pico2_arm`) | RP2350 (Cortex-M33) | `boards/rp2350_pico2_arm.repl` | `embr_rp2350_arm.resc`, `embr_rp2350_arm_usb.resc` |
+| Raspberry Pi Pico 2, RISC-V (`rp2350_pico2_riscv`) | RP2350 (Hazard3 RISC-V) | `boards/rp2350_pico2_riscv.repl` | `embr_rp2350_riscv.resc`, `embr_rp2350_riscv_usb.resc` |
+| Waveshare ESP32-P4-Pico (`esp32p4_pico`) | ESP32-P4 (dual-core RISC-V) | `boards/esp32p4_pico.repl` | `embr_esp32p4.resc`, `embr_esp32p4_usb.resc` |
+| Adafruit ESP32-S3 Feather (`esp32s3_feather`) | ESP32-S3 (dual-core Xtensa LX7) | `boards/esp32s3_feather.repl` | `embr_esp32s3.resc`, `embr_esp32s3_usb.resc` |
+
+## Platforms and Models
 
 | File | Firmware Driver | Host Simulator | What it is |
 | :-- | :-- | :-- | :-- |
@@ -12,10 +26,10 @@ flash, survives resets or talks USB.
 | `boards/rp2350_pico2_arm.repl` | `embr::board_rp2350_pico2` | — | Pico 2 ARM: dual Cortex-M33 @ 150 MHz on top of `rp2350_pico2_common.repl` |
 | `boards/rp2350_pico2_riscv.repl` | `embr::board_rp2350_pico2` | — | Pico 2 RISC-V: Hazard3 `rv32imac` @ 150 MHz on top of `rp2350_pico2_common.repl` |
 | `boards/esp32p4_pico.repl` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | ESP32-P4 rev v3.x: two HP RISC-V cores with per-hart CLICs, mask ROM, L2MEM/TCM/LP SRAM, flash XIP window + MMU, SPI0/SPI1 + NOR flash, SHA, TIMG, SYSTIMER, interrupt matrix, UART0 (`EmbrEspUart`), GPIO/IO_MUX, LEDC, PCNT, GPSPI2 + AXI GDMA; storage blocks elsewhere |
-| `boards/esp32p4_pico_panel.repl` | — | — | VMX Deck front panel on the ESP32-P4-Pico: ST7789 on SPI2 (GPIO28-33), K1/K2 encoders on PCNT (GPIO46-51), LED GPIO13, EmbrPanelBridge on port 9100 |
+| `boards/esp32p4_pico_panel.repl` | — | — | example front panel on the ESP32-P4-Pico: ST7789 on SPI2, two rotary encoders on PCNT, status LED, EmbrPanelBridge on port 9100 |
 | `boards/esp32p4_regs.resc` | — | — | GENERATED (`python3 -m embr.renode.esp_regs generate`): status-bit behaviour of the ESP32-P4 storage blocks from ESP-IDF register headers |
 | `boards/esp32p4_presets.resc` | — | — | ESP32-P4 power-on values: reset cause, boot strapping, eFuse chip revision v3.1 and MAC, RNG |
-| `boards/esp32s3_feather.repl` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | Adafruit ESP32-S3 Feather: two Xtensa LX7 cores (Renode's `esp32s3` core), mask ROM + its data-bus view, SRAM0/1/2 and RTC FAST/SLOW, 4 MB flash with the MMU table (`0x600C5000`) over the IBUS/DBUS cache windows, RTC_CNTL, SYSTEM, the analog I2C host, TIMG0/1, SYSTIMER, SHA, interrupt matrix (32 Xtensa lines per core), UART0 |
+| `boards/esp32s3_feather.repl` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | Adafruit ESP32-S3 Feather: two Xtensa LX7 cores (Renode's `esp32s3` core), mask ROM + its data-bus view, SRAM0/1/2 and RTC FAST/SLOW, 4 MB flash with the MMU table (`0x600C5000`) over the IBUS/DBUS cache windows, RTC_CNTL, SYSTEM, analog I2C host, TIMG0/1, SYSTIMER, SHA, interrupt matrix (32 Xtensa lines per core), UART0 (`EmbrEspUart`), GPIO/IO_MUX, LEDC, PCNT, GPSPI2 + GDMA |
 | `boards/esp32s3_regs.resc` | — | — | GENERATED (`python3 -m embr.renode.esp_regs generate --chip esp32s3`): status-bit behaviour of the ESP32-S3 storage blocks |
 | `boards/esp32s3_presets.resc` | — | — | ESP32-S3 power-on values: SPI boot strapping, eFuse MAC, RTC time valid, BBPLL and ULP calibration done, idle caches, RNG |
 | `embr_stm32f411.resc` | `embr::board_stm32f411ce_blackpill` | — | that board with the stricter flash, reset causes kept across resets, option bytes and a unique ID |
@@ -54,21 +68,21 @@ flash, survives resets or talks USB.
 | `models/EmbrEspIrq.cs` | ESP32 twins | — | interrupt matrix (sources to CLIC ids per core on the P4, to Xtensa interrupt numbers on the S3), SYSTIMER (16 MHz, 3 comparators), HP_SYSTEM cross-core interrupts |
 | `models/EmbrEspS3.cs` | ESP32-S3 | — | RTC_CNTL on `EmbrEspRtcDomain` (reset causes, software resets, core stall, RWDT, RTC timer), the analog I2C host behind `rom_i2c_*`, SYSTEM (releases core 1, cross-core interrupts, sets each core's PRID, rescans for RER/WER) |
 | `models/EmbrXtensaEri.cs` | ESP32-S3 | — | RER/WER, which Renode's Xtensa core does not implement: hooks every encoding in the ROM and the flash's ESP images and emulates it over an ERI register store (no debugger attached) |
-| `models/EmbrEspP4Gpio.cs` | ESP32-P4 | — | GPIO + GPIO matrix + IO_MUX: pads (`gpio SetPin/ReleasePin/GetPin/GetOutput`), peripheral signal routing, pad interrupts |
-| `models/EmbrEspLedc.cs` | ESP32-P4 | — | LEDC: timers, PARA_UP/DUTY_START, gamma fades on virtual time, duty %/Hz (`ledc GetDutyPercent/GetFrequency`, mirror at +0xF00, duty to the nearest percent) |
-| `models/EmbrEspPcnt.cs` | ESP32-P4 | — | PCNT: edge/level quadrature decoding from the GPIO matrix, limits, thresholds, zero events and interrupt (`pcnt GetCount/InjectSteps`) |
-| `models/EmbrEspUart.cs` | ESP32-P4 | — | HP UART0: TX FIFO sent at once, RX FIFO with `RXFIFO_CNT`, `RXFIFO_FULL` / `TXFIFO_EMPTY` / `RXFIFO_TOUT` / `TX_DONE` interrupts (RAW/ST/ENA/CLR) on `ETS_UART0_INTR_SOURCE`, `REG_UPDATE` self-clearing; enough for ESP-IDF's console and `embr::hal_espidf`'s interrupt-driven UART |
-| `models/EmbrEspGdma.cs` | ESP32-P4 | — | AXI GDMA: descriptor-list TX/RX channels for SPI2, per-channel interrupts |
-| `models/EmbrEspGpspi.cs` | ESP32-P4 | — | GPSPI2 master (CPU buffer and DMA) into an ISPIPeripheral, TRANS_DONE interrupt |
+| `models/EmbrEspP4Gpio.cs` | ESP32 twins (P4, S3) | — | GPIO + GPIO matrix + IO_MUX: pads (`gpio SetPin/ReleasePin/GetPin/GetOutput`), peripheral signal routing, pad interrupts |
+| `models/EmbrEspLedc.cs` | ESP32 twins (P4, S3) | — | LEDC: timers, PARA_UP/DUTY_START, gamma fades on virtual time, duty %/Hz (`ledc GetDutyPercent/GetFrequency`, mirror at +0xF00, duty to the nearest percent) |
+| `models/EmbrEspPcnt.cs` | ESP32 twins (P4, S3) | — | PCNT: edge/level quadrature decoding from the GPIO matrix, limits, thresholds, zero events and interrupt (`pcnt GetCount/InjectSteps`) |
+| `models/EmbrEspUart.cs` | ESP32 twins (P4, S3) | — | UART0: TX FIFO sent at once, RX FIFO with `RXFIFO_CNT`, `RXFIFO_FULL` / `TXFIFO_EMPTY` / `RXFIFO_TOUT` / `TX_DONE` interrupts (RAW/ST/ENA/CLR), `REG_UPDATE` self-clearing; enough for ESP-IDF's console and `embr::hal_espidf`'s interrupt-driven UART |
+| `models/EmbrEspGdma.cs` | ESP32 twins (P4, S3) | — | GDMA / AXI GDMA: descriptor-list TX/RX channels for SPI2, per-channel interrupts |
+| `models/EmbrEspGpspi.cs` | ESP32 twins (P4, S3) | — | GPSPI2 master (CPU buffer and DMA) into an ISPIPeripheral, TRANS_DONE interrupt |
 
 See [Digital Twins](../docs/topics/digital_twins.md) for the full 1:1 driver,
 Renode twin and host UI simulator drop-in guide.
 
-A product composes the panel models in its own `.repl` on top of the bare
-board, for example:
+A product composes its panel models in its own `.repl` on top of any bare
+board `.repl` from the table above, for example:
 
 ```
-using "renode/boards/stm32f411ce_blackpill.repl"
+using "renode/boards/<board>.repl"
 
 panel: Miscellaneous.EmbrSt7789 @ spi1
     width: 320
@@ -92,7 +106,7 @@ gpioPortA:
 File names in the scripts are relative to Embr's root: run Renode there, or
 add the root to Renode's search path first (`path add @<embr>`).
 
-Embr Boot's end-to-end suite (`python/embr/renode/boot_e2e.py`) runs the
-[reference bootloader](../reference/README.md) here through nine scenarios,
-from a fresh board to recovery from a crash loop:
-`python3 embr.py --run renode-boot`.
+Embr Boot's end-to-end suite (`python/embr/renode/boot_e2e.py`) runs each
+[reference board's bootloader](../reference/README.md) here through nine
+scenarios, from a fresh board to recovery from a crash loop:
+`python3 embr.py --run renode-boot --board <board>` (or `--board all`).

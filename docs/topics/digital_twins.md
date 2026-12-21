@@ -12,16 +12,30 @@ invent an emulator model or reimplement its host simulator state machine: wire
 the matching Renode model in your board's `.repl`, then drop the matching host
 simulator component into your SDL2 (or other GUI / headless) simulator.
 
+## Supported Board Twins
+
+Embr ships complete bare-board Renode platforms and runner scripts for all six
+supported targets equally:
+
+| Reference Board | MCU / ISA | Bare Board `.repl` | Runner / USB Scripts |
+| :-- | :-- | :-- | :-- |
+| WeAct Black Pill (`stm32f411ce_blackpill`) | STM32F411CE (Cortex-M4F) | `renode/boards/stm32f411ce_blackpill.repl` | `embr_stm32f411.resc`, `embr_stm32f411_usb.resc` |
+| WeAct STM32G474CE (`stm32g474ce_weact`) | STM32G474CE (Cortex-M4F) | `renode/boards/stm32g474ce_weact.repl` | `embr_stm32g474.resc`, `embr_stm32g474_usb.resc` |
+| Raspberry Pi Pico 2, ARM (`rp2350_pico2_arm`) | RP2350 (Cortex-M33) | `renode/boards/rp2350_pico2_arm.repl` | `embr_rp2350_arm.resc`, `embr_rp2350_arm_usb.resc` |
+| Raspberry Pi Pico 2, RISC-V (`rp2350_pico2_riscv`) | RP2350 (Hazard3 RISC-V) | `renode/boards/rp2350_pico2_riscv.repl` | `embr_rp2350_riscv.resc`, `embr_rp2350_riscv_usb.resc` |
+| Waveshare ESP32-P4-Pico (`esp32p4_pico`) | ESP32-P4 (dual-core RISC-V) | `renode/boards/esp32p4_pico.repl` | `embr_esp32p4.resc`, `embr_esp32p4_usb.resc` |
+| Adafruit ESP32-S3 Feather (`esp32s3_feather`) | ESP32-S3 (dual-core Xtensa LX7) | `renode/boards/esp32s3_feather.repl` | `embr_esp32s3.resc`, `embr_esp32s3_usb.resc` |
+
 ## 1:1 Driver-to-Twin Matrix
 
 | Firmware Driver | Renode Digital Twin | Host Simulator Drop-In |
 | :-- | :-- | :-- |
 | `embr::drv_st7789` (`src/drv/st7789/`) | `renode/models/EmbrSt7789.cs` wired to `EmbrPanelBridge.cs` (`display:`) | `embr::sim::RenodeBridgeClient` (`PanelSnapshot::framebuffer`, RGB565) + `computePanelLayout()` (`PanelLayout::lcd`) |
-| `embr::drv_encoder` (`src/drv/encoder/`) | `renode/models/EmbrQuadEncoder.cs` wired to `EmbrPanelBridge.cs` (`encoder1:`..`encoder4:`, STM32 TIM CNT) and `renode/models/EmbrRp2350PioEncoder.cs` (RP2350 PIO0 RX FIFO mirrors) | `embr::sim::KnobController` + `KnobWidget` (wheel, click-or-drag-to-detent, timed long-press -> `PanelCommand`) |
-| `embr::drv_backlight` (`src/drv/backlight/`) | `renode/models/EmbrPanelBridge.cs` (`backlightAddress:`, PWM CCR 0..100) | `embr::sim::PanelSnapshot::backlightPct` + `backlightOverlayAlpha()` |
+| `embr::drv_encoder` (`src/drv/encoder/`) | `renode/models/EmbrQuadEncoder.cs` wired to `EmbrPanelBridge.cs` (`encoder1:`..`encoder4:`, STM32 TIM CNT), `renode/models/EmbrRp2350PioEncoder.cs` (RP2350 PIO0 RX FIFO mirrors), and `renode/models/EmbrEspPcnt.cs` (ESP32-P4 & ESP32-S3 PCNT via GPIO matrix) | `embr::sim::KnobController` + `KnobWidget` (wheel, click-or-drag-to-detent, timed long-press -> `PanelCommand`) |
+| `embr::drv_backlight` (`src/drv/backlight/`) | `renode/models/EmbrPanelBridge.cs` (`backlightAddress:`, reading STM32 TIM CCR, RP2350 `EmbrRp2350Pwm` mirror, or ESP32 `EmbrEspLedc.cs` duty-percent mirror) | `embr::sim::PanelSnapshot::backlightPct` + `backlightOverlayAlpha()` |
 | `embr::drv_led` (`src/drv/led/`) | `renode/models/EmbrPanelBridge.cs` (GPIO input 0 via `-> bridge@0`, `ledActiveLow:`) | `embr::sim::PanelSnapshot::bLedOn` |
 | `embr::drv_serial_usb` (`src/drv/serial_usb/`) | `renode/models/EmbrUsbOtgFs.cs` (F411; the DWC2 OTG core of the ESP32-P4 at `0x50000000` and of the ESP32-S3 at `0x60080000`), `renode/models/EmbrStm32UsbFs.cs` (G474), or `renode/models/EmbrRp2350Usb.cs` (RP2350 `usbctrl_hw` + DPRAM) (command + data TCP ports) | `embr::sim::UsbHostLink` (sleep, DTR, 1200-baud touch, reset, power cycle); with Embr Boot: `embr::boot::BenchHost`, `BenchSidebar`, `FirmwareBench` |
-| `embr::drv_serial_uart` (`src/drv/serial_uart/`) | Renode built-in UART (`usart1` / `CreateServerSocketTerminal`), `EmbrRp2350Uart` (`uart0`) or `EmbrEspUart` (ESP32-P4 `uart0`) | `embr::link::TcpClientTransport` / `embr::link::SerialTransport` |
+| `embr::drv_serial_uart` (`src/drv/serial_uart/`) | Renode built-in UART (`usart1` on STM32F4/G4 / `CreateServerSocketTerminal`), `EmbrRp2350Uart` (RP2350 `uart0`), or `EmbrEspUart` (ESP32-P4 & ESP32-S3 `uart0`) | `embr::link::TcpClientTransport` / `embr::link::SerialTransport` |
 | STM32F411 flash (`embr::lite_stm32f4` / Embr Boot) | `renode/models/EmbrStm32F4Flash.cs` | `embr::boot::FirmwareBench` + `FaultyTransport` (fault-injected updates over `EmbrUsbOtgFs`) |
 | STM32G474 flash (`embr::lite_stm32g4` / Embr Boot) | `renode/models/EmbrStm32G4Flash.cs` (dual-bank 2 KB pages + strict 64-bit ECC validation) | `embr::boot::FirmwareBench` + `FaultyTransport` (fault-injected updates over `EmbrStm32UsbFs`) |
 | RP2350 QSPI flash (`embr::boot_port_rp2350` / Embr Boot) | `renode/models/EmbrRp2350Flash.cs` (4 MB XIP flash at `0x10000000`, 4 KB sectors / 256-byte pages, SRAM-caller check, QMI/BootROM/SoC twin) | `embr::boot::FirmwareBench` + `FaultyTransport` (fault-injected updates over `EmbrRp2350Usb`) |
@@ -41,11 +55,13 @@ Link the `embr::drv_*` targets your board wires (`embr::drv_st7789`,
 
 ### 2. Renode: compose the matching digital twins in `.repl`
 
-Start from Embr's bare board (`renode/boards/stm32f411ce_blackpill.repl`) and
-attach one Renode twin per driver instance:
+Start from any of Embr's bare-board `.repl` files (see **Supported Board
+Twins** above) and attach one Renode twin per driver instance. For example, on
+an STM32 board (see `renode/boards/esp32p4_pico_panel.repl` for an ESP32
+GPIO-matrix example):
 
 ```text
-using "renode/boards/stm32f411ce_blackpill.repl"
+using "renode/boards/<board>.repl"
 
 panel: Miscellaneous.EmbrSt7789 @ spi1
     width: 320

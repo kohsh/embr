@@ -1,9 +1,10 @@
-# Reference Board
+# Reference Boards
 
-**Test support** (C11). Embr's own boards, used by Embr's tests and CI and the
-examples to copy when porting a board. Products never link them. The
-STM32F411CE Black Pill is the reference board the host tests model; the
-others run the same bootloader and test apps.
+**Test support** (C11). Embr's six first-class reference targets, used by
+Embr's tests and CI and as examples to copy when porting a board. Products
+never link them. All six targets run the same bootloader and test apps in
+Renode, and the host test suite models multiple flash geometries (STM32F4
+sectors, STM32G4 64-bit ECC pages, and QSPI 4 KB sectors).
 
 Each board's support package has the same parts: `board.h` / `board.c`, its
 flash map for Embr Boot (pure data, so the host simulator in
@@ -11,12 +12,14 @@ flash map for Embr Boot (pure data, so the host simulator in
 firmware uses), `usb_identity.h`, its bootloader's USB identity, and, in
 firmware builds, `bsp.c`, the board's `embrBootBsp_t`:
 
-| Directory | Board (`EMBR_REF_BOARD`) | Targets |
-| :-- | :-- | :-- |
-| [`blackpill_bsp/`](blackpill_bsp/) | `stm32f411ce_blackpill` | `embr::reference_blackpill_board`, `embr::reference_blackpill_bsp` (25 MHz crystal, KEY on PA0, USB-C) |
-| [`weact_g474_bsp/`](weact_g474_bsp/) | `stm32g474ce_weact` | `embr::reference_weact_g474_board`, `embr::reference_weact_g474_bsp` (8 MHz crystal, KEY on PC13, USB-C) |
-| [`pico2_bsp/`](pico2_bsp/) | `rp2350_pico2_arm`, `rp2350_pico2_riscv` | `embr::reference_pico2_board`, `embr::reference_pico2_bsp` (one package for both ISAs) |
-| [`esp_bsp/`](esp_bsp/) | `esp32p4_pico`, `esp32s3_feather` | `embr::reference_esp32p4_board` / `_bsp`, `embr::reference_esp32s3_board` / `_bsp` (one set of sources; each board's directory holds its own data, `board_data.h`, and sdkconfig defaults) |
+| Board (`EMBR_REF_BOARD`) | MCU / ISA | Package | Presets | Targets |
+| :-- | :-- | :-- | :-- | :-- |
+| WeAct Black Pill (`stm32f411ce_blackpill`) | STM32F411CEU6 (Cortex-M4F) | [`blackpill_bsp/`](blackpill_bsp/) | `firmware-{debug,release}` | `embr::reference_blackpill_board`, `embr::reference_blackpill_bsp` (25 MHz crystal, KEY on PA0, USB-C) |
+| WeAct STM32G474CE (`stm32g474ce_weact`) | STM32G474CEU6 (Cortex-M4F) | [`weact_g474_bsp/`](weact_g474_bsp/) | `firmware-g474-{debug,release}` | `embr::reference_weact_g474_board`, `embr::reference_weact_g474_bsp` (8 MHz crystal, KEY on PC13, USB-C) |
+| Raspberry Pi Pico 2, ARM (`rp2350_pico2_arm`) | RP2350 (Cortex-M33) | [`pico2_bsp/`](pico2_bsp/) | `firmware-pico2-arm-{debug,release}` | `embr::reference_pico2_board`, `embr::reference_pico2_bsp` (shared package for both RP2350 ISAs) |
+| Raspberry Pi Pico 2, RISC-V (`rp2350_pico2_riscv`) | RP2350 (Hazard3 RISC-V) | [`pico2_bsp/`](pico2_bsp/) | `firmware-pico2-riscv-{debug,release}` | `embr::reference_pico2_board`, `embr::reference_pico2_bsp` (shared package for both RP2350 ISAs) |
+| Waveshare ESP32-P4-Pico (`esp32p4_pico`) | ESP32-P4 (dual-core RISC-V) | [`esp_bsp/`](esp_bsp/) | `firmware-esp32p4-{debug,release}` | `embr::reference_esp32p4_board`, `embr::reference_esp32p4_bsp` (shared ESP sources + `esp32p4_pico/board_data.h`) |
+| Adafruit ESP32-S3 Feather (`esp32s3_feather`) | ESP32-S3 (dual-core Xtensa LX7) | [`esp_bsp/`](esp_bsp/) | `firmware-esp32s3-{debug,release}` | `embr::reference_esp32s3_board`, `embr::reference_esp32s3_bsp` (shared ESP sources + `esp32s3_feather/board_data.h`) |
 
 What they all share is in [`common/`](common/) (`embr::reference_common`):
 the flash-map checks every `board.c` runs at compile time and the sector

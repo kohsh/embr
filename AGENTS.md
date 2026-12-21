@@ -26,10 +26,10 @@ this file to match.
 - **No product in Embr.** Nothing here names a product, links a product's
   target or holds a product's pins, strings or keys. A product passes its
   board's values in (a BSP struct, a layout); [`reference/`](reference/)
-  holds Embr's own board for its tests.
+  holds Embr's own reference boards for its tests.
 - **Strict layering.** Firmware: HAL ⟂ OS ⟂ drivers ⟂ app. No vendor
-  (STM32Cube, CMSIS) or RTOS types above the HAL and OS interfaces, no
-  headers leaking across layers, no global state in drivers.
+  (STM32Cube, CMSIS, Pico SDK, ESP-IDF) or RTOS types above the HAL and OS
+  interfaces, no headers leaking across layers, no global state in drivers.
 - **1:1 drivers and digital twins.** Every device driver in `src/drv/` has a
   documented Renode twin (`renode/models/` or a built-in Renode peripheral) and
   host simulator drop-in (`embr::sim_panel`, `embr::boot_bench`, or

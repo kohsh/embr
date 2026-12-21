@@ -16,7 +16,7 @@ turns that into the platform the core runs on:
 The status screen is its own target, `embr::boot_port_stm32f4_display`
 ([its page](../stm32f4_display/README.md)).
 
-The [reference board](../../../../reference/README.md) and its bootloader
-are the example to copy when writing a board's BSP and bootloader.
+The [reference boards](../../../../reference/README.md) and their bootloaders
+are the examples to copy when writing a board's BSP and bootloader.
 
 API: [`embr_boot_port_stm32f4`](https://kohsh.github.io/embr/group__embr__boot__port__stm32f4.html).

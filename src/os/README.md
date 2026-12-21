@@ -9,7 +9,8 @@ header reaches the code that uses it.
 
 | Backend | Module | Where |
 | :-- | :-- | :-- |
-| FreeRTOS | [`embr::os_freertos`](freertos/README.md) | firmware (`EMBR_OS_BACKEND=freertos`) |
+| FreeRTOS | [`embr::os_freertos`](freertos/README.md) | firmware (`EMBR_OS_BACKEND=freertos`; STM32F4, STM32G4, RP2350 ARM & RISC-V) |
+| ESP-IDF | [`embr::os_espidf`](espidf/README.md) | firmware (`EMBR_OS_BACKEND=espidf`; ESP32-P4 & ESP32-S3 SMP FreeRTOS) |
 | none | | host builds: drivers take an `embrOs_t` the tests fake |
 
 API: [`embr_os`](https://kohsh.github.io/embr/group__embr__os.html).

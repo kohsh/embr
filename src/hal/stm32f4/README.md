@@ -8,3 +8,5 @@ to this module. The product's `stm32f4xx_hal_conf.h` comes from
 `embrHalSystemInit()` first points `VTOR` at the executable's own vector
 table (`g_pfnVectors`), so the same code runs from the start of flash or
 from an [Embr Boot](../../boot/README.md) app slot.
+
+API: [`embr_hal_stm32f4`](https://kohsh.github.io/embr/group__embr__hal__stm32f4.html).

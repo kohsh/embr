@@ -6,9 +6,12 @@
 | :-- | :-- | :-- |
 | CMake 3.21+ and a C/C++ compiler | everything | CI uses CMake 4.5; GCC, Clang, AppleClang and MSVC are all built |
 | Python 3.10+ | `embr.py` and the tools in `python/` | standard library only |
-| Arm GNU Toolchain (`arm-none-eabi-gcc`) | `firmware-*` presets | optional locally: CMake auto-fetches `13.2.rel1` via `EmbrArmToolchain.cmake` when absent |
+| Arm GNU Toolchain (`arm-none-eabi-gcc`) | ARM firmware presets (`firmware-{debug,release}`, `firmware-g474-*`, `firmware-pico2-arm-*`) | optional locally: CMake auto-fetches `13.2.rel1` via `EmbrArmToolchain.cmake` when absent |
+| RISC-V GCC Toolchain (`riscv32-unknown-elf-gcc` / `riscv-none-elf-gcc`) | `firmware-pico2-riscv-*` presets | optional locally: `embr.py --menu` installs into `.tools/riscv-gcc/` or CMake auto-fetches via `EmbrRiscvToolchain.cmake` |
+| Raspberry Pi `picotool` | `firmware-pico2-arm-*` and `firmware-pico2-riscv-*` presets | UF2 generation, inspection (`validate_images`) and BOOTSEL flashing; `embr.py --menu` installs into `.tools/picotool/` |
+| Ninja | `firmware-esp32p4-*`, `firmware-esp32s3-*`, and Ninja parity in `gate` | required for ESP-IDF presets on every host |
 | ESP-IDF v5.4.5 | `firmware-esp32p4-*` and `firmware-esp32s3-*` presets | in `.espidf/` (`python3 embr.py --menu` / `embr.workbench.tools` installs it); export its environment (`IDF_PATH`, `IDF_TOOLS_PATH` and `idf_tools.py export`) before configuring; see `cmake/EmbrEspIdf.cmake` |
-| Renode 1.17+ | `renode-boot` | optional; `embr.py --menu` / `embr.workbench.tools` can install a portable copy into `.renode-portable/` |
+| Renode 1.17+ | `renode-boot` (all six reference boards) | optional; `embr.py --menu` / `embr.workbench.tools` can install a portable copy into `.renode-portable/` |
 | clang-format and clang-tidy 23 | `format`, `lint` | CI's versions: `pip install clang-format==23.1.5 clang-tidy==23.1.6` (in a virtual environment, then point `EMBR_CLANG_FORMAT` and `EMBR_CLANG_TIDY` at its binaries; otherwise Homebrew's `llvm` comes first on macOS) |
 | Doxygen 1.18 and Graphviz | `docs` | |
 
@@ -24,12 +27,12 @@ Dependencies are fetched by CMake (see
 | `host-release` | The same, Release |
 | `host-asan` | Debug with AddressSanitizer and UndefinedBehaviorSanitizer |
 | `host-tsan` | Debug with ThreadSanitizer |
-| `firmware-debug` | Reference STM32F411CE bootloader and test apps (`EMBR_TARGET=firmware`), Debug (build-only; no CTest) |
-| `firmware-release` | The same, Release (`-Os`) |
-| `firmware-g474-debug`, `firmware-g474-release` | The reference STM32G474CE bootloader and test apps |
-| `firmware-pico2-arm-*`, `firmware-pico2-riscv-*` | The reference Raspberry Pi Pico 2 (RP2350) bootloader and test apps, on the Cortex-M33 or Hazard3 cores |
-| `firmware-esp32p4-debug`, `firmware-esp32p4-release` | The reference ESP32-P4 board on ESP-IDF (`EMBR_HAL_BACKEND=espidf`): ESP-IDF's bootloader with Embr Boot's decision, the update-mode `factory` app, the test apps, and a merged 16 MB flash image |
-| `firmware-esp32s3-debug`, `firmware-esp32s3-release` | The reference ESP32-S3 board (Adafruit ESP32-S3 Feather, `esp32s3_feather`) on ESP-IDF: the same set as the ESP32-P4, with a merged 4 MB flash image (the bootloader at offset `0x0`) |
+| `firmware-debug`, `firmware-release` | WeAct Black Pill (`stm32f411ce_blackpill`, STM32F411CE, Cortex-M4F): reference bootloader and test apps (`EMBR_TARGET=firmware`, Debug / Release `-Os`; build-only) |
+| `firmware-g474-debug`, `firmware-g474-release` | WeAct STM32G474CE (`stm32g474ce_weact`, STM32G474CE, Cortex-M4F): reference bootloader and test apps |
+| `firmware-pico2-arm-debug`, `firmware-pico2-arm-release` | Raspberry Pi Pico 2, ARM (`rp2350_pico2_arm`, RP2350, Cortex-M33): reference bootloader and test apps |
+| `firmware-pico2-riscv-debug`, `firmware-pico2-riscv-release` | Raspberry Pi Pico 2, RISC-V (`rp2350_pico2_riscv`, RP2350, Hazard3 RISC-V): reference bootloader and test apps |
+| `firmware-esp32p4-debug`, `firmware-esp32p4-release` | Waveshare ESP32-P4-Pico (`esp32p4_pico`, ESP32-P4, dual-core RISC-V, ESP-IDF): ESP-IDF 2nd-stage bootloader with Embr Boot's decision, update-mode `factory` app, test apps, and merged 16 MB flash image |
+| `firmware-esp32s3-debug`, `firmware-esp32s3-release` | Adafruit ESP32-S3 Feather (`esp32s3_feather`, ESP32-S3, dual-core Xtensa LX7, ESP-IDF): ESP-IDF 2nd-stage bootloader with Embr Boot's decision, update-mode `factory` app, test apps, and merged 4 MB flash image |
 
 Each host preset has a build and a test preset of the same name:
 
@@ -63,7 +66,7 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
 | `format-check` | Fail if any file needs `format` |
 | `lint` | clang-tidy over every translation unit in the preset's `compile_commands.json` (`EMBR_LINT_SHARD=K/N` takes every Nth from the Kth) |
 | `docs` | Doxygen into `build/docs/html`, failing on any warning |
-| `renode-boot` | Build the active board's release preset + `host-debug` and run Embr Boot's end-to-end suite in Renode (`python/embr/renode/boot_e2e.py`; `--board all` for every board) |
+| `renode-boot` | Build the selected board's release preset + `host-debug` and run Embr Boot's end-to-end suite in Renode (`python/embr/renode/boot_e2e.py`; `--board <board>` for one board, or `--board all` for all six) |
 | `since` | Check every public symbol's `@since` tag and module `REQUIRES` (`check_since.py`) |
 | `versioning` | Run `since`, `api_diff.py`, and `min_builds.py` ([Versioning](versioning.md)) |
 | `gate` | `format-check`, `build` + `ctest` (and again with Ninja, in `build/<preset>-ninja`, when it is installed), `lint`, `docs`, `versioning` |
@@ -76,8 +79,9 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
   three shards.
 - **macOS CI** and **Windows CI** (`ci-macos.yml`, `ci-windows.yml`):
   host-debug, host-release (Windows also with Ninja and MSVC), firmware
-  builds, and `renode-boot`: the F411 on pull requests, every reference board
-  on `main`, nightly and by hand. On macOS, where hosted runners are scarce,
+  builds, and `renode-boot`: a single-board smoke check
+  (`stm32f411ce_blackpill`) on pull requests, and all six reference boards on
+  `main`, nightly and by hand. On macOS, where hosted runners are scarce,
   both host presets run in one job (`_reusable-host.yml`'s `extra_presets`),
   and runs on `main` queue one behind another instead of overlapping.
 

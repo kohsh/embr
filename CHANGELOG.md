@@ -4,6 +4,17 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.5.3 - 2026-12-20
+
+### Fixed
+
+- **e2e:** A wait with a `RenodeClock` gets its whole budget in emulated time
+  however slowly the host runs the machine, and gives up only when emulated
+  time stops passing for `STALL_S` (60 s) of the host's. It used to stop at
+  ten times the budget plus 60 s of host time, which a busy macOS runner
+  emulating the 170 MHz STM32G474 exceeds. `wait_until()` and
+  `PanelClient.wait_stable()` share the one budget; unit tests cover it.
+
 ## 2.5.2 - 2026-12-20
 
 ### Added

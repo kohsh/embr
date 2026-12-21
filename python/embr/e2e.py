@@ -75,11 +75,41 @@ def wait_tcp(host: str, port: int, timeout_s: float = 20.0) -> bool:
     return False
 
 
-def wall_cap(virtual_s: float) -> float:
-    """The host time a wait of @p virtual_s emulated seconds may take at
-    most: room for an emulator running ten times slower than real time,
-    while a Renode that stopped still fails the test."""
-    return 10.0 * virtual_s + 60.0
+#: Host seconds with no emulated time passing after which a wait gives up: the
+#: emulator has stopped, however slowly it had been running.
+STALL_S = 60.0
+
+
+class _Budget:
+    """A wait's budget: @p timeout_s of emulated time with a clock (looked at
+    once a second, as each look pauses the machine a little), else of the
+    host's. With a clock it runs out when the machine has had its time, or
+    when its time stops passing for STALL_S of the host's: a slow host is
+    given what it needs, a stopped Renode still fails."""
+
+    def __init__(self, timeout_s: float, clock: "RenodeClock | None") -> None:
+        self.timeout_s = timeout_s
+        self.clock = clock
+        now = time.monotonic()
+        self.start_v = clock.now() if clock is not None else None
+        self.start = now
+        self.next_look = now + 1.0
+        self.last_v = self.start_v
+        self.moved_at = now
+
+    def spent(self) -> bool:
+        now = time.monotonic()
+        if self.start_v is None:
+            return now - self.start >= self.timeout_s
+        if now < self.next_look:
+            return False
+        self.next_look = now + 1.0
+        assert self.clock is not None
+        v = self.clock.now()
+        if v is None or v == self.last_v:
+            return now - self.moved_at >= STALL_S
+        self.last_v, self.moved_at = v, now
+        return v - self.start_v >= self.timeout_s
 
 
 def wait_until(
@@ -87,26 +117,12 @@ def wait_until(
 ) -> bool:
     """Polls @p pred until it holds or @p timeout_s passes; its last answer.
 
-    With @p clock, @p timeout_s is emulated time (at most wall_cap() of the
-    host's); without, the host's."""
-    if clock is None or (start := clock.now()) is None:
-        deadline = time.monotonic() + timeout_s
-        while time.monotonic() < deadline:
-            if pred():
-                return True
-            time.sleep(poll_s)
-        return pred()
-    wall_deadline = time.monotonic() + wall_cap(timeout_s)
-    next_look = 0.0
-    while time.monotonic() < wall_deadline:
+    With @p clock, @p timeout_s is emulated time, however slowly the host runs
+    the machine, unless its time stops passing (_Budget)."""
+    budget = _Budget(timeout_s, clock)
+    while not budget.spent():
         if pred():
             return True
-        if time.monotonic() >= next_look:
-            now = clock.now()
-            if now is not None and now - start >= timeout_s:
-                break
-            # Each answer pauses the machine a little: look rarely.
-            next_look = time.monotonic() + 1.0
         time.sleep(poll_s)
     return pred()
 
@@ -326,16 +342,13 @@ class PanelClient:
         waiting on the rest of the screen, which may animate."""
 
         # The quiet time is the host's (never shorter than the machine's);
-        # the budget is the machine's with a clock, checked once a second.
-        start = time.monotonic()
-        wall_deadline = start + (wall_cap(timeout_s) if self.clock else timeout_s)
-        v_start = self.clock.now() if self.clock else None
-        next_look = start + 1.0
-        changed_at = start
+        # the budget is the machine's with a clock (_Budget).
+        budget = _Budget(timeout_s, self.clock)
+        changed_at = time.monotonic()
         last_n = -1
         last_key: object = None
         last_fb = b""
-        while time.monotonic() < wall_deadline:
+        while not budget.spent():
             t = time.monotonic()
             n, _led, _bl, fb = self.snapshot()
             if n != last_n:
@@ -345,14 +358,6 @@ class PanelClient:
                 last_n, last_key, last_fb = n, k, fb
             if last_n >= 0 and accept(last_key) and t - changed_at >= quiet_s:
                 return last_fb
-            if v_start is None:
-                if t - start >= timeout_s:
-                    break
-            elif t >= next_look:
-                v = self.clock.now()
-                if v is not None and v - v_start >= timeout_s:
-                    break
-                next_look = t + 1.0
             time.sleep(0.02)
         print(f"[e2e] TIMEOUT waiting for a stable frame: {desc} (last: {self.describe()})", file=sys.stderr)
         return None

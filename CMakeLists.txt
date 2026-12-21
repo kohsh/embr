@@ -73,7 +73,7 @@ endif()
 
 project(
   embr
-  VERSION 2.5.2
+  VERSION 2.5.3
   DESCRIPTION "Embedded reuse: firmware modules and their host tooling"
   HOMEPAGE_URL "https://github.com/kohsh/embr"
   LANGUAGES ${_embr_languages}
@@ -122,6 +122,14 @@ if(_embr_top_level AND EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
       COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/python/embr/workbench/test_workbench.py
     )
     set_tests_properties(Workbench.Python PROPERTIES
+      LABELS "workbench"
+      TIMEOUT 30
+    )
+    add_test(
+      NAME E2e.Python
+      COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/python/embr/test_e2e.py
+    )
+    set_tests_properties(E2e.Python PROPERTIES
       LABELS "workbench"
       TIMEOUT 30
     )

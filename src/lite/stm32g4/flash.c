@@ -33,6 +33,7 @@ flashUnlock
     {
         FLASH->KEYR = FLASH_KEY1;
         FLASH->KEYR = FLASH_KEY2;
+        __ISB();
     }
 }
 

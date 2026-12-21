@@ -30,6 +30,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  host-release:
+    uses: ./.github/workflows/_reusable-host.yml
+    with:
+      os: windows-latest
+      preset: host-release
+      run_tests: true
+      upload_boot_tool_artifact: embr-boot-tool-windows
+
   host:
     strategy:
       fail-fast: false
@@ -41,9 +49,6 @@ jobs:
           - preset: host-debug
             generator: Ninja
             use_msvc_env: true
-          - preset: host-release
-            generator: ""
-            use_msvc_env: false
     uses: ./.github/workflows/_reusable-host.yml
     with:
       os: windows-latest
@@ -53,24 +58,14 @@ jobs:
       use_msvc_env: ${{ matrix.use_msvc_env }}
 
   firmware:
+    needs: [ host-release ]
     strategy:
       fail-fast: false
       matrix:
-        board: ${{ fromJSON(github.event_name == 'pull_request' && '["stm32f411ce_blackpill"]' || '["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv", "esp32p4_pico", "esp32s3_feather"]') }}
+        board: ${{ fromJSON(github.event_name == 'pull_request' && '["stm32f411ce_blackpill"]' || '["esp32p4_pico", "esp32s3_feather", "rp2350_pico2_riscv", "rp2350_pico2_arm", "stm32g474ce_weact", "stm32f411ce_blackpill"]') }}
     uses: ./.github/workflows/_reusable-firmware.yml
     with:
       os: windows-latest
       board: ${{ matrix.board }}
-      upload_artifact: embr-reference-firmware-windows-${{ matrix.board }}
-
-  renode-boot:
-    needs: [ firmware ]
-    strategy:
-      fail-fast: false
-      matrix:
-        board: ${{ fromJSON(github.event_name == 'pull_request' && '["stm32f411ce_blackpill"]' || '["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv", "esp32p4_pico", "esp32s3_feather"]') }}
-    uses: ./.github/workflows/_reusable-renode.yml
-    with:
-      os: windows-latest
-      board: ${{ matrix.board }}
-      firmware_artifact: embr-reference-firmware-windows-${{ matrix.board }}
+      run_renode: true
+      boot_tool_artifact: embr-boot-tool-windows

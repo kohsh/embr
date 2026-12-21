@@ -27,56 +27,47 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  host:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - preset: host-debug
-            generator: ""
-          - preset: host-asan
-            generator: ""
-          - preset: host-tsan
-            generator: ""
-          - preset: host-debug
-            generator: Ninja
-          - preset: host-release
-            generator: ""
+  # Built in its own job so the board firmware + Renode jobs can download
+  # embr_boot_tool without waiting for the slower sanitizer builds.
+  host-release:
     uses: ./.github/workflows/_reusable-host.yml
     with:
       os: ubuntu-latest
-      preset: ${{ matrix.preset }}
-      generator: ${{ matrix.generator }}
+      preset: host-release
+      run_tests: true
+      upload_boot_tool_artifact: embr-boot-tool-ubuntu
+
+  host-debug:
+    uses: ./.github/workflows/_reusable-host.yml
+    with:
+      os: ubuntu-latest
+      preset: host-debug
+      run_tests: true
+      also_ninja: true
+
+  sanitizers:
+    uses: ./.github/workflows/_reusable-host.yml
+    with:
+      os: ubuntu-latest
+      preset: host-asan
+      extra_presets: host-tsan
       run_tests: true
 
-  # The code-quality half of the gate: clang-format and clang-tidy, pinned to
-  # LLVM 23 (the version used locally) through their PyPI wheels. clang-tidy
-  # reads a Clang build's compile_commands.json, after a build, so every flag
-  # is one Clang knows. The files are split across three jobs
-  # (EMBR_LINT_SHARD); together they lint them all.
-
+  # Each reference board builds its firmware variants, validates them, and
+  # runs Renode Embr Boot E2E (E1-E9) in the same job — eliminating the
+  # all-board barrier and 6 redundant firmware artifact transfers.
   firmware:
+    needs: [ host-release ]
     strategy:
       fail-fast: false
       matrix:
-        board: ["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv", "esp32p4_pico", "esp32s3_feather"]
+        board: ["esp32p4_pico", "esp32s3_feather", "rp2350_pico2_riscv", "rp2350_pico2_arm", "stm32g474ce_weact", "stm32f411ce_blackpill"]
     uses: ./.github/workflows/_reusable-firmware.yml
     with:
       os: ubuntu-latest
       board: ${{ matrix.board }}
-      upload_artifact: embr-reference-firmware-ubuntu-${{ matrix.board }}
-
-  renode-boot:
-    needs: [ firmware ]
-    strategy:
-      fail-fast: false
-      matrix:
-        board: ["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv", "esp32p4_pico", "esp32s3_feather"]
-    uses: ./.github/workflows/_reusable-renode.yml
-    with:
-      os: ubuntu-latest
-      board: ${{ matrix.board }}
-      firmware_artifact: embr-reference-firmware-ubuntu-${{ matrix.board }}
+      run_renode: true
+      boot_tool_artifact: embr-boot-tool-ubuntu
 
   # The versioning checks: @since and REQUIRES, the public API against the
   # last release tag, and each module built against its oldest supported
@@ -101,13 +92,16 @@ jobs:
       - name: Versioning checks
         run: python embr.py --run versioning --no-color
 
+  # The code-quality half of the gate: clang-format and clang-tidy, pinned to
+  # LLVM 23 (the version used locally) through their PyPI wheels. Two shards
+  # stay well under the board critical path while saving a full Clang build.
   code-quality:
-    name: ${{ matrix.shard == 1 && 'format-check + ' || '' }}clang-tidy (${{ matrix.shard }}/3)
+    name: ${{ matrix.shard == 1 && 'format-check + ' || '' }}clang-tidy (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [ 1, 2, 3 ]
+        shard: [ 1, 2 ]
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
@@ -118,6 +112,12 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+
+      - name: Cache LLVM pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-llvm-23.1.5-23.1.6-${{ runner.os }}-${{ runner.arch }}
 
       - name: Install clang-format, clang-tidy (LLVM 23) and ccache
         run: |
@@ -153,5 +153,5 @@ jobs:
 
       - name: clang-tidy
         env:
-          EMBR_LINT_SHARD: ${{ matrix.shard }}/3
+          EMBR_LINT_SHARD: ${{ matrix.shard }}/2
         run: python embr.py --run lint --no-color

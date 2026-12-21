@@ -22,15 +22,23 @@ on:
         type: boolean
         default: false
       # More presets (space-separated) to build and test after the first, in
-      # the same job: saves runners where they are scarce (macOS).
+      # the same job: saves runners where they are scarce.
       extra_presets:
+        required: false
+        type: string
+        default: ""
+      also_ninja:
+        required: false
+        type: boolean
+        default: false
+      upload_boot_tool_artifact:
         required: false
         type: string
         default: ""
 
 jobs:
   build:
-    name: ${{ inputs.preset }}${{ inputs.generator != '' && format(' ({0})', inputs.generator) || '' }}${{ inputs.extra_presets != '' && format(' + {0}', inputs.extra_presets) || '' }}
+    name: ${{ inputs.preset }}${{ inputs.generator != '' && format(' ({0})', inputs.generator) || '' }}${{ inputs.also_ninja && ' + Ninja' || '' }}${{ inputs.extra_presets != '' && format(' + {0}', inputs.extra_presets) || '' }}
     runs-on: ${{ inputs.os }}
     env:
       # ccache: the fetched dependencies and unchanged sources compile once,
@@ -116,16 +124,16 @@ jobs:
             if [[ "$RUNNER_OS" == macOS ]]; then xcrun --show-sdk-version; xcrun --show-sdk-build-version; fi
           } > "$RUNNER_TEMP/toolchain.txt" 2>&1
           cat "$RUNNER_TEMP/toolchain.txt"
-          sum=$( (sha256sum "$RUNNER_TEMP/toolchain.txt" 2>/dev/null || shasum -a 256 "$RUNNER_TEMP/toolchain.txt") | cut -c1-12)
+          sum=$( (sha256sum "$RUNNER_TEMP/toolchain.txt" 2>/dev/null || shasum -a 256 "$RUNNER_TEMP/toolchain.txt") | sed 's/^\\//' | cut -c1-12)
           echo "id=$sum" >> "$GITHUB_OUTPUT"
 
       - name: Restore ccache
         uses: actions/cache@v6
         with:
           path: .ccache
-          key: ccache2-${{ inputs.os }}-${{ steps.toolchain.outputs.id }}-${{ inputs.preset }}-${{ inputs.generator }}${{ inputs.extra_presets != '' && '-multi' || '' }}-${{ github.sha }}
+          key: ccache2-${{ inputs.os }}-${{ steps.toolchain.outputs.id }}-${{ inputs.preset }}-${{ inputs.generator }}${{ inputs.also_ninja && '-ninja' || '' }}${{ inputs.extra_presets != '' && '-multi' || '' }}-${{ github.sha }}
           restore-keys: |
-            ccache2-${{ inputs.os }}-${{ steps.toolchain.outputs.id }}-${{ inputs.preset }}-${{ inputs.generator }}${{ inputs.extra_presets != '' && '-multi' || '' }}-
+            ccache2-${{ inputs.os }}-${{ steps.toolchain.outputs.id }}-${{ inputs.preset }}-${{ inputs.generator }}${{ inputs.also_ninja && '-ninja' || '' }}${{ inputs.extra_presets != '' && '-multi' || '' }}-
 
       - name: Reset ccache statistics
         run: ccache --zero-stats
@@ -174,7 +182,7 @@ jobs:
           if ($bash -match 'WindowsApps') { throw "bash resolves to the WSL launcher ($bash): PATH order is wrong" }
 
       - name: Ensure Ninja is installed
-        if: inputs.generator == 'Ninja'
+        if: inputs.generator == 'Ninja' || inputs.also_ninja
         shell: bash
         run: |
           if ! command -v ninja >/dev/null 2>&1; then
@@ -210,6 +218,17 @@ jobs:
         if: inputs.run_tests
         run: ctest --preset ${{ inputs.preset }}
 
+      - name: Build and test (${{ inputs.preset }}, Ninja)
+        if: inputs.also_ninja
+        shell: bash
+        run: |
+          dir="build/${{ inputs.preset }}-ninja"
+          cmake --preset "${{ inputs.preset }}" -G Ninja -B "$dir"
+          cmake --build "$dir" --parallel
+          if [[ "${{ inputs.run_tests }}" == true ]]; then
+            ctest --test-dir "$dir" --output-on-failure --parallel
+          fi
+
       - name: Build and test (${{ inputs.extra_presets }})
         if: inputs.extra_presets != ''
         shell: bash
@@ -221,3 +240,39 @@ jobs:
             if [[ "${{ inputs.run_tests }}" == true ]]; then ctest --preset "$preset"; fi
             echo "::endgroup::"
           done
+
+      - name: ccache statistics (all builds)
+        if: inputs.also_ninja || inputs.extra_presets != ''
+        run: ccache --show-stats
+
+      - name: Stage embr_boot_tool for the Renode suites
+        if: inputs.upload_boot_tool_artifact != ''
+        shell: bash
+        run: |
+          mkdir -p ci-stage
+          found=""
+          for preset in host-release "${{ inputs.preset }}"; do
+            for f in "build/${preset}/src/boot/tool/Release/embr_boot_tool.exe" \
+                     "build/${preset}/src/boot/tool/Debug/embr_boot_tool.exe" \
+                     "build/${preset}/src/boot/tool/embr_boot_tool.exe" \
+                     "build/${preset}/src/boot/tool/Release/embr_boot_tool" \
+                     "build/${preset}/src/boot/tool/Debug/embr_boot_tool" \
+                     "build/${preset}/src/boot/tool/embr_boot_tool"; do
+              if [[ -f "$f" ]]; then
+                cp "$f" ci-stage/
+                found="$f"
+                break 2
+              fi
+            done
+          done
+          test -n "$found"
+          ls -lh ci-stage/embr_boot_tool*
+
+      - name: Upload embr_boot_tool for the Renode suites
+        if: inputs.upload_boot_tool_artifact != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.upload_boot_tool_artifact }}
+          path: ci-stage/
+          if-no-files-found: error
+          retention-days: 1

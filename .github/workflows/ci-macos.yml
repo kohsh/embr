@@ -40,26 +40,20 @@ jobs:
       preset: host-debug
       extra_presets: host-release
       run_tests: true
+      upload_boot_tool_artifact: embr-boot-tool-macos
 
+  # Combine firmware + Renode per board and cap at 4 parallel macOS runners so
+  # we stay inside the 5-runner account limit and cut runner acquisitions in half.
   firmware:
+    needs: [ host ]
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
-        board: ${{ fromJSON(github.event_name == 'pull_request' && '["stm32f411ce_blackpill"]' || '["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv", "esp32p4_pico", "esp32s3_feather"]') }}
+        board: ${{ fromJSON(github.event_name == 'pull_request' && '["stm32f411ce_blackpill"]' || '["esp32p4_pico", "esp32s3_feather", "rp2350_pico2_riscv", "rp2350_pico2_arm", "stm32g474ce_weact", "stm32f411ce_blackpill"]') }}
     uses: ./.github/workflows/_reusable-firmware.yml
     with:
       os: macos-latest
       board: ${{ matrix.board }}
-      upload_artifact: embr-reference-firmware-macos-${{ matrix.board }}
-
-  renode-boot:
-    needs: [ firmware ]
-    strategy:
-      fail-fast: false
-      matrix:
-        board: ${{ fromJSON(github.event_name == 'pull_request' && '["stm32f411ce_blackpill"]' || '["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv", "esp32p4_pico", "esp32s3_feather"]') }}
-    uses: ./.github/workflows/_reusable-renode.yml
-    with:
-      os: macos-latest
-      board: ${{ matrix.board }}
-      firmware_artifact: embr-reference-firmware-macos-${{ matrix.board }}
+      run_renode: true
+      boot_tool_artifact: embr-boot-tool-macos

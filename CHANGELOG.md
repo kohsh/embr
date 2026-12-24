@@ -20,8 +20,8 @@ first; the source archives are on
 
 ### Changed
 
-- **ci:** macOS CI needs one runner for a pull request (was two) and two for a
-  full run (was seven), and its nightly run avoids the hours when GitHub's
+- **ci:** macOS CI needs one runner for a pull request (was two) and two in
+  turn for a full run (was seven), and its nightly run avoids the hours when GitHub's
   macOS runners run short. The build steps are composite actions
   (`.github/actions/host-build`, `.github/actions/firmware-board`).
 

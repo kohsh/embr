@@ -83,8 +83,9 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
   (`stm32f411ce_blackpill`) on pull requests, and all six reference boards on
   `main`, nightly and by hand. On macOS, where hosted runners are scarce
   (GitHub cancels about a third of the jobs unstarted from about 13:00 to
-  22:00 UTC), a pull request needs one runner and a full run two: one for the
-  host presets and the STM32 and RP2350 boards, one for the ESP32 boards. A
+  22:00 UTC), a pull request needs one runner and a full run two, one
+  after the other (jobs asked for together are lost far more often): one for
+  the host presets and the STM32 and RP2350 boards, one for the ESP32 boards. A
   failing board doesn't stop the ones after it. The nightly run is timed to
   miss the busy hours even when GitHub starts it hours late, and runs on
   `main` queue one behind another.

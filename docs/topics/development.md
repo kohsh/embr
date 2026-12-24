@@ -82,13 +82,14 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
   builds, and `renode-boot`: a single-board smoke check
   (`stm32f411ce_blackpill`) on pull requests, and all six reference boards on
   `main`, nightly and by hand. On macOS, where hosted runners are scarce
-  (GitHub cancels about a third of the jobs unstarted from about 13:00 to
-  22:00 UTC), a pull request needs one runner and a full run two, one
+  (GitHub cancels about a quarter of the jobs unstarted from about 14:00 to
+  21:00 UTC), a pull request needs one runner and a full run two, one
   after the other (jobs asked for together are lost far more often): one for
   the host presets and the STM32 and RP2350 boards, one for the ESP32 boards. A
-  failing board doesn't stop the ones after it. The nightly run is timed to
-  miss the busy hours even when GitHub starts it hours late, and runs on
-  `main` queue one behind another.
+  failing board doesn't stop the ones after it; the ESP32 job is skipped only if
+  the first never got a runner, and runs when that one is retried. The nightly
+  run is timed so that GitHub's usual six to ten hours' delay lands it in the
+  quiet hours, and runs on `main` queue one behind another.
 
 The steps are two actions, `.github/actions/host-build` and
 `.github/actions/firmware-board`, used directly on macOS and through

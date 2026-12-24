@@ -661,6 +661,12 @@ def build_child_env() -> dict[str, str]:
     return env
 
 
+def parallel_args() -> list[str]:
+    """`cmake --build`'s jobs, one per core. A bare `--parallel` is `make -j`
+    with no limit, which can run a small machine out of processes."""
+    return ["--parallel", str(os.cpu_count() or 4)]
+
+
 def run_cmd_live(cmd: list[str], cwd: Optional[Path] = None, env: Optional[dict[str, str]] = None) -> int:
     print(c_dim(f"  $ {' '.join(cmd)}"))
     return subprocess.run(cmd, cwd=cwd or REPO_ROOT, env=env).returncode
@@ -941,7 +947,7 @@ def install_picotool_portable() -> bool:
             != 0
         ):
             return False
-        if run_cmd_live([cmake, "--build", str(bld_dir), "--parallel"]) != 0:
+        if run_cmd_live([cmake, "--build", str(bld_dir), *parallel_args()]) != 0:
             return False
         if run_cmd_live([cmake, "--install", str(bld_dir)]) != 0:
             return False
@@ -1187,7 +1193,7 @@ def configure_and_build_preset(preset: str) -> bool:
         print(c_red(f"  Configure failed for {preset}"))
         return False
 
-    if run_cmd_live(["cmake", "--build", "--preset", preset, "--parallel"], env=env) != 0:
+    if run_cmd_live(["cmake", "--build", "--preset", preset, *parallel_args()], env=env) != 0:
         print(c_red(f"  Build failed for {preset}"))
         return False
 

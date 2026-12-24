@@ -275,6 +275,9 @@ class PanelClient:
         self.height = height
         self.frame_bytes = width * height * 2
         self.sock = socket.create_connection((host, port), timeout=5.0)
+        # The timeout is for connecting only: frames come when the picture
+        # changes, so a slow host (or a still screen) leaves gaps of any length.
+        self.sock.settimeout(None)
         self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.lock = threading.Lock()
         self.fb = bytes(self.frame_bytes)
@@ -282,6 +285,7 @@ class PanelClient:
         self.backlight_pct = 0
         self.frames_rx = 0
         self.size_mismatch: tuple[int, int] | None = None  # a frame of another size
+        self.rx_ended: str | None = None  # why no more frames will come
         self.stop_ev = threading.Event()
         self.rx_thread = threading.Thread(target=self._rx_loop, daemon=True)
         self.rx_thread.start()
@@ -291,10 +295,12 @@ class PanelClient:
             while not self.stop_ev.is_set():
                 hdr = recv_exact(self.sock, 8)
                 if hdr[:2] != b"VF":
+                    self.rx_ended = f"bad frame header {hdr!r}"
                     break
                 width, height = struct.unpack_from("<HH", hdr, 4)
                 if (width, height) != (self.width, self.height):
                     self.size_mismatch = (width, height)
+                    self.rx_ended = f"a {width}x{height} frame"
                     break
                 data = recv_exact(self.sock, self.frame_bytes)
                 with self.lock:
@@ -302,8 +308,8 @@ class PanelClient:
                     self.backlight_pct = hdr[3]
                     self.fb = data
                     self.frames_rx += 1
-        except OSError:
-            pass
+        except OSError as e:
+            self.rx_ended = f"{type(e).__name__}: {e}"
 
     def snapshot(self) -> tuple[int, bool, int, bytes]:
         """(frames received, LED on, backlight %, the last frame)."""
@@ -365,7 +371,8 @@ class PanelClient:
     def describe(self) -> str:
         """The panel's state in one line, for failure messages."""
         n, led, bl, fb = self.snapshot()
-        return f"frames={n} led={int(led)} backlight={bl}% frame={hashlib.sha256(fb).hexdigest()[:12]}"
+        state = f"frames={n} led={int(led)} backlight={bl}% frame={hashlib.sha256(fb).hexdigest()[:12]}"
+        return state + (f", no longer receiving: {self.rx_ended}" if self.rx_ended else "")
 
     def turn_encoder(self, enc_id: int, detents: int) -> None:
         self.sock.sendall(struct.pack("<BBbB", ord("E"), enc_id, detents, 0))
@@ -380,6 +387,10 @@ class PanelClient:
 
     def close(self) -> None:
         self.stop_ev.set()
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)  # wakes the receive thread
+        except OSError:
+            pass
         try:
             self.sock.close()
         except OSError:

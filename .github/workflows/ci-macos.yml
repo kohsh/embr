@@ -18,42 +18,103 @@ on:
       - '**.md'
       - '.github/workflows/docs.yml'
   # Every board, nightly (pull requests build and boot-test the F411 only).
+  # GitHub starts these up to ten hours late, and its macOS arm64 runners run
+  # short from about 13:00 to 22:00 UTC: this time stays clear of that whether
+  # the run is on time or late.
   schedule:
-    - cron: '17 6 * * *'
+    - cron: '37 22 * * *'
   workflow_dispatch:
 
-# macOS runners are scarce: 5 at a time for the whole account (shared across
-# repositories), and GitHub's own arm64 pool runs short at
-# times. A new push to a pull request cancels that PR's older run; runs on
-# main queue one behind another instead of overlapping (queue: max keeps
-# every one), and host-debug and host-release share one job.
+# macOS runners are scarce: 5 at a time for the whole account (vmx-deck, embr
+# and vmx share them), and GitHub's own arm64 pool runs short in the busy hours,
+# when it cancels about a third of the jobs after 15 minutes without a runner
+# (rerun-unacquired.yml retries those). Every job is another chance of that, so
+# this workflow needs one runner for a pull request and two for a full run, each
+# going through its builds and boards in turn.
+#
+# A new push to a pull request cancels that PR's older run. Runs on main
+# (pushes, the nightly run, dispatches) queue one behind another instead of
+# overlapping; no run is dropped (queue: max holds up to 100).
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
   queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
 
 jobs:
-  host:
-    uses: ./.github/workflows/_reusable-host.yml
-    with:
-      os: macos-latest
-      preset: host-debug
-      extra_presets: host-release
-      run_tests: true
-      upload_boot_tool_artifact: embr-boot-tool-macos
+  # A pull request builds and boot-tests the Black Pill only; a full run (main,
+  # nightly, by hand) every reference board, as the Ubuntu workflow does on
+  # every pull request.
+  # A failure in one step or board doesn't stop the ones after it.
+  host-and-mcu:
+    name: host + ${{ github.event_name != 'pull_request' && 'STM32 and RP2350 boards' || 'stm32f411ce_blackpill' }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
 
-  # Combine firmware + Renode per board and cap at 4 parallel macOS runners so
-  # we stay inside the 5-runner account limit and cut runner acquisitions in half.
-  firmware:
-    needs: [ host ]
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        board: ${{ fromJSON(github.event_name == 'pull_request' && '["stm32f411ce_blackpill"]' || '["esp32p4_pico", "esp32s3_feather", "rp2350_pico2_riscv", "rp2350_pico2_arm", "stm32g474ce_weact", "stm32f411ce_blackpill"]') }}
-    uses: ./.github/workflows/_reusable-firmware.yml
-    with:
-      os: macos-latest
-      board: ${{ matrix.board }}
-      run_renode: true
-      boot_tool_artifact: embr-boot-tool-macos
+      - name: Host builds and tests
+        uses: ./.github/actions/host-build
+        with:
+          preset: host-release
+          extra_presets: host-debug
+          stage_dir: ci-artifacts/host-tools
+
+      - name: stm32f411ce_blackpill
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/firmware-board
+        with:
+          board: stm32f411ce_blackpill
+          run_renode: true
+
+      - name: stm32g474ce_weact
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: ./.github/actions/firmware-board
+        with:
+          board: stm32g474ce_weact
+          run_renode: true
+
+      - name: rp2350_pico2_arm
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: ./.github/actions/firmware-board
+        with:
+          board: rp2350_pico2_arm
+          run_renode: true
+
+      - name: rp2350_pico2_riscv
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: ./.github/actions/firmware-board
+        with:
+          board: rp2350_pico2_riscv
+          run_renode: true
+
+  # The ESP32 twins run the real mask ROM and two cores in serial, several
+  # times slower than the others: a runner of their own, which builds the host
+  # tools it needs rather than wait for the other job.
+  esp32:
+    name: ESP32 boards
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Host tools
+        uses: ./.github/actions/host-build
+        with:
+          preset: host-release
+          targets: embr_boot_tool
+          stage_dir: ci-artifacts/host-tools
+
+      - name: esp32p4_pico
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/firmware-board
+        with:
+          board: esp32p4_pico
+          run_renode: true
+
+      - name: esp32s3_feather
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/firmware-board
+        with:
+          board: esp32s3_feather
+          run_renode: true

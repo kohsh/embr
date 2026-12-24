@@ -81,17 +81,27 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
   host-debug, host-release (Windows also with Ninja and MSVC), firmware
   builds, and `renode-boot`: a single-board smoke check
   (`stm32f411ce_blackpill`) on pull requests, and all six reference boards on
-  `main`, nightly and by hand. On macOS, where hosted runners are scarce,
-  both host presets run in one job (`_reusable-host.yml`'s `extra_presets`),
-  and runs on `main` queue one behind another instead of overlapping.
+  `main`, nightly and by hand. On macOS, where hosted runners are scarce
+  (GitHub cancels about a third of the jobs unstarted from about 13:00 to
+  22:00 UTC), a pull request needs one runner and a full run two: one for the
+  host presets and the STM32 and RP2350 boards, one for the ESP32 boards. A
+  failing board doesn't stop the ones after it. The nightly run is timed to
+  miss the busy hours even when GitHub starts it hours late, and runs on
+  `main` queue one behind another.
 
-Per board, `_reusable-firmware.yml` builds the debug and release presets and
+The steps are two actions, `.github/actions/host-build` and
+`.github/actions/firmware-board`, used directly on macOS and through
+`_reusable-host.yml` and `_reusable-firmware.yml` elsewhere. Builds run one job
+per core (`CMAKE_BUILD_PARALLEL_LEVEL`): a bare `--parallel` is `make -j` with
+no limit, which can run a runner out of processes.
+
+Per board, `firmware-board` builds the debug and release presets and
 debug again with Ninja (ESP-IDF boards always with Ninja, ESP-IDF installed
 into `.espidf/` and cached), then checks the images with the vendor tools:
 `python3 -m embr.boot.validate_images --board <board> --build-dir <dir>`
 (`picotool info -a` on the RP2350 bootloader; `esptool image_info`,
 `gen_esp32part.py` and the merged image's layout on ESP32). For the ESP32
-boards, `_reusable-renode.yml` fetches the mask ROM
+boards, it fetches the mask ROM
 (`python3 -m embr.renode.esp_rom --chip <chip>`) before E1-E9.
 - **Docs** (`docs.yml`): Doxygen on every pull request; on `main` it
   publishes to [kohsh.github.io/embr](https://kohsh.github.io/embr/).
@@ -102,7 +112,7 @@ pull request cancels its older run.
 When GitHub runs short of macOS arm64 runners it cancels a queued job after
 about 15 minutes ("The job was not acquired by Runner of type hosted").
 `rerun-unacquired.yml` runs after each CI workflow that ends failed or
-cancelled and reruns it, at most twice, only if one of its jobs never got a
+cancelled and reruns it, up to five attempts in all, only if one of its jobs never got a
 runner (`.github/scripts/rerun_unacquired.py`, which takes `--dry-run`). On
 Windows, the MSVC step adds only vcvars' new directories to `PATH`, and a
 guard fails the job if `bash` would be the WSL launcher in `WindowsApps`.

@@ -26,6 +26,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# One build job per core (a bare `--parallel` is `make -j` with no limit).
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+
 jobs:
   # Built in its own job so the board firmware + Renode jobs can download
   # embr_boot_tool without waiting for the slower sanitizer builds.
@@ -43,7 +47,7 @@ jobs:
       os: ubuntu-latest
       preset: host-debug
       run_tests: true
-      also_ninja: true
+      extra_presets: host-debug+ninja
 
   sanitizers:
     uses: ./.github/workflows/_reusable-host.yml
@@ -148,7 +152,7 @@ jobs:
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
           cmake --preset host-debug
-          cmake --build --preset host-debug --parallel
+          cmake --build --preset host-debug
           ccache --show-stats
 
       - name: clang-tidy

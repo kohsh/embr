@@ -4,6 +4,27 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.6.2 - 2026-12-24
+
+### Fixed
+
+- **e2e:** `PanelClient` keeps receiving across gaps of any length between
+  frames. Its 5 s connect timeout also applied to every receive, so on a slow
+  host (macOS CI runs the ESP32 twins at about 0.1x real time) the receive
+  thread could end silently, and the test then waited on an old, usually
+  black, frame until it timed out. `describe()` now says why frames stopped
+  (`rx_ended`).
+- **workbench:** Builds run one job per core. A bare `cmake --build
+  --parallel` is `make -j` with no limit, which could run a small machine out
+  of processes.
+
+### Changed
+
+- **ci:** macOS CI needs one runner for a pull request (was two) and two for a
+  full run (was seven), and its nightly run avoids the hours when GitHub's
+  macOS runners run short. The build steps are composite actions
+  (`.github/actions/host-build`, `.github/actions/firmware-board`).
+
 ## 2.6.1 - 2026-12-21
 
 ### Fixed

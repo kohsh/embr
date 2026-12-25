@@ -56,7 +56,89 @@ expectRunning
     EXPECT_EQ(device.flash().violations(), 0);
 }
 
+/** @brief Answers the first FINISH as boot_core before 2.0.1 did when it had
+ *         resumed a slot whose magic can't be written any more. */
+class FirstFinishFails : public SimTransport
+{
+  public:
+    explicit FirstFinishFails(
+        SimDevice &device
+    )
+    : SimTransport(device), m_device(device)
+    {
+        embrBootDecoderInit(&m_decoder);
+    }
+
+    void write(
+        std::span<const uint8_t> data
+    ) override
+    {
+        m_bFinish = false;
+        embrBootDecoderFeed(
+            &m_decoder, data.data(), data.size(),
+            [](const embrBootFrame_t *pFrame, void *pUserData)
+            {
+                auto *pSelf      = static_cast<FirstFinishFails *>(pUserData);
+                pSelf->m_bFinish = pFrame->type == EMBR_BOOT_CMD_FINISH;
+                pSelf->m_seq     = pFrame->seq;
+            },
+            this
+        );
+        if (!m_bFinish || m_bFailed)
+        {
+            SimTransport::write(data);
+            return;
+        }
+        m_bFailed            = true;
+        const uint8_t status = EMBR_BOOT_ERR_FLASH;
+        uint8_t       reply[EMBR_BOOT_MAX_ENCODED_FRAME];
+        size_t        len = 0U;
+        ASSERT_TRUE(embrBootFrameEncode(
+            EMBR_BOOT_CMD_FINISH | EMBR_BOOT_RESPONSE_BIT, m_seq, &status, 1U,
+            reply, sizeof reply, &len
+        ));
+        m_device.toHost().insert(m_device.toHost().end(), reply, reply + len);
+    }
+
+  private:
+    SimDevice        &m_device;
+    embrBootDecoder_t m_decoder{};
+    uint8_t           m_seq     = 0U;
+    bool              m_bFinish = false;
+    bool              m_bFailed = false;
+};
+
 } // namespace
+
+TEST(
+    UpdateFlow,
+    H21_StartsAfreshWhenAResumedUploadCannotFinish
+)
+{
+    const auto package = makePackage(AppKind::Good, kV2);
+    for (const bool bResumed : {true, false})
+    {
+        SimDevice device(deviceOptions());
+        startWithV1(device);
+        if (bResumed)
+        {
+            // An earlier run got as far as an open upload.
+            fu::UpdaterOptions stay;
+            stay.bReboot = false;
+            ASSERT_TRUE(runUpdate(device, package, stay).ok());
+        }
+        FirstFinishFails     transport(device);
+        fu::BootloaderClient client(transport);
+        const auto           result = fu::Updater(client).run(package);
+        // Only a resumed upload is worth a second try, after an erase.
+        ASSERT_EQ(result.ok(), bResumed) << result.message;
+        EXPECT_FALSE(result.bResumed);
+        if (bResumed)
+        {
+            expectRunning(device, kV2);
+        }
+    }
+}
 
 TEST(
     UpdateFlow,

@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <stdexcept>
 #include <vector>
 
@@ -44,9 +45,9 @@ using embr::boot::SigningKey;
 using embr::boot::Updater;
 using embr::boot::UpdaterOptions;
 using embr::boot::fuzz::cachedTestKey;
-using embr::boot::fuzz::ProtectedSnapshot;
-using embr::boot::fuzz::snapshotProtectedFlash;
-using embr::boot::fuzz::strictEccLayout;
+using embr::boot::fuzz::FlashSnapshot;
+using embr::boot::fuzz::pickLayout;
+using embr::boot::fuzz::snapshotFlash;
 using embr::boot::fuzz::verifyProtectedFlashUnchanged;
 using embr::boot::test::AppKind;
 using embr::boot::test::makeAppBody;
@@ -105,14 +106,15 @@ makePackagesForLayout
 const LayoutPackages &
 packagesFor
 (
-    bool bStrictEcc
+    const embrBootLayout_t *pLayout
 )
 {
-    static const LayoutPackages kBlackPill =
-        makePackagesForLayout(embrRefBlackPillBoardLayout());
-    static const LayoutPackages kStrictEcc =
-        makePackagesForLayout(strictEccLayout());
-    return bStrictEcc ? kStrictEcc : kBlackPill;
+    static std::map<const embrBootLayout_t *, LayoutPackages> packages;
+    const auto found = packages.find(pLayout);
+    return (found != packages.end())
+               ? found->second
+               : packages.emplace(pLayout, makePackagesForLayout(pLayout))
+                     .first->second;
 }
 
 struct FaultPlan
@@ -229,10 +231,8 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
 {
     FuzzedDataProvider fdp(pData, size);
 
-    const bool              bStrictEcc = fdp.ConsumeBool();
-    const embrBootLayout_t *pLayout =
-        bStrictEcc ? strictEccLayout() : embrRefBlackPillBoardLayout();
-    const LayoutPackages &pkgs = packagesFor(bStrictEcc);
+    const embrBootLayout_t *pLayout = pickLayout(fdp);
+    const LayoutPackages   &pkgs    = packagesFor(pLayout);
 
     SimDevice::Options opts;
     opts.seed        = fdp.ConsumeIntegral<uint32_t>();
@@ -241,8 +241,8 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     opts.bRequireBor = true;
     opts.keys.emplace_back(0U, cachedTestKey().publicKey);
 
-    SimDevice         device(opts);
-    ProtectedSnapshot snap = snapshotProtectedFlash(device.flash(), *pLayout);
+    SimDevice     device(opts);
+    FlashSnapshot snap = snapshotFlash(device.flash());
 
     if (fdp.ConsumeBool())
     {
@@ -289,7 +289,7 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
         {
             std::abort();
         }
-        verifyProtectedFlashUnchanged(device.flash(), snap);
+        verifyProtectedFlashUnchanged(device.flash(), *pLayout, snap);
         if (firstRes.ok())
         {
             if ((device.mode() == SimDevice::Mode::App) &&
@@ -328,7 +328,7 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
         {
             std::abort();
         }
-        verifyProtectedFlashUnchanged(device.flash(), snap);
+        verifyProtectedFlashUnchanged(device.flash(), *pLayout, snap);
         verifyDeviceHoldsExactPackage(device, *pLayout, pkgs.v2);
     }
     catch (const std::out_of_range &)

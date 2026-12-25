@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 10 # Leaves runners for pull requests.
       matrix:
         target:
           - f01_boot_frame

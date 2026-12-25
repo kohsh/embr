@@ -79,6 +79,47 @@ equalFrames
            (a.header.height == b.header.height) && (a.pixels == b.pixels);
 }
 
+/** @brief Every frame in @p stream, found with all of it at hand. A header that
+ *         is cut short takes the bytes that follow as its pixels: the format
+ *         has no checksum to tell. */
+std::vector<PanelFrame>
+framesInWholeStream
+(
+    const std::vector<uint8_t> &stream
+)
+{
+    constexpr size_t kPixels = static_cast<size_t>(kTestWidth) * kTestHeight;
+    constexpr size_t kFrame  = 8U + (kPixels * 2U);
+    std::vector<PanelFrame> frames;
+    size_t                  pos = 0U;
+    while ((pos + kFrame) <= stream.size())
+    {
+        const uint8_t *pAt = &stream[pos];
+        if ((pAt[0] != 'V') || (pAt[1] != 'F') || (pAt[4] != kTestWidth) ||
+            (pAt[5] != 0U) || (pAt[6] != kTestHeight) || (pAt[7] != 0U))
+        {
+            ++pos;
+            continue;
+        }
+        PanelFrame frame{};
+        frame.header.bLedOn       = pAt[2] != 0U;
+        frame.header.backlightPct = std::min<uint8_t>(pAt[3], 100U);
+        frame.header.width        = kTestWidth;
+        frame.header.height       = kTestHeight;
+        for (size_t i = 0U; i < kPixels; ++i)
+        {
+            frame.pixels.push_back(
+                static_cast<uint16_t>(
+                    pAt[8U + (i * 2U)] | (pAt[9U + (i * 2U)] << 8U)
+                )
+            );
+        }
+        frames.push_back(frame);
+        pos += kFrame;
+    }
+    return frames;
+}
+
 void
 testFrameHeaderAndStream
 (
@@ -136,13 +177,10 @@ testFrameHeaderAndStream
             stream.insert(stream.end(), frame.begin(), frame.end());
         }
     }
-    // Inject stray garbage then a clean final valid frame.
+    // End on stray bytes, then a whole frame.
     const auto tailNoise =
         fdp.ConsumeBytes<uint8_t>(fdp.ConsumeIntegralInRange<size_t>(0U, 24U));
     stream.insert(stream.end(), tailNoise.begin(), tailNoise.end());
-    // Ensure a non-VF byte precedes the clean frame in case tailNoise ended on 'V'
-    // or a partial wrong-size header.
-    stream.push_back(0x00U);
 
     const bool bTailLed = fdp.ConsumeBool();
     const auto tailBl   = fdp.ConsumeIntegralInRange<uint8_t>(0U, 100U);
@@ -194,13 +232,7 @@ testFrameHeaderAndStream
             std::abort();
         }
     }
-    if (framesA.empty())
-    {
-        std::abort();
-    }
-    const PanelFrame &last = framesA.back();
-    if ((last.header.bLedOn != bTailLed) ||
-        (last.header.backlightPct != tailBl) || (last.pixels != tailPx))
+    if (!std::ranges::equal(framesA, framesInWholeStream(stream), equalFrames))
     {
         std::abort();
     }

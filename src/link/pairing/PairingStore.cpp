@@ -91,12 +91,23 @@ toUnix
         .count();
 }
 
-std::chrono::system_clock::time_point
+/** @brief The time @p seconds after the epoch; empty if it is before the epoch
+ *         or past what the system clock can hold. */
+std::optional<std::chrono::system_clock::time_point>
 fromUnix
 (
     int64_t seconds
 )
 {
+    constexpr int64_t kMaxSeconds =
+        std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::duration::max()
+        )
+            .count();
+    if ((seconds < 0) || (seconds > kMaxSeconds))
+    {
+        return std::nullopt;
+    }
     return std::chrono::system_clock::time_point(std::chrono::seconds(seconds));
 }
 
@@ -170,8 +181,14 @@ PairingStore::Impl::loadLocked()
         }
         try
         {
-            stored.device.pairedAt = fromUnix(std::stoll(fields[2]));
-            stored.device.lastSeen = fromUnix(std::stoll(fields[3]));
+            const auto pairedAt = fromUnix(std::stoll(fields[2]));
+            const auto lastSeen = fromUnix(std::stoll(fields[3]));
+            if (!pairedAt || !lastSeen)
+            {
+                continue;
+            }
+            stored.device.pairedAt = *pairedAt;
+            stored.device.lastSeen = *lastSeen;
         }
         catch (const std::exception &)
         {

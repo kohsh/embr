@@ -4,6 +4,14 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.6.3 - Unreleased
+
+### Fixed
+
+- **link (`link_pairing 1.0.1`):** `PairingStore` skips a line of its file
+  whose times the system clock can't hold, like any other damaged line. The
+  conversion used to overflow, and the device loaded with a nonsense time.
+
 ## 2.6.2 - 2026-12-24
 
 ### Fixed

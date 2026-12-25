@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -281,6 +282,36 @@ TEST(
     reloaded.revokeAll();
     PairingStore empty(kTag, file.path);
     EXPECT_TRUE(empty.devices().empty());
+}
+
+TEST(
+    PairingTest,
+    LinesWithImpossibleTimesAreSkipped
+)
+{
+    const TempFile file("embr-pairing-times-test.txt");
+    {
+        const std::string hash(64U, 'a');
+        std::ofstream     out(file.path);
+        out << kTag << " 1\n"
+            << "good\t" << hash
+            << "\t1700000000\t1700000001\tGood\n"
+            // Past what the system clock can hold.
+            << "paired\t" << hash << "\t9223372036854775807\t1\tPaired\n"
+            << "seen\t" << hash
+            << "\t1\t9223372036854775807\tSeen\n"
+            // Before the epoch.
+            << "early\t" << hash << "\t-1\t1\tEarly\n"
+            << "last\t" << hash << "\t0\t1700000002\tLast\n";
+    }
+    const PairingStore store(kTag, file.path);
+    const auto         devices = store.devices();
+    ASSERT_EQ(devices.size(), 2U);
+    EXPECT_EQ(devices[0].id, "good");
+    EXPECT_EQ(
+        devices[0].lastSeen, std::chrono::system_clock::time_point(1700000001s)
+    );
+    EXPECT_EQ(devices[1].id, "last");
 }
 
 TEST(

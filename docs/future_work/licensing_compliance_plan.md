@@ -17,7 +17,7 @@ permissive (`MIT`, `BSD-2-Clause` / `CC0`, `BSD-3-Clause`, `Apache-2.0`,
 
 Binary redistribution notice obligations fall on downstream projects that
 compile and ship Embr (covered in
-[VMX Deck's licensing compliance plan](https://github.com/kohsh/vmx-deck/blob/main/docs/future_work/licensing_compliance_plan.md)).
+[VMX Deck's licensing compliance plan](https://github.com/kohsh/vmx-deck/blob/main/docs/agent_archive/licensing_compliance_plan.md)).
 However, Embr itself has two in-tree third-party attribution gaps and one
 published-docs notice gap to resolve.
 

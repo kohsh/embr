@@ -11,9 +11,9 @@ first; the source archives are on
 - **link (`link_pairing 1.0.1`):** `PairingStore` skips a line of its file
   whose times the system clock can't hold, like any other damaged line. The
   conversion used to overflow, and the device loaded with a nonsense time.
-- **hal, board (`hal_stm32f4 2.0.1`, `board_stm32f411ce_blackpill 2.0.1`,
-  `board_stm32g474ce_weact 1.0.1`):** `stm32f4xx_hal_conf.h`, `syscalls.c` and
-  `sysmem.c` are Embr's own files, in place of copies of STMicroelectronics
+- **hal, board (`hal_stm32f4 2.0.1`, `hal_stm32g4 1.0.1`,
+  `board_stm32f411ce_blackpill 2.0.1`, `board_stm32g474ce_weact 1.0.1`):** The
+  STM32 HAL configuration headers, `syscalls.c` and `sysmem.c` are Embr's own files, in place of copies of STMicroelectronics
   templates. The HAL's object code is unchanged.
 - **docs:** The site includes its theme's licence, and `THIRD_PARTY_NOTICES.md`
   says what firmware takes from its toolchain. `embr.py --run notices` (in the

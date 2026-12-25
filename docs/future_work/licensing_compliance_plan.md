@@ -4,6 +4,8 @@
 preferred route: all three files were written afresh. With the new HAL
 configuration, all 104 object files of `firmware-release` came out identical,
 and both boards' Renode boot suites pass. EL-05 is `embr.py --run notices`.
+The G4 configuration header also followed ST's template, though without its
+copyright line, so it was rewritten too (109 objects, all identical).
 
 Embr is MIT-licensed ([`LICENSE`](../../LICENSE)) and publishes source-only
 releases. A compliance audit across Embr,

@@ -83,6 +83,8 @@ jobs:
         run: |
           mkdir -p dist
           git archive --format=tar.gz --prefix="embr-$VERSION/" -o "dist/embr-$VERSION.tar.gz" HEAD
+          python3 -B python/embr/sbom.py source --version "$VERSION" \
+            --archive "dist/embr-$VERSION.tar.gz" --out "dist/embr-$VERSION.spdx.json"
           cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
 
       - name: Upload the assets

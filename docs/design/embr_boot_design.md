@@ -863,6 +863,7 @@ emulation.
 | X-11 | Cut at every operation of `FINISH` | The magic ends set or the update stays unfinished; the app never runs on an unverified body |
 | X-12 | A watchdog reset in the middle of each `BEGIN`, `WRITE` and `FINISH` step | Same as a cut, with SRAM kept |
 | X-13 | A resumed upload after cut programs whose torn bits happen to read correctly | Every word re-programmed; the app passes every later boot check, with unstable reads re-drawn on each boot |
+| X-14 | A cut in the first operations of an update (the magic half zeroed), then the version that was installed | `BEGIN` doesn't resume (the magic can't be written back) but erases; with an older bootloader, the host starts afresh after `FINISH` fails |
 
 ### 7.5 Fuzzing (libFuzzer with ASan and UBSan): `F-*`
 

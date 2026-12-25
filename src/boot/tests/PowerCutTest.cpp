@@ -343,6 +343,43 @@ TEST_P(
     sweep(scenario, 700, 97);
 }
 
+/* The first operations of an update zero the installed app's magic. Cut there,
+ * the slot still says its upload is open, and going back to the version that
+ * was installed resumes it, over a magic with some of its bits cleared. */
+TEST_P(
+    PowerCut,
+    X14_GoingBackAfterACutInTheFirstOperations
+)
+{
+    const auto &geom = GetParam();
+    const auto  v1   = makePackage(
+        AppKind::Good, kV1, testKey(), geom.smallBodySize, 0, 0, geom.pLayout
+    );
+    const auto v2 = makePackage(
+        AppKind::Good, kV2, testKey(), geom.smallBodySize, 5, 0, geom.pLayout
+    );
+    for (uint32_t run = 0; run < 40; ++run)
+    {
+        SimDevice device(deviceOptions(run + 1U, geom.pLayout));
+        device.powerOn();
+        ASSERT_TRUE(runUpdate(device, v1).ok());
+        device.run(1000);
+        enterBootloader(device);
+        device.flash().armCut(device.flash().ops() + (run % 4U));
+        (void)runUpdate(device, v2);
+
+        device.powerOn();
+        device.run(1000);
+        enterBootloader(device);
+        const auto result = runUpdate(device, v1);
+        ASSERT_TRUE(result.ok()) << "run " << run << ": " << result.message;
+        device.run(1000);
+        ASSERT_EQ(device.mode(), SimDevice::Mode::App) << "run " << run;
+        ASSERT_EQ(device.appVersion(), kV1) << "run " << run;
+        ASSERT_EQ(device.flash().violations(), 0) << "run " << run;
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(
     FlashGeometries,
     PowerCut,

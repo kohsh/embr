@@ -810,9 +810,14 @@ sessionHandleBegin
         ((!pLayout->bStrictEcc) ||
          sessionBytesErased(slot.header, SessionStrictHeaderStart) ||
          (memcmp(slot.header, pHeader, SessionStrictHeaderStart) == 0)) != 0;
+    /* FINISH has to be able to write the magic. A cut while it was being zeroed
+     * leaves some of its bits cleared, and only an erase sets them again. */
+    const bool bMagicWritable =
+        ((embrBootImageReadU32(slot.header) & EMBR_BOOT_IMAGE_MAGIC) ==
+         EMBR_BOOT_IMAGE_MAGIC) != 0;
     const bool bResumable =
         (((flags & EMBR_BOOT_BEGIN_ERASE_ANYWAY) == 0U) &&
-         (slot.uploadOpen == EMBR_BOOT_SLOT_WORD_SET) &&
+         (slot.uploadOpen == EMBR_BOOT_SLOT_WORD_SET) && bMagicWritable &&
          bStrictHeaderFirstLineOk &&
          (memcmp(
               &slot.header[cmpOffset], &pHeader[cmpOffset],

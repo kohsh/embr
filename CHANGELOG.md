@@ -19,6 +19,13 @@ first; the source archives are on
 
 ### Fixed
 
+- **boot (`boot_core 2.0.1`, `boot_update 1.3.1`):** Going back to the version
+  that was installed works after power was lost in the first moments of an
+  update. On the STM32F4, the update could fail with `FINISH failed` at every
+  attempt, until another version was installed or the erase was forced: the
+  bootloader resumed an upload whose magic had lost some of its bits. It now
+  erases first, and the host's updater starts afresh when an older bootloader
+  resumes such a slot. Found by fuzzing (`f22_boot_power_cut`).
 - **link (`link_pairing 1.0.1`):** `PairingStore` skips a line of its file
   whose times the system clock can't hold, like any other damaged line. The
   conversion used to overflow, and the device loaded with a nonsense time.

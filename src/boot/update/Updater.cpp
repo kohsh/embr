@@ -216,6 +216,20 @@ writeBody
     return EMBR_BOOT_OK;
 }
 
+/** @brief True if @p status says that what a resumed upload found in the slot
+ *         can't be completed. A power cut can leave bits cleared that the image
+ *         needs set (`ERR_FLASH`): only an erase brings those back. */
+bool
+isSlotUnusable
+(
+    embrBootStatus_t status
+)
+{
+    return (status == EMBR_BOOT_ERR_HASH_MISMATCH) ||
+           (status == EMBR_BOOT_ERR_NOT_ERASED) ||
+           (status == EMBR_BOOT_ERR_FLASH);
+}
+
 /** @brief One attempt; @p bRestart is set when a resumed upload must start afresh. */
 UpdateResult
 runOnce
@@ -271,7 +285,7 @@ runOnce
     const bool bMayRestart = result.bResumed && !options.bForceErase;
     if (written != EMBR_BOOT_OK)
     {
-        bRestart = bMayRestart && written == EMBR_BOOT_ERR_NOT_ERASED;
+        bRestart = bMayRestart && isSlotUnusable(written);
         return fail(
             errorForStatus(written, UpdateError::WriteFailed), written,
             "WRITE failed"
@@ -283,9 +297,7 @@ runOnce
     const auto finished = client.finish();
     if (!finished.ok())
     {
-        bRestart =
-            bMayRestart && (finished.status == EMBR_BOOT_ERR_HASH_MISMATCH ||
-                            finished.status == EMBR_BOOT_ERR_NOT_ERASED);
+        bRestart = bMayRestart && isSlotUnusable(finished.status);
         return fail(
             errorForStatus(finished.status, UpdateError::VerifyFailed),
             finished.status, "FINISH failed"

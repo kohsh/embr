@@ -77,6 +77,43 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
 
 Normal host presets (`host-debug`, `host-release`, `host-asan`, `host-tsan`) also build each harness with `FuzzReplayMain.cpp` and register `FuzzCorpus.<name>` CTest tests (label `fuzz-corpus`) that replay every seed in `src/<part>/fuzz/corpus/<name>/` without libFuzzer. Projects that fetch Embr via `FetchContent` can call `embr_add_fuzzer()` from `cmake/EmbrFuzz.cmake` the same way.
 
+## Fuzzing
+
+A fuzz target feeds one interface with generated input and checks a property
+that must hold for all of it. The [fuzzing plan](../future_work/fuzzing_plan.md)
+lists every target with its property.
+
+**When a target fails**
+
+1. Get the input. CI uploads it as an artifact of the failed run; locally it is
+   in `build/host-fuzz/artifacts/<name>/`.
+2. Replay it: `build/host-fuzz/fuzz/<name> <file>`. It fails the same way each
+   time, unless threads are involved.
+3. Make it smaller: `python3 embr.py --run fuzz-min --target <name> --crash <file>`.
+4. Find the check that failed. The compiler merges the `abort()` calls, so a
+   backtrace of the normal build doesn't say which one it was. Build the target
+   with `-O0`, then run it under `lldb`.
+5. Decide which side is wrong, the code or the harness's idea of it, and fix
+   that. A product bug also gets a unit test.
+6. Commit the input to `src/<part>/fuzz/corpus/<name>/` under a name that says
+   what it is. `ctest` replays it on every platform from then on.
+
+**Adding a target**
+
+1. Write `src/<part>/fuzz/fNN_name.cpp` and register it with
+   `embr_add_fuzzer()`. Add it to the matrix in `fuzz-soak.yml` and to the plan.
+2. Check the exact outcome with logic of its own, not only that nothing
+   crashes. Take clocks and random numbers from the input.
+3. Generate the edges on purpose: the last valid value and the first invalid
+   one, with everything else right.
+4. Plant a bug the target should catch, and see it caught before trusting a
+   quiet run. If it takes long, commit the input that found it as a seed. Make
+   sure the planted change was really built: macOS's `make` compares whole
+   seconds and can keep the old object.
+
+AddressSanitizer keeps a few hundred bytes for every thread ever started. Run a
+target that starts threads in slices of about ten minutes.
+
 ## CI
 
 - **Ubuntu CI** (`ci-ubuntu.yml`): host-debug (Makefiles and Ninja),
@@ -87,6 +124,7 @@ Normal host presets (`host-debug`, `host-release`, `host-asan`, `host-tsan`) als
   `src/` run all 24 libFuzzer targets (`f01_boot_frame`..`f24_sealed_blocks`,
   from `src/<part>/fuzz/`) for 30 s each across two shards (`fuzz-pr.yml`); a
   weekly and manual workflow (`fuzz-soak.yml`) runs every target for 1 h each,
+  at most 10 at a time,
   caching the merged corpus in Actions cache and uploading any failing input as
   an artifact. Every host CI job also runs the `fuzz-corpus` replay tests as
   part of `ctest`.

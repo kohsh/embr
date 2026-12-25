@@ -23,3 +23,9 @@ embr_add_fuzzer(f13_pairing_store
   LIBS embr::link_pairing
   CORPUS corpus/f13_pairing_store
 )
+
+embr_add_fuzzer(f21_port_choice
+  SOURCES f21_port_choice.cpp
+  LIBS embr::link_serial
+  CORPUS corpus/f21_port_choice
+)

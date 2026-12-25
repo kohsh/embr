@@ -84,11 +84,12 @@ Normal host presets (`host-debug`, `host-release`, `host-asan`, `host-tsan`) als
   reference board, `versioning`, and `format-check` plus `clang-tidy` in
   three shards.
 - **Ubuntu Fuzz CI** (`fuzz-pr.yml`, `fuzz-soak.yml`): pull requests touching
-  `src/` run every libFuzzer target for 30 s each across two shards
-  (`fuzz-pr.yml`); a weekly and manual workflow (`fuzz-soak.yml`) runs every
-  target for 1 h each, caching the merged corpus in Actions cache and uploading
-  any failing input as an artifact. Every host CI job also runs the
-  `fuzz-corpus` replay tests as part of `ctest`.
+  `src/` run all 24 libFuzzer targets (`f01_boot_frame`..`f24_sealed_blocks`,
+  from `src/<part>/fuzz/`) for 30 s each across two shards (`fuzz-pr.yml`); a
+  weekly and manual workflow (`fuzz-soak.yml`) runs every target for 1 h each,
+  caching the merged corpus in Actions cache and uploading any failing input as
+  an artifact. Every host CI job also runs the `fuzz-corpus` replay tests as
+  part of `ctest`.
 - **macOS CI** and **Windows CI** (`ci-macos.yml`, `ci-windows.yml`):
   host-debug, host-release (Windows also with Ninja and MSVC), firmware
   builds, and `renode-boot`: a single-board smoke check

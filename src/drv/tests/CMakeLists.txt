@@ -2,6 +2,7 @@
 # drv).
 
 add_executable(embr_drv_tests
+  DriverFakes.h
   DriversTest.cpp
   ../../lite/dwc2/tests/Dwc2Test.cpp
 )

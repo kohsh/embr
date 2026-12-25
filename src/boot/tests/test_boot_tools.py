@@ -5,7 +5,11 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
+import random
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -32,6 +36,77 @@ def read_intel_hex(text: str) -> dict[int, int]:
         elif kind == 0x01:
             break
     return memory
+
+
+def read_uf2(blob: bytes) -> tuple[list[int], dict[int, int]]:
+    """Parse UF2 blocks back into (family_ids, address -> byte memory map)."""
+    assert len(blob) % 512 == 0
+    num_blocks = len(blob) // 512
+    families: list[int] = []
+    memory: dict[int, int] = {}
+    for i in range(num_blocks):
+        m0, m1, flags, addr, psize, bno, nblk, fam = struct.unpack_from("<8I", blob, i * 512)
+        mend = struct.unpack_from("<I", blob, i * 512 + 508)[0]
+        assert (m0, m1, mend) == (0x0A324655, 0x9E5D5157, 0x0AB16F30)
+        assert flags == 0x00002000
+        assert psize == 256
+        assert (bno, nblk) == (i, num_blocks)
+        families.append(fam)
+        payload = blob[i * 512 + 32 : i * 512 + 32 + psize]
+        for off, byte in enumerate(payload):
+            memory[addr + off] = byte
+    return families, memory
+
+
+def crc32_mpeg2_words(data: bytes) -> int:
+    """Reference CRC-32/MPEG-2 over little-endian 32-bit words."""
+    crc = 0xFFFFFFFF
+    for off in range(0, len(data), 4):
+        word = int.from_bytes(data[off : off + 4], "little")
+        crc ^= word
+        for _ in range(32):
+            if crc & 0x80000000:
+                crc = ((crc << 1) ^ 0x04C11DB7) & 0xFFFFFFFF
+            else:
+                crc = (crc << 1) & 0xFFFFFFFF
+    return crc
+
+
+def parse_image_header_verdict(
+    raw: bytes,
+    board_id: int,
+    load_address: int,
+    max_body_size: int,
+    protocol_minor: int,
+    require_magic: bool,
+) -> int:
+    """Separate Python parser returning the embrBootImageHeaderVerdict_t integer."""
+    assert len(raw) == 256
+    if require_magic and struct.unpack_from("<I", raw, 0)[0] != 0x57464D45:
+        return 1  # BAD_MAGIC
+    if struct.unpack_from("<I", raw, 252)[0] != crc32_mpeg2_words(raw[4:252]):
+        return 4  # BAD_CRC
+    if struct.unpack_from("<H", raw, 4)[0] != 1:
+        return 2  # BAD_VERSION
+    if struct.unpack_from("<H", raw, 6)[0] != 256:
+        return 3  # BAD_SIZE
+    if struct.unpack_from("<I", raw, 8)[0] != board_id:
+        return 5  # WRONG_BOARD
+    if struct.unpack_from("<I", raw, 12)[0] != load_address:
+        return 6  # BAD_LOAD_ADDRESS
+    body_size = struct.unpack_from("<I", raw, 16)[0]
+    if body_size == 0:
+        return 7  # BODY_EMPTY
+    if body_size > max_body_size:
+        return 8  # BODY_TOO_LARGE
+    if body_size % 4 != 0:
+        return 9  # BODY_UNALIGNED
+    if struct.unpack_from("<H", raw, 64)[0] > protocol_minor:
+        return 10  # NEEDS_NEWER_BOOTLOADER
+    sig_scheme = struct.unpack_from("<H", raw, 128)[0]
+    if sig_scheme not in (0, 1):
+        return 11  # UNKNOWN_SIGNATURE_SCHEME
+    return 0  # OK
 
 
 class FullImageTest(unittest.TestCase):
@@ -381,6 +456,169 @@ class ValidateImagesTest(unittest.TestCase):
             validate_images.check_full_bin(bytes(image[:-1]), self.S3)
         with self.assertRaises(validate_images.ValidationError):
             validate_images.check_full_bin(bytes(image), validate_images.ESP_BOARDS["esp32p4_pico"])
+
+
+class ImageToolsPropertyTest(unittest.TestCase):
+    def test_intel_hex_and_uf2_round_trip_property(self) -> None:
+        rng = random.Random(2026)
+        for _ in range(100):
+            runs: list[tuple[int, bytes]] = []
+            cursor = 0x0800FF00 if rng.random() < 0.5 else 0x1000FF00
+            for _ in range(rng.randint(1, 5)):
+                # Align to 256 so both Intel HEX (16B) and UF2 (256B) accept it.
+                cursor += rng.randint(1, 16) * 256
+                length = rng.randint(1, 900)
+                data = rng.randbytes(length)
+                runs.append((cursor, data))
+                cursor += ((length + 255) // 256) * 256
+
+            hex_mem = read_intel_hex(full_image.to_intel_hex(runs))
+            expected_hex: dict[int, int] = {}
+            for start, data in runs:
+                for off, byte in enumerate(data):
+                    expected_hex[start + off] = byte
+            self.assertEqual(hex_mem, expected_hex)
+
+            fam = rng.choice((full_image.UF2_FAMILY_RP2350_ARM_S, full_image.UF2_FAMILY_RP2350_RISCV))
+            families, uf2_mem = read_uf2(full_image.to_uf2(runs, family_id=fam))
+            self.assertTrue(all(f == fam for f in families))
+            expected_uf2: dict[int, int] = {}
+            for start, data in runs:
+                padded_len = ((len(data) + 255) // 256) * 256
+                padded = data + b"\xff" * (padded_len - len(data))
+                for off, byte in enumerate(padded):
+                    expected_uf2[start + off] = byte
+            self.assertEqual(uf2_mem, expected_uf2)
+
+    def test_overlay_bin_and_partition_properties(self) -> None:
+        rng = random.Random(2027)
+        for _ in range(50):
+            slot_addr = rng.randint(1, 8) * 0x10000
+            slot_size = rng.randint(2, 8) * 0x10000
+            layout = full_image.FlashLayout(slot_address=slot_addr, slot_size=slot_size, flash_base=0)
+            base_len = rng.randint(0, slot_addr + slot_size + 512)
+            base = rng.randbytes(base_len)
+            header = rng.randbytes(256)
+            body = rng.randbytes(rng.randint(1, 4096))
+            img = full_image.overlay_bin(base, header + body, layout)
+            prefix_end = min(len(base), slot_addr)
+            self.assertEqual(img[:prefix_end], base[:prefix_end])
+            if len(base) < slot_addr:
+                self.assertEqual(img[len(base):slot_addr], b"\xff" * (slot_addr - len(base)))
+            self.assertEqual(img[slot_addr : slot_addr + 256], header)
+            self.assertEqual(img[slot_addr + 256 : slot_addr + 0x200], b"\xff" * 0x100)
+            self.assertEqual(img[slot_addr + 0x200 : slot_addr + 0x200 + len(body)], body)
+            tail_end = min(len(img), slot_addr + slot_size)
+            self.assertEqual(
+                img[slot_addr + 0x200 + len(body) : tail_end],
+                b"\xff" * (tail_end - (slot_addr + 0x200 + len(body))),
+            )
+
+            esp = validate_images.ESP_BOARDS["esp32s3_feather"]
+            app_off = rng.randint(1, 15) * 0x10000
+            app_sz = rng.randint(1, 8) * 0x10000
+            rows = [{"name": "app0", "type": "app", "subtype": "ota_0", "offset": hex(app_off), "size": hex(app_sz)}]
+            if app_off + app_sz <= esp.flash_size:
+                validate_images.check_partitions(rows, esp)
+            else:
+                with self.assertRaises(validate_images.ValidationError):
+                    validate_images.check_partitions(rows, esp)
+
+    def _find_header_checker(self, tmp_dir: Path) -> Path:
+        env_path = os.environ.get("EMBR_BOOT_HEADER_CHECK")
+        if env_path and Path(env_path).is_file():
+            return Path(env_path)
+        repo_root = Path(__file__).resolve().parents[3]
+        for pattern in (
+            "build/*/src/boot/tests/embr_boot_header_check",
+            "build/*/src/boot/tests/*/embr_boot_header_check.exe",
+            "build/*/src/boot/tests/embr_boot_header_check.exe",
+        ):
+            matches = sorted(repo_root.glob(pattern))
+            if matches:
+                return matches[0]
+        cc = shutil.which("clang++") or shutil.which("g++") or shutil.which("c++")
+        if cc is None:
+            self.fail("embr_boot_header_check binary not found and no C++ compiler available")
+        out_bin = tmp_dir / "header_check"
+        c_bin = shutil.which("clang") or shutil.which("gcc") or shutil.which("cc")
+        assert c_bin is not None
+        obj1 = tmp_dir / "crc32.o"
+        obj2 = tmp_dir / "image_header.o"
+        inc = str(repo_root / "src/boot/image/include")
+        subprocess.run(
+            [c_bin, "-std=c11", "-c", str(repo_root / "src/boot/image/crc32.c"), "-I", inc, "-o", str(obj1)],
+            check=True,
+        )
+        subprocess.run(
+            [c_bin, "-std=c11", "-c", str(repo_root / "src/boot/image/image_header.c"), "-I", inc, "-o", str(obj2)],
+            check=True,
+        )
+        subprocess.run(
+            [cc, "-std=c++20", str(repo_root / "src/boot/tests/HeaderCheckTool.cpp"),
+             str(obj1), str(obj2), "-I", inc, "-o", str(out_bin)],
+            check=True,
+        )
+        return out_bin
+
+    def test_python_and_cpp_image_header_verdicts_agree(self) -> None:
+        rng = random.Random(1337)
+        cases: list[tuple[bytes, int, int, int, int, bool]] = []
+        for idx in range(300):
+            board_id = 0x0F411E01
+            load_addr = 0x08010200
+            max_body = 0x70000
+            proto_minor = rng.randint(0, 5)
+            require_magic = bool(idx % 3 != 0)
+
+            raw = bytearray(rng.randbytes(256))
+            if idx % 5 != 0:
+                struct.pack_into("<I", raw, 0, 0x57464D45 if idx % 7 != 0 else rng.getrandbits(32))
+                struct.pack_into("<H", raw, 4, 1 if idx % 11 != 0 else rng.choice((0, 2)))
+                struct.pack_into("<H", raw, 6, 256 if idx % 13 != 0 else rng.choice((128, 255)))
+                struct.pack_into("<I", raw, 8, board_id if idx % 17 != 0 else board_id ^ 1)
+                struct.pack_into("<I", raw, 12, load_addr if idx % 19 != 0 else load_addr + 4)
+                if idx % 23 == 0:
+                    body_size = 0
+                elif idx % 29 == 0:
+                    body_size = max_body + 4
+                elif idx % 31 == 0:
+                    body_size = 1025
+                else:
+                    body_size = rng.randint(1, 256) * 4
+                struct.pack_into("<I", raw, 16, body_size)
+                struct.pack_into(
+                    "<H", raw, 64,
+                    proto_minor if idx % 37 != 0 else proto_minor + 1,
+                )
+                struct.pack_into("<H", raw, 128, rng.choice((0, 1)) if idx % 41 != 0 else 2)
+                if idx % 4 != 0:
+                    struct.pack_into("<I", raw, 252, crc32_mpeg2_words(bytes(raw[4:252])))
+            cases.append((bytes(raw), board_id, load_addr, max_body, proto_minor, require_magic))
+
+        stdin_text = "\n".join(
+            f"{raw.hex()} {board_id:08x} {load_addr:08x} {max_body} {proto_minor} {1 if req else 0}"
+            for raw, board_id, load_addr, max_body, proto_minor, req in cases
+        ) + "\n"
+
+        with tempfile.TemporaryDirectory() as work:
+            checker = self._find_header_checker(Path(work))
+            proc = subprocess.run(
+                [str(checker)],
+                input=stdin_text,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+        cpp_verdicts = [int(line) for line in proc.stdout.splitlines() if line.strip()]
+        self.assertEqual(len(cpp_verdicts), len(cases))
+
+        seen_verdicts: set[int] = set()
+        for idx, (case, cpp_v) in enumerate(zip(cases, cpp_verdicts)):
+            py_v = parse_image_header_verdict(*case)
+            self.assertEqual(py_v, cpp_v, f"mismatch at case {idx}")
+            seen_verdicts.add(py_v)
+        self.assertEqual(seen_verdicts, set(range(12)))
 
 
 if __name__ == "__main__":

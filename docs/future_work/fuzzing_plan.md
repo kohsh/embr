@@ -1,6 +1,6 @@
 # Fuzzing Plan: Embr
 
-**Status:** phases 1–3 implemented (2026-12-25); phases 4–6 proposed.
+**Status:** phases 1–6 implemented (2026-12-25).
 
 Embr reads bytes it can't trust in four places: the bootloader's USB port,
 the host's side of an update, the encrypted network link, and files on disk.
@@ -58,8 +58,8 @@ Priority: **P1** can brick a device or is reachable before authentication,
 
 ### Drivers
 
-These run on the fake HAL and OS objects now inside
-`src/drv/tests/DriversTest.cpp`; phase 4 moves them to a shared test header.
+These run on the fake HAL and OS objects in `src/drv/tests/DriverFakes.h`,
+shared with `src/drv/tests/DriversTest.cpp`.
 
 | ID | Pri | Interface | Input | Must always hold |
 | :-- | :-- | :-- | :-- | :-- |
@@ -167,9 +167,9 @@ minimized input.
 | 1 | `EmbrFuzz.cmake`, the preset, the recipe, corpus replay, F-09 | **Done.** F-09 runs locally and in CI, and a bug planted in COBS is found |
 | 2 | F-01, F-02, F-05, F-22 | **Done.** Oracles and corpora built on both flash layouts; CI soak runs 1 h each |
 | 3 | F-10, F-13, F-12, F-11 | **Done.** Oracles and corpora built; CI soak runs 1 h each |
-| 4 | Shared driver fakes, F-14, F-15 | 1 h each with no findings |
-| 5 | F-04, F-06, F-07, F-08, F-19, F-03 | The boot design's §6.3 item 5 can be ticked |
-| 6 | F-16, F-17, F-18, F-20, F-21, F-23, F-24 | In CI |
+| 4 | Shared driver fakes, F-14, F-15 | **Done.** `DriverFakes.h` extracted; F-14 and F-15 oracles and corpora built |
+| 5 | F-04, F-06, F-07, F-08, F-19, F-03 | **Done.** Oracles, corpora, and Python image tool / header property tests built |
+| 6 | F-16, F-17, F-18, F-20, F-21, F-23, F-24 | **Done.** All 24 targets built, replayed, and wired into CI |
 
 For every target, check line coverage of the code it aims at
 (`-fprofile-instr-generate -fcoverage-mapping`) and explain what it can't

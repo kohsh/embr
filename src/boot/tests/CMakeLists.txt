@@ -63,6 +63,11 @@ gtest_discover_tests(embr_boot_tests
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
+  add_executable(embr_boot_header_check HeaderCheckTool.cpp)
+  target_link_libraries(embr_boot_header_check PRIVATE embr::boot_image)
+  target_compile_features(embr_boot_header_check PRIVATE cxx_std_20)
+  embr_enable_strict_cxx_warnings(embr_boot_header_check BASIC)
+
   add_test(
     NAME BootTools.Python
     COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/test_boot_tools.py
@@ -70,5 +75,6 @@ if(Python3_FOUND)
   set_tests_properties(BootTools.Python PROPERTIES
     LABELS "boot"
     TIMEOUT 30
+    ENVIRONMENT "EMBR_BOOT_HEADER_CHECK=$<TARGET_FILE:embr_boot_header_check>"
   )
 endif()

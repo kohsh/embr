@@ -5,3 +5,6 @@
 
 add_subdirectory(test_support)
 add_subdirectory(panel)
+if(EMBR_BUILD_TESTS OR EMBR_BUILD_FUZZERS)
+  add_subdirectory(fuzz)
+endif()

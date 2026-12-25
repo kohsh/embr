@@ -23,13 +23,28 @@ jobs:
         target:
           - f01_boot_frame
           - f02_boot_session
+          - f03_image_header
+          - f04_host_replies
           - f05_boot_decision
+          - f06_package
+          - f07_release_json
+          - f08_checksums
           - f09_frame_codec
           - f10_channel
           - f11_secure_transport
           - f12_pairing_files
           - f13_pairing_store
+          - f14_usb_serial
+          - f15_lite_usb
+          - f16_uart
+          - f17_encoder
+          - f18_display
+          - f19_update
+          - f20_panel_tools
+          - f21_port_choice
           - f22_boot_power_cut
+          - f23_boot_app
+          - f24_sealed_blocks
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_BASEDIR: ${{ github.workspace }}

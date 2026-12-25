@@ -11,11 +11,10 @@ first; the source archives are on
 - **fuzz:** Added libFuzzer build support (`cmake/EmbrFuzz.cmake`,
   `host-fuzz` CMake preset, `fuzz` / `fuzz-min` recipes in `embr.py`,
   `FuzzCorpus.*` CTest corpus replay in normal host presets, and Ubuntu
-  PR/soak fuzz workflows) and implemented phase 1–3 targets with property
-  oracles and committed seed corpora (`f01_boot_frame`, `f02_boot_session`,
-  `f05_boot_decision`, `f09_frame_codec`, `f10_channel`,
-  `f11_secure_transport`, `f12_pairing_files`, `f13_pairing_store`,
-  `f22_boot_power_cut`).
+  PR/soak fuzz workflows) and implemented all 24 targets across phases 1–6
+  with property oracles, shared driver fakes (`src/drv/tests/DriverFakes.h`),
+  Python round-trip/header property tests in `test_boot_tools.py`, and
+  committed seed corpora (`f01_boot_frame`..`f24_sealed_blocks`).
 
 ### Fixed
 
@@ -26,13 +25,18 @@ first; the source archives are on
   bootloader resumed an upload whose magic had lost some of its bits. It now
   erases first, and the host's updater starts afresh when an older bootloader
   resumes such a slot. Found by fuzzing (`f22_boot_power_cut`).
+- **boot (`boot_update 1.3.1`):** Updating again right after an update was cut
+  off waits for the erase still running. It used to fail with "BEGIN refused".
+  Status and state bytes a device sends are checked before use. Both found by
+  fuzzing (`f19_update`, `f04_host_replies`).
 - **link (`link_pairing 1.0.1`):** `PairingStore` skips a line of its file
   whose times the system clock can't hold, like any other damaged line. The
   conversion used to overflow, and the device loaded with a nonsense time.
 - **hal, board (`hal_stm32f4 2.0.1`, `hal_stm32g4 1.0.1`,
   `board_stm32f411ce_blackpill 2.0.1`, `board_stm32g474ce_weact 1.0.1`):** The
-  STM32 HAL configuration headers, `syscalls.c` and `sysmem.c` are Embr's own files, in place of copies of STMicroelectronics
-  templates. The HAL's object code is unchanged.
+  STM32 HAL configuration headers, `syscalls.c` and `sysmem.c` are Embr's own
+  files, in place of copies of STMicroelectronics templates. The HAL's object
+  code is unchanged.
 - **docs:** The site includes its theme's licence, and `THIRD_PARTY_NOTICES.md`
   says what firmware takes from its toolchain. `embr.py --run notices` (in the
   gate) checks both, and that no third-party code is copied in unnoticed.

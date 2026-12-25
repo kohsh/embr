@@ -33,8 +33,11 @@ foreach(_embr_drv backlight encoder led serial_uart serial_usb st7789)
   add_subdirectory(${_embr_drv})
 endforeach()
 
-if(EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
-  add_subdirectory(tests)
+if((EMBR_BUILD_TESTS OR EMBR_BUILD_FUZZERS) AND EMBR_TARGET STREQUAL "host")
+  if(EMBR_BUILD_TESTS)
+    add_subdirectory(tests)
+  endif()
+  add_subdirectory(fuzz)
 endif()
 
 # embr::drv: every driver, for a product that wants them all.

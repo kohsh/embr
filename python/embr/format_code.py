@@ -67,7 +67,7 @@ FUNC_OPEN_RE = re.compile(
 )
 FUNC_CLOSE_RE = re.compile(
     r"^\)(?:\s*(?:(?:const|volatile|override|final|noexcept(?:\([^)]*\))?)"
-    r"|->\s*.+))*(?:\s*(?://.*|/\*.*\*/))?$"
+    r"))*(?:\s*->\s*.+)?(?:\s*(?://.*|/\*.*\*/))?$"
 )
 
 

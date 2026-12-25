@@ -4,6 +4,23 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.6.5 - 2026-12-25
+
+### Added
+
+- **release:** Each release comes with a software bill of materials (SPDX 2.3).
+  `embr.sbom` writes it, and products can use it to describe their own.
+- **docs:** `SECURITY.md`, `CONTRIBUTING.md`, issue templates, a guide to
+  handling fuzz findings, and licence declarations for every file
+  ([REUSE](https://reuse.software)).
+
+### Changed
+
+- **build:** Fetched dependencies are pinned to commits, except the Pico SDK.
+  The versions are the same.
+- **ci:** GitHub Actions are pinned to commits, and workflows can only read the
+  repository unless they need more.
+
 ## 2.6.4 - 2026-12-25
 
 ### Fixed

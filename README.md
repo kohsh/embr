@@ -59,7 +59,7 @@ include(FetchContent)
 FetchContent_Declare(
   embr
   GIT_REPOSITORY https://github.com/kohsh/embr.git
-  GIT_TAG        v2.5.3
+  GIT_TAG        v2.6.5
 )
 set(EMBR_WITH_LINK ON)            # only if you want the host byte streams
 set(EMBR_WITH_BOOT ON)            # only if you want the bootloader
@@ -91,7 +91,14 @@ Prerequisites, presets and the recipes are in
 [kohsh.github.io/embr](https://kohsh.github.io/embr/): every module's page
 and API, and the topics in [`docs/topics/`](docs/topics/).
 
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Please report vulnerabilities in
+private, as [SECURITY.md](SECURITY.md) describes.
+
 ## Licence
 
 MIT ([LICENSE](LICENSE)). Fetched dependencies keep their own licences
-([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Each release comes with a
+software bill of materials (`embr-<version>.spdx.json`, SPDX 2.3) and signed
+build provenance: `gh attestation verify embr-<version>.tar.gz -R kohsh/embr`.

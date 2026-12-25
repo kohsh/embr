@@ -41,6 +41,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
   queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
 
+permissions:
+  contents: read
+
 jobs:
   # A pull request builds and boot-tests the Black Pill only; a full run (main,
   # nightly, by hand) every reference board, as the Ubuntu workflow does on
@@ -57,7 +60,7 @@ jobs:
       - id: started
         run: echo "started=true" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Host builds and tests
         uses: ./.github/actions/host-build
@@ -107,7 +110,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Host tools
         uses: ./.github/actions/host-build

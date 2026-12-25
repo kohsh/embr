@@ -20,12 +20,15 @@ function(embr_board_stm32 board)
   cmake_parse_arguments(PARSE_ARGV 1 arg "" "HAL;DEVICE;CHIP" "")
   set(target embr_board_${board})
   set(common "${_EMBR_BOARD_STM32_COMMON_DIR}")
-  set(strict_sources board.c "${common}/faults.c")
+  set(strict_sources
+    board.c
+    "${common}/faults.c"
+    "${common}/syscalls.c"
+    "${common}/sysmem.c"
+  )
 
   add_library(${target} OBJECT
     ${strict_sources}
-    "${common}/syscalls.c"
-    "${common}/sysmem.c"
     "${common}/stm32_board.h"
     include/embr/board/${board}/board.h
   )

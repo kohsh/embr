@@ -260,6 +260,33 @@ runOnce
 
     // A device left mid-erase or waiting for consent by an earlier run.
     (void)client.abort();
+    if (info.value.prefix.state == EMBR_BOOT_STATE_ERASING)
+    {
+        // ABORT lets the in-flight sector erase finish before going IDLE.
+        const auto pollMs =
+            std::max(options.pollInterval, std::chrono::milliseconds(1));
+        const auto erasePolls = options.eraseTimeout / pollMs;
+        for (long polls = 0; polls <= erasePolls; ++polls)
+        {
+            const auto st = client.status();
+            if (!st.ok())
+            {
+                return fail(UpdateError::Protocol, st.status, "STATUS refused");
+            }
+            if (st.value.state != EMBR_BOOT_STATE_ERASING)
+            {
+                break;
+            }
+            if (polls == erasePolls)
+            {
+                return fail(
+                    UpdateError::EraseFailed, EMBR_BOOT_OK,
+                    "the previous erase took too long"
+                );
+            }
+            client.transport().sleep(pollMs);
+        }
+    }
 
     const uint8_t flags =
         options.bForceErase ? EMBR_BOOT_BEGIN_ERASE_ANYWAY : 0;

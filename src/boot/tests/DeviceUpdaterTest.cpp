@@ -307,3 +307,127 @@ TEST(
     EXPECT_EQ(DeviceUpdater::findDevicePort({blPort}, id), blPort.port);
     EXPECT_FALSE(DeviceUpdater::findDevicePort({}, id).has_value());
 }
+
+TEST(
+    UpdaterRecovery,
+    RetriesCleanlyWhenPreviousAttemptDroppedMidErase
+)
+{
+    SimDevice device(deviceOptions());
+    device.powerOn();
+    ASSERT_EQ(device.mode(), SimDevice::Mode::Bootloader);
+
+    const auto   package = makePackage(AppKind::Good, kV2);
+    SimTransport transport(device);
+    {
+        fu::BootloaderClient client(transport);
+        ASSERT_TRUE(client.begin(package.headerBytes(), 0).ok());
+        ASSERT_EQ(device.session().state, EMBR_BOOT_STATE_ERASING);
+    }
+
+    fu::BootloaderClient client(transport);
+    fu::Updater          updater(client);
+    const auto           result = updater.run(package);
+    ASSERT_TRUE(result.ok()) << result.message;
+    device.run(1000);
+    EXPECT_EQ(device.mode(), SimDevice::Mode::App);
+    EXPECT_EQ(device.appVersion(), kV2);
+    EXPECT_EQ(device.flash().violations(), 0);
+}
+
+TEST(
+    BootloaderClientReplies,
+    RejectsOutOfRangeEnumBytesWithBadResponse
+)
+{
+    class CannedTransport : public embr::boot::ByteTransport
+    {
+      public:
+        explicit CannedTransport(
+            std::vector<uint8_t> replyPayload
+        )
+        : m_payload(std::move(replyPayload))
+        {
+        }
+
+        void write(
+            std::span<const uint8_t> data
+        ) override
+        {
+            struct Req
+            {
+                uint8_t type = 0U;
+                uint8_t seq  = 0U;
+            } req;
+            embrBootDecoder_t dec{};
+            embrBootDecoderInit(&dec);
+            embrBootDecoderFeed(
+                &dec, data.data(), data.size(),
+                [](const embrBootFrame_t *pFrame, void *pUser)
+                {
+                    auto *pReq = static_cast<Req *>(pUser);
+                    pReq->type = pFrame->type;
+                    pReq->seq  = pFrame->seq;
+                },
+                &req
+            );
+            std::array<uint8_t, EMBR_BOOT_MAX_ENCODED_FRAME> out{};
+            size_t                                           len = 0U;
+            ASSERT_TRUE(embrBootFrameEncode(
+                static_cast<uint8_t>(req.type | EMBR_BOOT_RESPONSE_BIT),
+                req.seq, m_payload.data(),
+                static_cast<uint16_t>(m_payload.size()), out.data(), out.size(),
+                &len
+            ));
+            m_rx.assign(out.begin(), out.begin() + static_cast<ptrdiff_t>(len));
+        }
+
+        size_t read(
+            std::span<uint8_t> buffer,
+            std::chrono::milliseconds /*timeout*/
+        ) override
+        {
+            const size_t n = std::min(buffer.size(), m_rx.size());
+            std::copy_n(m_rx.begin(), n, buffer.begin());
+            m_rx.erase(m_rx.begin(), m_rx.begin() + static_cast<ptrdiff_t>(n));
+            return n;
+        }
+
+        void sleep(
+            std::chrono::milliseconds /*duration*/
+        ) override
+        {
+        }
+
+      private:
+        std::vector<uint8_t> m_payload;
+        std::vector<uint8_t> m_rx;
+    };
+
+    {
+        CannedTransport      t({0xFFU});
+        fu::BootloaderClient c(t);
+        EXPECT_THROW((void)c.getInfo(), fu::BadResponse);
+    }
+    {
+        std::vector<uint8_t> statusPayload(EMBR_BOOT_STATUS_RESPONSE_SIZE, 0U);
+        statusPayload[1] = 0xFFU; // out-of-range state
+        CannedTransport      t(statusPayload);
+        fu::BootloaderClient c(t);
+        EXPECT_THROW((void)c.status(), fu::BadResponse);
+    }
+    {
+        std::vector<uint8_t> statusPayload(EMBR_BOOT_STATUS_RESPONSE_SIZE, 0U);
+        statusPayload[2] = 0xFFU; // out-of-range operation
+        CannedTransport      t(statusPayload);
+        fu::BootloaderClient c(t);
+        EXPECT_THROW((void)c.status(), fu::BadResponse);
+    }
+    {
+        std::vector<uint8_t> statusPayload(EMBR_BOOT_STATUS_RESPONSE_SIZE, 0U);
+        statusPayload[11] = 0xFFU; // out-of-range lastError
+        CannedTransport      t(statusPayload);
+        fu::BootloaderClient c(t);
+        EXPECT_THROW((void)c.status(), fu::BadResponse);
+    }
+}

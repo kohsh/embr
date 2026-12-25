@@ -43,6 +43,10 @@ statusOf
     {
         throw BadResponse("empty response");
     }
+    if (response[0] > EMBR_BOOT_ERR_UNSAFE_POWER)
+    {
+        throw BadResponse("unknown status code");
+    }
     return static_cast<embrBootStatus_t>(response[0]);
 }
 
@@ -287,6 +291,12 @@ BootloaderClient::status()
         if (response.size() < EMBR_BOOT_STATUS_RESPONSE_SIZE)
         {
             throw BadResponse("STATUS too short");
+        }
+        if ((response[1] > EMBR_BOOT_STATE_FINISHED) ||
+            (response[2] > EMBR_BOOT_OP_CONSENT) ||
+            (response[11] > EMBR_BOOT_ERR_UNSAFE_POWER))
+        {
+            throw BadResponse("invalid STATUS field");
         }
         reply.value.state     = static_cast<embrBootState_t>(response[1]);
         reply.value.operation = static_cast<embrBootOperation_t>(response[2]);

@@ -866,6 +866,9 @@ emulation.
 
 ### 7.5 Fuzzing (libFuzzer with ASan and UBSan): `F-*`
 
+Pull requests run each target for 30 s on Ubuntu (sharded across two jobs);
+the weekly soak (`S-03`) runs each target for 1 h with corpus caching.
+
 | ID | Target | Property |
 | :-- | :-- | :-- |
 | F-01 | Frame decoder fed random bytes | No crash, no over-read, no hang |

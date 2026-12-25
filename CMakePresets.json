@@ -70,6 +70,18 @@
       }
     },
     {
+      "name": "host-fuzz",
+      "inherits": ["host", "debug"],
+      "cacheVariables": {
+        "EMBR_BUILD_FUZZERS": "ON",
+        "EMBR_BUILD_TESTS": "OFF",
+        "CMAKE_C_FLAGS": "-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1 -g",
+        "CMAKE_CXX_FLAGS": "-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1 -g",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=undefined"
+      },
+      "description": "libFuzzer targets with ASan, fatal UBSan, and coverage-instrumented libraries (Homebrew LLVM on macOS, Clang on Linux)."
+    },
+    {
       "name": "firmware",
       "hidden": true,
       "inherits": "embr-base",
@@ -242,6 +254,11 @@
       "name": "host-tsan",
       "inherits": "debug",
       "configurePreset": "host-tsan"
+    },
+    {
+      "name": "host-fuzz",
+      "inherits": "debug",
+      "configurePreset": "host-fuzz"
     },
     {
       "name": "firmware-debug",

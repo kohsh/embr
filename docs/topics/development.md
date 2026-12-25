@@ -27,6 +27,7 @@ Dependencies are fetched by CMake (see
 | `host-release` | The same, Release |
 | `host-asan` | Debug with AddressSanitizer and UndefinedBehaviorSanitizer |
 | `host-tsan` | Debug with ThreadSanitizer |
+| `host-fuzz` | libFuzzer targets (`EMBR_BUILD_FUZZERS=ON`, `build/host-fuzz/fuzz/`) with ASan, fatal UBSan, and coverage-instrumented libraries (Homebrew LLVM on macOS, Clang on Linux) |
 | `firmware-debug`, `firmware-release` | WeAct Black Pill (`stm32f411ce_blackpill`, STM32F411CE, Cortex-M4F): reference bootloader and test apps (`EMBR_TARGET=firmware`, Debug / Release `-Os`; build-only) |
 | `firmware-g474-debug`, `firmware-g474-release` | WeAct STM32G474CE (`stm32g474ce_weact`, STM32G474CE, Cortex-M4F): reference bootloader and test apps |
 | `firmware-pico2-arm-debug`, `firmware-pico2-arm-release` | Raspberry Pi Pico 2, ARM (`rp2350_pico2_arm`, RP2350, Cortex-M33): reference bootloader and test apps |
@@ -71,6 +72,10 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
 | `versioning` | Run `since`, `api_diff.py`, and `min_builds.py` ([Versioning](versioning.md)) |
 | `gate` | `format-check`, `build` + `ctest` (and again with Ninja, in `build/<preset>-ninja`, when it is installed), `lint`, `docs`, `notices`, `versioning` |
 | `notices` | No copied third-party code in the sources without a notice, and the theme's licence in the built docs site (run `docs` first) |
+| `fuzz` | Configure and build `host-fuzz`, then run libFuzzer targets (`--target NAME`, `--seconds N`, default 30 s) |
+| `fuzz-min` | Minimize a crash input (`--target NAME --crash FILE`) or merge a target's working corpus into `build/host-fuzz/merged/<name>/` |
+
+Normal host presets (`host-debug`, `host-release`, `host-asan`, `host-tsan`) also build each harness with `FuzzReplayMain.cpp` and register `FuzzCorpus.<name>` CTest tests (label `fuzz-corpus`) that replay every seed in `src/<part>/fuzz/corpus/<name>/` without libFuzzer. Projects that fetch Embr via `FetchContent` can call `embr_add_fuzzer()` from `cmake/EmbrFuzz.cmake` the same way.
 
 ## CI
 
@@ -78,6 +83,12 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
   host-asan, host-tsan, host-release, firmware and `renode-boot` for every
   reference board, `versioning`, and `format-check` plus `clang-tidy` in
   three shards.
+- **Ubuntu Fuzz CI** (`fuzz-pr.yml`, `fuzz-soak.yml`): pull requests touching
+  `src/` run every libFuzzer target for 30 s each across two shards
+  (`fuzz-pr.yml`); a weekly and manual workflow (`fuzz-soak.yml`) runs every
+  target for 1 h each, caching the merged corpus in Actions cache and uploading
+  any failing input as an artifact. Every host CI job also runs the
+  `fuzz-corpus` replay tests as part of `ctest`.
 - **macOS CI** and **Windows CI** (`ci-macos.yml`, `ci-windows.yml`):
   host-debug, host-release (Windows also with Ninja and MSVC), firmware
   builds, and `renode-boot`: a single-board smoke check

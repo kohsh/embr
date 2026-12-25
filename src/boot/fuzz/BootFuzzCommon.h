@@ -1,0 +1,250 @@
+/**
+ * @file BootFuzzCommon.h
+ * @brief Independent oracles, flash layouts, and protocol helpers for Embr Boot
+ *        fuzz harnesses.
+ */
+#pragma once
+
+/* ==== Application Includes ================================================ */
+#include "BootFrameOracle.h"
+
+#include "../tests/TestKeys.h"
+#include "../tests/sim/FakeFlash.h"
+#include "../tests/sim/SimDevice.h"
+
+/* ==== Library Includes ==================================================== */
+#include <embr/boot/contract/mailbox.h>
+#include <embr/boot/contract/slot_layout.h>
+#include <embr/boot/core/bl_layout.h>
+#include <embr/boot/image/image_header.h>
+#include <embr/boot/protocol/bl_protocol.h>
+#include <embr/reference/blackpill/board.h>
+#include <monocypher.h>
+
+/* ==== Standard Library Includes =========================================== */
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+namespace embr::boot::fuzz
+{
+
+struct ProtectedSnapshot
+{
+    std::vector<std::pair<uint32_t, std::vector<uint32_t>>> sectors;
+};
+
+/** @brief Independent CRC-32/MPEG-2 over 32-bit LE words. */
+inline uint32_t
+oracleCrc32(
+    const uint8_t *pData,
+    size_t         len
+)
+{
+    uint32_t crc = 0xFFFFFFFFUL;
+    for (size_t i = 0U; (i + 4U) <= len; i += 4U)
+    {
+        crc ^= oracleReadU32(&pData[i]);
+        for (int bit = 0; bit < 32; ++bit)
+        {
+            if ((crc & 0x80000000UL) != 0U)
+            {
+                crc = (crc << 1U) ^ 0x04C11DB7UL;
+            }
+            else
+            {
+                crc <<= 1U;
+            }
+        }
+    }
+    return crc;
+}
+
+/** @brief STM32G4 strict-ECC layout (2 KB pages, 8-byte granule). */
+inline const embrBootLayout_t *
+strictEccLayout()
+{
+    static const auto kSectors = []
+    {
+        std::array<embrBootSector_t, 256U> sectors{};
+        for (uint32_t i = 0U; i < 256U; ++i)
+        {
+            sectors[i] = {
+                .index   = i,
+                .address = 0x08000000U + (i * 2048U),
+                .size    = 2048U,
+            };
+        }
+        return sectors;
+    }();
+    static const embrBootLayout_t kLayout = {
+        .pSectors            = kSectors.data(),
+        .sectorCount         = static_cast<uint32_t>(kSectors.size()),
+        .slotFirstSector     = 24U,
+        .slotAddress         = 0x0800C000UL,
+        .slotSize            = 232UL * 2048UL,
+        .stateAddress        = 0x0800C000UL + EMBR_BOOT_SLOT_OFF_STATE,
+        .stateSectorIndex    = UINT32_MAX,
+        .programGranuleBytes = 8U,
+        .stateWordStride     = 8U,
+        .bStrictEcc          = true,
+        .arch                = EMBR_BOOT_ARCH_ARM_CORTEX_M,
+        .ramStart            = EMBR_REF_RAM_START,
+        .mailboxAddress      = EMBR_REF_MAILBOX_ADDRESS,
+    };
+    return &kLayout;
+}
+
+inline const embr::boot::test::TestKey &
+cachedTestKey()
+{
+    static const embr::boot::test::TestKey kKey(0x11U);
+    return kKey;
+}
+
+inline bool
+oracleCheckImageHeader(
+    const uint8_t *pRaw,
+    uint32_t       boardId,
+    uint32_t       loadAddress,
+    uint32_t       maxBodySize,
+    uint16_t       protocolMinor,
+    bool           bRequireMagic
+)
+{
+    if (bRequireMagic && (oracleReadU32(&pRaw[EMBR_BOOT_IMAGE_OFF_MAGIC]) !=
+                          EMBR_BOOT_IMAGE_MAGIC))
+    {
+        return false;
+    }
+    if (oracleReadU32(&pRaw[EMBR_BOOT_IMAGE_OFF_HEADER_CRC]) !=
+        oracleCrc32(
+            &pRaw[EMBR_BOOT_IMAGE_CRC_BEGIN],
+            EMBR_BOOT_IMAGE_CRC_END - EMBR_BOOT_IMAGE_CRC_BEGIN
+        ))
+    {
+        return false;
+    }
+    const uint16_t headerVer =
+        oracleReadU16(&pRaw[EMBR_BOOT_IMAGE_OFF_HEADER_VERSION]);
+    const uint16_t headerSize =
+        oracleReadU16(&pRaw[EMBR_BOOT_IMAGE_OFF_HEADER_SIZE]);
+    const uint32_t hdrBoardId =
+        oracleReadU32(&pRaw[EMBR_BOOT_IMAGE_OFF_BOARD_ID]);
+    const uint32_t hdrLoadAddr =
+        oracleReadU32(&pRaw[EMBR_BOOT_IMAGE_OFF_LOAD_ADDRESS]);
+    const uint32_t bodySize =
+        oracleReadU32(&pRaw[EMBR_BOOT_IMAGE_OFF_BODY_SIZE]);
+    const uint16_t minProto =
+        oracleReadU16(&pRaw[EMBR_BOOT_IMAGE_OFF_MIN_PROTOCOL_MINOR]);
+    const uint16_t sigScheme =
+        oracleReadU16(&pRaw[EMBR_BOOT_IMAGE_OFF_SIGNATURE_SCHEME]);
+
+    return (headerVer == EMBR_BOOT_IMAGE_HEADER_VERSION) &&
+           (headerSize == EMBR_BOOT_IMAGE_HEADER_SIZE) &&
+           (hdrBoardId == boardId) && (hdrLoadAddr == loadAddress) &&
+           (bodySize > 0U) && (bodySize <= maxBodySize) &&
+           ((bodySize % 4U) == 0U) && (minProto <= protocolMinor) &&
+           ((sigScheme == EMBR_BOOT_IMAGE_SIG_NONE) ||
+            (sigScheme == EMBR_BOOT_IMAGE_SIG_ED25519));
+}
+
+inline bool
+oracleCheckImageBodyAndVectors(
+    embr::boot::test::FakeFlash &flash,
+    const embrBootLayout_t      &layout,
+    const uint8_t               *pHeader,
+    bool                         bCheckSha512
+)
+{
+    const uint32_t bodySize =
+        oracleReadU32(&pHeader[EMBR_BOOT_IMAGE_OFF_BODY_SIZE]);
+    const uint32_t expectedCrc =
+        oracleReadU32(&pHeader[EMBR_BOOT_IMAGE_OFF_BODY_CRC]);
+    const uint32_t bodyAddr = layout.slotAddress + EMBR_BOOT_SLOT_OFF_BODY;
+    if ((bodySize < 8U) ||
+        (bodySize > (layout.slotSize - EMBR_BOOT_SLOT_OFF_BODY)) ||
+        ((bodySize % 4U) != 0U))
+    {
+        return false;
+    }
+
+    std::vector<uint8_t> body(bodySize);
+    flash.read(bodyAddr, body.data(), body.size());
+    if (oracleCrc32(body.data(), body.size()) != expectedCrc)
+    {
+        return false;
+    }
+    if (bCheckSha512)
+    {
+        std::array<uint8_t, 64U> full{};
+        crypto_sha512(full.data(), body.data(), body.size());
+        if (std::memcmp(
+                full.data(), &pHeader[EMBR_BOOT_IMAGE_OFF_BODY_HASH], 32U
+            ) != 0)
+        {
+            return false;
+        }
+    }
+
+    const uint32_t sp        = oracleReadU32(&body[0]);
+    const uint32_t entry     = oracleReadU32(&body[4]);
+    const uint32_t entryAddr = entry & ~1UL;
+    return (sp > layout.ramStart) && (sp <= layout.mailboxAddress) &&
+           ((sp & 7U) == 0U) && ((entry & 1U) != 0U) &&
+           (entryAddr >= bodyAddr) && (entryAddr < (bodyAddr + bodySize));
+}
+
+inline ProtectedSnapshot
+snapshotProtectedFlash(
+    const embr::boot::test::FakeFlash &flash,
+    const embrBootLayout_t            &layout
+)
+{
+    ProtectedSnapshot snap;
+    const uint32_t    slotEnd = layout.slotAddress + layout.slotSize;
+    for (uint32_t i = 0U; i < layout.sectorCount; ++i)
+    {
+        const embrBootSector_t &s   = layout.pSectors[i];
+        const uint32_t          end = s.address + s.size;
+        const bool              bInSlot =
+            (s.address < slotEnd) && (end > layout.slotAddress);
+        if (bInSlot || (s.index == layout.stateSectorIndex))
+        {
+            continue;
+        }
+        std::vector<uint32_t> words;
+        words.reserve(s.size / 4U);
+        for (uint32_t addr = s.address; addr < end; addr += 4U)
+        {
+            words.push_back(flash.peekWord(addr));
+        }
+        snap.sectors.emplace_back(s.address, std::move(words));
+    }
+    return snap;
+}
+
+inline void
+verifyProtectedFlashUnchanged(
+    const embr::boot::test::FakeFlash &flash,
+    const ProtectedSnapshot           &snap
+)
+{
+    for (const auto &[baseAddr, words] : snap.sectors)
+    {
+        for (size_t idx = 0U; idx < words.size(); ++idx)
+        {
+            const uint32_t addr = baseAddr + static_cast<uint32_t>(idx * 4U);
+            if (flash.peekWord(addr) != words[idx])
+            {
+                std::abort();
+            }
+        }
+    }
+}
+
+} // namespace embr::boot::fuzz

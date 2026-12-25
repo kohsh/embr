@@ -1,0 +1,99 @@
+name: Fuzz (PR)
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'src/**'
+      - 'cmake/EmbrFuzz.cmake'
+      - 'cmake/fuzz/**'
+      - '.github/workflows/fuzz-pr.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+
+jobs:
+  fuzz:
+    name: fuzz (${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [ 1, 2 ]
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Clang and ccache
+        run: |
+          if ! command -v clang++ >/dev/null 2>&1 || ! command -v ccache >/dev/null 2>&1; then
+            sudo apt-get update -qq || echo "::warning::apt-get update failed; installing from the cached package lists"
+            sudo apt-get install -y -qq clang ccache
+          fi
+          clang --version
+
+      - name: Restore ccache
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-ubuntu-host-fuzz-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: |
+            ccache-ubuntu-host-fuzz-${{ matrix.shard }}-
+            ccache-ubuntu-host-fuzz-
+
+      - name: Build host-fuzz
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: |
+          cmake --preset host-fuzz
+          cmake --build --preset host-fuzz
+          ccache --show-stats
+
+      - name: Run shard ${{ matrix.shard }}/2 (30 s per target)
+        run: |
+          targets=(
+            f01_boot_frame
+            f02_boot_session
+            f05_boot_decision
+            f09_frame_codec
+            f10_channel
+            f11_secure_transport
+            f12_pairing_files
+            f13_pairing_store
+            f22_boot_power_cut
+          )
+          shard=${{ matrix.shard }}
+          rc=0
+          for i in "${!targets[@]}"; do
+            if (( (i % 2) + 1 != shard )); then
+              continue
+            fi
+            t="${targets[$i]}"
+            corpus=$(find src -type d -path "*/fuzz/corpus/${t}" | head -n1)
+            work="build/host-fuzz/work/${t}"
+            art="build/host-fuzz/artifacts/${t}"
+            mkdir -p "$work" "$art"
+            echo "::group::Fuzz ${t} (30 s)"
+            if ! "./build/host-fuzz/fuzz/${t}" -max_total_time=30 -artifact_prefix="${art}/" "$work" "$corpus"; then
+              rc=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$rc"
+
+      - name: Upload failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-pr-findings-shard-${{ matrix.shard }}
+          path: build/host-fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 14

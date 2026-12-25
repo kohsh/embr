@@ -6,6 +6,17 @@ first; the source archives are on
 
 ## 2.6.3 - Unreleased
 
+### Added
+
+- **fuzz:** Added libFuzzer build support (`cmake/EmbrFuzz.cmake`,
+  `host-fuzz` CMake preset, `fuzz` / `fuzz-min` recipes in `embr.py`,
+  `FuzzCorpus.*` CTest corpus replay in normal host presets, and Ubuntu
+  PR/soak fuzz workflows) and implemented phase 1–3 targets with property
+  oracles and committed seed corpora (`f01_boot_frame`, `f02_boot_session`,
+  `f05_boot_decision`, `f09_frame_codec`, `f10_channel`,
+  `f11_secure_transport`, `f12_pairing_files`, `f13_pairing_store`,
+  `f22_boot_power_cut`).
+
 ### Fixed
 
 - **link (`link_pairing 1.0.1`):** `PairingStore` skips a line of its file

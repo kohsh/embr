@@ -71,7 +71,8 @@ def own_files(mod: Module, modules: dict[str, Module], suffixes: tuple[str, ...]
     """A module's own files: not its tests', and not a nested module's."""
     out = []
     for p in sorted(mod.dir.rglob("*")):
-        if p.suffix not in suffixes or not p.is_file() or "tests" in p.relative_to(mod.dir).parts:
+        parts = p.relative_to(mod.dir).parts
+        if p.suffix not in suffixes or not p.is_file() or "tests" in parts or "fuzz" in parts:
             continue
         if owner(p, modules) is mod:
             out.append(p)

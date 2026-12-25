@@ -31,6 +31,9 @@ if(EMBR_TARGET STREQUAL "host")
   if(EMBR_BUILD_TESTS)
     add_subdirectory(tests)
   endif()
+  if(EMBR_BUILD_TESTS OR EMBR_BUILD_FUZZERS)
+    add_subdirectory(fuzz)
+  endif()
 elseif(EMBR_TARGET STREQUAL "firmware")
   # A bootloader has a size gate: its libraries build for size in every
   # configuration.

@@ -1,0 +1,127 @@
+name: Fuzz (Soak)
+
+on:
+  schedule:
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 'Seconds to fuzz each target (default 3600)'
+        required: false
+        default: '3600'
+
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+
+jobs:
+  soak:
+    name: soak (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - f01_boot_frame
+          - f02_boot_session
+          - f05_boot_decision
+          - f09_frame_codec
+          - f10_channel
+          - f11_secure_transport
+          - f12_pairing_files
+          - f13_pairing_store
+          - f22_boot_power_cut
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Clang and ccache
+        run: |
+          if ! command -v clang++ >/dev/null 2>&1 || ! command -v ccache >/dev/null 2>&1; then
+            sudo apt-get update -qq || echo "::warning::apt-get update failed; installing from the cached package lists"
+            sudo apt-get install -y -qq clang ccache
+          fi
+          clang --version
+
+      - name: Restore ccache
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-ubuntu-host-fuzz-soak-${{ matrix.target }}-${{ github.sha }}
+          restore-keys: |
+            ccache-ubuntu-host-fuzz-soak-${{ matrix.target }}-
+            ccache-ubuntu-host-fuzz-
+
+      - name: Restore fuzz corpus cache
+        uses: actions/cache@v6
+        with:
+          path: build/host-fuzz/cached-corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: |
+            fuzz-corpus-${{ matrix.target }}-
+
+      - name: Build ${{ matrix.target }}
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: |
+          cmake --preset host-fuzz
+          cmake --build --preset host-fuzz --target "${{ matrix.target }}"
+          ccache --show-stats
+
+      - name: Soak ${{ matrix.target }}
+        id: run_soak
+        env:
+          SOAK_SECONDS: ${{ github.event.inputs.seconds || '3600' }}
+        run: |
+          t="${{ matrix.target }}"
+          corpus=$(find src -type d -path "*/fuzz/corpus/${t}" | head -n1)
+          cached="build/host-fuzz/cached-corpus/${t}"
+          work="build/host-fuzz/work/${t}"
+          art="build/host-fuzz/artifacts/${t}"
+          mkdir -p "$cached" "$work" "$art"
+          "./build/host-fuzz/fuzz/${t}" \
+            -max_total_time="${SOAK_SECONDS}" \
+            -artifact_prefix="${art}/" \
+            "$work" "$cached" "$corpus"
+
+      - name: Minimize failing input
+        if: failure()
+        run: |
+          t="${{ matrix.target }}"
+          art="build/host-fuzz/artifacts/${t}"
+          for f in "$art"/crash-* "$art"/oom-* "$art"/timeout-*; do
+            if [[ -f "$f" ]]; then
+              "./build/host-fuzz/fuzz/${t}" \
+                -minimize_crash=1 \
+                -max_total_time=60 \
+                -exact_artifact_path="${art}/minimized-$(basename "$f")" \
+                "$f" || true
+            fi
+          done
+
+      - name: Merge learned corpus into cache
+        if: always()
+        run: |
+          t="${{ matrix.target }}"
+          corpus=$(find src -type d -path "*/fuzz/corpus/${t}" | head -n1)
+          cached="build/host-fuzz/cached-corpus/${t}"
+          work="build/host-fuzz/work/${t}"
+          merged="build/host-fuzz/merged/${t}"
+          mkdir -p "$cached" "$work" "$merged"
+          "./build/host-fuzz/fuzz/${t}" -merge=1 "$merged" "$work" "$cached" "$corpus" || true
+          if [[ -n "$(ls -A "$merged" 2>/dev/null)" ]]; then
+            rm -rf "$cached"
+            mv "$merged" "$cached"
+          fi
+
+      - name: Upload failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-soak-findings-${{ matrix.target }}
+          path: build/host-fuzz/artifacts/${{ matrix.target }}/
+          if-no-files-found: ignore
+          retention-days: 30

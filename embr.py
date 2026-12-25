@@ -25,6 +25,8 @@ consumer's fetch.
 
 from __future__ import annotations
 
+import argparse
+import shutil
 import sys
 from pathlib import Path
 
@@ -57,12 +59,15 @@ from embr.workbench.packs.quality import (  # noqa: E402
     run_lint,
 )
 from embr.workbench.tools import (  # noqa: E402
+    IS_WINDOWS,
     PrereqStatus,
     build_child_env,
     find_built_binary,
+    parallel_args,
     run_cmd_live,
+    set_config,
 )
-from embr.workbench.tui import c_cyan  # noqa: E402
+from embr.workbench.tui import c_cyan, c_green, c_red  # noqa: E402
 
 from embr.reference_boards import DEFAULT_BOARD, REFERENCE_BOARDS  # noqa: E402
 
@@ -148,6 +153,128 @@ def recipe_notices() -> int:
     )
 
 
+def _fuzz_targets(target: str | None) -> tuple[list[Path], dict[str, Path]]:
+    fuzz_bin_dir = REPO_ROOT / "build" / "host-fuzz" / "fuzz"
+    corpora: dict[str, Path] = {}
+    for corpus_dir in sorted((REPO_ROOT / "src").glob("*/fuzz/corpus/*")):
+        if corpus_dir.is_dir():
+            corpora[corpus_dir.name] = corpus_dir
+    if target:
+        exe = fuzz_bin_dir / (f"{target}.exe" if IS_WINDOWS else target)
+        return ([exe] if exe.is_file() else []), corpora
+    if not fuzz_bin_dir.is_dir():
+        return [], corpora
+    bins = [
+        p
+        for p in sorted(fuzz_bin_dir.iterdir())
+        if p.is_file() and (p.stat().st_mode & 0o111) and not p.name.endswith(".dSYM")
+    ]
+    return bins, corpora
+
+
+def _build_fuzz(target: str | None) -> int:
+    if not target:
+        return build_preset(CONFIG, "host-fuzz")
+    set_config(CONFIG)
+    env = build_child_env()
+    if run_cmd_live(["cmake", "--preset", "host-fuzz"], cwd=REPO_ROOT, env=env) != 0:
+        return 1
+    return run_cmd_live(
+        ["cmake", "--build", "--preset", "host-fuzz", "--target", target, *parallel_args()],
+        cwd=REPO_ROOT,
+        env=env,
+    )
+
+
+def recipe_fuzz(target: str | None = None, seconds: int = 30) -> int:
+    """Build host-fuzz and run one or all libFuzzer targets."""
+    if seconds <= 0:
+        print(c_red("--seconds must be positive."))
+        return 2
+    rc = _build_fuzz(target)
+    if rc != 0:
+        return rc
+    bins, corpora = _fuzz_targets(target)
+    if not bins:
+        print(c_red(f"No fuzz binary found for {target or 'host-fuzz'} in build/host-fuzz/fuzz/."))
+        return 1
+    env = build_child_env()
+    for exe in bins:
+        name = exe.stem
+        work_dir = REPO_ROOT / "build" / "host-fuzz" / "work" / name
+        art_dir = REPO_ROOT / "build" / "host-fuzz" / "artifacts" / name
+        work_dir.mkdir(parents=True, exist_ok=True)
+        art_dir.mkdir(parents=True, exist_ok=True)
+        cmd = [str(exe), f"-max_total_time={seconds}", f"-artifact_prefix={art_dir}/", str(work_dir)]
+        if name in corpora:
+            cmd.append(str(corpora[name]))
+        print(c_cyan(f"\nFuzzing {name} for {seconds} s..."), flush=True)
+        rc = run_cmd_live(cmd, cwd=REPO_ROOT, env=env)
+        if rc != 0:
+            return rc
+    print(c_green(f"\nFuzzed {len(bins)} target(s) cleanly."))
+    return 0
+
+
+def recipe_fuzz_min(target: str | None = None, crash: str | None = None, seconds: int = 30) -> int:
+    """Minimize a crash input (--crash) or merge a target's working corpus."""
+    if crash and not target:
+        print(c_red("--target is required with --crash."))
+        return 2
+    rc = _build_fuzz(target)
+    if rc != 0:
+        return rc
+    bins, corpora = _fuzz_targets(target)
+    if not bins:
+        print(c_red(f"No fuzz binary found for {target or 'host-fuzz'} in build/host-fuzz/fuzz/."))
+        return 1
+    env = build_child_env()
+    if crash:
+        crash_path = Path(crash).resolve()
+        if not crash_path.is_file():
+            print(c_red(f"Crash input not found: {crash}"))
+            return 1
+        exe = bins[0]
+        art_dir = REPO_ROOT / "build" / "host-fuzz" / "artifacts" / exe.stem
+        art_dir.mkdir(parents=True, exist_ok=True)
+        out_path = art_dir / f"minimized-{crash_path.name}"
+        print(c_cyan(f"\nMinimizing {crash_path} with {exe.stem}..."), flush=True)
+        return run_cmd_live(
+            [
+                str(exe),
+                "-minimize_crash=1",
+                f"-max_total_time={seconds}",
+                f"-exact_artifact_path={out_path}",
+                str(crash_path),
+            ],
+            cwd=REPO_ROOT,
+            env=env,
+        )
+
+    merged_any = False
+    for exe in bins:
+        name = exe.stem
+        work_dir = REPO_ROOT / "build" / "host-fuzz" / "work" / name
+        sources = [d for d in (work_dir, corpora.get(name)) if d is not None and d.is_dir()]
+        if not sources:
+            continue
+        merged_any = True
+        merged_dir = REPO_ROOT / "build" / "host-fuzz" / "merged" / name
+        if merged_dir.exists():
+            shutil.rmtree(merged_dir)
+        merged_dir.mkdir(parents=True, exist_ok=True)
+        print(c_cyan(f"\nMerging corpus for {name}..."), flush=True)
+        rc = run_cmd_live([str(exe), "-merge=1", str(merged_dir), *[str(s) for s in sources]], cwd=REPO_ROOT, env=env)
+        if rc != 0:
+            return rc
+        count = sum(1 for p in merged_dir.iterdir() if p.is_file())
+        print(c_green(f"  Merged {name}: {count} input(s) in {merged_dir.relative_to(REPO_ROOT)}"))
+    if not merged_any:
+        print(c_red("No corpus directories found to merge."))
+        return 1
+    return 0
+
+
 def recipe_gate(preset: str) -> int:
     return run_gate(
         [
@@ -181,6 +308,16 @@ def recipe_book() -> RecipeBook:
     )
     book.add("notices", "Third-party notices, in the sources and the built docs (run docs first)", lambda _a: recipe_notices())
     book.add("gate", "All of the checks, in the order CI runs them", lambda a: recipe_gate(a.preset))
+    book.add(
+        "fuzz",
+        "Build host-fuzz and run libFuzzer targets (--target NAME, --seconds N)",
+        lambda a: recipe_fuzz(a.target, a.seconds),
+    )
+    book.add(
+        "fuzz-min",
+        "Minimize a crash (--target NAME --crash FILE) or merge a fuzz corpus",
+        lambda a: recipe_fuzz_min(a.target, a.crash, a.seconds),
+    )
     return book
 
 
@@ -345,6 +482,11 @@ def workbench_app() -> WorkbenchApp:
     def build_items(hp: str, fp: str, statuses: list[PrereqStatus]) -> list[WorkbenchItem]:
         return _build_items(hp, fp, statuses, board=app.active_board)
 
+    def configure_parser(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--target", default=None, help="Fuzz target name for --run fuzz / fuzz-min")
+        parser.add_argument("--seconds", type=int, default=30, help="Seconds per target for --run fuzz (default: 30)")
+        parser.add_argument("--crash", default=None, help="Crash input file to minimize with --run fuzz-min")
+
     app = WorkbenchApp(
         config=CONFIG,
         prereqs=PREREQS,
@@ -356,6 +498,7 @@ def workbench_app() -> WorkbenchApp:
         startup_prereq_check=False,
         bare_mode="list",
         preset_arg_name="--preset",
+        configure_parser=configure_parser,
         description=__doc__ or "",
     )
     return app

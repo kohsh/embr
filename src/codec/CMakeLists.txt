@@ -34,6 +34,9 @@ embr_enable_strict_c_warnings(embr_codec)
 
 # ==== Tests ===================================================================
 
-if(EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
-  add_subdirectory(tests)
+if((EMBR_BUILD_TESTS OR EMBR_BUILD_FUZZERS) AND EMBR_TARGET STREQUAL "host")
+  if(EMBR_BUILD_TESTS)
+    add_subdirectory(tests)
+  endif()
+  add_subdirectory(fuzz)
 endif()

@@ -82,6 +82,7 @@ class WorkbenchApp:
         bare_mode: str = "tui",  # "tui" or "list"
         preset_arg_name: str = "--host-preset",
         toggle_presets: TogglePresetsFn = default_toggle_presets,
+        configure_parser: Optional[Callable[[argparse.ArgumentParser], None]] = None,
         description: str = "",
         epilog: str = "",
     ) -> None:
@@ -98,6 +99,7 @@ class WorkbenchApp:
         self.bare_mode = bare_mode
         self.preset_arg_name = preset_arg_name
         self.toggle_presets = toggle_presets
+        self.configure_parser = configure_parser
         self.description = description or f"{config.title} — Unified Build & Launch Workbench"
         self.epilog = epilog
         self.active_board: str = config.default_board or (config.boards[0].name if config.boards else "")
@@ -167,6 +169,8 @@ class WorkbenchApp:
             help="Disable keyboard TUI and use plain numbered prompts",
         )
         parser.add_argument("--no-color", action="store_true", help="Disable ANSI terminal colors")
+        if self.configure_parser is not None:
+            self.configure_parser(parser)
         return parser
 
     def _active_presets_label(self, host_preset: str, fw_preset: str, board: str = "") -> str:

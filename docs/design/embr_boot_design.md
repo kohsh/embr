@@ -244,7 +244,8 @@ reset
    flash. An unsigned or unknown-key image shows the consent prompt now; no
    press within 60 s gives `ERR_CONSENT_DENIED` with flash untouched.
    - **Resume:** if `UPLOAD_OPEN` reads set, header bytes 4–255 in flash equal
-     the request, and flag bit 0 ("erase anyway") is clear, nothing is erased
+     the request, flag bit 0 ("erase anyway") is clear, the magic can still be
+     written and the image has trials left (or is confirmed), nothing is erased
      and the reply says `resumed`.
    - **Otherwise:** program the magic to zero, erase the sectors the body
      needs (in the background, with the host polling `STATUS`), blank-check
@@ -902,6 +903,8 @@ the weekly soak (`S-03`) runs each target for 1 h with corpus caching.
 | H-18 | Downgrade | Warning; proceeds when the user confirms |
 | H-19 | A deck reporting "update not finished": with the kept package / on a host that never sent it | Resumes / starts afresh with the bundled package and "erase anyway"; both complete |
 | H-20 | The updater over any Embr Link transport (`LinkByteTransport`): replies split and buffered, the link dropping, a link that never connects or fails to | Bytes in order, then `TransportClosed` with the reason; a failed open throws at once |
+| H-21 | An older bootloader resumes an upload it can't finish | The host starts afresh, once, with "erase anyway" |
+| H-22 | The same version again after its three trials were used up (power-cycled before it confirmed) | The bootloader erases instead of resuming, and the host asks an older one to; the version runs |
 
 ### 7.7 Compatibility (the stable interface): `C-*`
 

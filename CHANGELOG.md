@@ -25,6 +25,12 @@ first; the source archives are on
   bootloader resumed an upload whose magic had lost some of its bits. It now
   erases first, and the host's updater starts afresh when an older bootloader
   resumes such a slot. Found by fuzzing (`f22_boot_power_cut`).
+- **boot (`boot_core 2.0.1`, `boot_update 1.3.1`):** A version that used up its
+  three trial starts can be installed again. If a new version was power-cycled
+  three times before it confirmed itself, installing it once more reported
+  success but changed nothing, and the device stayed in update mode. The
+  bootloader now erases first, and the host's updater asks an older bootloader
+  to. Found by fuzzing (`f22_boot_power_cut`).
 - **boot (`boot_update 1.3.1`):** Updating again right after an update was cut
   off waits for the erase still running. It used to fail with "BEGIN refused".
   Status and state bytes a device sends are checked before use. Both found by

@@ -815,10 +815,14 @@ sessionHandleBegin
     const bool bMagicWritable =
         ((embrBootImageReadU32(slot.header) & EMBR_BOOT_IMAGE_MAGIC) ==
          EMBR_BOOT_IMAGE_MAGIC) != 0;
+    /* An image that used up its trials never starts again: only an erase brings
+     * them back. */
+    const bool bMayStart = ((slot.trialsUsed < EMBR_BOOT_SLOT_TRIALS) ||
+                            (slot.confirmed != EMBR_BOOT_SLOT_WORD_UNSET)) != 0;
     const bool bResumable =
         (((flags & EMBR_BOOT_BEGIN_ERASE_ANYWAY) == 0U) &&
          (slot.uploadOpen == EMBR_BOOT_SLOT_WORD_SET) && bMagicWritable &&
-         bStrictHeaderFirstLineOk &&
+         bMayStart && bStrictHeaderFirstLineOk &&
          (memcmp(
               &slot.header[cmpOffset], &pHeader[cmpOffset],
               EMBR_BOOT_IMAGE_HEADER_SIZE - cmpOffset

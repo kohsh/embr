@@ -230,6 +230,24 @@ isSlotUnusable
            (status == EMBR_BOOT_ERR_FLASH);
 }
 
+/** @brief How often a new app may start unconfirmed: INFO counts from 0 to 3. */
+constexpr uint8_t kTrialStarts = 3U;
+
+/** @brief True if the installed app used up its trial starts. An older
+ *         bootloader takes the same image for a finished upload, and never
+ *         starts it: only an erase gives it new trials. */
+bool
+isOutOfTrials
+(
+    uint8_t appStatus
+)
+{
+    const auto status = static_cast<uint8_t>(appStatus & 0x0FU);
+    return ((status == EMBR_BOOT_APP_UNCONFIRMED) ||
+            (status == EMBR_BOOT_APP_FAILED_TRIALS)) &&
+           ((appStatus >> 4U) >= kTrialStarts);
+}
+
 /** @brief One attempt; @p bRestart is set when a resumed upload must start afresh. */
 UpdateResult
 runOnce
@@ -289,7 +307,9 @@ runOnce
     }
 
     const uint8_t flags =
-        options.bForceErase ? EMBR_BOOT_BEGIN_ERASE_ANYWAY : 0;
+        (options.bForceErase || isOutOfTrials(info.value.prefix.appStatus))
+            ? EMBR_BOOT_BEGIN_ERASE_ANYWAY
+            : 0;
     const auto begun = client.begin(package.headerBytes(), flags);
     if (!begun.ok())
     {

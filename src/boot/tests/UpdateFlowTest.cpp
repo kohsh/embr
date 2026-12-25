@@ -108,7 +108,100 @@ class FirstFinishFails : public SimTransport
     bool              m_bFailed = false;
 };
 
+/** @brief Notes BEGIN's flags, and with @p bClearFlags takes them out. */
+class BeginFlags : public SimTransport
+{
+  public:
+    BeginFlags(
+        SimDevice &device,
+        bool       bClearFlags
+    )
+    : SimTransport(device), m_bClearFlags(bClearFlags)
+    {
+    }
+
+    void write(
+        std::span<const uint8_t> data
+    ) override
+    {
+        embrBootDecoder_t decoder;
+        embrBootDecoderInit(&decoder);
+        m_frame.clear();
+        embrBootDecoderFeed(
+            &decoder, data.data(), data.size(),
+            [](const embrBootFrame_t *pFrame, void *pUserData)
+            { static_cast<BeginFlags *>(pUserData)->onFrame(*pFrame); }, this
+        );
+        SimTransport::write(
+            m_frame.empty() ? data : std::span<const uint8_t>(m_frame)
+        );
+    }
+
+    uint8_t flags = 0U;
+
+  private:
+    void onFrame(
+        const embrBootFrame_t &frame
+    )
+    {
+        if (frame.type != EMBR_BOOT_CMD_BEGIN)
+        {
+            return;
+        }
+        std::vector<uint8_t> payload(
+            frame.pPayload, frame.pPayload + frame.payloadLen
+        );
+        flags = payload[EMBR_BOOT_IMAGE_HEADER_SIZE];
+        if (!m_bClearFlags)
+        {
+            return;
+        }
+        payload[EMBR_BOOT_IMAGE_HEADER_SIZE] = 0U;
+        m_frame.resize(EMBR_BOOT_MAX_ENCODED_FRAME);
+        size_t len = 0U;
+        ASSERT_TRUE(embrBootFrameEncode(
+            frame.type, frame.seq, payload.data(),
+            static_cast<uint16_t>(payload.size()), m_frame.data(),
+            m_frame.size(), &len
+        ));
+        m_frame.resize(len);
+    }
+
+    bool                 m_bClearFlags;
+    std::vector<uint8_t> m_frame;
+};
+
 } // namespace
+
+TEST(
+    UpdateFlow,
+    H22_ReinstallsAnImageThatUsedUpItsTrials
+)
+{
+    const auto package = makePackage(AppKind::Good, kV2);
+    // Without the flag, only the bootloader can see to the erase.
+    for (const bool bClearFlags : {false, true})
+    {
+        SimDevice device(deviceOptions());
+        startWithV1(device);
+        ASSERT_TRUE(runUpdate(device, package).ok());
+        // Unplugged again and again before the new app could confirm itself.
+        for (int i = 0; i < 4; ++i)
+        {
+            device.powerOn();
+        }
+        ASSERT_EQ(device.mode(), SimDevice::Mode::Bootloader);
+        ASSERT_EQ(device.lastBoot().reason, EMBR_BOOT_REASON_FAILED_TRIALS);
+
+        BeginFlags           transport(device, bClearFlags);
+        fu::BootloaderClient client(transport);
+        const auto           result = fu::Updater(client).run(package);
+        ASSERT_TRUE(result.ok()) << result.message;
+        EXPECT_EQ(transport.flags, EMBR_BOOT_BEGIN_ERASE_ANYWAY);
+        EXPECT_FALSE(result.bResumed);
+        expectRunning(device, kV2);
+    }
+}
 
 TEST(
     UpdateFlow,

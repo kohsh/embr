@@ -294,6 +294,20 @@ checkDelivery
     }
 }
 
+/** @brief @p bytes made up to @p size. A new vector, since GCC 15 misreads
+ *         growing one in place (-Wstringop-overflow). */
+std::vector<uint8_t>
+paddedTo
+(
+    const std::vector<uint8_t> &bytes,
+    size_t                      size
+)
+{
+    std::vector<uint8_t> out(size, 0x55U);
+    std::ranges::copy(bytes, out.begin());
+    return out;
+}
+
 void
 testTamperAfterHandshake
 (
@@ -346,7 +360,7 @@ testTamperAfterHandshake
             const size_t needed = declared + EMBR_LINK_CHANNEL_RECORD_OVERHEAD;
             if (badWire.size() < needed)
             {
-                badWire.insert(badWire.end(), needed - badWire.size(), 0x55U);
+                badWire = paddedTo(badWire, needed);
             }
         }
     }
@@ -374,7 +388,7 @@ testTamperAfterHandshake
         badWire.insert(badWire.end(), extra.begin(), extra.end());
         if (badWire.size() < origLen)
         {
-            badWire.insert(badWire.end(), origLen - badWire.size(), 0xAAU);
+            badWire = paddedTo(badWire, origLen);
         }
     }
 

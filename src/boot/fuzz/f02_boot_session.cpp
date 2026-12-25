@@ -424,8 +424,12 @@ sendSimpleCmd
     const auto    frame = oracleBootFrameEncode(cmd, seq, payload);
     device.toHost().clear();
     device.hostWrite(frame.data(), frame.size());
-    (void)drainBootResponses(device.toHost());
-    if (cmd == EMBR_BOOT_CMD_ABORT)
+    const auto replies = drainBootResponses(device.toHost());
+    // Bytes before the frame can make it unreadable: only an answered ABORT
+    // ended the upload.
+    if ((cmd == EMBR_BOOT_CMD_ABORT) && (replies.size() == 1U) &&
+        (replies[0].seq == seq) && !replies[0].payload.empty() &&
+        (replies[0].payload[0] == EMBR_BOOT_OK))
     {
         tracker.activeBodySize.reset();
     }

@@ -322,11 +322,11 @@ testFrameStream
     stream.push_back(EMBR_FRAME_DELIMITER);
     const auto finalLen =
         fdp.ConsumeIntegralInRange<size_t>(minPacketLen, maxPacket);
-    std::vector<uint8_t> finalPkt = fdp.ConsumeBytes<uint8_t>(finalLen);
-    if (finalPkt.size() < minPacketLen)
-    {
-        finalPkt.insert(finalPkt.end(), minPacketLen - finalPkt.size(), 0x42U);
-    }
+    const auto           finalData = fdp.ConsumeBytes<uint8_t>(finalLen);
+    std::vector<uint8_t> finalPkt(
+        std::max(finalData.size(), minPacketLen), 0x42U
+    );
+    std::ranges::copy(finalData, finalPkt.begin());
     const auto finalFramed = oracleFrameEncode(finalPkt);
     stream.insert(stream.end(), finalFramed.begin(), finalFramed.end());
 

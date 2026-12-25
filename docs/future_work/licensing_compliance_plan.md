@@ -1,6 +1,9 @@
 # Licensing Compliance Plan: Embr
 
-**Status:** proposed (2026-12-24). Nothing here is implemented yet.
+**Status:** done (2026-12-25), in Embr 2.6.3. EL-01 and EL-02 took the
+preferred route: all three files were written afresh. With the new HAL
+configuration, all 104 object files of `firmware-release` came out identical,
+and both boards' Renode boot suites pass. EL-05 is `embr.py --run notices`.
 
 Embr is MIT-licensed ([`LICENSE`](../../LICENSE)) and publishes source-only
 releases. A compliance audit across Embr,

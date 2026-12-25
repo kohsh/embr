@@ -38,6 +38,9 @@ jobs:
       - name: Generate HTML documentation
         run: python3 embr.py --run docs --no-color
 
+      - name: Check third-party notices
+        run: python3 embr.py --run notices --no-color
+
       - name: Verify generated site layout
         run: |
           for page in index project_topics project_modules topic_versioning topic_digital_twins \

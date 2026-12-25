@@ -79,7 +79,8 @@ HTML_OUTPUT            = html
 HTML_HEADER            = docs/theme/header.html
 HTML_EXTRA_STYLESHEET  = docs/theme/doxygen-awesome.css \
                          docs/embr-theme.css
-HTML_EXTRA_FILES       = docs/theme/doxygen-awesome-darkmode-toggle.js
+HTML_EXTRA_FILES       = docs/theme/doxygen-awesome-darkmode-toggle.js \
+                         docs/theme/LICENSE
 HTML_COLORSTYLE        = LIGHT
 HTML_COLORSTYLE_HUE    = 209
 HTML_COLORSTYLE_SAT    = 140

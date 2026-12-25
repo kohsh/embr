@@ -139,6 +139,15 @@ def recipe_versioning(step: str = "all") -> int:
     return 0
 
 
+def recipe_notices() -> int:
+    """Third-party notices, in the sources and in the built documentation site."""
+    return run_cmd_live(
+        [sys.executable, "-B", str(REPO_ROOT / "python/embr/check_notices.py"), "--site"],
+        cwd=REPO_ROOT,
+        env=build_child_env(),
+    )
+
+
 def recipe_gate(preset: str) -> int:
     return run_gate(
         [
@@ -148,6 +157,7 @@ def recipe_gate(preset: str) -> int:
             (f"{preset} (Ninja) and its tests", lambda: build_and_test_ninja(CONFIG, preset, run_tests=True)),
             ("lint", lambda: run_lint(CONFIG, preset)),
             ("docs", lambda: run_docs(CONFIG, clean=False, require_dot=False)),
+            ("notices", recipe_notices),
             ("versioning", lambda: recipe_versioning("all")),
         ]
     )
@@ -169,6 +179,7 @@ def recipe_book() -> RecipeBook:
         "@since, the API diff against the last release, the minimum builds",
         lambda _a: recipe_versioning("all"),
     )
+    book.add("notices", "Third-party notices, in the sources and the built docs (run docs first)", lambda _a: recipe_notices())
     book.add("gate", "All of the checks, in the order CI runs them", lambda a: recipe_gate(a.preset))
     return book
 

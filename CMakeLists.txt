@@ -133,6 +133,14 @@ if(_embr_top_level AND EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
       LABELS "workbench"
       TIMEOUT 30
     )
+    add_test(
+      NAME Notices.Python
+      COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/python/embr/test_check_notices.py
+    )
+    set_tests_properties(Notices.Python PROPERTIES
+      LABELS "workbench"
+      TIMEOUT 30
+    )
   endif()
 endif()
 

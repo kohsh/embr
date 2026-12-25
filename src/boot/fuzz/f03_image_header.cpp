@@ -218,6 +218,47 @@ verifyRoundTripAndFields
     }
 }
 
+/** @brief A header that is good in every field, but for one that may lie at its
+ *         limit or just past it. */
+void
+fillHeaderAtLimits
+(
+    FuzzedDataProvider                               &fdp,
+    std::array<uint8_t, EMBR_BOOT_IMAGE_HEADER_SIZE> &raw,
+    embrBootImageLimits_t                            &limits
+)
+{
+    limits.maxBodySize   = 0x1000U;
+    limits.protocolMinor = 5U;
+    oracleWriteU32(raw.data(), EMBR_BOOT_IMAGE_MAGIC);
+    oracleWriteU16(&raw[4], EMBR_BOOT_IMAGE_HEADER_VERSION);
+    oracleWriteU16(&raw[6], EMBR_BOOT_IMAGE_HEADER_SIZE);
+    oracleWriteU32(&raw[8], limits.boardId);
+    oracleWriteU32(&raw[12], limits.loadAddress);
+    oracleWriteU32(&raw[16], limits.maxBodySize);
+    oracleWriteU16(&raw[64], limits.protocolMinor);
+    oracleWriteU16(&raw[128], EMBR_BOOT_IMAGE_SIG_ED25519);
+    const auto step =
+        static_cast<uint32_t>(fdp.ConsumeIntegralInRange<uint8_t>(0U, 5U));
+    switch (fdp.ConsumeIntegralInRange<uint8_t>(0U, 7U))
+    {
+        case 0U: oracleWriteU16(&raw[4], static_cast<uint16_t>(step)); break;
+        case 1U:
+            oracleWriteU16(&raw[6], static_cast<uint16_t>(254U + step));
+            break;
+        case 2U: oracleWriteU32(&raw[8], limits.boardId + step); break;
+        case 3U: oracleWriteU32(&raw[12], limits.loadAddress + step); break;
+        case 4U: oracleWriteU32(&raw[16], step); break;
+        case 5U:
+            oracleWriteU32(&raw[16], (limits.maxBodySize - 4U) + (step * 2U));
+            break;
+        case 6U:
+            oracleWriteU16(&raw[64], static_cast<uint16_t>(4U + step));
+            break;
+        default: oracleWriteU16(&raw[128], static_cast<uint16_t>(step)); break;
+    }
+}
+
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
@@ -269,7 +310,13 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
         }
     }
 
-    if (bReseal)
+    const bool bAtLimits = fdp.ConsumeBool();
+    if (bAtLimits)
+    {
+        fillHeaderAtLimits(fdp, raw, limits);
+    }
+
+    if (bReseal || bAtLimits)
     {
         embrBootImageHeaderSeal(raw.data());
         if (embrBootImageHeaderComputeCrc(raw.data()) !=

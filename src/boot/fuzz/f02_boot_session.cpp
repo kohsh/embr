@@ -436,6 +436,22 @@ sendSimpleCmd
     }
 }
 
+/** @brief Changes the signature that BEGIN accepted and wrote to flash. FINISH
+ *         has to see it: it trusts only what it reads back. */
+void
+damageStoredSignature
+(
+    SimDevice &device
+)
+{
+    const uint32_t slot = device.config().pLayout->slotAddress;
+    std::array<uint8_t, EMBR_BOOT_IMAGE_HEADER_SIZE> header{};
+    device.flash().read(slot, header.data(), header.size());
+    header[EMBR_BOOT_IMAGE_OFF_SIGNATURE] ^= 0x01U;
+    embrBootImageHeaderSeal(header.data());
+    device.flash().poke(slot, {header.begin(), header.end()});
+}
+
 /** @brief Waits out the erase, then sends the whole staged body and FINISH, as
  *         the host does. An image with a wrong hash must not be accepted. */
 void
@@ -443,7 +459,8 @@ uploadAll
 (
     SimDevice                  &device,
     SessionTracker             &tracker,
-    const std::vector<uint8_t> &stagedBody
+    const std::vector<uint8_t> &stagedBody,
+    bool                        bDamageSignature
 )
 {
     for (int i = 0;
@@ -462,6 +479,11 @@ uploadAll
             &payload[EMBR_BOOT_WRITE_HEADER_SIZE], &stagedBody[offset], kChunk
         );
         sendSimpleCmd(device, tracker, EMBR_BOOT_CMD_WRITE, payload);
+    }
+    if (bDamageSignature && (device.mode() == SimDevice::Mode::Bootloader) &&
+        (device.session().state == EMBR_BOOT_STATE_RECEIVING))
+    {
+        damageStoredSignature(device);
     }
     sendSimpleCmd(device, tracker, EMBR_BOOT_CMD_FINISH, {});
 }
@@ -593,7 +615,9 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
                         sendGetInfoAndVerify(device, tracker);
                     }
                     break;
-                case 10U: uploadAll(device, tracker, stagedBody); break;
+                case 10U:
+                    uploadAll(device, tracker, stagedBody, fdp.ConsumeBool());
+                    break;
                 default: break;
             }
             checkInvariants(device, *pLayout, snap, tracker);

@@ -168,9 +168,15 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
         );
         oracleWriteU32(&input[EMBR_BOOT_IMAGE_OFF_BOARD_ID], 0x0F411E01U);
         oracleWriteU32(&input[EMBR_BOOT_IMAGE_OFF_LOAD_ADDRESS], 0x08010200U);
+        // Mode 3 may declare up to 8 bytes more or fewer than there are, with a
+        // CRC and a hash that are right for all of them.
+        const size_t declaredSize =
+            (mode == 3U) ? ((body.size() + 8U) -
+                            (fdp.ConsumeIntegralInRange<size_t>(0U, 4U) * 4U))
+                         : body.size();
         oracleWriteU32(
             &input[EMBR_BOOT_IMAGE_OFF_BODY_SIZE],
-            static_cast<uint32_t>(body.size())
+            static_cast<uint32_t>(declaredSize)
         );
         oracleWriteU32(
             &input[EMBR_BOOT_IMAGE_OFF_BODY_CRC],
@@ -202,8 +208,19 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
         embrBootImageHeaderSeal(input.data());
         input.insert(input.end(), body.begin(), body.end());
 
-        // Mode 3 applies a fuzzed mutation and optionally re-seals the header CRC.
-        if ((mode == 3U) && !input.empty())
+        // Mode 3 may leave the size and the header at odds, and else applies a
+        // fuzzed mutation and optionally re-seals the header CRC.
+        const auto resize =
+            (mode == 3U) ? fdp.ConsumeIntegralInRange<uint8_t>(0U, 16U) : 0U;
+        if (resize > 0U)
+        {
+            // 1 to 8 bytes more, or fewer.
+            input.resize(
+                (resize <= 8U) ? (input.size() + resize)
+                               : (input.size() - (resize - 8U))
+            );
+        }
+        else if (mode == 3U)
         {
             const auto idx =
                 fdp.ConsumeIntegralInRange<size_t>(0U, input.size() - 1U);

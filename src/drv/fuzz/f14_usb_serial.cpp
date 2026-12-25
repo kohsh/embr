@@ -112,6 +112,13 @@ runEp0DataIn
     const size_t sent = countEp0BytesSince(pcd, logBefore);
     if (bWasDataIn)
     {
+        // An empty packet ends a transfer that is shorter than asked for: after
+        // a whole one it would be taken for the next stage.
+        if ((pcd.txLog.size() > logBefore) && (sent == 0U) &&
+            (oracle.ctrlBytesOut >= oracle.ctrlWLength))
+        {
+            std::abort();
+        }
         oracle.ctrlBytesOut = static_cast<uint16_t>(oracle.ctrlBytesOut + sent);
         if (oracle.ctrlBytesOut > oracle.ctrlWLength)
         {
@@ -267,6 +274,33 @@ verifyCleanEnumerationAfterReset
     }
 }
 
+/** @brief Streams @p packets full packets, each read at once, so that the data
+ *         crosses the end of the ring. */
+void
+stepStreamOp
+(
+    embrDrvSerialUsbDev_t &dev,
+    FakeUsbPcd            &pcd,
+    UsbOracle             &oracle,
+    size_t                 packets
+)
+{
+    uint8_t value = 1U;
+    for (size_t p = 0U; (p < packets) && (pcd.pArmedRxBuf != nullptr); ++p)
+    {
+        verifyReadMatchesModel(dev, oracle, EMBR_DRV_SERIAL_USB_RX_RING_SIZE);
+        for (uint32_t i = 0U; i < EMBR_DRV_SERIAL_USB_CDC_DATA_MAX_PKT; ++i)
+        {
+            pcd.pArmedRxBuf[i] = value;
+            oracle.rxModel.push_back(value);
+            value = static_cast<uint8_t>((value * 5U) + 1U);
+        }
+        pcd.lastRxCount = EMBR_DRV_SERIAL_USB_CDC_DATA_MAX_PKT;
+        embrDrvSerialUsbOnDataOutIsr(&dev, 1U);
+        checkRingInvariant(dev, oracle);
+    }
+}
+
 void
 stepDataOutOp
 (
@@ -395,7 +429,7 @@ stepUsbOp
     UsbOracle             &oracle
 )
 {
-    const auto op = fdp.ConsumeIntegralInRange<uint8_t>(0U, 10U);
+    const auto op = fdp.ConsumeIntegralInRange<uint8_t>(0U, 12U);
     switch (op)
     {
         case 0U:
@@ -473,6 +507,31 @@ stepUsbOp
             embrDrvSerialUsbOnDisconnectIsr(&dev);
             oracle.bCtrlInPhase = false;
             break;
+        case 11U:
+            stepStreamOp(
+                dev, pcd, oracle, fdp.ConsumeIntegralInRange<size_t>(1U, 40U)
+            );
+            break;
+        case 12U:
+        {
+            // GET_DESCRIPTOR, asking for lengths around the packet size.
+            static constexpr uint8_t kTypes[]   = {1U, 2U, 3U, 6U, 7U};
+            static constexpr uint8_t kLengths[] = {0U,  8U,  18U,  63U,
+                                                   64U, 65U, 128U, 255U};
+            const uint8_t            setup[8]   = {
+                0x80U,
+                0x06U,
+                fdp.ConsumeIntegralInRange<uint8_t>(0U, 4U),
+                fdp.PickValueInArray(kTypes),
+                0U,
+                0U,
+                fdp.PickValueInArray(kLengths),
+                0U,
+            };
+            runSetup(dev, pcd, oracle, setup);
+            drainEp0(dev, pcd, oracle);
+            break;
+        }
         case 10U:
             (void)embrDrvSerialUsbTakeEvents(&dev);
             (void)embrDrvSerialUsbIsDtrActive(&dev);

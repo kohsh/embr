@@ -35,7 +35,7 @@ using embr::boot::fuzz::oracleCheckImageBodyAndVectors;
 using embr::boot::fuzz::oracleCheckImageHeader;
 using embr::boot::fuzz::oracleCrc32;
 using embr::boot::fuzz::oracleWriteU32;
-using embr::boot::fuzz::snapshotProtectedFlash;
+using embr::boot::fuzz::snapshotFlash;
 using embr::boot::fuzz::strictEccLayout;
 using embr::boot::fuzz::verifyProtectedFlashUnchanged;
 using embr::boot::test::AppKind;
@@ -168,7 +168,8 @@ oracleMailboxValid
     return oracleCrc32(pBytes, offsetof(embrBootMailbox_t, crc)) == mb.crc;
 }
 
-void
+/** @brief Fills the slot. True if it holds a good image that is confirmed. */
+bool
 populateSlot
 (
     FakeFlash              &flash,
@@ -176,10 +177,12 @@ populateSlot
     FuzzedDataProvider     &fdp
 )
 {
+    bool       bGood    = false;
     const auto slotKind = fdp.ConsumeIntegralInRange<uint8_t>(0U, 2U);
     if (slotKind == 0U)
     {
-        // Valid signed image, optionally damaged in header, body, or state.
+        // A valid image, optionally damaged in header, body, or state. It says
+        // it is signed, but isn't: FINISH checks signatures, booting does not.
         const size_t bodySize =
             fdp.ConsumeIntegralInRange<size_t>(16U, 128U) * 4U;
         const uint32_t bodyAddr = layout.slotAddress + EMBR_BOOT_SLOT_OFF_BODY;
@@ -188,9 +191,11 @@ populateSlot
             layout.ramStart
         );
         auto hdrDesc = describeBody(body, EMBR_REF_BOARD_ID, bodyAddr);
-        auto hdrRaw  = sealHeader(hdrDesc, &cachedTestKey(), 0U);
+        hdrDesc.signatureScheme = EMBR_BOOT_IMAGE_SIG_ED25519;
+        auto hdrRaw             = sealHeader(hdrDesc, nullptr);
 
         const auto damage = fdp.ConsumeIntegralInRange<uint8_t>(0U, 5U);
+        bGood             = (damage == 0U) || (damage == 5U);
         if (damage == 1U)
         {
             // Damage body without updating body CRC (must never jump).
@@ -200,18 +205,40 @@ populateSlot
         }
         else if (damage == 2U)
         {
-            // Damage SP or entry vector and recompute body CRC/header CRC.
-            const bool badSp = fdp.ConsumeBool();
-            if (badSp)
+            // Vectors at and just past their limits (some of them valid), in
+            // an image that is otherwise good.
+            const auto     size  = static_cast<uint32_t>(bodySize);
+            const uint32_t end   = bodyAddr + size;
+            const uint32_t sps[] = {
+                layout.ramStart,
+                layout.ramStart + 4U,
+                layout.ramStart + 8U,
+                layout.mailboxAddress,
+                layout.mailboxAddress + 8U,
+                0U,
+                0xFFFFFFF8U,
+            };
+            const uint32_t entries[] = {
+                bodyAddr + 2U,
+                (bodyAddr - 2U) | 1U,
+                bodyAddr | 1U,
+                (end - 2U) | 1U,
+                end | 1U,
+                (end + 62U) | 1U,
+                1U,
+                0xFFFFFFFFU,
+            };
+            if (fdp.ConsumeBool())
             {
-                oracleWriteU32(body.data(), layout.ramStart);
+                oracleWriteU32(body.data(), fdp.PickValueInArray(sps));
             }
             else
             {
-                oracleWriteU32(&body[4], bodyAddr + 2U); // Missing Thumb bit.
+                oracleWriteU32(&body[4], fdp.PickValueInArray(entries));
             }
             hdrDesc = describeBody(body, EMBR_REF_BOARD_ID, bodyAddr);
-            hdrRaw  = sealHeader(hdrDesc, &cachedTestKey(), 0U);
+            hdrDesc.signatureScheme = EMBR_BOOT_IMAGE_SIG_ED25519;
+            hdrRaw                  = sealHeader(hdrDesc, nullptr);
         }
         else if (damage == 3U)
         {
@@ -288,6 +315,7 @@ populateSlot
             EMBR_BOOT_SLOT_SET_TRIAL + t
         );
     }
+    return bGood && (confirmedMode == 1U);
 }
 
 void
@@ -340,10 +368,10 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     const embrBootLayout_t *pLayout =
         bUseStrictEcc ? strictEccLayout() : embrRefBlackPillBoardLayout();
 
-    FakeFlash flash(*pLayout, fdp.ConsumeIntegral<uint32_t>());
-    populateSlot(flash, *pLayout, fdp);
+    FakeFlash  flash(*pLayout, fdp.ConsumeIntegral<uint32_t>());
+    const bool bGoodApp = populateSlot(flash, *pLayout, fdp);
 
-    const auto protectedBefore = snapshotProtectedFlash(flash, *pLayout);
+    auto protectedBefore = snapshotFlash(flash);
 
     FlashHalCtx   halCtx{&flash};
     embrBootHal_t hal{};
@@ -393,12 +421,19 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
         std::abort();
     }
 
-    verifyProtectedFlashUnchanged(flash, protectedBefore);
+    verifyProtectedFlashUnchanged(flash, *pLayout, protectedBefore);
     if (flash.violations() != 0)
     {
         std::abort();
     }
     if (!oracleMailboxValid(mb))
+    {
+        std::abort();
+    }
+
+    // Power on with a good, confirmed app and no button: it has to start.
+    if (bGoodApp && (resetCause == EMBR_BOOT_RESET_POWER) && !bButtonHeld &&
+        (result.action != EMBR_BOOT_BOOT_JUMP))
     {
         std::abort();
     }

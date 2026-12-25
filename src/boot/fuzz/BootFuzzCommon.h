@@ -33,9 +33,11 @@
 namespace embr::boot::fuzz
 {
 
-struct ProtectedSnapshot
+/** @brief The flash at one moment, to check what must not change after it. */
+struct FlashSnapshot
 {
-    std::vector<std::pair<uint32_t, std::vector<uint32_t>>> sectors;
+    std::vector<uint32_t> words;
+    uint64_t              ops = 0U; /**< The flash's operation count then. */
 };
 
 /** @brief Independent CRC-32/MPEG-2 over 32-bit LE words. */
@@ -199,50 +201,52 @@ oracleCheckImageBodyAndVectors(
            (entryAddr >= bodyAddr) && (entryAddr < (bodyAddr + bodySize));
 }
 
-inline ProtectedSnapshot
-snapshotProtectedFlash(
-    const embr::boot::test::FakeFlash &flash,
-    const embrBootLayout_t            &layout
+inline FlashSnapshot
+snapshotFlash(
+    const embr::boot::test::FakeFlash &flash
 )
 {
-    ProtectedSnapshot snap;
-    const uint32_t    slotEnd = layout.slotAddress + layout.slotSize;
-    for (uint32_t i = 0U; i < layout.sectorCount; ++i)
-    {
-        const embrBootSector_t &s   = layout.pSectors[i];
-        const uint32_t          end = s.address + s.size;
-        const bool              bInSlot =
-            (s.address < slotEnd) && (end > layout.slotAddress);
-        if (bInSlot || (s.index == layout.stateSectorIndex))
-        {
-            continue;
-        }
-        std::vector<uint32_t> words;
-        words.reserve(s.size / 4U);
-        for (uint32_t addr = s.address; addr < end; addr += 4U)
-        {
-            words.push_back(flash.peekWord(addr));
-        }
-        snap.sectors.emplace_back(s.address, std::move(words));
-    }
-    return snap;
+    return {.words = flash.words(), .ops = flash.ops()};
 }
 
+/** @brief True if the @p len bytes at @p address are as they were at @p snap. */
+inline bool
+flashUnchanged(
+    const embr::boot::test::FakeFlash &flash,
+    const embrBootLayout_t            &layout,
+    const FlashSnapshot               &snap,
+    uint32_t                           address,
+    uint32_t                           len
+)
+{
+    const size_t first = (address - layout.pSectors[0].address) / 4U;
+    return std::memcmp(&flash.words()[first], &snap.words[first], len) == 0;
+}
+
+/** @brief Aborts if anything outside the app slot has changed since @p snap.
+ *         Quick when the flash has seen no operation since the last call. */
 inline void
 verifyProtectedFlashUnchanged(
     const embr::boot::test::FakeFlash &flash,
-    const ProtectedSnapshot           &snap
+    const embrBootLayout_t            &layout,
+    FlashSnapshot                     &snap
 )
 {
-    for (const auto &[baseAddr, words] : snap.sectors)
+    if (flash.ops() == snap.ops)
     {
-        for (size_t idx = 0U; idx < words.size(); ++idx)
+        return;
+    }
+    snap.ops               = flash.ops();
+    const uint32_t slotEnd = layout.slotAddress + layout.slotSize;
+    for (uint32_t i = 0U; i < layout.sectorCount; ++i)
+    {
+        const embrBootSector_t &s = layout.pSectors[i];
+        const bool bInSlot        = (s.address < slotEnd) &&
+                                    ((s.address + s.size) > layout.slotAddress);
+        if (!bInSlot && (s.index != layout.stateSectorIndex) &&
+            !flashUnchanged(flash, layout, snap, s.address, s.size))
         {
-            const uint32_t addr = baseAddr + static_cast<uint32_t>(idx * 4U);
-            if (flash.peekWord(addr) != words[idx])
-            {
-                std::abort();
-            }
+            std::abort();
         }
     }
 }

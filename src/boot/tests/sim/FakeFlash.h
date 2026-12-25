@@ -79,6 +79,11 @@ class FakeFlash
 
     /** @brief Reads one word without weak-bit noise (the stored value). */
     [[nodiscard]] uint32_t peekWord(uint32_t address) const;
+    /** @brief The whole flash's words, from the first sector's address. */
+    [[nodiscard]] const std::vector<uint32_t> &words() const
+    {
+        return m_words;
+    }
 
   private:
     [[nodiscard]] size_t indexOf(uint32_t address) const;

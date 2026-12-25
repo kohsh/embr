@@ -39,13 +39,13 @@ using embr::boot::PackageInfo;
 using embr::boot::SigningKey;
 using embr::boot::fuzz::cachedTestKey;
 using embr::boot::fuzz::drainBootResponses;
+using embr::boot::fuzz::FlashSnapshot;
 using embr::boot::fuzz::oracleBootFrameEncode;
 using embr::boot::fuzz::oracleCheckImageBodyAndVectors;
 using embr::boot::fuzz::oracleCheckImageHeader;
 using embr::boot::fuzz::oracleReadU32;
 using embr::boot::fuzz::oracleWriteU32;
-using embr::boot::fuzz::ProtectedSnapshot;
-using embr::boot::fuzz::snapshotProtectedFlash;
+using embr::boot::fuzz::snapshotFlash;
 using embr::boot::fuzz::strictEccLayout;
 using embr::boot::fuzz::verifyProtectedFlashUnchanged;
 using embr::boot::test::AppKind;
@@ -118,16 +118,16 @@ packagesFor
 void
 checkBootSafety
 (
-    SimDevice               &device,
-    const embrBootLayout_t  &layout,
-    const ProtectedSnapshot &snap
+    SimDevice              &device,
+    const embrBootLayout_t &layout,
+    FlashSnapshot          &snap
 )
 {
     if (device.flash().violations() != 0)
     {
         std::abort();
     }
-    verifyProtectedFlashUnchanged(device.flash(), snap);
+    verifyProtectedFlashUnchanged(device.flash(), layout, snap);
     if (device.lastBoot().trialsUsed > EMBR_BOOT_SLOT_TRIALS)
     {
         std::abort();
@@ -259,7 +259,7 @@ runCutStep
 (
     SimDevice               &device,
     const embrBootLayout_t  &layout,
-    const ProtectedSnapshot &snap,
+    FlashSnapshot           &snap,
     const LayoutPackages    &pkgs,
     FuzzedDataProvider      &fdp,
     std::optional<uint32_t> &activeBodySize,
@@ -398,8 +398,8 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     opts.bRequireBor = true;
     opts.keys.emplace_back(0U, cachedTestKey().publicKey);
 
-    SimDevice  device(opts);
-    const auto snap = snapshotProtectedFlash(device.flash(), *pLayout);
+    SimDevice device(opts);
+    auto      snap = snapshotFlash(device.flash());
 
     try
     {

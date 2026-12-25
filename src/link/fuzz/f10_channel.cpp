@@ -239,18 +239,68 @@ checkPrefix
     }
 }
 
+/** @brief Both ends of a finished handshake. */
+struct Connection
+{
+    embrLinkChannel_t client{};
+    embrLinkChannel_t host{};
+};
+
+/** @brief A connection with fixed keys. A handshake costs milliseconds, so it
+ *         is made once, and every input starts from a copy. */
+Connection
+connected()
+{
+    static const Connection kConnection = []
+    {
+        FuzzedDataProvider none(nullptr, 0U);
+        Connection         made;
+        if (!establishPair(made.client, made.host, none))
+        {
+            std::abort();
+        }
+        return made;
+    }();
+    return kConnection;
+}
+
+/** @brief Seals 2 to 6 messages from @p from; all must arrive, in order. */
+void
+checkDelivery
+(
+    embrLinkChannel_t  &from,
+    embrLinkChannel_t  &to,
+    FuzzedDataProvider &fdp
+)
+{
+    std::vector<uint8_t> wire;
+    std::vector<uint8_t> expected;
+    const auto           count = fdp.ConsumeIntegralInRange<size_t>(2U, 6U);
+    for (size_t i = 0U; i < count; ++i)
+    {
+        const auto plain = fdp.ConsumeBytes<uint8_t>(
+            fdp.ConsumeIntegralInRange<size_t>(0U, EMBR_LINK_CHANNEL_MAX_PLAIN)
+        );
+        const auto record = sealRecord(from, plain);
+        wire.insert(wire.end(), record.begin(), record.end());
+        expected.insert(expected.end(), plain.begin(), plain.end());
+    }
+    FeedSink sink{.pChannel = &to, .plain = {}, .wire = {}};
+    feedChunked(to, wire, sink, fdp);
+    if ((embrLinkChannelGetState(&to) != EMBR_LINK_CHANNEL_ESTABLISHED) ||
+        (sink.plain != expected))
+    {
+        std::abort();
+    }
+}
+
 void
 testTamperAfterHandshake
 (
     FuzzedDataProvider &fdp
 )
 {
-    embrLinkChannel_t client{};
-    embrLinkChannel_t host{};
-    if (!establishPair(client, host, fdp))
-    {
-        return;
-    }
+    auto [client, host] = connected();
 
     const auto count = fdp.ConsumeIntegralInRange<size_t>(2U, 5U);
     std::vector<std::vector<uint8_t>> records;
@@ -296,7 +346,7 @@ testTamperAfterHandshake
             const size_t needed = declared + EMBR_LINK_CHANNEL_RECORD_OVERHEAD;
             if (badWire.size() < needed)
             {
-                badWire.resize(needed, 0x55U);
+                badWire.insert(badWire.end(), needed - badWire.size(), 0x55U);
             }
         }
     }
@@ -314,14 +364,17 @@ testTamperAfterHandshake
     {
         // Truncate record, then feed another record (plus padding if needed
         // so the truncated record's length completes and fails).
-        badWire              = records[goodPrefix];
-        const size_t origLen = badWire.size();
-        badWire.resize(std::max<size_t>(2U, origLen / 2U));
+        const size_t origLen = records[goodPrefix].size();
+        badWire.assign(
+            records[goodPrefix].begin(),
+            records[goodPrefix].begin() +
+                static_cast<std::ptrdiff_t>(std::max<size_t>(2U, origLen / 2U))
+        );
         const auto &extra = records.back();
         badWire.insert(badWire.end(), extra.begin(), extra.end());
         if (badWire.size() < origLen)
         {
-            badWire.resize(origLen, 0xAAU);
+            badWire.insert(badWire.end(), origLen - badWire.size(), 0xAAU);
         }
     }
 
@@ -367,68 +420,29 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
 {
     FuzzedDataProvider fdp(pData, size);
 
-    testRawBeforeHandshake(fdp);
-
-    // Untampered bidirectional delivery in arbitrary chunks.
+    // One scenario an input. The two that make new keys are much the slowest.
+    const auto scenario = fdp.ConsumeIntegralInRange<uint8_t>(0U, 31U);
+    if (scenario == 0U)
     {
-        embrLinkChannel_t client{};
-        embrLinkChannel_t host{};
-        if (establishPair(client, host, fdp))
+        testRawBeforeHandshake(fdp);
+    }
+    else if (scenario == 1U)
+    {
+        Connection fresh;
+        if (establishPair(fresh.client, fresh.host, fdp))
         {
-            std::vector<uint8_t> wireToHost;
-            std::vector<uint8_t> expectedToHost;
-            std::vector<uint8_t> wireToClient;
-            std::vector<uint8_t> expectedToClient;
-
-            const auto nMsgs = fdp.ConsumeIntegralInRange<size_t>(1U, 6U);
-            for (size_t i = 0U; i < nMsgs; ++i)
-            {
-                const auto cLen = fdp.ConsumeIntegralInRange<size_t>(
-                    0U, EMBR_LINK_CHANNEL_MAX_PLAIN
-                );
-                const auto cPlain = fdp.ConsumeBytes<uint8_t>(cLen);
-                const auto cRec   = sealRecord(client, cPlain);
-                wireToHost.insert(wireToHost.end(), cRec.begin(), cRec.end());
-                expectedToHost.insert(
-                    expectedToHost.end(), cPlain.begin(), cPlain.end()
-                );
-
-                const auto hLen = fdp.ConsumeIntegralInRange<size_t>(
-                    0U, EMBR_LINK_CHANNEL_MAX_PLAIN
-                );
-                const auto hPlain = fdp.ConsumeBytes<uint8_t>(hLen);
-                const auto hRec   = sealRecord(host, hPlain);
-                wireToClient.insert(
-                    wireToClient.end(), hRec.begin(), hRec.end()
-                );
-                expectedToClient.insert(
-                    expectedToClient.end(), hPlain.begin(), hPlain.end()
-                );
-            }
-
-            FeedSink hostSink{.pChannel = &host, .plain = {}, .wire = {}};
-            feedChunked(host, wireToHost, hostSink, fdp);
-            if ((embrLinkChannelGetState(&host) !=
-                 EMBR_LINK_CHANNEL_ESTABLISHED) ||
-                (hostSink.plain != expectedToHost))
-            {
-                std::abort();
-            }
-
-            FeedSink clientSink{.pChannel = &client, .plain = {}, .wire = {}};
-            feedChunked(client, wireToClient, clientSink, fdp);
-            if ((embrLinkChannelGetState(&client) !=
-                 EMBR_LINK_CHANNEL_ESTABLISHED) ||
-                (clientSink.plain != expectedToClient))
-            {
-                std::abort();
-            }
-
-            embrLinkChannelWipe(&client);
-            embrLinkChannelWipe(&host);
+            checkDelivery(fresh.client, fresh.host, fdp);
         }
     }
-
-    testTamperAfterHandshake(fdp);
+    else if (scenario < 12U)
+    {
+        auto [client, host] = connected();
+        checkDelivery(client, host, fdp);
+        checkDelivery(host, client, fdp);
+    }
+    else
+    {
+        testTamperAfterHandshake(fdp);
+    }
     return 0;
 }

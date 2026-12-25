@@ -9,7 +9,9 @@
 /* ==== Standard Library Includes =========================================== */
 #include <algorithm>
 #include <cstring>
+#include <map>
 #include <stdexcept>
+#include <utility>
 
 namespace embr::boot::test
 {
@@ -55,8 +57,19 @@ FakeFlash::FakeFlash
 {
     const embrBootSector_t &last  = layout.pSectors[layout.sectorCount - 1];
     const size_t            words = (last.address + last.size - m_base) / 4U;
-    m_words.assign(words, 0xFFFFFFFFU);
-    m_weak.assign(words, 0U);
+    // Copied from ready-made ones: filling them word by word is most of a
+    // fuzzer's time in a build with sanitizers.
+    static std::map<
+        size_t, std::pair<std::vector<uint32_t>, std::vector<uint32_t>>>
+          blanks;
+    auto &blank = blanks[words];
+    if (blank.first.empty())
+    {
+        blank.first.assign(words, 0xFFFFFFFFU);
+        blank.second.assign(words, 0U);
+    }
+    m_words = blank.first;
+    m_weak  = blank.second;
 }
 
 size_t

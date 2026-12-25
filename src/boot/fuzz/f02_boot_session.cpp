@@ -23,8 +23,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <optional>
 #include <stdexcept>
+#include <tuple>
 #include <vector>
 
 namespace
@@ -32,13 +34,14 @@ namespace
 
 using embr::boot::fuzz::cachedTestKey;
 using embr::boot::fuzz::drainBootResponses;
+using embr::boot::fuzz::FlashSnapshot;
+using embr::boot::fuzz::flashUnchanged;
 using embr::boot::fuzz::oracleBootFrameEncode;
 using embr::boot::fuzz::oracleCheckImageBodyAndVectors;
 using embr::boot::fuzz::oracleCheckImageHeader;
 using embr::boot::fuzz::oracleReadU32;
 using embr::boot::fuzz::oracleWriteU32;
-using embr::boot::fuzz::ProtectedSnapshot;
-using embr::boot::fuzz::snapshotProtectedFlash;
+using embr::boot::fuzz::snapshotFlash;
 using embr::boot::fuzz::strictEccLayout;
 using embr::boot::fuzz::verifyProtectedFlashUnchanged;
 using embr::boot::test::AppKind;
@@ -47,11 +50,34 @@ using embr::boot::test::makeAppBody;
 using embr::boot::test::sealHeader;
 using embr::boot::test::SimDevice;
 
+constexpr uint32_t kBodySize = 512U;
+
 struct SessionTracker
 {
     std::optional<uint32_t> activeBodySize;
     bool                    bUploadModifiedSlot = false;
     uint8_t                 nextSeq             = 1U;
+    /** The app installed at the start, until something may replace it. */
+    std::optional<FlashSnapshot> app;
+    /** An unsigned image was offered: only a press of the button lets it in. */
+    bool bAwaitingConsent = false;
+};
+
+/** @brief What BEGIN is offered. */
+enum class Offer : uint8_t
+{
+    Signed,
+    Unsigned,
+    WrongBoard,
+    BadSignature,
+    BadHeaderCrc,
+    WrongBodyHash, /**< Signed, and its CRC is right: only FINISH can tell. */
+};
+
+struct Image
+{
+    std::vector<uint8_t>                             body;
+    std::array<uint8_t, EMBR_BOOT_IMAGE_HEADER_SIZE> header{};
 };
 
 void
@@ -91,17 +117,33 @@ verifyConsentIfUnsignedApp
 void
 checkInvariants
 (
-    SimDevice               &device,
-    const embrBootLayout_t  &layout,
-    const ProtectedSnapshot &snap,
-    const SessionTracker    &tracker
+    SimDevice              &device,
+    const embrBootLayout_t &layout,
+    FlashSnapshot          &snap,
+    const SessionTracker   &tracker
 )
 {
     if (device.flash().violations() != 0)
     {
         std::abort();
     }
-    verifyProtectedFlashUnchanged(device.flash(), snap);
+    // The installed app survives until a valid signature or the button.
+    if (tracker.app && !flashUnchanged(
+                           device.flash(), layout, *tracker.app,
+                           layout.slotAddress, EMBR_BOOT_IMAGE_HEADER_SIZE
+                       ))
+    {
+        std::abort();
+    }
+    if (tracker.app &&
+        !flashUnchanged(
+            device.flash(), layout, *tracker.app,
+            layout.slotAddress + EMBR_BOOT_SLOT_OFF_BODY, kBodySize
+        ))
+    {
+        std::abort();
+    }
+    verifyProtectedFlashUnchanged(device.flash(), layout, snap);
     if ((device.mode() == SimDevice::Mode::App) || tracker.bUploadModifiedSlot)
     {
         std::array<uint8_t, EMBR_BOOT_IMAGE_HEADER_SIZE> header{};
@@ -170,6 +212,63 @@ buildUploadBody
     );
 }
 
+/** @brief The image for @p offer; made once, since signing is slow. */
+const Image &
+imageFor
+(
+    const embrBootLayout_t &layout,
+    Offer                   offer,
+    uint8_t                 salt
+)
+{
+    static std::map<std::tuple<bool, Offer, uint8_t>, Image> images;
+    Image &image = images[{layout.bStrictEcc, offer, salt}];
+    if (image.body.empty())
+    {
+        image.body = buildUploadBody(layout, kBodySize, salt);
+        auto desc  = describeBody(
+            image.body, EMBR_REF_BOARD_ID,
+            layout.slotAddress + EMBR_BOOT_SLOT_OFF_BODY
+        );
+        if (offer == Offer::WrongBoard)
+        {
+            desc.boardId ^= 1U;
+        }
+        else if (offer == Offer::WrongBodyHash)
+        {
+            desc.bodyHash[31] ^= 1U;
+        }
+        image.header = sealHeader(
+            desc, (offer == Offer::Unsigned) ? nullptr : &cachedTestKey(), 0U
+        );
+        if (offer == Offer::BadSignature)
+        {
+            image.header[EMBR_BOOT_IMAGE_OFF_SIGNATURE] ^= 0x01U;
+            embrBootImageHeaderSeal(image.header.data());
+        }
+        else if (offer == Offer::BadHeaderCrc)
+        {
+            image.header[EMBR_BOOT_IMAGE_OFF_HEADER_CRC] ^= 0x01U;
+        }
+    }
+    return image;
+}
+
+/** @brief The button goes down: whoever holds the device allows the image. */
+void
+pressButton
+(
+    SimDevice      &device,
+    SessionTracker &tracker
+)
+{
+    device.setButton(true);
+    if (tracker.bAwaitingConsent)
+    {
+        tracker.app.reset();
+    }
+}
+
 void
 handleBeginOp
 (
@@ -180,30 +279,12 @@ handleBeginOp
     std::vector<uint8_t>   &stagedBody
 )
 {
-    const auto   mode     = fdp.ConsumeIntegralInRange<uint8_t>(0U, 4U);
-    const size_t bodySize = 512U;
-    stagedBody =
-        buildUploadBody(layout, bodySize, fdp.ConsumeIntegral<uint8_t>());
-    const uint32_t bodyAddr = layout.slotAddress + EMBR_BOOT_SLOT_OFF_BODY;
-    auto hdrDesc = describeBody(stagedBody, EMBR_REF_BOARD_ID, bodyAddr);
-    if (mode == 2U)
-    {
-        // Deliberately wrong boardId.
-        hdrDesc.boardId ^= 1U;
-    }
-    const bool bSigned = (mode != 1U);
-    auto hdrRaw = sealHeader(hdrDesc, bSigned ? &cachedTestKey() : nullptr, 0U);
-    if (mode == 3U)
-    {
-        // Corrupt signature while keeping valid header CRC.
-        hdrRaw[EMBR_BOOT_IMAGE_OFF_SIGNATURE] ^= 0x01U;
-        embrBootImageHeaderSeal(hdrRaw.data());
-    }
-    else if (mode == 4U)
-    {
-        // Corrupt header CRC.
-        hdrRaw[EMBR_BOOT_IMAGE_OFF_HEADER_CRC] ^= 0x01U;
-    }
+    const auto offer =
+        static_cast<Offer>(fdp.ConsumeIntegralInRange<uint8_t>(0U, 5U));
+    const Image &image =
+        imageFor(layout, offer, fdp.ConsumeIntegralInRange<uint8_t>(0U, 3U));
+    stagedBody         = image.body;
+    const auto &hdrRaw = image.header;
 
     std::vector<uint8_t> payload(EMBR_BOOT_BEGIN_REQUEST_SIZE);
     std::memcpy(payload.data(), hdrRaw.data(), hdrRaw.size());
@@ -223,7 +304,19 @@ handleBeginOp
             (r.seq == seq) && !r.payload.empty() &&
             (r.payload[0] == EMBR_BOOT_OK))
         {
-            tracker.activeBodySize      = static_cast<uint32_t>(bodySize);
+            if ((offer == Offer::WrongBoard) ||
+                (offer == Offer::BadSignature) ||
+                (offer == Offer::BadHeaderCrc) ||
+                (device.options().borRaw != 0U))
+            {
+                std::abort();
+            }
+            tracker.bAwaitingConsent = offer == Offer::Unsigned;
+            if (!tracker.bAwaitingConsent)
+            {
+                tracker.app.reset();
+            }
+            tracker.activeBodySize      = kBodySize;
             tracker.bUploadModifiedSlot = true;
             if (fdp.ConsumeBool())
             {
@@ -338,6 +431,36 @@ sendSimpleCmd
     }
 }
 
+/** @brief Waits out the erase, then sends the whole staged body and FINISH, as
+ *         the host does. An image with a wrong hash must not be accepted. */
+void
+uploadAll
+(
+    SimDevice                  &device,
+    SessionTracker             &tracker,
+    const std::vector<uint8_t> &stagedBody
+)
+{
+    for (int i = 0;
+         (i < 200) && (device.mode() == SimDevice::Mode::Bootloader) &&
+         (device.session().state == EMBR_BOOT_STATE_ERASING);
+         ++i)
+    {
+        device.run(20U);
+    }
+    constexpr uint32_t kChunk = 256U;
+    for (uint32_t offset = 0U; offset < stagedBody.size(); offset += kChunk)
+    {
+        std::vector<uint8_t> payload(EMBR_BOOT_WRITE_HEADER_SIZE + kChunk);
+        oracleWriteU32(payload.data(), offset);
+        std::memcpy(
+            &payload[EMBR_BOOT_WRITE_HEADER_SIZE], &stagedBody[offset], kChunk
+        );
+        sendSimpleCmd(device, tracker, EMBR_BOOT_CMD_WRITE, payload);
+    }
+    sendSimpleCmd(device, tracker, EMBR_BOOT_CMD_FINISH, {});
+}
+
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
@@ -359,20 +482,23 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     opts.bRequireBor = true;
     opts.keys.emplace_back(0U, cachedTestKey().publicKey);
 
-    SimDevice  device(opts);
-    const auto snap = snapshotProtectedFlash(device.flash(), *pLayout);
+    SimDevice device(opts);
+    auto      snap = snapshotFlash(device.flash());
 
-    std::vector<uint8_t> stagedBody = buildUploadBody(*pLayout, 512U, 0U);
+    const Image         &installed  = imageFor(*pLayout, Offer::Signed, 0U);
+    std::vector<uint8_t> stagedBody = installed.body;
+    SessionTracker       tracker;
     if (fdp.ConsumeBool())
     {
-        const uint32_t bodyAddr =
-            pLayout->slotAddress + EMBR_BOOT_SLOT_OFF_BODY;
-        const auto hdrDesc =
-            describeBody(stagedBody, EMBR_REF_BOARD_ID, bodyAddr);
-        const auto           hdrRaw = sealHeader(hdrDesc, &cachedTestKey(), 0U);
-        std::vector<uint8_t> pkg(hdrRaw.begin(), hdrRaw.end());
-        pkg.insert(pkg.end(), stagedBody.begin(), stagedBody.end());
+        std::vector<uint8_t> pkg(
+            installed.header.size() + installed.body.size()
+        );
+        std::ranges::copy(installed.header, pkg.begin());
+        std::ranges::copy(
+            installed.body, pkg.begin() + EMBR_BOOT_IMAGE_HEADER_SIZE
+        );
         device.install(pkg, true);
+        tracker.app = snapshotFlash(device.flash());
     }
 
     try
@@ -387,14 +513,13 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
             std::abort();
         }
 
-        SessionTracker tracker;
         sendGetInfoAndVerify(device, tracker);
         checkInvariants(device, *pLayout, snap, tracker);
 
         const auto ops = fdp.ConsumeIntegralInRange<size_t>(0U, 40U);
         for (size_t i = 0U; (i < ops) && (fdp.remaining_bytes() > 0U); ++i)
         {
-            const auto op = fdp.ConsumeIntegralInRange<uint8_t>(0U, 9U);
+            const auto op = fdp.ConsumeIntegralInRange<uint8_t>(0U, 10U);
             switch (op)
             {
                 case 0U:
@@ -450,7 +575,14 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
                     break;
                 }
                 case 9U:
-                    device.setButton(fdp.ConsumeBool());
+                    if (fdp.ConsumeBool())
+                    {
+                        pressButton(device, tracker);
+                    }
+                    else
+                    {
+                        device.setButton(false);
+                    }
                     if (fdp.ConsumeBool())
                     {
                         device.resetWithButton();
@@ -458,6 +590,7 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
                         sendGetInfoAndVerify(device, tracker);
                     }
                     break;
+                case 10U: uploadAll(device, tracker, stagedBody); break;
                 default: break;
             }
             checkInvariants(device, *pLayout, snap, tracker);

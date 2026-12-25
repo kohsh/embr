@@ -325,7 +325,7 @@ testFrameStream
     std::vector<uint8_t> finalPkt = fdp.ConsumeBytes<uint8_t>(finalLen);
     if (finalPkt.size() < minPacketLen)
     {
-        finalPkt.resize(minPacketLen, 0x42U);
+        finalPkt.insert(finalPkt.end(), minPacketLen - finalPkt.size(), 0x42U);
     }
     const auto finalFramed = oracleFrameEncode(finalPkt);
     stream.insert(stream.end(), finalFramed.begin(), finalFramed.end());

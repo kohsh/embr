@@ -361,6 +361,86 @@ runTransportOp
     }
 }
 
+/** @brief A client's hello that arrives in two parts, with the host sending
+ *         before, between and after them: nothing it accepts may be lost. */
+void
+checkSendsDuringHandshake
+(
+    FuzzedDataProvider &fdp
+)
+{
+    HostKey::Bytes secret{};
+    secret.fill(0x21U);
+    static const auto kKey      = HostKey::fromSecret(secret);
+    auto [pHostMem, pClientMem] = InMemoryTransport::createPair();
+    auto pHost                  = std::make_shared<SecureHostTransport>(
+        kIdentity, pHostMem, kKey, fdp.ConsumeBool()
+    );
+    std::vector<uint8_t> wire;
+    pHost->setCallbacks({});
+    pClientMem->setCallbacks(
+        TransportCallbacks{
+            .onConnected     = {},
+            .onDisconnected  = {},
+            .onBytesReceived = [&wire](std::span<const uint8_t> data)
+            { wire.insert(wire.end(), data.begin(), data.end()); },
+        }
+    );
+    if (!pHost->start() || !pClientMem->start() || !pHost->isConnected())
+    {
+        std::abort();
+    }
+
+    std::array<uint8_t, EMBR_LINK_CHANNEL_KEY_SIZE> random{};
+    random.fill(0x33U);
+    embrLinkChannel_t client{};
+    embrLinkChannelInitClient(&client, &kIdentity, random.data());
+    std::array<uint8_t, EMBR_LINK_CHANNEL_CLIENT_HELLO_SIZE> hello{};
+    embrLinkChannelClientHello(&client, hello.data());
+
+    std::vector<uint8_t> expected;
+    uint8_t              tag       = 1U;
+    const auto           hostSends = [&]
+    {
+        const auto count = fdp.ConsumeIntegralInRange<size_t>(0U, 2U);
+        for (size_t i = 0U; i < count; ++i)
+        {
+            const auto msg = makeDistinctPayload(
+                fdp.ConsumeIntegralInRange<size_t>(1U, 64U), tag++
+            );
+            if (!pHost->send(msg))
+            {
+                std::abort();
+            }
+            expected.insert(expected.end(), msg.begin(), msg.end());
+        }
+    };
+    const auto cut = fdp.ConsumeIntegralInRange<size_t>(0U, hello.size());
+    const std::span<const uint8_t> bytes(hello);
+    hostSends();
+    (void)pClientMem->send(bytes.first(cut));
+    hostSends();
+    (void)pClientMem->send(bytes.subspan(cut));
+    hostSends();
+
+    std::vector<uint8_t> received;
+    const auto           state = embrLinkChannelFeed(
+        &client, wire.data(), wire.size(),
+        [](const uint8_t *pBytes, size_t len, void *pUserData)
+        {
+            auto *pOut = static_cast<std::vector<uint8_t> *>(pUserData);
+            pOut->insert(pOut->end(), pBytes, pBytes + len);
+        },
+        nullptr, &received
+    );
+    if ((state != EMBR_LINK_CHANNEL_ESTABLISHED) || (received != expected))
+    {
+        std::abort();
+    }
+    pClientMem->stop();
+    pHost->stop();
+}
+
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
@@ -370,6 +450,12 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     )
 {
     FuzzedDataProvider fdp(pData, size);
+
+    if (fdp.ConsumeIntegralInRange<uint8_t>(0U, 7U) == 7U)
+    {
+        checkSendsDuringHandshake(fdp);
+        return 0;
+    }
 
     HostKey::Bytes secret{};
     const auto     secretBytes = fdp.ConsumeBytes<uint8_t>(secret.size());

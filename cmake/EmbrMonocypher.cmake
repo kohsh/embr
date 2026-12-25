@@ -27,4 +27,14 @@ macro(embr_fetch_monocypher)
     target_include_directories(monocypher_ed25519 SYSTEM PUBLIC ${monocypher_SOURCE_DIR}/src/optional)
     target_link_libraries(monocypher_ed25519 PUBLIC monocypher)
   endif()
+  if(EMBR_BUILD_FUZZERS)
+    # The fuzzers test how Embr calls Monocypher, not its arithmetic. Keeping
+    # only AddressSanitizer, which still checks the buffers passed in, makes
+    # signatures and key exchanges several times faster.
+    foreach(_embr_crypto IN ITEMS monocypher monocypher_ed25519)
+      target_compile_options(${_embr_crypto} PRIVATE
+        -O2 -fno-sanitize=undefined,fuzzer-no-link
+      )
+    endforeach()
+  endif()
 endmacro()

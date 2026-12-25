@@ -110,7 +110,8 @@ framesInWholeStream
         {
             frame.pixels.push_back(
                 static_cast<uint16_t>(
-                    pAt[8U + (i * 2U)] | (pAt[9U + (i * 2U)] << 8U)
+                    static_cast<uint32_t>(pAt[8U + (i * 2U)]) |
+                    (static_cast<uint32_t>(pAt[9U + (i * 2U)]) << 8U)
                 )
             );
         }

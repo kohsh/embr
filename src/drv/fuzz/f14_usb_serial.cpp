@@ -515,10 +515,13 @@ stepUsbOp
         case 12U:
         {
             // GET_DESCRIPTOR, asking for lengths around the packet size.
-            static constexpr uint8_t kTypes[]   = {1U, 2U, 3U, 6U, 7U};
-            static constexpr uint8_t kLengths[] = {0U,  8U,  18U,  63U,
-                                                   64U, 65U, 128U, 255U};
-            const uint8_t            setup[8]   = {
+            static constexpr uint8_t kTypes[] = {
+                1U, 2U, 3U, 6U, 7U,
+            };
+            static constexpr uint8_t kLengths[] = {
+                0U, 8U, 18U, 63U, 64U, 65U, 128U, 255U,
+            };
+            const uint8_t setup[8] = {
                 0x80U,
                 0x06U,
                 fdp.ConsumeIntegralInRange<uint8_t>(0U, 4U),

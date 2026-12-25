@@ -117,6 +117,100 @@ oracleEd25519Verify
            ) == 0;
 }
 
+/** @brief A package that is whole, or changed in one way (@p mode 3), as bytes.
+ *         @p bSignedByA is set if signingKeyA() signed what it returns. */
+std::vector<uint8_t>
+buildPackage
+(
+    FuzzedDataProvider &fdp,
+    uint8_t             mode,
+    bool               &bSignedByA
+)
+{
+    // Structured package, optionally signed by A or corrupted.
+    const size_t bodySize = fdp.ConsumeIntegralInRange<size_t>(1U, 64U) * 4U;
+    const auto   rawBody  = fdp.ConsumeBytes<uint8_t>(bodySize);
+    std::vector<uint8_t> body(bodySize, 0xAAU);
+    if (!rawBody.empty())
+    {
+        std::memcpy(body.data(), rawBody.data(), rawBody.size());
+    }
+
+    std::vector<uint8_t> input(EMBR_BOOT_IMAGE_HEADER_SIZE, 0xFFU);
+    oracleWriteU32(input.data(), EMBR_BOOT_IMAGE_MAGIC);
+    oracleWriteU16(
+        &input[EMBR_BOOT_IMAGE_OFF_HEADER_VERSION],
+        EMBR_BOOT_IMAGE_HEADER_VERSION
+    );
+    oracleWriteU16(
+        &input[EMBR_BOOT_IMAGE_OFF_HEADER_SIZE], EMBR_BOOT_IMAGE_HEADER_SIZE
+    );
+    oracleWriteU32(&input[EMBR_BOOT_IMAGE_OFF_BOARD_ID], 0x0F411E01U);
+    oracleWriteU32(&input[EMBR_BOOT_IMAGE_OFF_LOAD_ADDRESS], 0x08010200U);
+    // Mode 3 may declare up to 8 bytes more or fewer than there are, with a
+    // CRC and a hash that are right for all of them.
+    const size_t declaredSize =
+        (mode == 3U) ? ((body.size() + 8U) -
+                        (fdp.ConsumeIntegralInRange<size_t>(0U, 4U) * 4U))
+                     : body.size();
+    oracleWriteU32(
+        &input[EMBR_BOOT_IMAGE_OFF_BODY_SIZE],
+        static_cast<uint32_t>(declaredSize)
+    );
+    oracleWriteU32(
+        &input[EMBR_BOOT_IMAGE_OFF_BODY_CRC],
+        oracleCrc32(body.data(), body.size())
+    );
+    std::array<uint8_t, 64U> fullHash{};
+    crypto_sha512(fullHash.data(), body.data(), body.size());
+    std::memcpy(&input[EMBR_BOOT_IMAGE_OFF_BODY_HASH], fullHash.data(), 32U);
+    oracleWriteU32(&input[EMBR_BOOT_IMAGE_OFF_VERSION], 0x01020003U);
+    oracleWriteU32(&input[EMBR_BOOT_IMAGE_OFF_SECURITY_COUNTER], 0U);
+    oracleWriteU16(&input[EMBR_BOOT_IMAGE_OFF_MIN_PROTOCOL_MINOR], 0U);
+    oracleWriteU16(&input[EMBR_BOOT_IMAGE_OFF_FLAGS], 0U);
+    std::memset(&input[EMBR_BOOT_IMAGE_OFF_GIT_SHA], 0, 20U);
+
+    const bool bSign = (mode == 2U) || fdp.ConsumeBool();
+    oracleWriteU16(
+        &input[EMBR_BOOT_IMAGE_OFF_SIGNATURE_SCHEME],
+        bSign ? EMBR_BOOT_IMAGE_SIG_ED25519 : EMBR_BOOT_IMAGE_SIG_NONE
+    );
+    input[EMBR_BOOT_IMAGE_OFF_KEY_ID] = 0U;
+    std::memset(&input[EMBR_BOOT_IMAGE_OFF_SIGNATURE], 0, 64U);
+    if (bSign)
+    {
+        signingKeyA().sign(input.data());
+        bSignedByA = true;
+    }
+    embrBootImageHeaderSeal(input.data());
+    input.insert(input.end(), body.begin(), body.end());
+
+    // Mode 3 may leave the size and the header at odds, and else applies a
+    // fuzzed mutation and optionally re-seals the header CRC.
+    const auto resize =
+        (mode == 3U) ? fdp.ConsumeIntegralInRange<uint8_t>(0U, 16U) : 0U;
+    if (resize > 0U)
+    {
+        // 1 to 8 bytes more, or fewer.
+        input.resize(
+            (resize <= 8U) ? (input.size() + resize)
+                           : (input.size() - (resize - 8U))
+        );
+    }
+    else if (mode == 3U)
+    {
+        const auto idx =
+            fdp.ConsumeIntegralInRange<size_t>(0U, input.size() - 1U);
+        input[idx] ^= fdp.ConsumeIntegralInRange<uint8_t>(1U, 0xFFU);
+        if (fdp.ConsumeBool())
+        {
+            embrBootImageHeaderSeal(input.data());
+        }
+        bSignedByA = false;
+    }
+    return input;
+}
+
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
@@ -147,90 +241,7 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     }
     else
     {
-        // Structured package, optionally signed by A or corrupted.
-        const size_t bodySize =
-            fdp.ConsumeIntegralInRange<size_t>(1U, 64U) * 4U;
-        const auto           rawBody = fdp.ConsumeBytes<uint8_t>(bodySize);
-        std::vector<uint8_t> body(bodySize, 0xAAU);
-        if (!rawBody.empty())
-        {
-            std::memcpy(body.data(), rawBody.data(), rawBody.size());
-        }
-
-        input.assign(EMBR_BOOT_IMAGE_HEADER_SIZE, 0xFFU);
-        oracleWriteU32(input.data(), EMBR_BOOT_IMAGE_MAGIC);
-        oracleWriteU16(
-            &input[EMBR_BOOT_IMAGE_OFF_HEADER_VERSION],
-            EMBR_BOOT_IMAGE_HEADER_VERSION
-        );
-        oracleWriteU16(
-            &input[EMBR_BOOT_IMAGE_OFF_HEADER_SIZE], EMBR_BOOT_IMAGE_HEADER_SIZE
-        );
-        oracleWriteU32(&input[EMBR_BOOT_IMAGE_OFF_BOARD_ID], 0x0F411E01U);
-        oracleWriteU32(&input[EMBR_BOOT_IMAGE_OFF_LOAD_ADDRESS], 0x08010200U);
-        // Mode 3 may declare up to 8 bytes more or fewer than there are, with a
-        // CRC and a hash that are right for all of them.
-        const size_t declaredSize =
-            (mode == 3U) ? ((body.size() + 8U) -
-                            (fdp.ConsumeIntegralInRange<size_t>(0U, 4U) * 4U))
-                         : body.size();
-        oracleWriteU32(
-            &input[EMBR_BOOT_IMAGE_OFF_BODY_SIZE],
-            static_cast<uint32_t>(declaredSize)
-        );
-        oracleWriteU32(
-            &input[EMBR_BOOT_IMAGE_OFF_BODY_CRC],
-            oracleCrc32(body.data(), body.size())
-        );
-        std::array<uint8_t, 64U> fullHash{};
-        crypto_sha512(fullHash.data(), body.data(), body.size());
-        std::memcpy(
-            &input[EMBR_BOOT_IMAGE_OFF_BODY_HASH], fullHash.data(), 32U
-        );
-        oracleWriteU32(&input[EMBR_BOOT_IMAGE_OFF_VERSION], 0x01020003U);
-        oracleWriteU32(&input[EMBR_BOOT_IMAGE_OFF_SECURITY_COUNTER], 0U);
-        oracleWriteU16(&input[EMBR_BOOT_IMAGE_OFF_MIN_PROTOCOL_MINOR], 0U);
-        oracleWriteU16(&input[EMBR_BOOT_IMAGE_OFF_FLAGS], 0U);
-        std::memset(&input[EMBR_BOOT_IMAGE_OFF_GIT_SHA], 0, 20U);
-
-        const bool bSign = (mode == 2U) || fdp.ConsumeBool();
-        oracleWriteU16(
-            &input[EMBR_BOOT_IMAGE_OFF_SIGNATURE_SCHEME],
-            bSign ? EMBR_BOOT_IMAGE_SIG_ED25519 : EMBR_BOOT_IMAGE_SIG_NONE
-        );
-        input[EMBR_BOOT_IMAGE_OFF_KEY_ID] = 0U;
-        std::memset(&input[EMBR_BOOT_IMAGE_OFF_SIGNATURE], 0, 64U);
-        if (bSign)
-        {
-            signingKeyA().sign(input.data());
-            bExpectSignedByA = true;
-        }
-        embrBootImageHeaderSeal(input.data());
-        input.insert(input.end(), body.begin(), body.end());
-
-        // Mode 3 may leave the size and the header at odds, and else applies a
-        // fuzzed mutation and optionally re-seals the header CRC.
-        const auto resize =
-            (mode == 3U) ? fdp.ConsumeIntegralInRange<uint8_t>(0U, 16U) : 0U;
-        if (resize > 0U)
-        {
-            // 1 to 8 bytes more, or fewer.
-            input.resize(
-                (resize <= 8U) ? (input.size() + resize)
-                               : (input.size() - (resize - 8U))
-            );
-        }
-        else if (mode == 3U)
-        {
-            const auto idx =
-                fdp.ConsumeIntegralInRange<size_t>(0U, input.size() - 1U);
-            input[idx] ^= fdp.ConsumeIntegralInRange<uint8_t>(1U, 0xFFU);
-            if (fdp.ConsumeBool())
-            {
-                embrBootImageHeaderSeal(input.data());
-            }
-            bExpectSignedByA = false;
-        }
+        input = buildPackage(fdp, mode, bExpectSignedByA);
     }
 
     const bool bWantOk = oracleCheckPackage(input);

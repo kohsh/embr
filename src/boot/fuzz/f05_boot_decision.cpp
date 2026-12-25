@@ -35,8 +35,8 @@ using embr::boot::fuzz::oracleCheckImageBodyAndVectors;
 using embr::boot::fuzz::oracleCheckImageHeader;
 using embr::boot::fuzz::oracleCrc32;
 using embr::boot::fuzz::oracleWriteU32;
+using embr::boot::fuzz::pickLayout;
 using embr::boot::fuzz::snapshotFlash;
-using embr::boot::fuzz::strictEccLayout;
 using embr::boot::fuzz::verifyProtectedFlashUnchanged;
 using embr::boot::test::AppKind;
 using embr::boot::test::describeBody;
@@ -364,9 +364,7 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
 {
     FuzzedDataProvider fdp(pData, size);
 
-    const bool              bUseStrictEcc = fdp.ConsumeBool();
-    const embrBootLayout_t *pLayout =
-        bUseStrictEcc ? strictEccLayout() : embrRefBlackPillBoardLayout();
+    const embrBootLayout_t *pLayout = pickLayout(fdp);
 
     FakeFlash  flash(*pLayout, fdp.ConsumeIntegral<uint32_t>());
     const bool bGoodApp = populateSlot(flash, *pLayout, fdp);

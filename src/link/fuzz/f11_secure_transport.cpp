@@ -242,9 +242,10 @@ struct FuzzSession
     EndpointTracker                      clientTracker;
     std::vector<uint8_t>                 expectedToHost;
     std::vector<uint8_t>                 expectedToClient;
-    bool                                 bTampered   = false;
-    bool                                 bCleanOrder = true;
-    uint8_t                              tag         = 1U;
+    bool                                 bClientSecure = false;
+    bool                                 bTampered     = false;
+    bool                                 bCleanOrder   = true;
+    uint8_t                              tag           = 1U;
 };
 
 void
@@ -257,10 +258,12 @@ sendChecked
     std::vector<uint8_t>       &expectedOut,
     bool                        bCleanOrder,
     bool                        bTampered,
+    bool                        bEncrypts,
     const std::vector<uint8_t> &msg
 )
 {
-    const bool bWasEnc = host.isEncrypted() && client.isConnected();
+    const bool bWasEnc =
+        bEncrypts && host.isEncrypted() && client.isConnected();
     if (bWasEnc)
     {
         spy.clearWire();
@@ -307,7 +310,8 @@ runTransportOp
             const auto msg = makeDistinctPayload(len, s.tag++);
             sendChecked(
                 *s.pClient, *s.pClientSpy, *s.pHost, *s.pClient,
-                s.expectedToHost, s.bCleanOrder, s.bTampered, msg
+                s.expectedToHost, s.bCleanOrder, s.bTampered, s.bClientSecure,
+                msg
             );
             break;
         }
@@ -317,7 +321,7 @@ runTransportOp
             const auto msg = makeDistinctPayload(len, s.tag++);
             sendChecked(
                 *s.pHost, *s.pHostSpy, *s.pHost, *s.pClient, s.expectedToClient,
-                s.bCleanOrder, s.bTampered, msg
+                s.bCleanOrder, s.bTampered, true, msg
             );
             break;
         }
@@ -482,6 +486,7 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     }
 
     FuzzSession s;
+    s.bClientSecure                    = bClientSecure;
     std::tie(s.pHostMem, s.pClientMem) = InMemoryTransport::createPair();
     s.pHostSpy   = std::make_shared<SpyTransport>(s.pHostMem);
     s.pClientSpy = std::make_shared<SpyTransport>(s.pClientMem);

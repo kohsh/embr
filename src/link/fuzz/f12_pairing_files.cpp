@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <random>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -34,12 +35,14 @@ using embr::link::PairingStore;
 constexpr std::string_view kPairingTag = "embr-fuzz-pairing";
 constexpr std::string_view kKeyTag     = "embr-fuzz-key";
 
+/** @brief A folder of this process's own: two may run at once. */
 struct TempDirGuard
 {
     std::filesystem::path dir;
 
     TempDirGuard()
-    : dir(std::filesystem::temp_directory_path() / "embr_fuzz_f12")
+    : dir(std::filesystem::temp_directory_path() /
+          ("embr_fuzz_f12_" + std::to_string(std::random_device{}())))
     {
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);

@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -45,8 +46,8 @@ using embr::boot::fuzz::oracleCheckImageBodyAndVectors;
 using embr::boot::fuzz::oracleCheckImageHeader;
 using embr::boot::fuzz::oracleReadU32;
 using embr::boot::fuzz::oracleWriteU32;
+using embr::boot::fuzz::pickLayout;
 using embr::boot::fuzz::snapshotFlash;
-using embr::boot::fuzz::strictEccLayout;
 using embr::boot::fuzz::verifyProtectedFlashUnchanged;
 using embr::boot::test::AppKind;
 using embr::boot::test::makeAppBody;
@@ -105,14 +106,15 @@ makePackagesForLayout
 const LayoutPackages &
 packagesFor
 (
-    bool bStrictEcc
+    const embrBootLayout_t *pLayout
 )
 {
-    static const LayoutPackages kBlackPill =
-        makePackagesForLayout(embrRefBlackPillBoardLayout());
-    static const LayoutPackages kStrictEcc =
-        makePackagesForLayout(strictEccLayout());
-    return bStrictEcc ? kStrictEcc : kBlackPill;
+    static std::map<const embrBootLayout_t *, LayoutPackages> packages;
+    const auto found = packages.find(pLayout);
+    return (found != packages.end())
+               ? found->second
+               : packages.emplace(pLayout, makePackagesForLayout(pLayout))
+                     .first->second;
 }
 
 void
@@ -386,10 +388,8 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
 {
     FuzzedDataProvider fdp(pData, size);
 
-    const bool              bStrictEcc = fdp.ConsumeBool();
-    const embrBootLayout_t *pLayout =
-        bStrictEcc ? strictEccLayout() : embrRefBlackPillBoardLayout();
-    const LayoutPackages &pkgs = packagesFor(bStrictEcc);
+    const embrBootLayout_t *pLayout = pickLayout(fdp);
+    const LayoutPackages   &pkgs    = packagesFor(pLayout);
 
     SimDevice::Options opts;
     opts.seed        = fdp.ConsumeIntegral<uint32_t>();

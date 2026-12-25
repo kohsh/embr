@@ -41,8 +41,8 @@ using embr::boot::fuzz::oracleCheckImageBodyAndVectors;
 using embr::boot::fuzz::oracleCheckImageHeader;
 using embr::boot::fuzz::oracleReadU32;
 using embr::boot::fuzz::oracleWriteU32;
+using embr::boot::fuzz::pickLayout;
 using embr::boot::fuzz::snapshotFlash;
-using embr::boot::fuzz::strictEccLayout;
 using embr::boot::fuzz::verifyProtectedFlashUnchanged;
 using embr::boot::test::AppKind;
 using embr::boot::test::describeBody;
@@ -221,8 +221,9 @@ imageFor
     uint8_t                 salt
 )
 {
-    static std::map<std::tuple<bool, Offer, uint8_t>, Image> images;
-    Image &image = images[{layout.bStrictEcc, offer, salt}];
+    static std::map<std::tuple<const embrBootLayout_t *, Offer, uint8_t>, Image>
+           images;
+    Image &image = images[{&layout, offer, salt}];
     if (image.body.empty())
     {
         image.body = buildUploadBody(layout, kBodySize, salt);
@@ -475,9 +476,7 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
 {
     FuzzedDataProvider fdp(pData, size);
 
-    const bool              bStrictEcc = fdp.ConsumeBool();
-    const embrBootLayout_t *pLayout =
-        bStrictEcc ? strictEccLayout() : embrRefBlackPillBoardLayout();
+    const embrBootLayout_t *pLayout = pickLayout(fdp);
 
     SimDevice::Options opts;
     opts.seed        = fdp.ConsumeIntegral<uint32_t>();

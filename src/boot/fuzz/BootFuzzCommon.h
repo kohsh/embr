@@ -19,6 +19,7 @@
 #include <embr/boot/image/image_header.h>
 #include <embr/boot/protocol/bl_protocol.h>
 #include <embr/reference/blackpill/board.h>
+#include <fuzzer/FuzzedDataProvider.h>
 #include <monocypher.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -99,6 +100,56 @@ strictEccLayout()
         .mailboxAddress      = EMBR_REF_MAILBOX_ADDRESS,
     };
     return &kLayout;
+}
+
+/** @brief RP2350 and ESP32 flash: 4 KB sectors, 256-byte pages, and the state
+ *         words in a sector of their own. */
+inline const embrBootLayout_t *
+pagedLayout()
+{
+    static const auto kSectors = []
+    {
+        std::array<embrBootSector_t, 128U> sectors{};
+        for (uint32_t i = 0U; i < sectors.size(); ++i)
+        {
+            sectors[i] = {
+                .index   = i,
+                .address = 0x10000000U + (i * 4096U),
+                .size    = 4096U,
+            };
+        }
+        return sectors;
+    }();
+    static const embrBootLayout_t kLayout = {
+        .pSectors            = kSectors.data(),
+        .sectorCount         = static_cast<uint32_t>(kSectors.size()),
+        .slotFirstSector     = 17U,
+        .slotAddress         = 0x10011000UL,
+        .slotSize            = 111UL * 4096UL,
+        .stateAddress        = 0x10010000UL,
+        .stateSectorIndex    = 16U,
+        .programGranuleBytes = 256U,
+        .stateWordStride     = 256U,
+        .bStrictEcc          = false,
+        .arch                = EMBR_BOOT_ARCH_ARM_CORTEX_M,
+        .ramStart            = EMBR_REF_RAM_START,
+        .mailboxAddress      = EMBR_REF_MAILBOX_ADDRESS,
+    };
+    return &kLayout;
+}
+
+/** @brief One of the three kinds of flash the supported boards have. */
+inline const embrBootLayout_t *
+pickLayout(
+    FuzzedDataProvider &fdp
+)
+{
+    const embrBootLayout_t *const layouts[] = {
+        embrRefBlackPillBoardLayout(),
+        strictEccLayout(),
+        pagedLayout(),
+    };
+    return fdp.PickValueInArray(layouts);
 }
 
 inline const embr::boot::test::TestKey &

@@ -343,6 +343,9 @@ stepWriteOp
             embrDrvSerialUsbOnDataInIsr(&dev, 1U);
         }
     };
+    // A write that timed out may still owe the host its zero-length packet,
+    // which goes out before this one's data.
+    const bool   bOwedZlp  = dev.bTxBusy && dev.bTxNeedsZlp;
     const size_t logBefore = pcd.txLog.size();
     const bool   bOk       = embrDrvSerialUsbWrite(
         &dev, payload.empty() ? nullptr : payload.data(), payload.size()
@@ -373,9 +376,9 @@ stepWriteOp
             );
         }
     }
-    const size_t wantEntries =
-        ((payload.size() % EMBR_DRV_SERIAL_USB_CDC_DATA_MAX_PKT) == 0U) ? 2U
-                                                                        : 1U;
+    const bool bOwnZlp =
+        (payload.size() % EMBR_DRV_SERIAL_USB_CDC_DATA_MAX_PKT) == 0U;
+    const size_t wantEntries = 1U + (bOwnZlp ? 1U : 0U) + (bOwedZlp ? 1U : 0U);
     if ((ep1Entries != wantEntries) || (logged != payload))
     {
         std::abort();

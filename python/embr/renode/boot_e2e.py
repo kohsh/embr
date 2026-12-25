@@ -526,9 +526,11 @@ def _verify_stm32g4_strict_ecc(bench: Bench, renode: Renode) -> None:
     probe_line = ""
     while time.time() < deadline:
         for line in renode.log:
-            if "G4_ECC_ARMED " in line:
+            # With a value: the console echoes the commands, markers and all,
+            # before it prints what they return.
+            if "G4_ECC_ARMED orig=0x" in line:
                 armed_line = line
-            if "G4_ECC_PROBE " in line:
+            if "G4_ECC_PROBE sr=0x" in line:
                 probe_line = line
         if armed_line and probe_line:
             break

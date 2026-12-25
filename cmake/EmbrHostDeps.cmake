@@ -15,8 +15,7 @@ function(embr_fetch_asio)
   FetchContent_Declare(
     asio
     GIT_REPOSITORY https://github.com/chriskohlhoff/asio.git
-    GIT_TAG        asio-1-36-0
-    GIT_SHALLOW    TRUE
+    GIT_TAG        231cb29bab30f82712fcd54faaea42424cc6e710 # asio-1-36-0
   )
   embr_make_third_party_available(asio)
   add_library(asio_standalone INTERFACE)
@@ -50,7 +49,7 @@ function(embr_fetch_cli11)
   FetchContent_Declare(
     cli11
     GIT_REPOSITORY https://github.com/CLIUtils/CLI11
-    GIT_TAG        v2.7.2
+    GIT_TAG        cbd58a3696887b34c70949aef21a71735a0c2ad5 # v2.7.2
   )
   embr_make_third_party_available(cli11)
 endfunction()
@@ -65,7 +64,7 @@ function(embr_fetch_googletest)
   FetchContent_Declare(
     googletest
     GIT_REPOSITORY https://github.com/google/googletest.git
-    GIT_TAG        v1.17.0
+    GIT_TAG        52eb8108c5bdec04579160ae17225d66034bd723 # v1.17.0
   )
   embr_make_third_party_available(googletest)
 endfunction()

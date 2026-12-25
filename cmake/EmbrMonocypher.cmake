@@ -12,8 +12,7 @@ macro(embr_fetch_monocypher)
   FetchContent_Declare(
     monocypher
     GIT_REPOSITORY https://github.com/LoupVaillant/Monocypher.git
-    GIT_TAG        4.0.2
-    GIT_SHALLOW    TRUE
+    GIT_TAG        0d85f98c9d9b0227e42cf795cb527dff372b40a4 # 4.0.2
     SOURCE_SUBDIR  do-not-build
   )
   embr_make_third_party_available(monocypher)

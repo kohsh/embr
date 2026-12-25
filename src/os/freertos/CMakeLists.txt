@@ -43,8 +43,7 @@ endif()
 FetchContent_Declare(
   freertos_kernel
   GIT_REPOSITORY https://github.com/FreeRTOS/FreeRTOS-Kernel.git
-  GIT_TAG        V11.3.3
-  GIT_SHALLOW    TRUE
+  GIT_TAG        89592801dd8b73329a7583719b7e3567b50910e5 # V11.3.3
 )
 
 if(EMBR_HAL_BACKEND STREQUAL "rp2350")

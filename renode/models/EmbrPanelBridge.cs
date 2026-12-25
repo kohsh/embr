@@ -241,6 +241,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 lock (clientLock)
                 {
                     stream = activeStream;
+                    if (stream != null)
+                    {
+                        // Under the lock: a client that connects from here on
+                        // asks for a frame of its own.
+                        forceSend = false;
+                    }
                 }
                 if (stream == null)
                 {
@@ -248,7 +254,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 lastBacklight = bl;
                 lastLed = led;
-                forceSend = false;
                 packet[0] = (byte)'V';
                 packet[1] = (byte)'F';
                 packet[2] = led ? (byte)1 : (byte)0;
@@ -264,9 +269,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 catch
                 {
+                    // That client went away. Another may have taken its place
+                    // meanwhile, and has to stay.
                     lock (clientLock)
                     {
-                        CloseClientLocked();
+                        if (ReferenceEquals(activeStream, stream))
+                        {
+                            CloseClientLocked();
+                        }
                     }
                 }
             }

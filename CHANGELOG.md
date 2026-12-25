@@ -4,6 +4,15 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.6.4 - Unreleased
+
+### Fixed
+
+- **renode:** `EmbrPanelBridge` no longer drops a panel that connects just as
+  the one before it goes away. A frame that couldn't be sent to the old
+  connection closed whichever was current. In an end-to-end test this showed as
+  "no longer receiving: Socket closed" and no first frame.
+
 ## 2.6.3 - 2026-12-25
 
 ### Added

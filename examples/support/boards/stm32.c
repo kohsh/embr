@@ -52,8 +52,8 @@ embrExampleBoardStart
 )
 {
     static const embrHalTimebaseConfig_t kTick = {
-        .timerId = BOARD_TICK_TIMER,
-        .tickHz  = 1000U,
+        .unit   = BOARD_TICK_TIMER,
+        .tickHz = 1000U,
     };
     embrHalTimebaseBind(&s_timebase, &kTick);
     return embrHalSystemInit() && embrHalSystemClockInit(&BOARD_CLOCK);

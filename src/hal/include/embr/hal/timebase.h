@@ -43,7 +43,7 @@ typedef struct embrHalTimebaseObj
 typedef struct embrHalTimebaseConfig
 {
     /** Hardware timer instance number (e.g. `11` for TIM11). */
-    uint8_t timerId;
+    uint8_t unit;
     /** Tick interrupt frequency in Hz (typically 1000). */
     uint32_t tickHz;
 } embrHalTimebaseConfig_t;

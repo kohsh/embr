@@ -1,14 +1,6 @@
 /**
  * @file gpio.c
- * @brief ESP-IDF GPIO pin HAL adapter implementation (opaque handle, zero
- *        globals).
- *
- * Pins use flat GPIO numbers (#EMBR_HAL_GPIO_PORT_FLAT). For
- * embrHalGpioConfigureAf(), `alternate` is an IO_MUX function number: `0`
- * leaves the pin's routing to the peripheral driver that claims it (the GPIO
- * matrix) and only applies pull and drive strength; non-zero selects that
- * IO_MUX function directly. `speed` selects the pad drive strength
- * (`LOW` = 5 mA ... `VERY_HIGH` = 40 mA).
+ * @brief ESP-IDF GPIO HAL implementation; pins go by their number.
  */
 
 /* ==== Application Includes ================================================ */

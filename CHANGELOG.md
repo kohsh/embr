@@ -8,6 +8,15 @@ first; the source archives are on
 
 The plan is in `docs/future_work/hal_and_modules_plan.md`.
 
+### Breaking
+
+- **hal 3.0.0** and its backends: configs say what is meant and not what a register
+  holds. Pins are one value (`EMBR_HAL_PIN()`, `EMBR_HAL_STM32_PIN()`), SPI takes a
+  highest clock in Hz and a mode, PWM a frequency and a duty as a share of full, and
+  encoders a glitch time in nanoseconds. DMA streams go in `pBackend`.
+  [Moving to HAL 3.0](docs/topics/hal_3_migration.md) has every change.
+- **drv_backlight 2.0.0:** No `maxCompare`: the PWM knows its own scale.
+
 ### Fixed
 
 - **hal_stm32f4 2.0.2:** The tick may run on TIM2 to TIM5 when APB1 and APB2 run

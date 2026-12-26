@@ -1,16 +1,11 @@
 /**
  * @file pwm.c
- * @brief ESP-IDF LEDC PWM channel HAL implementation (opaque handle).
+ * @brief PWM on the ESP32s' LEDC, low-speed mode.
  *
- * The interface's timer semantics map onto LEDC as follows:
- * - `timerId` selects the LEDC timer (`timerId % SOC_LEDC_TIMER_NUM`); the
- *   LEDC channel is `(timerId * 4 + channel) % SOC_LEDC_CHANNEL_NUM`.
- * - The counter clock is a nominal 80 MHz divided by `prescaler + 1`, one
- *   period is `period + 1` counts: the output frequency is
- *   `80 MHz / ((prescaler + 1) * (period + 1))`.
- * - LEDC counts in powers of two, so the duty resolution is the largest
- *   `2^bits <= period + 1` and the raw compare value is scaled to it
- *   (`compare >= period + 1` is fully on).
+ * `unit` selects the LEDC timer (`unit % SOC_LEDC_TIMER_NUM`), whose channels
+ * share a frequency; the channel is `(unit * 4 + channel) %
+ * SOC_LEDC_CHANNEL_NUM`. LEDC counts in powers of two, so the duty has as many
+ * bits as the frequency leaves of its nominal 80 MHz clock.
  */
 
 /* ==== Application Includes ================================================ */

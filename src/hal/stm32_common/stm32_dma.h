@@ -22,9 +22,13 @@
 /**
  * @brief Sets @p pHandle up to move bytes between memory and a peripheral, and
  *        turns the stream's interrupt on.
+ * @param pHandle   ST's handle; the caller links it to the peripheral's.
+ * @param pDma      The stream.
  * @param request   What starts each byte: `DMA_CHANNEL_*` on STM32F4,
  *                  `DMA_REQUEST_*` on STM32G4.
  * @param direction `DMA_MEMORY_TO_PERIPH` or `DMA_PERIPH_TO_MEMORY`.
+ * @param irqPrio   The stream's interrupt priority, 0 to 15.
+ * @return False if there is no such stream.
  */
 bool embrHalStm32DmaOpen(
     DMA_HandleTypeDef       *pHandle,

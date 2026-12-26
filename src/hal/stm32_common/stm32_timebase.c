@@ -71,7 +71,7 @@ HAL_InitTick
         return HAL_ERROR;
     }
 
-    const stm32Timer_t *pTimer = embrHalStm32TimerFind(s_timebaseCfg.timerId);
+    const stm32Timer_t *pTimer = embrHalStm32TimerFind(s_timebaseCfg.unit);
     if (pTimer == NULL)
     {
         return HAL_ERROR;

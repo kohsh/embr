@@ -5,7 +5,7 @@
  *
  * One PCNT unit with two channels decodes A/B in 4x mode (every edge of
  * either input). The unit accumulates past its +/-32767 hardware limits, so
- * the 16-bit count wraps like a 16-bit timer counter. `timerId` is ignored:
+ * the 16-bit count wraps like a 16-bit timer counter. `unit` is ignored:
  * the PCNT driver allocates a free unit. `icFilter` (0..15) sets the glitch
  * filter in 625 ns steps (0 = off, 15 = 9.375 us).
  */

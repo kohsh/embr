@@ -61,8 +61,8 @@ embrExampleBoardStart
 )
 {
     static const embrHalTimebaseConfig_t kTick = {
-        .timerId = 0U,
-        .tickHz  = 1000U,
+        .unit   = 0U,
+        .tickHz = 1000U,
     };
     static const embrHalClockConfig_t kClock = {0};
     s_stopBootWatchdog();

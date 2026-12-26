@@ -14,4 +14,21 @@ USB device controller (PCD). `embr::hal_backend` is the backend
 | ESP-IDF | [`embr::hal_espidf`](espidf/README.md) | `espidf` | firmware (ESP32-P4 RISC-V & ESP32-S3 Xtensa) |
 | host | [`embr::hal_host`](host/README.md) | `host` | host builds and tests |
 
+## Configs say what is meant
+
+| Setting | How |
+| :-- | :-- |
+| A pin | `EMBR_HAL_PIN(25)` where pins are numbered (RP2350, ESP32), `EMBR_HAL_STM32_PIN(C, 13)` or, for a peripheral, `EMBR_HAL_STM32_PIN_AF(A, 9, 7)` on STM32. A field left out is no pin |
+| SPI speed | `.maxHz`: the fastest the device takes. The bus runs at that or just below |
+| PWM | `.frequencyHz`, then `embrHalPwmSetDuty()` from 0 to `EMBR_HAL_PWM_DUTY_FULL`. `embrHalPwmGetFrequencyHz()` says what the hardware really makes |
+| Encoder noise | `.glitchNs`: shorter pulses don't count |
+
+Dividers, prescalers and register values are the backend's business; the
+arithmetic they share is in `embr/hal/timing.h`. What only one family has, such as
+the STM32's DMA streams, goes in the config's `pBackend`
+(`embr/hal/stm32/dma.h`).
+
+[Moving to HAL 3.0](../../docs/topics/hal_3_migration.md) lists what to change in a
+board's files.
+
 API: [`embr_hal`](https://kohsh.github.io/embr/group__embr__hal.html).

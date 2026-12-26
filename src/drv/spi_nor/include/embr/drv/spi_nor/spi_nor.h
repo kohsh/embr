@@ -44,9 +44,6 @@ extern "C"
 
 /* ==== Types =============================================================== */
 
-/** @brief Millisecond clock callback used for busy-polling timeouts. @since drv_spi_nor 1.0.0 */
-typedef uint32_t (*embrDrvSpiNorNowMsFn_t)(void *pCtx);
-
 /** @brief Device geometry decoded from JEDEC ID (`0x9F`). @since drv_spi_nor 1.0.0 */
 typedef struct embrDrvSpiNorInfo
 {
@@ -73,11 +70,7 @@ typedef struct embrDrvSpiNorConfig
     embrHalSpi_t spi;
     /** Bound active-low chip select GPIO. */
     embrHalGpio_t cs;
-    /** Optional millisecond clock for busy-poll timeouts (NULL = poll-count fallback). */
-    embrDrvSpiNorNowMsFn_t nowMs;
-    /** Context passed to #nowMs. */
-    void *pNowCtx;
-    /** Per-transfer SPI timeout in ms (0 = default 100 ms). */
+    /** For each 256 bytes on the bus, in ms (0 = default 100 ms). */
     uint32_t transferTimeoutMs;
     /** Page program busy-poll timeout in ms (0 = default 50 ms). */
     uint32_t programTimeoutMs;
@@ -88,15 +81,13 @@ typedef struct embrDrvSpiNorConfig
 /** @brief Caller-owned SPI NOR flash device instance (zero globals). @since drv_spi_nor 1.0.0 */
 typedef struct embrDrvSpiNor
 {
-    embrHalSpi_t           spi;
-    embrHalGpio_t          cs;
-    embrDrvSpiNorNowMsFn_t nowMs;
-    void                  *pNowCtx;
-    uint32_t               transferTimeoutMs;
-    uint32_t               programTimeoutMs;
-    uint32_t               eraseTimeoutMs;
-    embrDrvSpiNorInfo_t    info;
-    bool                   bInitialized;
+    embrHalSpi_t        spi;
+    embrHalGpio_t       cs;
+    uint32_t            transferTimeoutMs;
+    uint32_t            programTimeoutMs;
+    uint32_t            eraseTimeoutMs;
+    embrDrvSpiNorInfo_t info;
+    bool                bInitialized;
 } embrDrvSpiNor_t;
 
 /* ==== Public Function Declarations ======================================== */

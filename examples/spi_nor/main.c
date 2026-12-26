@@ -32,10 +32,6 @@ static embrDrvSpiNor_t  s_nor;
 static uint8_t          s_tx[XPAGE_LEN];
 static uint8_t          s_rx[XPAGE_LEN];
 
-/* ==== Forward Declarations ================================================ */
-
-static uint32_t s_nowMs(void *pCtx);
-
 /* ==== Function Implementations ============================================ */
 
 int
@@ -69,8 +65,6 @@ main
     const embrDrvSpiNorConfig_t norCfg = {
         .spi               = s_spi.iface,
         .cs                = s_cs.iface,
-        .nowMs             = s_nowMs,
-        .pNowCtx           = NULL,
         .transferTimeoutMs = 500U,
         .programTimeoutMs  = 500U,
         .eraseTimeoutMs    = 5000U,
@@ -189,16 +183,4 @@ main
     );
 
     embrExamplePass();
-}
-
-/* ==== Static Function Implementations ===================================== */
-
-static uint32_t
-s_nowMs
-(
-    void *pCtx
-)
-{
-    (void)pCtx;
-    return embrHalSystemGetTickMs();
 }

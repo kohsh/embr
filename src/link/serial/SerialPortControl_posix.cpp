@@ -44,6 +44,15 @@ isIgnorableSerialOptionError
 }
 
 bool
+isSerialPortBusyError
+(
+    const asio::error_code &ec
+)
+{
+    return ec.value() == EBUSY;
+}
+
+bool
 claimSerialPort
 (
     asio::serial_port &serial
@@ -56,6 +65,20 @@ claimSerialPort
     }
     (void)::ioctl(fd, TIOCEXCL);
     return true;
+}
+
+void
+releaseSerialPort
+(
+    asio::serial_port &serial
+)
+{
+    if (serial.is_open())
+    {
+        (void)::ioctl(serial.native_handle(), TIOCNXCL);
+        asio::error_code ec;
+        serial.close(ec);
+    }
 }
 
 void

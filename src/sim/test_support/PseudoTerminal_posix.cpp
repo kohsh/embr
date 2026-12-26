@@ -1,7 +1,7 @@
 /**
- * @file PseudoTerminal_macos.cpp
+ * @file PseudoTerminal_posix.cpp
  * @ingroup embr_sim_test_support
- * @brief macOS `openpty()` implementation of `PseudoTerminal`.
+ * @brief POSIX `posix_openpt()` implementation (Linux, macOS) of `PseudoTerminal`.
  */
 
 /* ==== Application Includes ================================================ */
@@ -11,9 +11,9 @@
 #include <fcntl.h>
 #include <termios.h>
 #include <unistd.h>
-#include <util.h>
 
 /* ==== Standard Library Includes =========================================== */
+#include <cstdlib>
 #include <thread>
 
 namespace embr::test_support
@@ -36,12 +36,24 @@ PseudoTerminal::~PseudoTerminal()
 bool
 PseudoTerminal::open()
 {
-    char slaveName[128]{};
-    if (::openpty(&m_masterFd, &m_slaveFd, slaveName, nullptr, nullptr) != 0)
+    m_masterFd = ::posix_openpt(O_RDWR | O_NOCTTY);
+    if ((m_masterFd < 0) || (::grantpt(m_masterFd) != 0) ||
+        (::unlockpt(m_masterFd) != 0))
     {
         return false;
     }
-    m_slavePath = slaveName;
+    // NOLINTNEXTLINE(concurrency-mt-unsafe): one test opens one at a time
+    const char *pName = ::ptsname(m_masterFd);
+    if (pName == nullptr)
+    {
+        return false;
+    }
+    m_slavePath = pName;
+    m_slaveFd   = ::open(m_slavePath.c_str(), O_RDWR | O_NOCTTY);
+    if (m_slaveFd < 0)
+    {
+        return false;
+    }
 
     struct termios tio{};
     if (::tcgetattr(m_masterFd, &tio) != 0)

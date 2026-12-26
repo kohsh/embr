@@ -341,7 +341,7 @@ SerialTransport::Impl::closeAllOnIoThread()
     {
         deassertModemLines(serial);
         serial.cancel(ec);
-        serial.close(ec);
+        releaseSerialPort(serial);
     }
     writeQueue.clear();
     bWriteInFlight = false;
@@ -384,7 +384,7 @@ SerialTransport::Impl::handleDisconnect
     if (serial.is_open())
     {
         serial.cancel(ec);
-        serial.close(ec);
+        releaseSerialPort(serial);
     }
 
     writeQueue.clear();
@@ -406,12 +406,14 @@ SerialTransport::Impl::handleDisconnect
 bool
 SerialTransport::Impl::configurePort()
 {
+    asio::error_code ec;
     if (!claimSerialPort(serial))
     {
-        return false; // another process has it; retried like a missing port
+        // Another process has it; retried like a missing port. Only closed,
+        // not released: the claim is theirs.
+        serial.close(ec);
+        return false;
     }
-
-    asio::error_code ec;
 
     serial.set_option(asio::serial_port_base::character_size(8U), ec);
     if (!isIgnorableSerialOptionError(ec))
@@ -515,8 +517,7 @@ SerialTransport::Impl::tryOpen()
 
     if (!configurePort())
     {
-        asio::error_code closeEc;
-        serial.close(closeEc);
+        releaseSerialPort(serial);
         if (config.bAutoReconnect)
         {
             scheduleReconnect();

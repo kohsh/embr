@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -129,44 +130,90 @@ def verdict(console: str) -> Optional[str]:
     return None
 
 
-def machine(twin: Twin, image: Path, work: Path) -> str:
-    """Renode's commands for one run, with the parts around the chip in a platform file in @p work."""
-    port, pin, _active_low = twin.led
+def machine(twin: Twin, image: Path, work: Path, port: int) -> str:
+    """Renode's commands up to the start, with the parts around the chip in a platform file in @p work."""
+    gpio, pin, _active_low = twin.led
     parts = work / "parts.repl"
     parts.write_text(
-        f"probe: Miscellaneous.EmbrPinProbe @ sysbus {PROBE_ADDRESS:#x}\n\n{port}:\n    {pin} -> probe@{LED}\n",
+        f"probe: Miscellaneous.EmbrPinProbe @ sysbus {PROBE_ADDRESS:#x}\n\n{gpio}:\n    {pin} -> probe@{LED}\n",
         encoding="utf-8",
     )
     return "; ".join([
         *twin.load(image),
         "include @renode/models/EmbrPinProbe.cs",
         f"machine LoadPlatformDescription @{parts}",
-        f"{twin.uart} CreateFileBackend @{work / 'console.txt'} true",
-        "start",
+        f"emulation CreateServerSocketTerminal {port} \"console\" false",
+        f"connector Connect sysbus.{twin.uart} console",
     ])
+
+
+def free_port() -> int:
+    """A TCP port nobody listens on right now."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+class Console:
+    """The program's UART, over the socket Renode serves it on."""
+
+    def __init__(self, port: int) -> None:
+        self.text = ""
+        self._port = port
+        self._socket: Optional[socket.socket] = None
+
+    def connect(self) -> bool:
+        """Tries once to connect; true once connected."""
+        try:
+            self._socket = socket.create_connection(("127.0.0.1", self._port), timeout=1)
+            self._socket.settimeout(0.2)
+        except OSError:
+            return False
+        return True
+
+    def read(self) -> None:
+        """Adds what has come in to `text`, waiting a moment for it."""
+        assert self._socket is not None
+        try:
+            self.text += self._socket.recv(65536).decode("utf-8", errors="replace")
+        except OSError:
+            pass  # Nothing yet, or Renode has gone
+
+    def close(self) -> None:
+        if self._socket is not None:
+            self._socket.close()
 
 
 def run_example(renode: str, twin: Twin, image: Path, work: Path) -> tuple[Optional[str], Result]:
     """Runs one program; its verdict (None: it never gave one) and the traces."""
-    console, log = work / "console.txt", work / "renode.log"
+    log, port = work / "renode.log", free_port()
+    console, said = Console(port), None
+
+    def failed() -> bool:
+        return proc.poll() is not None or MONITOR_ERROR in log.read_text(encoding="utf-8", errors="replace")
+
     with log.open("w", encoding="utf-8") as out:
         proc = subprocess.Popen(
-            [renode, "--disable-xwt", "--console", "--plain", "-e", machine(twin, image, work)],
-            cwd=ROOT, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT,
+            [renode, "--disable-xwt", "--console", "--plain", "-e", machine(twin, image, work, port)],
+            cwd=ROOT, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, text=True,
         )
+        assert proc.stdin is not None
         try:
-            said, deadline = None, time.monotonic() + TIMEOUT_S
-            while said is None and proc.poll() is None and time.monotonic() < deadline:
+            deadline = time.monotonic() + TIMEOUT_S
+            while not (connected := console.connect()) and not failed() and time.monotonic() < deadline:
                 time.sleep(0.2)
-                if console.is_file():
-                    said = verdict(console.read_text(encoding="utf-8", errors="replace"))
-                if said is None and MONITOR_ERROR in log.read_text(encoding="utf-8", errors="replace"):
-                    break
+            if connected:
+                # Only now, so that nothing the program prints is missed.
+                proc.stdin.write("start\n")
+                proc.stdin.flush()
+                while said is None and not failed() and time.monotonic() < deadline:
+                    console.read()
+                    said = verdict(console.text)
         finally:
+            console.close()
             proc.kill()
             proc.wait()
-    text = console.read_text(encoding="utf-8", errors="replace") if console.is_file() else ""
-    return said, Result(text, log.read_text(encoding="utf-8", errors="replace"))
+    return said, Result(console.text, log.read_text(encoding="utf-8", errors="replace"))
 
 
 def main() -> int:

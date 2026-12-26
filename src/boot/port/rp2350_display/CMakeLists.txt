@@ -30,11 +30,12 @@ target_include_directories(embr_boot_port_rp2350_display
 target_link_libraries(embr_boot_port_rp2350_display
   PUBLIC
     embr::boot_port_rp2350
-  PRIVATE
-    pico_stdlib
-    hardware_gpio
-    hardware_pwm
-    hardware_spi
+)
+embr_target_link_pico_sdk(embr_boot_port_rp2350_display
+  pico_stdlib
+  hardware_gpio
+  hardware_pwm
+  hardware_spi
 )
 
 # ==== Compile Features & Options ==============================================

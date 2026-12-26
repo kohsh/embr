@@ -29,11 +29,12 @@ target_include_directories(embr_boot_app_rp2350
 target_link_libraries(embr_boot_app_rp2350
   PUBLIC
     embr::boot_app
-  PRIVATE
-    pico_stdlib
-    hardware_flash
-    hardware_sync
-    hardware_watchdog
+)
+embr_target_link_pico_sdk(embr_boot_app_rp2350
+  pico_stdlib
+  hardware_flash
+  hardware_sync
+  hardware_watchdog
 )
 
 # ==== Compile Features & Options ==============================================

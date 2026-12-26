@@ -204,6 +204,29 @@ macro(embr_init_pico_sdk)
   unset(_embr_had_suppress_dev)
 endmacro()
 
+# embr_target_link_pico_sdk(<static library> <SDK library>...)
+#   The SDK's libraries are INTERFACE targets that carry their sources: linked
+#   to a static library, each compiles into it again, with everything it needs.
+#   This gives <static library> their headers only, and collects their code in
+#   one archive for all of them, embr_pico_sdk. A program still compiles its
+#   own runtime (pico_stdlib, from its board), which wins over the archive's.
+function(embr_target_link_pico_sdk target)
+  if(NOT TARGET embr_pico_sdk)
+    set(_anchor "${CMAKE_BINARY_DIR}/embr_generated/embr_pico_sdk.c")
+    file(CONFIGURE OUTPUT "${_anchor}" CONTENT "typedef int embrPicoSdkAnchor_t;\n")
+    add_library(embr_pico_sdk STATIC "${_anchor}")
+  endif()
+  foreach(_lib IN LISTS ARGN)
+    target_link_libraries(${target} PRIVATE ${_lib}_headers)
+    target_link_libraries(embr_pico_sdk PRIVATE ${_lib})
+  endforeach()
+  if(TARGET hardware_riscv_headers)
+    # hardware_hazard3_headers includes these without saying so (SDK 2.2.0).
+    target_link_libraries(${target} PRIVATE hardware_riscv_headers)
+  endif()
+  target_link_libraries(${target} PRIVATE embr_pico_sdk)
+endfunction()
+
 function(embr_pico_generate_outputs target)
   if(COMMAND pico_add_extra_outputs)
     pico_add_extra_outputs(${target})

@@ -29,7 +29,10 @@ target_link_libraries(embr_board_rp2350_pico2
   PRIVATE
     embr::hal_rp2350
   INTERFACE
-    pico_stdlib
+    pico_stdlib_headers
+    # The runtime's code, compiled into the program and not into each library
+    # on the way there.
+    $<$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>:pico_stdlib>
 )
 
 target_compile_features(embr_board_rp2350_pico2 PUBLIC c_std_11)

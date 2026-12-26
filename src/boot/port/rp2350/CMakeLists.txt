@@ -37,15 +37,17 @@ target_link_libraries(embr_boot_port_rp2350
     embr::boot_contract
   PRIVATE
     embr::hal
-    pico_stdlib
-    hardware_clocks
-    hardware_flash
-    hardware_gpio
-    hardware_irq
-    hardware_resets
-    hardware_sync
-    hardware_timer
-    hardware_watchdog
+)
+embr_target_link_pico_sdk(embr_boot_port_rp2350
+  pico_stdlib
+  hardware_clocks
+  hardware_flash
+  hardware_gpio
+  hardware_irq
+  hardware_resets
+  hardware_sync
+  hardware_timer
+  hardware_watchdog
 )
 
 # ==== Compile Features & Options ==============================================

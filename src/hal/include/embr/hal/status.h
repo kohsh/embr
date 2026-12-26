@@ -28,6 +28,10 @@ typedef enum embrHalStatus
     EMBR_HAL_ERROR,
     /** This chip can't. */
     EMBR_HAL_UNSUPPORTED,
+    /** The device didn't answer: an I2C address or byte not acknowledged. */
+    EMBR_HAL_NACK,
+    /** It was stopped before it was done. */
+    EMBR_HAL_CANCELLED,
 } embrHalStatus_t;
 
 #ifdef __cplusplus

@@ -21,9 +21,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LIST_FILE = "embr_modules.txt"
-#: EMBR_HAL_PERIPHERALS in cmake/EmbrModule.cmake.
-PERIPHERALS = ("hal_flash", "hal_gpio", "hal_pwm", "hal_quad_timer", "hal_spi", "hal_uart", "hal_usb_pcd",
-               "hal_watchdog")
 
 
 def run(cmd: list[str], log: Path) -> bool:
@@ -54,7 +51,8 @@ def check_preset(preset: str, only: list[str], work: Path) -> list[str]:
     modules = read_modules(base)
     # One HAL peripheral alone, too: its backend with that and nothing else.
     backend = next((name for name in modules if name.startswith("hal_")), None)
-    peripherals = {name: backend for name in PERIPHERALS} if backend else {}
+    folder = ROOT / "src/hal" / (backend or "").removeprefix("hal_") / "peripherals"
+    peripherals = {f"hal_{p.stem}": backend for p in folder.glob("*.cmake")}
     failed = []
     for name in sorted(set(only) & {*modules, *peripherals} if only else {*modules, *peripherals}):
         target = peripherals.get(name) or name

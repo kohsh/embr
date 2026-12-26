@@ -54,5 +54,7 @@ So far the examples have only run in Renode.
 
 1. Write `<name>/main.c`: `embrExampleInit()`, then the peripheral, then
    `embrExamplePass()`. Check each step with `embrExampleRequire()`.
-2. Add `embr_add_example(<name>)` to `CMakeLists.txt`.
-3. Add what the outside should have seen to `CHECKS` in the runner.
+2. If it needs a library, more files or can't run everywhere, say so in
+   `<name>/example.cmake` (see `CMakeLists.txt`).
+3. Wire what it talks to, and check what the outside saw, in `<name>/twin.py`
+   (see `twin_file()` in the runner).

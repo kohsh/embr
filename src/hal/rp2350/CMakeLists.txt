@@ -18,13 +18,8 @@ set(_embr_hal_libraries
   hardware_timer
   hardware_watchdog
 )
-embr_hal_peripheral(flash SOURCES flash.c)
-embr_hal_peripheral(watchdog SOURCES watchdog.c)
-embr_hal_peripheral(pwm SOURCES pwm.c LIBRARIES hardware_pwm)
-embr_hal_peripheral(quad_timer SOURCES quad_timer.c LIBRARIES hardware_pio)
-embr_hal_peripheral(spi SOURCES spi.c LIBRARIES hardware_spi hardware_dma)
-embr_hal_peripheral(uart SOURCES uart.c LIBRARIES hardware_uart)
-embr_hal_peripheral(usb_pcd SOURCES usb_pcd.c)
+# One file per peripheral: its sources and vendor parts.
+embr_hal_include_peripherals()
 set(embr_hal_rp2350_sources ${_embr_hal_sources})
 
 add_library(embr_hal_rp2350 STATIC ${embr_hal_rp2350_sources})

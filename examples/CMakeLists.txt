@@ -71,10 +71,19 @@ endfunction()
 
 # ==== Examples ================================================================
 
-embr_add_example(blink)
-embr_add_example(flash)
-embr_add_example(reset)
-
-if(EMBR_HAL_THREAD_SAFE AND NOT EMBR_OS_BACKEND STREQUAL "none")
-  embr_add_example(shared_uart embr::os_backend)
-endif()
+# Every folder with a main.c. Its example.cmake, if there is one, may set
+# EMBR_EXAMPLE_LIBRARIES, EMBR_EXAMPLE_SOURCES (beside main.c), or
+# EMBR_EXAMPLE_SKIP on a board or in a build that can't run it.
+file(GLOB _embr_examples CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/*/main.c")
+foreach(_embr_main IN LISTS _embr_examples)
+  get_filename_component(_embr_name "${_embr_main}" DIRECTORY)
+  set(EMBR_EXAMPLE_LIBRARIES "")
+  set(EMBR_EXAMPLE_SOURCES "")
+  set(EMBR_EXAMPLE_SKIP FALSE)
+  include("${CMAKE_CURRENT_SOURCE_DIR}/${_embr_name}/example.cmake" OPTIONAL)
+  if(NOT EMBR_EXAMPLE_SKIP)
+    embr_add_example(${_embr_name} ${EMBR_EXAMPLE_LIBRARIES})
+    list(TRANSFORM EMBR_EXAMPLE_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/${_embr_name}/")
+    target_sources(embr_example_${_embr_name} PRIVATE ${EMBR_EXAMPLE_SOURCES})
+  endif()
+endforeach()

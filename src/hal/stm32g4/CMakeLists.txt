@@ -43,14 +43,8 @@ set(_embr_hal_libraries
   HAL::STM32::G4::TIM
   HAL::STM32::G4::TIMEx
 )
-embr_hal_peripheral(flash SOURCES stm32_flash.c LIBRARIES HAL::STM32::G4::FLASHEx)
-embr_hal_peripheral(watchdog SOURCES ../stm32_common/stm32_watchdog.c)
-embr_hal_peripheral(pwm SOURCES ../stm32_common/stm32_pwm.c)
-embr_hal_peripheral(quad_timer SOURCES ../stm32_common/stm32_quad_timer.c)
-embr_hal_peripheral(spi SOURCES ../stm32_common/stm32_spi.c LIBRARIES HAL::STM32::G4::SPI HAL::STM32::G4::SPIEx)
-embr_hal_peripheral(uart SOURCES ../stm32_common/stm32_uart.c LIBRARIES HAL::STM32::G4::UART HAL::STM32::G4::UARTEx)
-embr_hal_peripheral(usb_pcd SOURCES stm32_usb_pcd.c
-  LIBRARIES HAL::STM32::G4::LL_USB HAL::STM32::G4::PCD HAL::STM32::G4::PCDEx)
+# One file per peripheral: its sources and vendor parts.
+embr_hal_include_peripherals()
 # ST's sources, compiled in through the HAL:: targets, keep their own warnings.
 set(embr_hal_stm32g4_sources ${_embr_hal_sources})
 

@@ -122,7 +122,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void RecordMode()
         {
             var cpol = (regs[Misc / 4] & (1U << 29)) != 0U;
-            var cpha = (regs[User / 4] & (1U << 7)) != 0U;
+            // CK_OUT_EDGE together with CK_IDLE_EDGE gives the phase (TRM, "SPI clock modes").
+            var outEdge = (regs[User / 4] & (1U << 9)) != 0U;
+            var cpha = outEdge != cpol;
             var mode = (cpol ? 2U : 0U) | (cpha ? 1U : 0U);
             var bit = 1U << (int)mode;
             if((modesSeenMask & bit) == 0U)

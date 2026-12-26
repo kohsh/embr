@@ -446,3 +446,74 @@ TEST(
     // After the thread stops, the semaphore must be empty (no stale token).
     EXPECT_EQ(embrOsHalWaiterWait(&waiter, 0U), EMBR_HAL_TIMEOUT);
 }
+
+/** I2C sleeps the same way: an answer, a refusal, and a device that never answers. */
+TEST(
+    OsHalWaiterTest,
+    AnI2cTransferSleepsUntilItIsOver
+)
+{
+    struct FakeI2c
+    {
+        embrOsHalWaiter_t *pWaiter;
+        embrHalStatus_t    answer;
+        bool               bAnswers;
+        bool               bLate; /**< Answers just before it is cancelled. */
+        int                cancels;
+    };
+    static const embrHalI2cOps_t kOps = {
+        .transfer = nullptr,
+        .start =
+            [](void *pCtx, uint8_t, const uint8_t *, uint16_t, uint8_t *,
+               uint16_t)
+        {
+            auto *pI2c = static_cast<FakeI2c *>(pCtx);
+            if (pI2c->bAnswers)
+            {
+                embrOsHalWaiterDone(pI2c->pWaiter, pI2c->answer);
+            }
+            return EMBR_HAL_OK;
+        },
+        .cancel =
+            [](void *pCtx)
+        {
+            auto *pI2c = static_cast<FakeI2c *>(pCtx);
+            pI2c->cancels++;
+            if (pI2c->bLate)
+            {
+                embrOsHalWaiterDone(pI2c->pWaiter, EMBR_HAL_OK);
+            }
+        },
+    };
+    HostOs            os;
+    embrOsHalWaiter_t waiter{};
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+    FakeI2c         fake{.pWaiter  = &waiter,
+                         .answer   = EMBR_HAL_OK,
+                         .bAnswers = true,
+                         .bLate    = false,
+                         .cancels  = 0};
+    embrHalI2cObj_t obj{};
+    obj.iface.pOps = &kOps;
+    obj.iface.pCtx = &fake;
+    EMBR_HAL_LOCK_BIND(&obj);
+    uint8_t    byte     = 0U;
+    const auto transfer = [&](uint32_t timeoutMs)
+    {
+        return embrOsHalI2cTransfer(
+            &waiter, &obj.iface, 0x76U, &byte, 1U, &byte, 1U, timeoutMs
+        );
+    };
+
+    EXPECT_EQ(transfer(1000U), EMBR_HAL_OK);
+    fake.answer = EMBR_HAL_NACK;
+    EXPECT_EQ(transfer(1000U), EMBR_HAL_NACK);
+    EXPECT_EQ(fake.cancels, 0);
+
+    fake.bAnswers = false;
+    fake.bLate    = true;
+    EXPECT_EQ(transfer(1U), EMBR_HAL_TIMEOUT);
+    EXPECT_EQ(fake.cancels, 1);
+    fake.bLate = false;
+    EXPECT_EQ(transfer(1U), EMBR_HAL_TIMEOUT) << "woken by the one before";
+}

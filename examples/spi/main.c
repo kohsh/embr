@@ -1,7 +1,7 @@
 /**
  * @file main.c
  * @brief Bidirectional SPI example: all four modes, blocking and DMA full
- *        duplex, NULL directions, 70000-byte split DMA transfer, cancellation,
+ *        duplex, NULL directions, 70016-byte split DMA transfer, cancellation,
  *        and a 100-transfer chain started from the completion callback.
  */
 
@@ -21,9 +21,9 @@
 /* ==== Constants =========================================================== */
 
 #define SMALL_LEN    (64U)
-#define BIG_LEN      (70000U)
+#define BIG_LEN      (70016U)
 #define CHAIN_COUNT  (100U)
-#define CHAIN_LEN    (32U)
+#define CHAIN_LEN    (64U)
 #define SPI_FAST_HZ  (8000000U)
 #define SPI_SLOW_HZ  (1000000U)
 #define SPI_IRQ_PRIO (6U)
@@ -33,8 +33,8 @@
 static embrHalSpiObj_t  s_spi;
 static embrHalGpioObj_t s_cs;
 static uint8_t          s_smallTx[SMALL_LEN];
-static uint8_t          s_smallRx[SMALL_LEN];
-static uint8_t          s_bigRx[BIG_LEN];
+static EMBR_HAL_DMA_BUFFER(s_smallRx, SMALL_LEN);
+static EMBR_HAL_DMA_BUFFER(s_bigRx, BIG_LEN);
 
 #if EXAMPLE_SPI_TX_IN_RAM
 static uint8_t              s_bigTx[BIG_LEN];
@@ -66,7 +66,7 @@ static const uint8_t *const s_pBigTx = s_bigTx;
 static const uint8_t s_bigTx[BIG_LEN] = {
     PAT16384(0U),    PAT16384(16384U), PAT16384(32768U), PAT16384(49152U),
     PAT4096(65536U), PAT256(69632U),   PAT64(69888U),    PAT16(69952U),
-    PAT16(69968U),   PAT16(69984U),
+    PAT16(69968U),   PAT16(69984U),    PAT16(70000U),
 };
 static const uint8_t *const s_pBigTx = s_bigTx;
 #endif
@@ -80,7 +80,7 @@ static volatile uint32_t s_chainActive = 0U;
 static volatile uint32_t s_chainIndex  = 0U;
 static volatile uint32_t s_chainError  = 0U;
 static uint8_t           s_chainTx[CHAIN_LEN];
-static uint8_t           s_chainRx[CHAIN_LEN];
+static EMBR_HAL_DMA_BUFFER(s_chainRx, CHAIN_LEN);
 
 /* ==== Forward Declarations ================================================ */
 
@@ -200,29 +200,29 @@ main
     embrExampleRequire(s_waitDone(1U, 2000U), "dma null rx wait");
     embrExamplePrint("null directions ok");
 
-    // 4. 70000-byte full-duplex DMA transfer (split across chunks in ISR).
+    // 4. 70016-byte full-duplex DMA transfer (split across chunks in ISR).
     memset(s_bigRx, 0, sizeof s_bigRx);
     embrHalAtomicStoreU32Rel(&s_doneCount, 0U);
     embrHalGpioWrite(&s_cs.iface, false);
     embrExampleRequire(
         embrHalSpiStart(&s_spi.iface, s_pBigTx, s_bigRx, BIG_LEN) ==
             EMBR_HAL_OK,
-        "70000 start"
+        "70016 start"
     );
     embrExampleRequire(
         embrHalSpiStart(&s_spi.iface, s_smallTx, s_smallRx, SMALL_LEN) ==
             EMBR_HAL_BUSY,
-        "busy during 70000"
+        "busy during 70016"
     );
-    embrExampleRequire(s_waitDone(1U, 5000U), "70000 wait");
+    embrExampleRequire(s_waitDone(1U, 5000U), "70016 wait");
     embrExampleRequire(
         (embrHalStatus_t)embrHalAtomicLoadU32Acq(&s_doneStatus) == EMBR_HAL_OK,
-        "70000 status"
+        "70016 status"
     );
     embrExampleRequire(
-        memcmp(s_pBigTx, s_bigRx, BIG_LEN) == 0, "70000 data match"
+        memcmp(s_pBigTx, s_bigRx, BIG_LEN) == 0, "70016 data match"
     );
-    embrExamplePrint("70000 bytes dma ok");
+    embrExamplePrint("70016 bytes dma ok");
 
     // 5. Cancel an in-flight slow DMA transfer; callback must not run after.
     s_openSpi(EMBR_HAL_SPI_MODE_0, SPI_SLOW_HZ, true);

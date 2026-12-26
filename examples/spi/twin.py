@@ -35,7 +35,7 @@ def commands(board: str, _twin: Twin) -> list[str]:
 
 
 def check(result: Result, _twin: Twin) -> Optional[str]:
-    """Verifies modes 0-3, 70000-byte transfer, 0xFF NULL-TX frames, and 100-frame chain."""
+    """Verifies modes 0-3, 70016-byte transfer, 0xFF NULL-TX frames, and 100-frame chain."""
     modes = {int(m) for m in re.findall(r"spi: mode ([0-3])", result.log)}
     if modes != {0, 1, 2, 3}:
         return f"expected all 4 SPI modes, hardware saw {sorted(modes)}"
@@ -44,11 +44,11 @@ def check(result: Result, _twin: Twin) -> Optional[str]:
         (int(b), int(ff))
         for b, ff in re.findall(r"echo: frame bytes=(\d+) ff=(\d+)", result.log)
     ]
-    if not any(b == 70000 for b, _ in frames):
-        return "outside twin never saw a 70000-byte frame"
+    if not any(b == 70016 for b, _ in frames):
+        return "outside twin never saw a 70016-byte frame"
     if not any(b == 64 and ff == 64 for b, ff in frames):
         return "outside twin never saw a 64-byte all-0xFF (NULL pTx) frame"
-    chain_frames = sum(1 for b, _ in frames if b == 32)
+    chain_frames = sum(1 for b, _ in frames if b == 64)
     if chain_frames < 100:
-        return f"expected >= 100 chained 32-byte frames, twin saw {chain_frames}"
+        return f"expected >= 100 chained 64-byte frames, twin saw {chain_frames}"
     return None

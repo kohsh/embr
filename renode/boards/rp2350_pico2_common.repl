@@ -28,7 +28,8 @@ psm: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40018000
 resets: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40020000
     kind: "resets"
 
-io_bank0: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40028000
+io_bank0: Miscellaneous.EmbrRp2350IoBank0 @ sysbus 0x40028000
+    sio: gpio
 
 io_qspi: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40030000
 

@@ -10,6 +10,9 @@ module.
 - `spi.c`: `hardware_spi` + `hardware_dma` IRQ-driven TX transfers.
 - `uart.c`: `hardware_uart` RX/TX IRQ and blocking transfers.
 - `timebase.c`: `hardware_timer` 1 ms alarm tick.
+- `clock.c`: the microsecond clock on TIMER0, with alarm 1 for the timers.
+- `gpio_irq.c`: pin interrupts, on the core that enables them, beside the SDK's other
+  handlers of `IO_IRQ_BANK0`.
 - `system.c`: 150 MHz system clock init and tick/delay/halt helpers.
 - `quad_timer.c` + `quadrature_encoder.pio`: PIO state-machine hardware
   quadrature decoder on adjacent GPIO pairs.

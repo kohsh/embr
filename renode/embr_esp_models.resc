@@ -8,6 +8,7 @@ include @renode/models/EmbrEspSpiFlash.cs
 include @renode/models/EmbrEspSha.cs
 include @renode/models/EmbrEspIrq.cs
 include @renode/models/EmbrEspRtc.cs
+include @renode/models/EmbrEspTimgCounter.cs
 include @renode/models/EmbrEspTimg.cs
 include @renode/models/EmbrEspUart.cs
 include @renode/models/EmbrEspP4Gpio.cs

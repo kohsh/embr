@@ -41,6 +41,9 @@ supported targets equally:
 | RP2350 QSPI flash (`embr::boot_port_rp2350` / Embr Boot) | `renode/models/EmbrRp2350Flash.cs` (4 MB XIP flash at `0x10000000`, 4 KB sectors / 256-byte pages, SRAM-caller check, QMI/BootROM/SoC twin) | `embr::boot::FirmwareBench` + `FaultyTransport` (fault-injected updates over `EmbrRp2350Usb`) |
 | ESP32-P4 SPI flash (`embr::boot_port_espidf` / Embr Boot) | `renode/models/EmbrEspSpiFlash.cs` (16 MB flash behind SPI0/SPI1: the mask ROM's and ESP-IDF's native and user-mode commands, MMU-mapped XIP) with the rest of the P4 twin (`renode/embr_esp32p4.resc`: real mask ROM, two harts, SYSTIMER, interrupt matrix, LP domain and RTC watchdog) | `embr::boot::FirmwareBench` + `FaultyTransport` (fault-injected updates over `EmbrUsbOtgFs`) |
 | ESP32-S3 SPI flash (`embr::boot_port_espidf` / Embr Boot) | `renode/models/EmbrEspSpiFlash.cs` in the S3 layout (4 MB, SPI1 at `0x60002000`, the MMU table at `0x600C5000` over the IBUS/DBUS cache windows; joins the split address of ESP-IDF's S3 erase) with the rest of the S3 twin (`renode/embr_esp32s3.resc`: real mask ROM, two Xtensa LX7 cores, RTC_CNTL and RTC watchdog, SYSTIMER, interrupt matrix, RER/WER emulation `EmbrXtensaEri.cs`) | `embr::boot::FirmwareBench` + `FaultyTransport` (fault-injected updates over `EmbrUsbOtgFs`) |
+| `embr/hal/timer.h` | Renode's `STM32_Timer` (TIM5), `EmbrRp2350Timer` in `EmbrRp2350Flash.cs`, `renode/models/EmbrEspTimgCounter.cs` in `EmbrEspTimg.cs` | `src/hal/tests/TimerQueueTest.cpp` |
+| `embr/hal/gpio_irq.h` | Renode's `STM32F4_EXTI` behind `renode/models/EmbrStm32Syscfg.cs`, `renode/models/EmbrRp2350IoBank0.cs`, `renode/models/EmbrEspP4Gpio.cs` | `src/hal/tests/TimerQueueTest.cpp` |
+| Races with interrupts | `renode/models/EmbrIrqSweep.cs`: an interrupt at every instruction ([`irq_sweep`](../../examples/README.md)) | |
 
 ## Drop-In Pattern for a Product
 

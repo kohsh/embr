@@ -8,7 +8,7 @@
 //    configuration latched by WDT_CONF_UPDATE_EN; an INT stage raises the
 //    WDT interrupt (IRQ, INT_RAW/ST bit 2), a reset stage resets the system
 //    through the LP domain with reason MWDT.
-//  - The general-purpose timers are storage.
+//  - The general-purpose timers T0 and T1 (EmbrEspTimgCounter), with an interrupt each.
 //
 using Antmicro.Renode.Core;
 
@@ -17,12 +17,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     public class EmbrEspTimg : EmbrEspRegs
     {
         public EmbrEspTimg(IMachine machine, IEmbrEspResetController resetController = null,
-                           uint xtalHz = 40000000, uint slowHz = 136000) : base(machine, 0x1000)
+                           uint xtalHz = 40000000, uint slowHz = 136000,
+                           uint apbHz = 0) : base(machine, 0x1000)
         {
             this.xtalHz = xtalHz;
             this.slowHz = slowHz;
             this.resetController = resetController;
             IRQ = new GPIO();
+            Timer0 = new GPIO();
+            Timer1 = new GPIO();
+            counters = new EmbrEspTimgCounter[2];
+            for(var i = 0; i < counters.Length; i++)
+            {
+                var bit = 1U << i;
+                counters[i] = new EmbrEspTimgCounter(machine, xtalHz, apbHz, () =>
+                {
+                    Poke(IntRaw, Peek(IntRaw) | bit);
+                    UpdateIrq();
+                });
+            }
             ForceBits(RtcCaliCfg, CaliRdy);
             wdt = new EmbrEspWdt(machine, "mwdt", WdtAction, level =>
             {
@@ -32,17 +45,34 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         public GPIO IRQ { get; }
+        public GPIO Timer0 { get; }
+        public GPIO Timer1 { get; }
 
         public override void Reset()
         {
             base.Reset();
             wdt.Stop();
             wdt.Unlocked = false;
+            foreach(var counter in counters)
+            {
+                counter.Reset();
+            }
             UpdateIrq();
+        }
+
+        public override uint ReadDoubleWord(long offset)
+        {
+            return IsCounter(offset) ? counters[offset / EmbrEspTimgCounter.Size].Read(offset % EmbrEspTimgCounter.Size)
+                                     : base.ReadDoubleWord(offset);
         }
 
         public override void WriteDoubleWord(long offset, uint value)
         {
+            if(IsCounter(offset))
+            {
+                counters[offset / EmbrEspTimgCounter.Size].Write(offset % EmbrEspTimgCounter.Size, value);
+                return;
+            }
             if(offset >= WdtConfig0 && offset <= WdtFeed && !wdt.Unlocked)
             {
                 return;   // write-protected
@@ -125,7 +155,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var st = Peek(IntRaw) & Peek(IntEna);
             Poke(IntSt, st);
             IRQ.Set((st & WdtInt) != 0);
+            Timer0.Set((st & 1U) != 0);
+            Timer1.Set((st & 2U) != 0);
         }
+
+        private bool IsCounter(long offset) => offset < counters.Length * EmbrEspTimgCounter.Size;
 
         private const long WdtConfig0 = 0x48, WdtConfig1 = 0x4C, WdtConfig2 = 0x50;
         private const long WdtFeed = 0x60, WdtWprotect = 0x64;
@@ -140,5 +174,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly uint slowHz;
         private readonly IEmbrEspResetController resetController;
         private readonly EmbrEspWdt wdt;
+        private readonly EmbrEspTimgCounter[] counters;
     }
 }

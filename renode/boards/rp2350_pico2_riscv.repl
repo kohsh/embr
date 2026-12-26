@@ -26,6 +26,9 @@ timer0:
 timer1:
     [0-3] -> hazard3_irq@[4-7]
 
+io_bank0:
+    0 -> hazard3_irq@21
+
 dma:
     0 -> hazard3_irq@10
 

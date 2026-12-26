@@ -144,6 +144,7 @@ embrHalSpiCreate
 
     pObj->iface.pOps = &rp2350SpiOps;
     pObj->iface.pCtx = pHw;
+    EMBR_HAL_LOCK_BIND(pObj);
     return true;
 }
 

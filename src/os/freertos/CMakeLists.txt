@@ -126,6 +126,9 @@ else()
   set(_embr_freertos_target freertos_kernel)
 endif()
 
+# For embr::os_hal, which needs FreeRTOS's own headers too.
+set(EMBR_FREERTOS_TARGET ${_embr_freertos_target} CACHE INTERNAL "")
+
 # ==== Target Definition =======================================================
 
 add_library(embr_os_freertos STATIC os_freertos.c)

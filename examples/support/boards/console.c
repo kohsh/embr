@@ -32,7 +32,5 @@ embrExampleBoardConsoleWrite
     uint16_t       len
 )
 {
-    (void)s_uart.iface.pOps->transmitBlocking(
-        s_uart.iface.pCtx, pData, len, CONSOLE_TIMEOUT_MS
-    );
+    (void)embrHalUartTransmit(&s_uart.iface, pData, len, CONSOLE_TIMEOUT_MS);
 }

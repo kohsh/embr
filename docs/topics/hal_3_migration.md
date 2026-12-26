@@ -54,3 +54,16 @@ clock divided by the frequency, 4800 for 20 kHz at 96 MHz
 ## The tick
 
 `embrHalTimebaseConfig_t` calls its timer `.unit` too; it was `.timerId`.
+
+## ESP32: task stacks
+
+`embrOsTaskCreate()` takes words of 32 bits, but on the ESP32s it passed them on as
+bytes: a task got a quarter of its stack. It gets all of it now
+(`os_espidf` 2.0.0). Divide sizes that made up for this by four. `getTaskStackHwm`
+had the same mistake, and reports a quarter of what it did.
+
+## Sharing objects between tasks
+
+`EMBR_HAL_THREAD_SAFE` gives each object a lock
+([Where the HAL and the OS meet](../../src/os_hal/README.md)). It is off by default,
+as before.

@@ -9,6 +9,7 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
+#include <embr/hal/lock.h>
 #include <embr/hal/pin.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -70,6 +71,7 @@ typedef struct embrHalUart
     const embrHalUartOps_t *pOps;
     /** Concrete HAL instance pointer. */
     void *pCtx;
+    EMBR_HAL_LOCK_MEMBER
 } embrHalUart_t;
 
 /**
@@ -83,6 +85,7 @@ typedef struct embrHalUartObj
     embrHalUart_t iface;
     /** Backend-private state. */
     alignas(8) uint8_t storage[EMBR_HAL_UART_STORAGE_SIZE];
+    EMBR_HAL_LOCK_STORAGE
 } embrHalUartObj_t;
 
 /** @brief Portable UART instance identifiers. @since hal 1.0.0 */
@@ -126,6 +129,31 @@ bool embrHalUartCreate(embrHalUartObj_t *pObj, const embrHalUartConfig_t *pCfg);
  * @since hal 1.0.0
  */
 void embrHalUartIrqHandler(embrHalUartObj_t *pObj);
+
+/**
+ * @brief Sends @p len bytes and waits for them. From a task only.
+ * @return False if they weren't out after @p timeoutMs.
+ * @since hal 3.0.0
+ */
+static inline bool
+embrHalUartTransmit(
+    const embrHalUart_t *pUart,
+    const uint8_t       *pData,
+    uint16_t             len,
+    uint32_t             timeoutMs
+)
+{
+    if (pUart == NULL || pUart->pOps == NULL ||
+        pUart->pOps->transmitBlocking == NULL ||
+        !EMBR_HAL_LOCK_TAKE(pUart, timeoutMs))
+    {
+        return false;
+    }
+    const bool bOk =
+        pUart->pOps->transmitBlocking(pUart->pCtx, pData, len, timeoutMs);
+    EMBR_HAL_LOCK_GIVE(pUart);
+    return bOk;
+}
 
 #ifdef __cplusplus
 }

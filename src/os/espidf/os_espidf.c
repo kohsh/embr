@@ -105,6 +105,14 @@ static embrOsConfig_t s_osConfig = {0};
 /** @brief The spinlock behind enterCritical/exitCritical (both cores). */
 static portMUX_TYPE s_osCriticalLock = portMUX_INITIALIZER_UNLOCKED;
 
+/* ==== Constants =========================================================== */
+
+/**
+ * @brief The interface counts stacks in words of 32 bits, ESP-IDF in bytes: its
+ *        `StackType_t` is one byte, unlike FreeRTOS's own on these chips.
+ */
+#define STACK_WORD_BYTES (4U)
+
 /* ==== Public Function Implementations ===================================== */
 
 embrOs_t
@@ -400,7 +408,7 @@ s_osTaskCreate
     TaskHandle_t pHandle = NULL;
     if (xTaskCreate(
             entry, pName,
-            (configSTACK_DEPTH_TYPE)(stackWords * sizeof(StackType_t)), pArg,
+            (configSTACK_DEPTH_TYPE)(stackWords * STACK_WORD_BYTES), pArg,
             (UBaseType_t)(tskIDLE_PRIORITY + priority), &pHandle
         ) != pdPASS)
     {
@@ -485,7 +493,6 @@ s_osGetTaskStackHwm
 )
 {
     (void)pCtx;
-    /* ESP-IDF reports bytes; the interface counts words. */
     return (uint16_t)(uxTaskGetStackHighWaterMark((TaskHandle_t)pTask) /
-                      sizeof(StackType_t));
+                      STACK_WORD_BYTES);
 }

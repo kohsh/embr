@@ -240,6 +240,12 @@ runs:
         if [[ -d "build/${FW_RELEASE}/ninja/examples" ]]; then fw="build/${FW_RELEASE}/ninja/examples"; fi
         $PY -B python/embr/renode/examples.py --board "${{ inputs.board }}" --firmware-dir "$fw"
 
+    # EMBR_HAL_THREAD_SAFE changes every HAL object, so it is a build of its own.
+    - name: Run the examples thread-safe
+      if: inputs.run_renode == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --thread-safe --no-color
+
     - name: Run Embr Boot's end-to-end suite
       if: inputs.run_renode == 'true'
       shell: bash

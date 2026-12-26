@@ -7,6 +7,7 @@ file(GLOB _embr_hal_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*Test.c
 # What interrupts and tasks share (irq/), as the backends compile it.
 add_executable(embr_hal_tests ${_embr_hal_tests} ../irq/irq_slot.c ../irq/spi_async.c ../irq/timer_queue.c
   ../rng/rng_source.c)
+target_include_directories(embr_hal_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/hal)
 target_link_libraries(embr_hal_tests PRIVATE embr::hal GTest::gtest_main Threads::Threads)
 target_compile_features(embr_hal_tests PRIVATE cxx_std_20)
 embr_enable_strict_cxx_warnings(embr_hal_tests)

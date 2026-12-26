@@ -170,10 +170,10 @@ Each stage is its own pull request or more, and leaves `main` passing.
 | 4 | HAL 3.0: the API rules, thread safety, only the peripherals in use | VMX Deck builds and passes on it, with the option off and on | done |
 | 5 | Flash, watchdog, reset cause, chip ID | The `flash` and `reset` examples pass on six boards | done |
 | 6 | Microsecond clock, timers; GPIO interrupts; the interrupt-sweep harness | The sweep passes on six boards, and finds a planted race | done |
-| 7 | I2C and BME280; SPI in both directions and SPI NOR flash; OS-aware waiting | Both drivers pass against their twins | |
+| 7 | I2C and BME280; SPI in both directions and SPI NOR flash; OS-aware waiting | Both drivers pass against their twins | done |
 | 8 | ADC; UART with DMA | Values fed to the twin arrive; no byte is lost at full rate | |
 | 9 | Sleep | The twin shows the core stopped, and each wake-up source works | |
-| 10 | Random numbers, CAN and CAN FD, DAC | On the chips that have them | |
+| 10 | Random numbers, CAN and CAN FD, DAC | On the chips that have them | done |
 | 11 | Release 3.0.0; VMX Deck moves to it | Both released | |
 
 Embr Boot keeps its own flash and watchdog code: it has to stay small, and on the

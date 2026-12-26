@@ -7,7 +7,7 @@
 /* ==== Application Includes ================================================ */
 extern "C"
 {
-#include "../irq/can_irq.h"
+#include "irq/can_irq.h"
 }
 
 /* ==== Library Includes ==================================================== */
@@ -268,7 +268,7 @@ TEST(
 
     // Only 0..8, 12, 16, 20, 24, 32, 48, 64 are valid FD lengths.
     const std::array<uint8_t, 7> kValidLong{12U, 16U, 20U, 24U, 32U, 48U, 64U};
-    for (uint8_t len : kValidLong)
+    for (uint8_t const len : kValidLong)
     {
         uint8_t dlc = 0U;
         ASSERT_TRUE(embrHalCanLenToDlc(len, true, &dlc));
@@ -277,7 +277,7 @@ TEST(
         EXPECT_EQ(embrHalCanValidateFrame(&f, true, true), EMBR_HAL_OK);
     }
     const std::array<uint8_t, 7> kInvalidLong{9U, 10U, 11U, 13U, 15U, 33U, 65U};
-    for (uint8_t len : kInvalidLong)
+    for (uint8_t const len : kInvalidLong)
     {
         f.len = len;
         EXPECT_EQ(embrHalCanValidateFrame(&f, true, true), EMBR_HAL_INVALID);
@@ -289,19 +289,27 @@ TEST(
     BitTimingExactForAllChipsAndRefusesImpossibleRates
 )
 {
-    const std::array<uint32_t, 4> kNominalRates{125000U, 250000U, 500000U,
-                                                1000000U};
-    const std::array<uint32_t, 4> kDataRates{2000000U, 4000000U, 5000000U,
-                                             8000000U};
+    const std::array<uint32_t, 4> kNominalRates{
+        125000U,
+        250000U,
+        500000U,
+        1000000U,
+    };
+    const std::array<uint32_t, 4> kDataRates{
+        2000000U,
+        4000000U,
+        5000000U,
+        8000000U,
+    };
 
     // STM32G474 FDCAN at 80 MHz and 160 MHz: all nominal and data rates exact.
-    for (uint32_t clk : {80000000U, 160000000U})
+    for (uint32_t const clk : {80000000U, 160000000U})
     {
-        for (uint32_t rate : kNominalRates)
+        for (uint32_t const rate : kNominalRates)
         {
             verifyTiming(clk, rate, kStm32FdcanNominal);
         }
-        for (uint32_t rate : kDataRates)
+        for (uint32_t const rate : kDataRates)
         {
             verifyTiming(clk, rate, kStm32FdcanData);
         }
@@ -309,7 +317,7 @@ TEST(
 
     // STM32G474 FDCAN at 170 MHz (WeAct G474 default PCLK1): 125k/250k/500k/1M
     // and 2M/5M are exact; 4M and 8M do not divide 170 MHz and must be refused.
-    for (uint32_t rate : kNominalRates)
+    for (uint32_t const rate : kNominalRates)
     {
         verifyTiming(170000000U, rate, kStm32FdcanNominal);
     }
@@ -324,9 +332,9 @@ TEST(
     );
 
     // ESP32-P4 TWAI (40 MHz XTAL) and ESP32-S3 TWAI (80 MHz APB): all classic rates.
-    for (uint32_t clk : {40000000U, 80000000U})
+    for (uint32_t const clk : {40000000U, 80000000U})
     {
-        for (uint32_t rate : kNominalRates)
+        for (uint32_t const rate : kNominalRates)
         {
             verifyTiming(clk, rate, kEspTwai);
         }
@@ -352,7 +360,7 @@ TEST(
     EXPECT_EQ(embrHalCanSend(&can.obj.iface, &fd, 10U), EMBR_HAL_UNSUPPORTED);
     EXPECT_EQ(can.sentCount, 0U);
 
-    embrHalCanFrame_t classic = makeSeqFrame(42U);
+    embrHalCanFrame_t const classic = makeSeqFrame(42U);
     EXPECT_EQ(embrHalCanSend(&can.obj.iface, &classic, 10U), EMBR_HAL_OK);
     EXPECT_EQ(can.sentCount, 1U);
 
@@ -401,7 +409,7 @@ TEST(
 
         uint32_t          tail = 0U;
         embrHalCanFrame_t out{};
-        auto              injectBurst = [&]()
+        auto const        injectBurst = [&]
         {
             for (int k = 0; k < 4; ++k)
             {
@@ -524,7 +532,7 @@ TEST(
     std::atomic<bool> done{false};
 
     std::thread isrThread(
-        [&]()
+        [&]
         {
             for (uint32_t seq = 0U; seq < kTotalFrames; ++seq)
             {
@@ -595,7 +603,7 @@ TEST(
         std::atomic<int>  cbAfterStop{0};
 
         std::thread isrThread(
-            [&]()
+            [&]
             {
                 while (irqEnabled.load(std::memory_order_acquire))
                 {

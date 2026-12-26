@@ -128,7 +128,8 @@ struct FakeBme280I2c
         regs[0xFAU] = static_cast<uint8_t>((adcT >> 12U) & 0xFFU);
         regs[0xFBU] = static_cast<uint8_t>((adcT >> 4U) & 0xFFU);
         regs[0xFCU] = static_cast<uint8_t>((adcT & 0x0FU) << 4U);
-        regs[0xFDU] = static_cast<uint8_t>((adcH >> 8U) & 0xFFU);
+        regs[0xFDU] =
+            static_cast<uint8_t>((static_cast<uint32_t>(adcH) >> 8U) & 0xFFU);
         regs[0xFEU] = static_cast<uint8_t>(adcH & 0xFFU);
     }
 
@@ -154,8 +155,9 @@ struct FakeBme280I2c
         };
         return 1250U + (2U * 575U) +
                (2300U *
-                (samples(lastCtrlMeas >> 5U) +
-                 samples((lastCtrlMeas >> 2U) & 7U) + samples(activeCtrlHum)));
+                (samples(static_cast<uint32_t>(lastCtrlMeas) >> 5U) +
+                 samples((static_cast<uint32_t>(lastCtrlMeas) >> 2U) & 7U) +
+                 samples(activeCtrlHum)));
     }
 
     static embrHalStatus_t transfer(
@@ -225,7 +227,7 @@ struct FakeBme280I2c
             const uint8_t startReg = pTx[0];
             for (uint16_t i = 0U; i < rxLen; ++i)
             {
-                const uint8_t reg = static_cast<uint8_t>(startReg + i);
+                const auto reg = static_cast<uint8_t>(startReg + i);
                 if (reg == 0xF3U)
                 {
                     uint8_t st = 0U;

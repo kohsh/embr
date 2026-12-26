@@ -9,7 +9,7 @@
 
 extern "C"
 {
-#include "../irq/spi_async.h"
+#include "irq/spi_async.h"
 }
 
 /* ==== Library Includes ==================================================== */
@@ -26,10 +26,11 @@ extern "C"
 namespace
 {
 
+using embr::hal::test::FakeInterrupt;
 using embr::hal::test::kOneCore;
 using embr::hal::test::kTwoCores;
 using embr::hal::test::OneCore;
-using embr::hal::test::t_core;
+using embr::hal::test::thisCore;
 
 /* ==== Internal Types ====================================================== */
 
@@ -109,7 +110,7 @@ class FakeSpiBackend
         {
             const uint8_t txByte = (pTx != nullptr) ? pTx[i] : 0xFFU;
             wireTx.push_back(txByte);
-            const uint8_t rxByte = static_cast<uint8_t>(txByte ^ echoXor);
+            const auto rxByte = static_cast<uint8_t>(txByte ^ echoXor);
             if (pRx != nullptr)
             {
                 pRx[i] = rxByte;
@@ -187,7 +188,10 @@ class FakeSpiBackend
     {
         FakeSpiBackend         &spi = self(pCtx);
         const embrHalSpiChunk_t all = {
-            .pTx = pData, .pRx = nullptr, .len = len};
+            .pTx = pData,
+            .pRx = nullptr,
+            .len = len,
+        };
         return spi.bHasDma && embrHalSpiAsyncStart(
                                   &spi.async, &all, spi.maxChunkBytes, true
                               ) == EMBR_HAL_OK;
@@ -277,13 +281,13 @@ TEST(
     embrHalSpiCancel(nullptr);
     embrHalSpiCancel(&empty.iface);
 
-    FakeSpiBackend spi(true);
+    FakeSpiBackend const spi(true);
     EXPECT_EQ(
         embrHalSpiTransfer(&spi.obj.iface, buf, buf, 0U, 10U), EMBR_HAL_OK
     );
     EXPECT_EQ(embrHalSpiStart(&spi.obj.iface, buf, buf, 0U), EMBR_HAL_INVALID);
 
-    FakeSpiBackend noDma(false);
+    FakeSpiBackend const noDma(false);
     EXPECT_EQ(
         embrHalSpiStart(&noDma.obj.iface, buf, buf, 4U), EMBR_HAL_UNSUPPORTED
     );
@@ -352,11 +356,11 @@ TEST(
     {
         int             *pCount;
         embrHalStatus_t *pStatus;
-    } ctx{&doneCount, &doneStatus};
+    } ctx{.pCount = &doneCount, .pStatus = &doneStatus};
 
     spi.async.doneCb = [](void *pC, embrHalStatus_t st)
     {
-        auto *p = static_cast<DoneCtx *>(pC);
+        auto const *p = static_cast<DoneCtx *>(pC);
         (*p->pCount)++;
         *p->pStatus = st;
     };
@@ -415,7 +419,7 @@ TEST(
         std::array<uint8_t, 8> rx{};
         int                    completed = 0;
         bool                   bStartOk  = true;
-    } ctx{&spi};
+    } ctx{.pSpi = &spi};
 
     spi.async.doneCb = [](void *pC, embrHalStatus_t st)
     {
@@ -509,13 +513,15 @@ TEST(
             std::array<uint8_t, 8> rx{};
             FakeSpiBackend         spi(true, 4U);
             Done                   done;
-            spi.async.doneCb         = &Done::on;
-            spi.async.pDoneCtx       = &done;
-            OneCore::get().interrupt = [&]
-            {
-                spi.fireChunkIsr(); // Both chunks, if it has the time
-                spi.fireChunkIsr();
-            };
+            spi.async.doneCb   = &Done::on;
+            spi.async.pDoneCtx = &done;
+            const FakeInterrupt interrupt(
+                [&]
+                {
+                    spi.fireChunkIsr(); // Both chunks, if it has the time
+                    spi.fireChunkIsr();
+                }
+            );
             ASSERT_EQ(
                 embrHalSpiStart(&spi.obj.iface, tx.data(), rx.data(), 8U),
                 EMBR_HAL_OK
@@ -564,10 +570,7 @@ TEST(
                     nullptr, 1U
                 );
             };
-            OneCore::get().interrupt = [&]
-            {
-                spi.fireChunkIsr();
-            };
+            const FakeInterrupt interrupt([&] { spi.fireChunkIsr(); });
             ASSERT_EQ(
                 embrHalSpiStart(&spi.obj.iface, nullptr, nullptr, 1U),
                 EMBR_HAL_OK
@@ -617,7 +620,7 @@ TEST(
     std::thread       other(
         [&]
         {
-            t_core = 1U;
+            thisCore = 1U;
             while (!bStop.load())
             {
                 embrHalSpiAsyncInterrupt(&spi.async);

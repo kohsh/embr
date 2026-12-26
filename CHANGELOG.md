@@ -32,11 +32,25 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 - **hal 3.0.0:** A microsecond clock and any number of timers that call back
   (`timer.h`), and a callback when a pin changes (`gpio_irq.h`), on every backend.
   What they share with interrupts is written once and runs in the host tests too.
+- **hal 3.0.0:** I2C on every backend (`i2c.h`), up to 1 MHz where the chip can:
+  write, read and both with a repeated start, blocking or with a callback. A target
+  that holds the bus is clocked free.
+- **hal 3.0.0:** SPI receives too: `embrHalSpiTransfer()` blocks,
+  `embrHalSpiStart()` calls back, and `embrHalSpiCancel()` ends it. `dma.h` declares
+  buffers that a DMA may write to on every chip.
+- **hal 3.0.0:** Random bytes (`rng.h`), CAN and CAN FD (`can.h`) and the DAC
+  (`dac.h`) on the chips that have them. `EMBR_HAL_HAS_RNG`, `_CAN`, `_DAC` and so on
+  say at compile time what is there.
+- **drv_bme280 1.0.0:** Temperature, pressure and humidity from a BME280 over I2C.
+- **drv_spi_nor 1.0.0:** 25-series SPI NOR flash up to 16 MB.
+- **os_hal 1.0.0:** `embrOsHalSpiTransfer()` and `embrOsHalI2cTransfer()`: the task
+  sleeps until the transfer's interrupt.
 - **os_hal 1.0.0:** With `EMBR_HAL_THREAD_SAFE`, each HAL object holds a lock in its
   own memory, so tasks on any core may share it. Off by default.
 - **examples:** `examples/`, one program per peripheral for all six boards, which
   `embr.py --run examples` also runs in Renode. `blink`, `flash`, `reset`,
-  `timer`, `gpio_irq`, `irq_sweep` and, thread-safe, `shared_uart`.
+  `timer`, `gpio_irq`, `irq_sweep`, `i2c`, `bme280`, `spi`, `spi_nor`, `os_wait`,
+  `rng`, `can`, `dac` and, thread-safe, `shared_uart`.
 - **renode:** `EmbrPinProbe.cs` logs each edge of a pin with its time.
 - **renode:** `EmbrIrqSweep.cs` raises a pin one instruction later each time, so that
   an interrupt comes at every instruction of a piece of code. `irq_sweep` uses it on
@@ -44,12 +58,20 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 - **renode:** The twins have the ESP32s' general-purpose timers, the RP2350's pin
   interrupts and Hazard3's `cm.push` and `cm.pop`, and the STM32's choice of the port
   behind an external interrupt.
+- **renode:** I2C controllers for the STM32F4, RP2350 and ESP32s, one DMA model for
+  each STM32, SPI at its real speed on STM32 and ESP32, the generators of random numbers,
+  FDCAN, TWAI, the STM32G4's DAC, and the ESP32-P4's analog registers, without which its
+  PLL read as 0 MHz. Outside the chips: a BME280, a SPI NOR flash and a CAN node.
 - **build:** `EMBR_MODULES` lists the modules to build, and Embr adds what they
   need. Of the HAL it compiles the peripherals in use. `embr.py --run
   module-builds` proves that each builds alone.
 
 ### Changed
 
+- **build (ESP32):** Embr adds the ESP-IDF components it needs itself, so a build
+  folder from an older Embr still works. `EMBR_ESPIDF_COMPONENTS` is only for more.
+- **hal_espidf 2.0.0:** SPI drives the controller through ESP-IDF's HAL, no longer
+  through `spi_master`, which can't start a transfer from an interrupt.
 - **build:** FreeRTOS, CMSIS and the Pico SDK are fetched as one commit, without
   the folders Embr doesn't use: 5 MB instead of 340 MB for CMSIS.
 - **hal_stm32f4 2.0.2, hal_stm32g4 1.0.2:** One implementation of GPIO, PWM,

@@ -7,8 +7,8 @@
 /* ==== Application Includes ================================================ */
 extern "C"
 {
-#include "../irq/irq_slot.h"
-#include "../irq/timer_queue.h"
+#include "irq/irq_slot.h"
+#include "irq/timer_queue.h"
 }
 
 /* ==== Library Includes ==================================================== */

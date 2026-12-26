@@ -7,7 +7,7 @@
 /* ==== Application Includes ================================================ */
 extern "C"
 {
-#include "../irq/i2c_fsm.h"
+#include "irq/i2c_fsm.h"
 }
 
 /* ==== Library Includes ==================================================== */
@@ -28,10 +28,18 @@ namespace
 
 /* ==== Constants =========================================================== */
 
-constexpr uint32_t kStm32F4Clocks[] = {16000000U, 42000000U, 48000000U,
-                                       50000000U};
-constexpr uint32_t kStm32G4Clocks[] = {16000000U, 48000000U, 80000000U,
-                                       170000000U};
+constexpr uint32_t kStm32F4Clocks[] = {
+    16000000U,
+    42000000U,
+    48000000U,
+    50000000U,
+};
+constexpr uint32_t kStm32G4Clocks[] = {
+    16000000U,
+    48000000U,
+    80000000U,
+    170000000U,
+};
 
 /* ==== The Chip's Lock ===================================================== */
 
@@ -89,9 +97,9 @@ struct FakeI2cBackend
         uint8_t        address7,
         const uint8_t *pTx,
         uint16_t       txLen,
-        uint8_t       *pRx,
-        uint16_t       rxLen,
-        uint32_t       timeoutMs
+        uint8_t *pRx, // NOLINT(readability-non-const-parameter): the interface
+        uint16_t rxLen,
+        uint32_t timeoutMs
     )
     {
         (void)pTx;
@@ -110,8 +118,8 @@ struct FakeI2cBackend
         uint8_t        address7,
         const uint8_t *pTx,
         uint16_t       txLen,
-        uint8_t       *pRx,
-        uint16_t       rxLen
+        uint8_t *pRx, // NOLINT(readability-non-const-parameter): the interface
+        uint16_t rxLen
     )
     {
         (void)pTx;
@@ -173,9 +181,10 @@ expectValidStm32F4Timing
         highTicks = 9ULL * ccrVal;
     }
 
+    ASSERT_GT(ccrVal, 0U) << "no clock at all";
     const uint64_t tLowNs  = (lowTicks * 1000000000ULL) / pclk1Hz;
     const uint64_t tHighNs = (highTicks * 1000000000ULL) / pclk1Hz;
-    const uint32_t recomputedHz =
+    const auto     recomputedHz =
         static_cast<uint32_t>(pclk1Hz / (lowTicks + highTicks));
     EXPECT_EQ(t.actualHz, recomputedHz);
     EXPECT_LE(recomputedHz, maxHz);
@@ -218,7 +227,7 @@ expectValidStm32G4Timing
     const uint64_t tLowNs    = (scll * presc * 1000000000ULL) / i2cClkHz;
     const uint64_t tHighNs   = (sclh * presc * 1000000000ULL) / i2cClkHz;
     const uint64_t tSclDelNs = (scldel * presc * 1000000000ULL) / i2cClkHz;
-    const uint32_t recomputedHz =
+    const auto     recomputedHz =
         static_cast<uint32_t>(i2cClkHz / ((scll + sclh) * presc));
     EXPECT_EQ(t.actualHz, recomputedHz);
     EXPECT_LE(recomputedHz, maxHz);
@@ -477,7 +486,7 @@ TEST(
 
     embrHalI2cFsm_t fsm{};
     ChainCtx        ctx{.pFsm = &fsm};
-    auto            cb = [](void *pRaw, embrHalStatus_t st)
+    auto const      cb = [](void *pRaw, embrHalStatus_t st)
     {
         EXPECT_EQ(st, EMBR_HAL_OK);
         auto *pC = static_cast<ChainCtx *>(pRaw);
@@ -525,7 +534,7 @@ TEST(
     {
         int             callbacks = 0;
         embrHalI2cFsm_t fsm{};
-        auto            cb = [](void *pRaw, embrHalStatus_t)
+        auto const      cb = [](void *pRaw, embrHalStatus_t)
         {
             (*static_cast<int *>(pRaw))++;
         };
@@ -606,7 +615,7 @@ TEST(
     // fire doneCb again after Cancel() returned.
     embrHalI2cFsm_t        fsm{};
     embrHalI2cCompletion_t done{};
-    auto                   dummyCb = [](void *, embrHalStatus_t) {};
+    auto                   const dummyCb = [](void *, embrHalStatus_t) {};
     embrHalI2cFsmInit(&fsm, dummyCb, nullptr);
 
     fsmLock(&fsm);
@@ -667,8 +676,8 @@ TEST(
         std::atomic<bool> bChain{false};
     };
 
-    Shared shared;
-    auto   doneCb = [](void *pRaw, embrHalStatus_t)
+    Shared     shared;
+    auto const doneCb = [](void *pRaw, embrHalStatus_t)
     {
         auto *pS = static_cast<Shared *>(pRaw);
         pS->cbTotal.fetch_add(1, std::memory_order_relaxed);
@@ -688,7 +697,7 @@ TEST(
     embrHalI2cFsmInit(&shared.fsm, doneCb, &shared);
 
     std::thread isrThread(
-        [&shared]()
+        [&shared]
         {
             while (!shared.bStop.load(std::memory_order_acquire))
             {

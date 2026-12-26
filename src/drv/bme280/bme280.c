@@ -131,8 +131,8 @@ embrDrvBme280Init
         return status;
     }
     const uint8_t ctrlMeas =
-        (uint8_t)((pDev->osrsTemp << 5U) | (pDev->osrsPress << 2U) |
-                  BME280_MODE_SLEEP);
+        (uint8_t)(((uint32_t)pDev->osrsTemp << 5U) |
+                  ((uint32_t)pDev->osrsPress << 2U) | BME280_MODE_SLEEP);
     status = s_writeReg(pDev, BME280_REG_CTRL_MEAS, ctrlMeas);
     if (status != EMBR_HAL_OK)
     {
@@ -163,8 +163,8 @@ embrDrvBme280Measure
         return status;
     }
     const uint8_t ctrlMeas =
-        (uint8_t)((pDev->osrsTemp << 5U) | (pDev->osrsPress << 2U) |
-                  BME280_MODE_FORCED);
+        (uint8_t)(((uint32_t)pDev->osrsTemp << 5U) |
+                  ((uint32_t)pDev->osrsPress << 2U) | BME280_MODE_FORCED);
     status = s_writeReg(pDev, BME280_REG_CTRL_MEAS, ctrlMeas);
     if (status != EMBR_HAL_OK)
     {
@@ -221,6 +221,9 @@ embrDrvBme280Compensate
         return;
     }
 
+    // NOLINTBEGIN(bugprone-signed-bitwise): the datasheet's formulas shift negative
+    // numbers and mean an arithmetic shift, which every compiler here does.
+
     // Temperature compensation (BME280 Datasheet §4.2.3): output in 0.01 deg C.
     const int64_t tRaw  = (int64_t)adcTemp;
     const int64_t tv1   = (((tRaw >> 3) - ((int64_t)pCalib->digT1 * 2LL)) *
@@ -262,15 +265,13 @@ embrDrvBme280Compensate
           ((int64_t)pCalib->digH5 * hxBase)) +
          16384LL) >>
         15;
-    const int64_t termB =
-        ((((((hxBase * (int64_t)pCalib->digH6) >> 10) *
-            (((hxBase * (int64_t)pCalib->digH3) >> 11) + 32768LL)) >>
-           10) +
-          2097152LL) *
-             (int64_t)pCalib->digH2 +
-         8192LL) >>
-        14;
-    int64_t hx = termA * termB;
+    const int64_t dryness =
+        (((((hxBase * (int64_t)pCalib->digH6) >> 10) *
+           (((hxBase * (int64_t)pCalib->digH3) >> 11) + 32768LL)) >>
+          10) +
+         2097152LL);
+    const int64_t termB = ((dryness * (int64_t)pCalib->digH2) + 8192LL) >> 14;
+    int64_t       hx    = termA * termB;
     hx -= ((((hx >> 15) * (hx >> 15)) >> 7) * (int64_t)pCalib->digH1) >> 4;
     if (hx < 0LL)
     {
@@ -280,12 +281,13 @@ embrDrvBme280Compensate
     {
         hx = 419430400LL;
     }
-    const uint64_t humQ22_10 = (uint64_t)(hx >> 12);
-    uint32_t       humCenti  = (uint32_t)((humQ22_10 * 100ULL) >> 10U);
+    const uint64_t humQ22   = (uint64_t)(hx >> 12);
+    uint32_t       humCenti = (uint32_t)((humQ22 * 100ULL) >> 10U);
     if (humCenti > 10000U)
     {
         humCenti = 10000U;
     }
+    // NOLINTEND(bugprone-signed-bitwise)
     pOut->humidityCentiPct = humCenti;
 }
 
@@ -297,7 +299,7 @@ s_readU16Le
     const uint8_t *pBuf
 )
 {
-    return (uint16_t)((uint16_t)pBuf[0] | ((uint16_t)pBuf[1] << 8U));
+    return (uint16_t)((uint32_t)pBuf[0] | ((uint32_t)pBuf[1] << 8U));
 }
 
 static int16_t
@@ -446,9 +448,9 @@ s_readCalibration
     pCal->digH2 = s_readS16Le(&c1[0]);
     pCal->digH3 = c1[2];
     const uint16_t rawH4 =
-        (uint16_t)(((uint16_t)c1[3] << 4U) | ((uint16_t)c1[4] & 0x0FU));
+        (uint16_t)(((uint32_t)c1[3] << 4U) | ((uint32_t)c1[4] & 0x0FU));
     const uint16_t rawH5 =
-        (uint16_t)(((uint16_t)c1[5] << 4U) | ((uint16_t)c1[4] >> 4U));
+        (uint16_t)(((uint32_t)c1[5] << 4U) | ((uint32_t)c1[4] >> 4U));
     pCal->digH4 = s_signExtend12(rawH4);
     pCal->digH5 = s_signExtend12(rawH5);
     pCal->digH6 = (int8_t)c1[6];

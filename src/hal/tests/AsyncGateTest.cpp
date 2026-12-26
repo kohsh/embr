@@ -9,7 +9,7 @@
 
 extern "C"
 {
-#include "../irq/async_gate.h"
+#include "irq/async_gate.h"
 }
 
 /* ==== Library Includes ==================================================== */
@@ -24,10 +24,11 @@ extern "C"
 namespace
 {
 
+using embr::hal::test::FakeInterrupt;
 using embr::hal::test::kOneCore;
 using embr::hal::test::kTwoCores;
 using embr::hal::test::OneCore;
-using embr::hal::test::t_core;
+using embr::hal::test::thisCore;
 
 /** @brief A backend as short as can be: its hardware is one flag. */
 struct Device
@@ -131,19 +132,18 @@ TEST(
             {
                 SCOPED_TRACE(at);
                 int    calls = 0;
-                Device device{.irq     = kOneCore,
-                              .bLoop   = bLoop,
-                              .gate    = {},
-                              .bHwRuns = false,
-                              .onDone  = {}};
+                Device device{
+                    .irq     = kOneCore,
+                    .bLoop   = bLoop,
+                    .gate    = {},
+                    .bHwRuns = false,
+                    .onDone  = {},
+                };
                 device.onDone = [&]
                 {
                     ++calls;
                 };
-                OneCore::get().interrupt = [&]
-                {
-                    device.interrupt();
-                };
+                const FakeInterrupt interrupt([&] { device.interrupt(); });
                 ASSERT_TRUE(device.start());
                 device.cancel();
                 const int before        = calls;
@@ -169,11 +169,13 @@ TEST(
         bool             bAlive = false;
         int              bad    = 0;
         std::atomic<int> calls{0};
-        Device           device{.irq     = kTwoCores,
-                                .bLoop   = bLoop,
-                                .gate    = {},
-                                .bHwRuns = false,
-                                .onDone  = {}};
+        Device           device{
+            .irq     = kTwoCores,
+            .bLoop   = bLoop,
+            .gate    = {},
+            .bHwRuns = false,
+            .onDone  = {},
+        };
         device.onDone = [&]
         {
             bad += bAlive ? 0 : 1;
@@ -188,7 +190,7 @@ TEST(
         std::thread       other(
             [&]
             {
-                t_core = 1U;
+                thisCore = 1U;
                 while (!bStop.load())
                 {
                     device.interrupt();

@@ -16,10 +16,10 @@
 /** @brief One FDCAN peripheral, its fixed Message RAM base, and IT0 IRQ. */
 typedef struct stm32FdcanInfo
 {
-    uint8_t               unit;
-    FDCAN_GlobalTypeDef  *pInstance;
-    uintptr_t             ramBase;
-    IRQn_Type             it0Irqn;
+    uint8_t              unit;
+    FDCAN_GlobalTypeDef *pInstance;
+    uintptr_t            ramBase;
+    IRQn_Type            it0Irqn;
 } stm32FdcanInfo_t;
 
 /* ==== Constants =========================================================== */

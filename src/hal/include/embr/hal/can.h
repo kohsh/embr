@@ -13,7 +13,6 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
-#include <embr/hal/atomic.h>
 #include <embr/hal/lock.h>
 #include <embr/hal/pin.h>
 #include <embr/hal/status.h>
@@ -37,7 +36,7 @@ extern "C"
 /** @brief Opaque byte storage size for one concrete CAN backend instance. @since hal 3.0.0 */
 #define EMBR_HAL_CAN_STORAGE_SIZE (3200U)
 
-/** @brief Number of frame slots in the ISR-to-task RX ring (power of two). @since hal 3.0.0 */
+/** @brief Frames that wait for embrHalCanReceive(); more are lost and counted. A power of two. @since hal 3.0.0 */
 #define EMBR_HAL_CAN_RX_RING_CAPACITY (32U)
 
 /** @brief Maximum 11-bit standard CAN identifier. @since hal 3.0.0 */
@@ -127,11 +126,11 @@ typedef struct embrHalCanConfig
     /** Nominal (arbitration-phase) bitrate in bits per second. */
     uint32_t bitrate;
     /** Data-phase bitrate for CAN FD in bits per second, or 0 for classic only. */
-    uint32_t            dataBitrate;
-    embrHalPin_t        pinTx;
-    embrHalPin_t        pinRx;
-    embrHalCanMode_t    mode;
-    embrHalCanFilter_t  filter;
+    uint32_t           dataBitrate;
+    embrHalPin_t       pinTx;
+    embrHalPin_t       pinRx;
+    embrHalCanMode_t   mode;
+    embrHalCanFilter_t filter;
     /** Interrupt priority, 0 (most urgent) to 15. */
     uint32_t            irqPrio;
     embrHalCanRxFn_t    rxCb;
@@ -200,31 +199,6 @@ typedef struct embrHalCanBitTiming
     uint32_t tseg2;
     uint32_t sjw;
 } embrHalCanBitTiming_t;
-
-/**
- * @brief Lock-free SPSC RX ring shared between the CAN ISR (producer) and task
- *        (consumer), with monotonic lost-frame accounting.
- * @since hal 3.0.0
- */
-typedef struct embrHalCanRxRing
-{
-    embrHalCanFrame_t slots[EMBR_HAL_CAN_RX_RING_CAPACITY];
-    volatile uint32_t head;
-    volatile uint32_t tail;
-    volatile uint32_t lostTotal;
-    volatile uint32_t lostAcked;
-} embrHalCanRxRing_t;
-
-/**
- * @brief Cross-core quiesce gate guaranteeing no CAN ISR callback runs after
- *        embrHalCanStop() returns.
- * @since hal 3.0.0
- */
-typedef struct embrHalCanIrqGate
-{
-    /** Bit 0 = IN_ISR, Bit 1 = STOPPED. */
-    volatile uint32_t state;
-} embrHalCanIrqGate_t;
 
 /* ==== Public Function Declarations ======================================== */
 
@@ -393,8 +367,7 @@ embrHalCanCalcTiming(
     const uint32_t totalTicks = clockHz / bitrate;
     const uint32_t minTq      = 1U + pLimits->tseg1Min + pLimits->tseg2Min;
     const uint32_t maxTqLimit = 1U + pLimits->tseg1Max + pLimits->tseg2Max;
-    const uint32_t maxTq =
-        (totalTicks < maxTqLimit) ? totalTicks : maxTqLimit;
+    const uint32_t maxTq = (totalTicks < maxTqLimit) ? totalTicks : maxTqLimit;
 
     bool                  bFound    = false;
     uint32_t              bestErr   = UINT32_MAX;
@@ -449,8 +422,8 @@ embrHalCanCalcTiming(
 
         // Sample point error in 1/10000 units against 8750 (87.50 %).
         const uint32_t spPermyriad = ((1U + tseg1) * 10000U) / tq;
-        const uint32_t err = (spPermyriad >= 8750U) ? (spPermyriad - 8750U)
-                                                    : (8750U - spPermyriad);
+        const uint32_t err   = (spPermyriad >= 8750U) ? (spPermyriad - 8750U)
+                                                      : (8750U - spPermyriad);
         const bool     bT2Ge = (tseg2 >= 2U);
 
         const bool bBetter =
@@ -468,14 +441,14 @@ embrHalCanCalcTiming(
             {
                 sjw = 1U;
             }
-            best.brp    = brp;
-            best.tseg1  = tseg1;
-            best.tseg2  = tseg2;
-            best.sjw    = sjw;
-            bestErr     = err;
-            bBestT2Ge   = bT2Ge;
-            bestTq      = tq;
-            bFound      = true;
+            best.brp   = brp;
+            best.tseg1 = tseg1;
+            best.tseg2 = tseg2;
+            best.sjw   = sjw;
+            bestErr    = err;
+            bBestT2Ge  = bT2Ge;
+            bestTq     = tq;
+            bFound     = true;
         }
     }
 
@@ -485,248 +458,6 @@ embrHalCanCalcTiming(
     }
     *pOut = best;
     return true;
-}
-
-/* ==== Portable Helpers: ISR-Shared RX Ring ================================ */
-
-/** @brief Resets @p pRing to empty with zero lost frames. @since hal 3.0.0 */
-static inline void
-embrHalCanRxRingInit(
-    embrHalCanRxRing_t *pRing
-)
-{
-    if (pRing != NULL)
-    {
-        pRing->head      = 0U;
-        pRing->tail      = 0U;
-        pRing->lostTotal = 0U;
-        pRing->lostAcked = 0U;
-    }
-}
-
-/**
- * @brief Records one dropped frame from the ISR (e.g. hardware FIFO overrun).
- *        From the CAN interrupt only.
- * @since hal 3.0.0
- */
-static inline void
-embrHalCanRxRingNoteLostIsr(
-    embrHalCanRxRing_t *pRing
-)
-{
-    const uint32_t lost = pRing->lostTotal;
-    embrHalAtomicStoreU32Rel(&pRing->lostTotal, lost + 1U);
-}
-
-/**
- * @brief Pushes one received frame into @p pRing from the CAN interrupt.
- * @return True if stored, false if the ring was full (increments lost counter).
- * @since hal 3.0.0
- */
-static inline bool
-embrHalCanRxRingPushIsr(
-    embrHalCanRxRing_t      *pRing,
-    const embrHalCanFrame_t *pFrame
-)
-{
-    const uint32_t head = pRing->head;
-    const uint32_t tail = embrHalAtomicLoadU32Acq(&pRing->tail);
-    if ((head - tail) >= EMBR_HAL_CAN_RX_RING_CAPACITY)
-    {
-        embrHalCanRxRingNoteLostIsr(pRing);
-        return false;
-    }
-    pRing->slots[head & (EMBR_HAL_CAN_RX_RING_CAPACITY - 1U)] = *pFrame;
-    embrHalAtomicStoreU32Rel(&pRing->head, head + 1U);
-    return true;
-}
-
-/**
- * @brief Step 1 of task-side pop: checks whether a frame is ready and returns
- *        its tail index. Exposed so host tests can inject interrupts between steps.
- * @since hal 3.0.0
- */
-static inline bool
-embrHalCanRxRingPopBegin(
-    const embrHalCanRxRing_t *pRing,
-    uint32_t                 *pTail
-)
-{
-    const uint32_t tail = pRing->tail;
-    const uint32_t head = embrHalAtomicLoadU32Acq(&pRing->head);
-    if (head == tail)
-    {
-        return false;
-    }
-    *pTail = tail;
-    return true;
-}
-
-/** @brief Step 2 of task-side pop: copies the frame at @p tail. @since hal 3.0.0 */
-static inline void
-embrHalCanRxRingPopCopy(
-    const embrHalCanRxRing_t *pRing,
-    uint32_t                  tail,
-    embrHalCanFrame_t        *pFrame
-)
-{
-    *pFrame = pRing->slots[tail & (EMBR_HAL_CAN_RX_RING_CAPACITY - 1U)];
-}
-
-/** @brief Step 3 of task-side pop: releases the slot to the ISR. @since hal 3.0.0 */
-static inline void
-embrHalCanRxRingPopCommit(
-    embrHalCanRxRing_t *pRing,
-    uint32_t            tail
-)
-{
-    embrHalAtomicStoreU32Rel(&pRing->tail, tail + 1U);
-}
-
-/** @brief Pops one frame from @p pRing (task side). @since hal 3.0.0 */
-static inline bool
-embrHalCanRxRingPop(
-    embrHalCanRxRing_t *pRing,
-    embrHalCanFrame_t  *pFrame
-)
-{
-    uint32_t tail = 0U;
-    if (!embrHalCanRxRingPopBegin(pRing, &tail))
-    {
-        return false;
-    }
-    embrHalCanRxRingPopCopy(pRing, tail, pFrame);
-    embrHalCanRxRingPopCommit(pRing, tail);
-    return true;
-}
-
-/**
- * @brief Step 1 of task-side lost-frame take: snapshots total and acknowledged
- *        counts. Exposed for exhaustive ISR interleaving tests.
- * @since hal 3.0.0
- */
-static inline uint32_t
-embrHalCanRxRingTakeLostRead(
-    const embrHalCanRxRing_t *pRing,
-    uint32_t                 *pTotal
-)
-{
-    const uint32_t total = embrHalAtomicLoadU32Acq(&pRing->lostTotal);
-    const uint32_t acked = pRing->lostAcked;
-    *pTotal              = total;
-    return total - acked;
-}
-
-/** @brief Step 2 of task-side lost-frame take: advances acknowledged count. @since hal 3.0.0 */
-static inline void
-embrHalCanRxRingTakeLostCommit(
-    embrHalCanRxRing_t *pRing,
-    uint32_t            total
-)
-{
-    embrHalAtomicStoreU32Rel(&pRing->lostAcked, total);
-}
-
-/** @brief Atomically takes and clears the number of frames lost since last call. @since hal 3.0.0 */
-static inline uint32_t
-embrHalCanRxRingTakeLost(
-    embrHalCanRxRing_t *pRing
-)
-{
-    uint32_t       total = 0U;
-    const uint32_t delta = embrHalCanRxRingTakeLostRead(pRing, &total);
-    if (delta != 0U)
-    {
-        embrHalCanRxRingTakeLostCommit(pRing, total);
-    }
-    return delta;
-}
-
-/* ==== Portable Helpers: Cross-Core Stop Quiesce Gate ====================== */
-
-/** @brief Initializes @p pGate to active (not stopped, not in ISR). @since hal 3.0.0 */
-static inline void
-embrHalCanIrqGateInit(
-    embrHalCanIrqGate_t *pGate
-)
-{
-    if (pGate != NULL)
-    {
-        embrHalAtomicStoreU32Rel(&pGate->state, 0U);
-    }
-}
-
-/**
- * @brief Enters the ISR callback section.
- * @return True if callbacks may run (caller MUST call embrHalCanIrqGateExit());
- *         false if stop was already requested (do not invoke callbacks or Exit).
- * @since hal 3.0.0
- */
-static inline bool
-embrHalCanIrqGateEnter(
-    embrHalCanIrqGate_t *pGate
-)
-{
-    const uint32_t prev = embrHalAtomicFetchOrU32(&pGate->state, 1U);
-    if ((prev & 2U) != 0U)
-    {
-        // Stop was already requested: clear IN_ISR while keeping STOPPED set.
-        embrHalAtomicStoreU32Rel(&pGate->state, 2U);
-        return false;
-    }
-    return true;
-}
-
-/** @brief Leaves the ISR callback section started by embrHalCanIrqGateEnter(). @since hal 3.0.0 */
-static inline void
-embrHalCanIrqGateExit(
-    embrHalCanIrqGate_t *pGate
-)
-{
-    const uint32_t prev = embrHalAtomicExchangeU32(&pGate->state, 0U);
-    if ((prev & 2U) != 0U)
-    {
-        // Stop arrived while we were inside the ISR: publish final STOPPED state.
-        embrHalAtomicStoreU32Rel(&pGate->state, 2U);
-    }
-}
-
-/**
- * @brief Step 1 of task-side stop: marks the gate stopped so no future ISR
- *        enters callbacks. Call after disabling the hardware IRQ.
- * @return True if an ISR was active and embrHalCanIrqGateStopWait() must wait.
- * @since hal 3.0.0
- */
-static inline bool
-embrHalCanIrqGateStopBegin(
-    embrHalCanIrqGate_t *pGate
-)
-{
-    const uint32_t prev = embrHalAtomicFetchOrU32(&pGate->state, 2U);
-    return (prev & 1U) != 0U;
-}
-
-/** @brief Step 2 of task-side stop: spins until the active ISR reaches Exit(). @since hal 3.0.0 */
-static inline void
-embrHalCanIrqGateStopWait(
-    const embrHalCanIrqGate_t *pGate
-)
-{
-    while (embrHalAtomicLoadU32Acq(&pGate->state) != 2U)
-    {
-    }
-}
-
-/** @brief Marks @p pGate stopped and waits for any in-flight ISR to finish. @since hal 3.0.0 */
-static inline void
-embrHalCanIrqGateStop(
-    embrHalCanIrqGate_t *pGate
-)
-{
-    if (embrHalCanIrqGateStopBegin(pGate))
-    {
-        embrHalCanIrqGateStopWait(pGate);
-    }
 }
 
 /* ==== Public Inline Interface Wrappers ==================================== */
@@ -747,9 +478,8 @@ embrHalCanSend(
     {
         return EMBR_HAL_INVALID;
     }
-    const embrHalStatus_t valid = embrHalCanValidateFrame(
-        pFrame, pCan->bSupportsFd, pCan->bFdEnabled
-    );
+    const embrHalStatus_t valid =
+        embrHalCanValidateFrame(pFrame, pCan->bSupportsFd, pCan->bFdEnabled);
     if (valid != EMBR_HAL_OK)
     {
         return valid;

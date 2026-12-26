@@ -70,13 +70,10 @@ static portMUX_TYPE      s_lockMux   = portMUX_INITIALIZER_UNLOCKED;
 
 /* ==== Forward Declarations ================================================ */
 
-static uint32_t        s_nowMs(void);
-static void            s_enableEntropySource(void);
-static embrHalStatus_t s_rngNextWord(
-    void     *pCtx,
-    uint32_t *pWord,
-    uint32_t  remainingMs
-);
+static uint32_t s_nowMs(void);
+static void     s_enableEntropySource(void);
+static embrHalStatus_t
+s_rngNextWord(void *pCtx, uint32_t *pWord, uint32_t remainingMs);
 
 /* ==== Public Function Implementations ===================================== */
 
@@ -169,7 +166,9 @@ s_enableEntropySource
     REG_SET_FIELD(APB_SARADC_APB_ADC_CLKM_CONF_REG, APB_SARADC_CLK_SEL, 2U);
     SET_PERI_REG_MASK(APB_SARADC_CTRL_REG, APB_SARADC_SAR_CLK_GATED);
     SET_PERI_REG_MASK(APB_SARADC_APB_ADC_CLKM_CONF_REG, APB_SARADC_CLK_EN);
-    REG_SET_FIELD(APB_SARADC_APB_ADC_CLKM_CONF_REG, APB_SARADC_CLKM_DIV_NUM, 3U);
+    REG_SET_FIELD(
+        APB_SARADC_APB_ADC_CLKM_CONF_REG, APB_SARADC_CLKM_DIV_NUM, 3U
+    );
     REG_SET_FIELD(APB_SARADC_CTRL_REG, APB_SARADC_SAR_CLK_DIV, 3U);
     REG_SET_FIELD(APB_SARADC_CTRL2_REG, APB_SARADC_TIMER_TARGET, 70U);
 
@@ -191,8 +190,12 @@ s_enableEntropySource
     CLEAR_PERI_REG_MASK(
         APB_SARADC_APB_ADC_ARB_CTRL_REG, APB_SARADC_ADC_ARB_FIX_PRIORITY
     );
-    REG_SET_FIELD(APB_SARADC_FILTER_CTRL0_REG, APB_SARADC_FILTER_CHANNEL0, 0xDU);
-    REG_SET_FIELD(APB_SARADC_FILTER_CTRL0_REG, APB_SARADC_FILTER_CHANNEL1, 0xDU);
+    REG_SET_FIELD(
+        APB_SARADC_FILTER_CTRL0_REG, APB_SARADC_FILTER_CHANNEL0, 0xDU
+    );
+    REG_SET_FIELD(
+        APB_SARADC_FILTER_CTRL0_REG, APB_SARADC_FILTER_CHANNEL1, 0xDU
+    );
 
     SET_PERI_REG_MASK(APB_SARADC_CTRL2_REG, APB_SARADC_TIMER_SEL);
     SET_PERI_REG_MASK(APB_SARADC_CTRL2_REG, APB_SARADC_TIMER_EN);
@@ -220,16 +223,20 @@ s_enableEntropySource
         HP_SYS_CLKRST_REG_ADC_SAR1_CLK_DIV_NUM_S
     );
     SET_PERI_REG_MASK(ADC_CTRL_REG_REG, ADC_START_FORCE);
-    REGI2C_WRITE_MASK(I2C_SAR_ADC, ADC_SAR1_INITIAL_CODE_HIGH_ADDR, 2166U >> 8U);
+    REGI2C_WRITE_MASK(
+        I2C_SAR_ADC, ADC_SAR1_INITIAL_CODE_HIGH_ADDR, 2166U >> 8U
+    );
     REGI2C_WRITE_MASK(
         I2C_SAR_ADC, ADC_SAR1_INITIAL_CODE_LOW_ADDR, 2166U & 0xFFU
     );
 
-    const uint32_t patt = ((10U << 20U) | (3U << 18U) | (10U << 14U) |
-                           (3U << 12U) | (10U << 8U) | (3U << 6U) |
-                           (10U << 2U) | 3U);
+    const uint32_t patt =
+        ((10U << 20U) | (3U << 18U) | (10U << 14U) | (3U << 12U) | (10U << 8U) |
+         (3U << 6U) | (10U << 2U) | 3U);
     WRITE_PERI_REG(ADC_SAR1_PATT_TAB1_REG, patt);
-    SET_PERI_REG_BITS(ADC_CTRL_REG_REG, ADC_SAR1_PATT_LEN, 0U, ADC_SAR1_PATT_LEN_S);
+    SET_PERI_REG_BITS(
+        ADC_CTRL_REG_REG, ADC_SAR1_PATT_LEN, 0U, ADC_SAR1_PATT_LEN_S
+    );
     SET_PERI_REG_BITS(
         ADC_CTRL_REG_REG, ADC_XPD_SAR1_FORCE, 3U, ADC_XPD_SAR1_FORCE_S
     );

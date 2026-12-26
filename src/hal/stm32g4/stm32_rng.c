@@ -19,8 +19,7 @@
 /* ==== Constants =========================================================== */
 
 /** @brief Fault status and interrupt bits in RNG_SR (RM0440 §31.6.2). */
-#define RNG_FAULT_MASK                                                         \
-    (RNG_SR_SEIS | RNG_SR_SECS | RNG_SR_CEIS | RNG_SR_CECS)
+#define RNG_FAULT_MASK (RNG_SR_SEIS | RNG_SR_SECS | RNG_SR_CEIS | RNG_SR_CECS)
 
 /** @brief Bounded wait while waiting for HSI48 or recovery to settle. */
 #define RNG_SETUP_TIMEOUT_MS (50U)
@@ -36,14 +35,11 @@ static volatile uint32_t s_lockReady = 0U;
 
 /* ==== Forward Declarations ================================================ */
 
-static uint32_t        s_nowMs(void);
-static bool            s_rngInit(void);
-static void            s_rngRecover(void);
-static embrHalStatus_t s_rngNextWord(
-    void     *pCtx,
-    uint32_t *pWord,
-    uint32_t  remainingMs
-);
+static uint32_t s_nowMs(void);
+static bool     s_rngInit(void);
+static void     s_rngRecover(void);
+static embrHalStatus_t
+s_rngNextWord(void *pCtx, uint32_t *pWord, uint32_t remainingMs);
 
 /* ==== Public Function Implementations ===================================== */
 

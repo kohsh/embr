@@ -8,6 +8,7 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/can_irq.h"
 #include "stm32_can_table.h"
 #include "stm32_pin.h"
 
@@ -24,10 +25,10 @@
 /* ==== Constants =========================================================== */
 
 /* Fixed STM32G4 Message RAM byte offsets (RM0440 §44.3.3, Table 399). */
-#define FDCAN_RAM_FLSSA (0x000U) /**< 28 x 4 B standard filters. */
-#define FDCAN_RAM_FLESA (0x070U) /**< 8 x 8 B extended filters. */
-#define FDCAN_RAM_RXF0  (0x0B0U) /**< 3 x 72 B RX FIFO 0 elements. */
-#define FDCAN_RAM_TXB   (0x278U) /**< 3 x 72 B TX buffer elements. */
+#define FDCAN_RAM_FLSSA  (0x000U) /**< 28 x 4 B standard filters. */
+#define FDCAN_RAM_FLESA  (0x070U) /**< 8 x 8 B extended filters. */
+#define FDCAN_RAM_RXF0   (0x0B0U) /**< 3 x 72 B RX FIFO 0 elements. */
+#define FDCAN_RAM_TXB    (0x278U) /**< 3 x 72 B TX buffer elements. */
 #define FDCAN_ELEM_BYTES (72U)
 
 #define FDCAN_INIT_TIMEOUT_MS (50U)
@@ -96,35 +97,21 @@ static const embrHalCanTimingLimits_t kDataLimits = {
 /* ==== Forward Declarations ================================================ */
 
 static const stm32FdcanInfo_t *s_findFdcan(uint8_t unit);
-static bool s_waitBit(
-    const volatile uint32_t *pReg,
-    uint32_t                 mask,
-    uint32_t                 expected
-);
+static bool
+s_waitBit(const volatile uint32_t *pReg, uint32_t mask, uint32_t expected);
 static embrHalCanState_t s_decodePsr(uint32_t psr);
-static void s_writeFilter(
+static void              s_writeFilter(
     uintptr_t                 ramBase,
     FDCAN_GlobalTypeDef      *pCan,
     const embrHalCanFilter_t *pFilter
 );
-static void s_readRxElement(
-    uintptr_t          elemAddr,
-    embrHalCanFrame_t *pFrame
-);
-static void s_writeTxElement(
-    uintptr_t                elemAddr,
-    const embrHalCanFrame_t *pFrame
-);
-static embrHalStatus_t s_canSend(
-    void                    *pCtx,
-    const embrHalCanFrame_t *pFrame,
-    uint32_t                 timeoutMs
-);
-static embrHalStatus_t s_canReceive(
-    void              *pCtx,
-    embrHalCanFrame_t *pFrame,
-    uint32_t           timeoutMs
-);
+static void s_readRxElement(uintptr_t elemAddr, embrHalCanFrame_t *pFrame);
+static void
+s_writeTxElement(uintptr_t elemAddr, const embrHalCanFrame_t *pFrame);
+static embrHalStatus_t
+s_canSend(void *pCtx, const embrHalCanFrame_t *pFrame, uint32_t timeoutMs);
+static embrHalStatus_t
+s_canReceive(void *pCtx, embrHalCanFrame_t *pFrame, uint32_t timeoutMs);
 static uint32_t          s_canTakeLost(void *pCtx);
 static embrHalCanState_t s_canGetState(void *pCtx);
 static embrHalStatus_t   s_canRecover(void *pCtx);
@@ -238,15 +225,14 @@ embrHalCanCreate
 
     if (pCfg->dataBitrate != 0U)
     {
-        pCan->DBTP =
-            (((dataTiming.brp - 1U) << FDCAN_DBTP_DBRP_Pos) &
-             FDCAN_DBTP_DBRP_Msk) |
-            (((dataTiming.tseg1 - 1U) << FDCAN_DBTP_DTSEG1_Pos) &
-             FDCAN_DBTP_DTSEG1_Msk) |
-            (((dataTiming.tseg2 - 1U) << FDCAN_DBTP_DTSEG2_Pos) &
-             FDCAN_DBTP_DTSEG2_Msk) |
-            (((dataTiming.sjw - 1U) << FDCAN_DBTP_DSJW_Pos) &
-             FDCAN_DBTP_DSJW_Msk);
+        pCan->DBTP = (((dataTiming.brp - 1U) << FDCAN_DBTP_DBRP_Pos) &
+                      FDCAN_DBTP_DBRP_Msk) |
+                     (((dataTiming.tseg1 - 1U) << FDCAN_DBTP_DTSEG1_Pos) &
+                      FDCAN_DBTP_DTSEG1_Msk) |
+                     (((dataTiming.tseg2 - 1U) << FDCAN_DBTP_DTSEG2_Pos) &
+                      FDCAN_DBTP_DTSEG2_Msk) |
+                     (((dataTiming.sjw - 1U) << FDCAN_DBTP_DSJW_Pos) &
+                      FDCAN_DBTP_DSJW_Msk);
     }
 
     // Clear fixed Message RAM block before programming filters.
@@ -454,11 +440,11 @@ s_readRxElement
     const uint32_t           r0     = pWords[0];
     const uint32_t           r1     = pWords[1];
 
-    pFrame->bExtended      = ((r0 & (1U << 30U)) != 0U);
-    pFrame->bRemote        = ((r0 & (1U << 29U)) != 0U);
-    pFrame->id             = pFrame->bExtended ? (r0 & EMBR_HAL_CAN_EXT_ID_MAX)
-                                               : ((r0 >> 18U) & EMBR_HAL_CAN_STD_ID_MAX);
-    pFrame->bFd            = ((r1 & (1U << 21U)) != 0U);
+    pFrame->bExtended = ((r0 & (1U << 30U)) != 0U);
+    pFrame->bRemote   = ((r0 & (1U << 29U)) != 0U);
+    pFrame->id  = pFrame->bExtended ? (r0 & EMBR_HAL_CAN_EXT_ID_MAX)
+                                    : ((r0 >> 18U) & EMBR_HAL_CAN_STD_ID_MAX);
+    pFrame->bFd = ((r1 & (1U << 21U)) != 0U);
     pFrame->bBitRateSwitch = ((r1 & (1U << 20U)) != 0U);
     const uint8_t dlc      = (uint8_t)((r1 >> 16U) & 0x0FU);
     pFrame->len            = embrHalCanDlcToLen(dlc, pFrame->bFd);
@@ -592,9 +578,8 @@ s_canReceive
     const uint32_t startMs = HAL_GetTick();
     while (!embrHalCanRxRingPop(&pHw->rxRing, pFrame))
     {
-        if (timeoutMs == 0U ||
-            (timeoutMs != EMBR_HAL_WAIT_FOREVER &&
-             (HAL_GetTick() - startMs) >= timeoutMs))
+        if (timeoutMs == 0U || (timeoutMs != EMBR_HAL_WAIT_FOREVER &&
+                                (HAL_GetTick() - startMs) >= timeoutMs))
         {
             return EMBR_HAL_TIMEOUT;
         }

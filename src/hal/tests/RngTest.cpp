@@ -21,10 +21,10 @@ namespace
 struct FakeRngSource
 {
     std::vector<uint32_t> words;
-    std::size_t           index         = 0U;
-    std::size_t           failAtIndex   = SIZE_MAX;
-    embrHalStatus_t       failStatus    = EMBR_HAL_ERROR;
-    uint32_t              ticksPerWord  = 0U;
+    std::size_t           index        = 0U;
+    std::size_t           failAtIndex  = SIZE_MAX;
+    embrHalStatus_t       failStatus   = EMBR_HAL_ERROR;
+    uint32_t              ticksPerWord = 0U;
     static uint32_t       sNowMs;
 
     static uint32_t nowMs()
@@ -74,8 +74,8 @@ TEST(
     RejectsInvalidArgumentsAndAllowsZeroLength
 )
 {
-    embrHalRngHealth_t health{};
-    FakeRngSource      src{};
+    embrHalRngHealth_t     health{};
+    FakeRngSource          src{};
     std::array<uint8_t, 4> buf{0xAAU, 0xBBU, 0xCCU, 0xDDU};
 
     EXPECT_EQ(
@@ -145,7 +145,7 @@ TEST(
     embrHalRngHealth_t health{};
     FakeRngSource      src{};
     FakeRngSource::sNowMs = 0U;
-    src.words             = {0x12345678U, 0x12345678U, 0x9ABCDEF0U, 0x0FEDCBA9U};
+    src.words = {0x12345678U, 0x12345678U, 0x9ABCDEF0U, 0x0FEDCBA9U};
 
     std::array<uint8_t, 8> out{};
     out.fill(0xEEU);

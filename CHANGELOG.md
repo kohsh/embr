@@ -4,6 +4,17 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 3.0.0 - Unreleased
+
+The plan is in `docs/future_work/hal_and_modules_plan.md`.
+
+### Changed
+
+- **build (RP2350):** Embr's libraries compile the Pico SDK once, into a shared
+  archive, and not once each. A build of the reference firmware compiles a third
+  fewer files. Affects hal_rp2350 1.0.1, os_freertos, boot_port_rp2350,
+  boot_port_rp2350_display, boot_app_rp2350 and board_rp2350_pico2.
+
 ## 2.6.7 - 2026-12-26
 
 ### Fixed

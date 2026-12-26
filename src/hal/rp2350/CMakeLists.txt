@@ -23,24 +23,22 @@ pico_generate_pio_header(embr_hal_rp2350
   ${CMAKE_CURRENT_LIST_DIR}/quadrature_encoder.pio
 )
 
-target_link_libraries(embr_hal_rp2350
-  PUBLIC
-    embr::hal
-  PRIVATE
-    pico_stdlib
-    hardware_clocks
-    hardware_dma
-    hardware_flash
-    hardware_gpio
-    hardware_irq
-    hardware_pio
-    hardware_pwm
-    hardware_resets
-    hardware_spi
-    hardware_sync
-    hardware_timer
-    hardware_uart
-    hardware_watchdog
+target_link_libraries(embr_hal_rp2350 PUBLIC embr::hal)
+embr_target_link_pico_sdk(embr_hal_rp2350
+  pico_stdlib
+  hardware_clocks
+  hardware_dma
+  hardware_flash
+  hardware_gpio
+  hardware_irq
+  hardware_pio
+  hardware_pwm
+  hardware_resets
+  hardware_spi
+  hardware_sync
+  hardware_timer
+  hardware_uart
+  hardware_watchdog
 )
 
 target_compile_features(embr_hal_rp2350 PUBLIC c_std_11)

@@ -100,6 +100,10 @@ if(EMBR_HAL_BACKEND STREQUAL "rp2350")
   target_link_libraries(embr_freertos_rp2350_port
     PUBLIC
       pico_base_headers
+      hardware_clocks_headers
+      hardware_exception_headers
+      pico_multicore_headers
+    PRIVATE  # Compiled here, with the kernel's own settings
       hardware_clocks
       hardware_exception
       pico_multicore
@@ -138,11 +142,10 @@ if(EMBR_FREERTOS_PORT STREQUAL "RP2350_RISC-V")
   # (rp2350_riscv_tick.c). The anchor makes the linker take this object so its
   # strong vPortSetupTimerInterrupt() replaces the port's weak one.
   target_sources(embr_os_freertos PRIVATE rp2350_riscv_tick.c)
-  target_link_libraries(embr_os_freertos
-    PRIVATE
-      hardware_clocks
-      hardware_irq
-      hardware_riscv_platform_timer
+  embr_target_link_pico_sdk(embr_os_freertos
+    hardware_clocks
+    hardware_irq
+    hardware_riscv_platform_timer
   )
   target_link_options(embr_os_freertos
     INTERFACE "LINKER:--undefined=embrOsFreertosRp2350RiscvTickAnchor"

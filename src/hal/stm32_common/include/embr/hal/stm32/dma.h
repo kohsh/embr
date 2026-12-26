@@ -39,6 +39,8 @@ typedef struct embrHalStm32Dma
 typedef struct embrHalStm32SpiDma
 {
     embrHalStm32Dma_t tx;
+    /** RX DMA stream/channel (leave zeroed for TX-only DMA). @since hal_stm32f4 3.0.0 */
+    embrHalStm32Dma_t rx;
 } embrHalStm32SpiDma_t;
 
 #ifdef __cplusplus

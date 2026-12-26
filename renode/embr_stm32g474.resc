@@ -9,10 +9,34 @@ mach create "embr_stm32g474"
 
 include @renode/models/EmbrStm32G4Flash.cs
 include @renode/models/EmbrStm32Syscfg.cs
+include @renode/models/EmbrStm32Spi.cs
 
 machine LoadPlatformDescription @renode/boards/stm32g474ce_weact.repl
 
-machine LoadPlatformDescriptionFromString "flash_ctl: MTD.EmbrStm32G4Flash @ sysbus 0x40022000 { flash: flash; cpu: cpu }"
+sysbus Unregister sysbus.spi1
+sysbus Unregister sysbus.dma1
+sysbus Unregister sysbus.dmamux
+machine LoadPlatformDescriptionFromString """
+flash_ctl: MTD.EmbrStm32G4Flash @ sysbus 0x40022000
+    flash: flash
+    cpu: cpu
+
+dmamux: Miscellaneous.EmbrStm32Dmamux @ sysbus 0x40020800
+
+dma1: Miscellaneous.EmbrStm32G4Dma @ sysbus 0x40020000
+    dmamux: dmamux
+    muxBase: 0
+    [0-6] -> nvic@[11-17]
+
+spi1: Miscellaneous.EmbrStm32Spi @ sysbus 0x40013000
+    dma: dma1
+    drAddress: 0x4001300C
+    txReq: 11
+    rxReq: 10
+    pclkHz: 170000000
+    g4: true
+    IRQ -> nvic@35
+"""
 
 logLevel 3 sysbus.dma1
 logLevel 1 sysbus.flash_ctl

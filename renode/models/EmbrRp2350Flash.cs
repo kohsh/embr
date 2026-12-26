@@ -29,6 +29,7 @@ using Antmicro.Renode.Peripherals.Memory;
 using Antmicro.Renode.Peripherals.Miscellaneous;
 using Antmicro.Renode.Peripherals.SPI;
 using Antmicro.Renode.Peripherals.UART;
+using Antmicro.Renode.Peripherals.Timers;
 using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -1124,12 +1125,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         IBytePeripheral,
         IKnownSize
     {
+        // RP2350 datasheet s12.3 (PL022 SSP): 8-entry RX FIFO, SSPSR status bits.
+        private const int RxFifoDepth = 8;
+        private readonly Queue<byte> rxFifo = new Queue<byte>();
         private uint cr0;
         private uint cr1;
         private uint cpsr;
         private uint imsc;
+        private uint ris;
         private uint dmacr;
-        private byte lastRx;
+        private bool dmaBusy;
+        private uint modesSeenMask;
+        private long totalBytes;
 
         public EmbrRp2350Spi(IMachine machine) : base(machine)
         {
@@ -1139,14 +1146,50 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public GPIO IRQ { get; }
         public long Size => 0x4000;
 
+        public uint GetModesSeenMask() => modesSeenMask;
+        public long GetTotalBytes() => totalBytes;
+
+        public ulong ClockHz
+        {
+            get
+            {
+                var div = Math.Max(2U, cpsr & 0xFEU);
+                var scr = ((cr0 >> 8) & 0xFFU) + 1U;
+                return Math.Max(1000UL, 150000000UL / ((ulong)div * scr));
+            }
+        }
+
+        public void SetDmaBusy(bool busy) => dmaBusy = busy;
+
+        public byte TransferByte(byte tx)
+        {
+            var mode = (((cr0 & (1U << 6)) != 0U) ? 2U : 0U) | (((cr0 & (1U << 7)) != 0U) ? 1U : 0U);
+            var bit = 1U << (int)mode;
+            if ((modesSeenMask & bit) == 0U)
+            {
+                modesSeenMask |= bit;
+                this.Log(LogLevel.Info, "spi: mode {0}", mode);
+            }
+            totalBytes++;
+            if ((cr1 & 1U) != 0U) // LBM: internal loopback mode
+            {
+                return tx;
+            }
+            return RegisteredPeripheral != null ? RegisteredPeripheral.Transmit(tx) : (byte)0xFF;
+        }
+
         public override void Reset()
         {
             cr0 = 0;
             cr1 = 0;
             cpsr = 0;
             imsc = 0;
+            ris = 0;
             dmacr = 0;
-            lastRx = 0;
+            dmaBusy = false;
+            modesSeenMask = 0;
+            totalBytes = 0;
+            rxFifo.Clear();
             IRQ.Set(false);
         }
 
@@ -1157,10 +1200,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 case 0x00: return cr0;
                 case 0x04: return cr1;
-                case 0x08: return lastRx;
-                case 0x0C: return 0x03U;
+                case 0x08: return rxFifo.Count > 0 ? rxFifo.Dequeue() : 0U;
+                case 0x0C:
+                {
+                    uint sr = 0x03U; // TFE | TNF
+                    if (rxFifo.Count > 0) sr |= 1U << 2; // RNE
+                    if (rxFifo.Count >= RxFifoDepth) sr |= 1U << 3; // RFF
+                    if (dmaBusy) sr |= 1U << 4; // BSY
+                    return sr;
+                }
                 case 0x10: return cpsr;
                 case 0x14: return imsc;
+                case 0x18: return ris;
+                case 0x1C: return ris & imsc;
                 case 0x24: return dmacr;
                 default: return 0U;
             }
@@ -1174,13 +1226,26 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 case 0x00: cr0 = Rp2350BusAlias.ApplyWrite(cr0, offset, value, out _); return;
                 case 0x04: cr1 = Rp2350BusAlias.ApplyWrite(cr1, offset, value, out _); return;
                 case 0x08:
-                    if (RegisteredPeripheral != null)
+                {
+                    if ((cr1 & (1U << 1)) == 0U)
                     {
-                        lastRx = RegisteredPeripheral.Transmit((byte)(value & 0xFFU));
+                        this.Log(LogLevel.Error, "Write to SSPDR while SSE=0 ignored (RP2350 s12.3.8)");
+                        return;
+                    }
+                    var rx = TransferByte((byte)(value & 0xFFU));
+                    if (rxFifo.Count >= RxFifoDepth)
+                    {
+                        ris |= 1U; // RORRIS
+                    }
+                    else
+                    {
+                        rxFifo.Enqueue(rx);
                     }
                     return;
+                }
                 case 0x10: cpsr = Rp2350BusAlias.ApplyWrite(cpsr, offset, value, out _); return;
                 case 0x14: imsc = Rp2350BusAlias.ApplyWrite(imsc, offset, value, out _); return;
+                case 0x20: ris &= ~(value & 0x3U); return; // SSPICR
                 case 0x24: dmacr = Rp2350BusAlias.ApplyWrite(dmacr, offset, value, out _); return;
             }
         }
@@ -1308,6 +1373,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         INumberedGPIOOutput
     {
         private const int ChannelCount = 16;
+        private const uint DreqSpi0Tx = 24;
+        private const uint DreqSpi0Rx = 25;
+        private const uint DreqSpi1Tx = 26;
+        private const uint DreqSpi1Rx = 27;
+        private const uint CtrlBusyBit = 1U << 26;
+        private const ulong SliceUs = 100;
+
         private readonly IMachine machine;
         private readonly object sync = new object();
         private readonly Dictionary<int, IGPIO> connections = new Dictionary<int, IGPIO>();
@@ -1315,6 +1387,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly uint[] writeAddr = new uint[ChannelCount];
         private readonly uint[] transCount = new uint[ChannelCount];
         private readonly uint[] ctrl = new uint[ChannelCount];
+        private readonly bool[] busy = new bool[ChannelCount];
+        private readonly LimitTimer paceTimer;
         private uint intr;
         private uint inte0;
         private uint ints0;
@@ -1326,6 +1400,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 connections[i] = new GPIO();
             }
+            paceTimer = new LimitTimer(machine.ClockSource, 1000000, this, "rp2350-dma", SliceUs,
+                Direction.Ascending, false, WorkMode.Periodic, true);
+            paceTimer.LimitReached += OnPaceTick;
             Reset();
         }
 
@@ -1336,10 +1413,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             lock (sync)
             {
+                paceTimer.Enabled = false;
                 Array.Clear(readAddr, 0, ChannelCount);
                 Array.Clear(writeAddr, 0, ChannelCount);
                 Array.Clear(transCount, 0, ChannelCount);
                 Array.Clear(ctrl, 0, ChannelCount);
+                Array.Clear(busy, 0, ChannelCount);
                 intr = 0;
                 inte0 = 0;
                 ints0 = 0;
@@ -1358,14 +1437,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     int sub = (int)(regOff & 0x3F);
                     switch (sub)
                     {
-                        // RP2350 datasheet 12.6.10: each channel's four
-                        // alias groups order READ_ADDR, WRITE_ADDR,
-                        // TRANS_COUNT and CTRL differently; the last word of
-                        // each group is its trigger.
                         case 0x00: case 0x14: case 0x28: case 0x3C: return readAddr[ch];
                         case 0x04: case 0x18: case 0x2C: case 0x34: return writeAddr[ch];
                         case 0x08: case 0x1C: case 0x24: case 0x38: return transCount[ch];
-                        case 0x0C: case 0x10: case 0x20: case 0x30: return ctrl[ch];
+                        case 0x0C: case 0x10: case 0x20: case 0x30:
+                            return (ctrl[ch] & ~CtrlBusyBit) | (busy[ch] ? CtrlBusyBit : 0U);
                     }
                 }
                 switch (regOff)
@@ -1373,6 +1449,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     case 0x400: return intr;
                     case 0x404: return inte0;
                     case 0x40C: return ints0;
+                    case 0x464: return 0U; // CHAN_ABORT clears once abort finishes
                 }
                 return 0U;
             }
@@ -1390,22 +1467,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     bool trigger = false;
                     switch (sub)
                     {
-                        // Alias 0: READ_ADDR, WRITE_ADDR, TRANS_COUNT, CTRL_TRIG
                         case 0x00: readAddr[ch] = value; break;
                         case 0x04: writeAddr[ch] = value; break;
                         case 0x08: transCount[ch] = value; break;
                         case 0x0C: ctrl[ch] = value; trigger = true; break;
-                        // Alias 1: CTRL, READ_ADDR, WRITE_ADDR, TRANS_COUNT_TRIG
                         case 0x10: ctrl[ch] = value; break;
                         case 0x14: readAddr[ch] = value; break;
                         case 0x18: writeAddr[ch] = value; break;
                         case 0x1C: transCount[ch] = value; trigger = true; break;
-                        // Alias 2: CTRL, TRANS_COUNT, READ_ADDR, WRITE_ADDR_TRIG
                         case 0x20: ctrl[ch] = value; break;
                         case 0x24: transCount[ch] = value; break;
                         case 0x28: readAddr[ch] = value; break;
                         case 0x2C: writeAddr[ch] = value; trigger = true; break;
-                        // Alias 3: CTRL, WRITE_ADDR, TRANS_COUNT, READ_ADDR_TRIG
                         case 0x30: ctrl[ch] = value; break;
                         case 0x34: writeAddr[ch] = value; break;
                         case 0x38: transCount[ch] = value; break;
@@ -1413,7 +1486,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     }
                     if (trigger && (ctrl[ch] & 1U) != 0)
                     {
-                        RunChannel(ch);
+                        TriggerChannel(ch);
                     }
                     return;
                 }
@@ -1435,20 +1508,185 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         intr &= ~value;
                         connections[0].Set(ints0 != 0);
                         return;
+                    case 0x450: // MULTI_CHAN_TRIGGER (RP2350 s12.6.10)
+                        for (int ch = 0; ch < ChannelCount; ch++)
+                        {
+                            if ((value & (1U << ch)) != 0U && (ctrl[ch] & 1U) != 0U)
+                            {
+                                TriggerChannel(ch);
+                            }
+                        }
+                        return;
+                    case 0x464: // CHAN_ABORT (RP2350 s12.6.10)
+                        for (int ch = 0; ch < ChannelCount; ch++)
+                        {
+                            if ((value & (1U << ch)) != 0U)
+                            {
+                                busy[ch] = false;
+                            }
+                        }
+                        UpdateSpiBusyAndTimer();
+                        return;
                 }
             }
         }
 
-        private void RunChannel(int ch)
+        private static uint TreqOf(uint ctrlVal) => (ctrlVal >> 17) & 0x3FU;
+
+        private static bool IsSpiDreq(uint dreq) =>
+            dreq == DreqSpi0Tx || dreq == DreqSpi0Rx || dreq == DreqSpi1Tx || dreq == DreqSpi1Rx;
+
+        private EmbrRp2350Spi FindSpi(int unit)
+        {
+            ulong addr = (unit == 0) ? 0x40080000UL : 0x40088000UL;
+            return machine.SystemBus.WhatPeripheralIsAt(addr) as EmbrRp2350Spi;
+        }
+
+        private void TriggerChannel(int ch)
+        {
+            uint dreq = TreqOf(ctrl[ch]);
+            if (IsSpiDreq(dreq))
+            {
+                if ((transCount[ch] & 0x0FFFFFFFU) == 0U)
+                {
+                    FinishChannel(ch);
+                    return;
+                }
+                busy[ch] = true;
+                UpdateSpiBusyAndTimer();
+                return;
+            }
+            RunChannelImmediate(ch);
+        }
+
+        private void UpdateSpiBusyAndTimer()
+        {
+            bool anyActive = false;
+            bool spi0Active = false;
+            bool spi1Active = false;
+            ulong minTotalUs = SliceUs;
+
+            for (int ch = 0; ch < ChannelCount; ch++)
+            {
+                if (!busy[ch]) continue;
+                uint dreq = TreqOf(ctrl[ch]);
+                if (dreq == DreqSpi0Tx)
+                {
+                    anyActive = true;
+                    spi0Active = true;
+                    var spi = FindSpi(0);
+                    ulong clk = spi != null ? spi.ClockHz : 1000000UL;
+                    ulong us = ((ulong)(transCount[ch] & 0x0FFFFFFFU) * 8UL * 1000000UL + clk - 1UL) / clk;
+                    if (us < minTotalUs) minTotalUs = Math.Max(1UL, us);
+                }
+                else if (dreq == DreqSpi1Tx)
+                {
+                    anyActive = true;
+                    spi1Active = true;
+                    var spi = FindSpi(1);
+                    ulong clk = spi != null ? spi.ClockHz : 1000000UL;
+                    ulong us = ((ulong)(transCount[ch] & 0x0FFFFFFFU) * 8UL * 1000000UL + clk - 1UL) / clk;
+                    if (us < minTotalUs) minTotalUs = Math.Max(1UL, us);
+                }
+            }
+
+            FindSpi(0)?.SetDmaBusy(spi0Active);
+            FindSpi(1)?.SetDmaBusy(spi1Active);
+
+            if (anyActive)
+            {
+                if (!paceTimer.Enabled || minTotalUs < paceTimer.Limit)
+                {
+                    paceTimer.Limit = Math.Max(1UL, minTotalUs);
+                    paceTimer.Value = 0;
+                    paceTimer.Enabled = true;
+                }
+            }
+            else
+            {
+                paceTimer.Enabled = false;
+            }
+        }
+
+        private void OnPaceTick()
+        {
+            lock (sync)
+            {
+                StepSpiUnit(0, DreqSpi0Tx, DreqSpi0Rx);
+                StepSpiUnit(1, DreqSpi1Tx, DreqSpi1Rx);
+                UpdateSpiBusyAndTimer();
+            }
+        }
+
+        private void StepSpiUnit(int unit, uint txDreq, uint rxDreq)
+        {
+            int txCh = -1;
+            int rxCh = -1;
+            for (int ch = 0; ch < ChannelCount; ch++)
+            {
+                if (!busy[ch]) continue;
+                uint d = TreqOf(ctrl[ch]);
+                if (d == txDreq) txCh = ch;
+                else if (d == rxDreq) rxCh = ch;
+            }
+            if (txCh < 0) return;
+
+            var spi = FindSpi(unit);
+            ulong clk = spi != null ? spi.ClockHz : 1000000UL;
+            uint bytesPerSlice = (uint)Math.Max(1UL, (clk * paceTimer.Limit) / (8UL * 1000000UL));
+            uint rem = transCount[txCh] & 0x0FFFFFFFU;
+            uint n = Math.Min(rem, bytesPerSlice);
+
+            bool txIncr = (ctrl[txCh] & (1U << 4)) != 0U;
+            bool rxIncr = (rxCh >= 0) && ((ctrl[rxCh] & (1U << 6)) != 0U);
+            uint r = readAddr[txCh];
+            uint w = (rxCh >= 0) ? writeAddr[rxCh] : 0U;
+
+            for (uint i = 0; i < n; i++)
+            {
+                byte txByte = machine.SystemBus.ReadByte(r);
+                if (txIncr) r++;
+                byte rxByte = spi != null ? spi.TransferByte(txByte) : (byte)0xFF;
+                if (rxCh >= 0 && (transCount[rxCh] & 0x0FFFFFFFU) > 0U)
+                {
+                    machine.SystemBus.WriteByte(w, rxByte);
+                    if (rxIncr) w++;
+                    transCount[rxCh]--;
+                }
+                transCount[txCh]--;
+            }
+            readAddr[txCh] = r;
+            if (rxCh >= 0) writeAddr[rxCh] = w;
+
+            if ((transCount[txCh] & 0x0FFFFFFFU) == 0U)
+            {
+                FinishChannel(txCh);
+            }
+            if (rxCh >= 0 && (transCount[rxCh] & 0x0FFFFFFFU) == 0U)
+            {
+                FinishChannel(rxCh);
+            }
+        }
+
+        private void FinishChannel(int ch)
+        {
+            busy[ch] = false;
+            bool irqQuiet = (ctrl[ch] & (1U << 23)) != 0U;
+            if (!irqQuiet)
+            {
+                intr |= 1U << ch;
+            }
+            ints0 = intr & inte0;
+            connections[0].Set(ints0 != 0);
+        }
+
+        private void RunChannelImmediate(int ch)
         {
             uint c = ctrl[ch];
             int dataSize = 1 << (int)((c >> 2) & 0x3U);
             if (dataSize > 4) dataSize = 1;
-            // RP2350 CTRL: INCR_READ bit 4, INCR_WRITE bit 6 (bits 5 and 7
-            // are the _REV directions, unused by Embr), IRQ_QUIET bit 23.
             bool incrR = (c & (1U << 4)) != 0;
             bool incrW = (c & (1U << 6)) != 0;
-            bool irqQuiet = (c & (1U << 23)) != 0;
             uint count = transCount[ch] & 0x0FFFFFFFU;
             uint r = readAddr[ch];
             uint w = writeAddr[ch];
@@ -1472,12 +1710,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             readAddr[ch] = r;
             writeAddr[ch] = w;
             transCount[ch] = 0;
-            if (!irqQuiet)
-            {
-                intr |= 1U << ch;
-            }
-            ints0 = intr & inte0;
-            connections[0].Set(ints0 != 0);
+            FinishChannel(ch);
         }
     }
 

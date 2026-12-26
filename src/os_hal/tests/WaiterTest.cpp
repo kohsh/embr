@@ -1,0 +1,448 @@
+/**
+ * @file WaiterTest.cpp
+ * @brief Unit and multi-threaded ThreadSanitizer tests for
+ *        `embr/os_hal/waiter.h`: sleeping wait, timeout cancellation, and
+ *        late-completion draining.
+ */
+
+/* ==== Application Includes ================================================ */
+#include "../../hal/tests/FakeChip.h"
+
+extern "C"
+{
+#include "../../hal/irq/spi_async.h"
+}
+
+/* ==== Library Includes ==================================================== */
+#include <embr/os_hal/waiter.h>
+#include <gtest/gtest.h>
+
+/* ==== Standard Library Includes =========================================== */
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <mutex>
+#include <thread>
+
+namespace
+{
+
+/* ==== Internal Types ====================================================== */
+
+/** @brief Real binary semaphore built on std::mutex + condition_variable. */
+struct HostSem
+{
+    std::mutex              mtx;
+    std::condition_variable cv;
+    bool                    bGiven = false;
+};
+
+/** @brief Minimal OS backend with real blocking binary semaphores. */
+class HostOs
+{
+  public:
+    HostSem sem{};
+    bool    bFailAlloc = false;
+
+    embrOs_t asOs()
+    {
+        static const embrOsOps_t kOps = {
+            .isSchedulerRunning    = nullptr,
+            .startScheduler        = nullptr,
+            .nowMs                 = nullptr,
+            .delayMs               = nullptr,
+            .delayUntilMs          = nullptr,
+            .enterCritical         = nullptr,
+            .exitCritical          = nullptr,
+            .semCreateBinary       = &HostOs::semCreateBinary,
+            .semTake               = &HostOs::semTake,
+            .semGive               = &HostOs::semGive,
+            .semGiveFromIsr        = &HostOs::semGive,
+            .mutexCreate           = nullptr,
+            .mutexLock             = nullptr,
+            .mutexUnlock           = nullptr,
+            .queueCreate           = nullptr,
+            .queueSend             = nullptr,
+            .queueReceive          = nullptr,
+            .taskCreate            = nullptr,
+            .taskCurrent           = nullptr,
+            .taskNotifyTake        = nullptr,
+            .taskNotifyGive        = nullptr,
+            .taskNotifyGiveFromIsr = nullptr,
+            .getHeapStats          = nullptr,
+            .getTaskStackHwm       = nullptr,
+        };
+        return embrOs_t{.pOps = &kOps, .pCtx = this};
+    }
+
+  private:
+    static embrOsSem_t *semCreateBinary(
+        void *pCtx
+    )
+    {
+        auto *pSelf = static_cast<HostOs *>(pCtx);
+        if (pSelf->bFailAlloc)
+        {
+            return nullptr;
+        }
+        return reinterpret_cast<embrOsSem_t *>(&pSelf->sem);
+    }
+
+    static bool semTake(
+        void        *pCtx,
+        embrOsSem_t *pSem,
+        uint32_t     timeoutMs
+    )
+    {
+        (void)pCtx;
+        auto                        *pS = reinterpret_cast<HostSem *>(pSem);
+        std::unique_lock<std::mutex> lock(pS->mtx);
+        if (timeoutMs == EMBR_OS_WAIT_FOREVER)
+        {
+            pS->cv.wait(lock, [pS] { return pS->bGiven; });
+            pS->bGiven = false;
+            return true;
+        }
+        if (timeoutMs == 0U)
+        {
+            if (!pS->bGiven)
+            {
+                return false;
+            }
+            pS->bGiven = false;
+            return true;
+        }
+        const bool bOk = pS->cv.wait_for(
+            lock, std::chrono::milliseconds(timeoutMs),
+            [pS] { return pS->bGiven; }
+        );
+        if (bOk)
+        {
+            pS->bGiven = false;
+        }
+        return bOk;
+    }
+
+    static void semGive(
+        void        *pCtx,
+        embrOsSem_t *pSem
+    )
+    {
+        (void)pCtx;
+        auto *pS = reinterpret_cast<HostSem *>(pSem);
+        {
+            std::lock_guard<std::mutex> lock(pS->mtx);
+            pS->bGiven = true;
+        }
+        pS->cv.notify_one();
+    }
+};
+
+/** @brief An SPI on the engine that the chips run; its interrupt is a call or a thread. */
+class AsyncSpi
+{
+  public:
+    explicit AsyncSpi(
+        embrOsHalWaiter_t *pWaiter
+    )
+    {
+        static constexpr embrHalSpiAsyncPort_t kPort = {
+            .pIrq     = &embr::hal::test::kTwoCores,
+            .arm      = &AsyncSpi::arm,
+            .takeDone = &AsyncSpi::takeDone,
+            .stop     = &AsyncSpi::stop,
+        };
+        embrHalSpiConfig_t config{};
+        config.doneCb   = &embrOsHalWaiterDone;
+        config.pDoneCtx = pWaiter;
+        embrHalSpiAsyncInit(&async, &kPort, this, &config);
+        static const embrHalSpiOps_t kOps = {
+            .transmit    = nullptr,
+            .transmitDma = nullptr,
+            .transfer    = nullptr,
+            .start       = &AsyncSpi::start,
+            .cancel      = &AsyncSpi::cancel,
+        };
+        obj.iface.pOps = &kOps;
+        obj.iface.pCtx = this;
+        EMBR_HAL_LOCK_BIND(&obj);
+    }
+
+    /** @brief The interrupt; does nothing if no transfer runs. */
+    void completeFromIsr(
+        embrHalStatus_t status
+    )
+    {
+        nextStatus.store(status);
+        embrHalSpiAsyncInterrupt(&async);
+    }
+
+    embrHalSpiObj_t              obj{};
+    embrHalSpiAsync_t            async{};
+    embrHalStatus_t              startReturn       = EMBR_HAL_OK;
+    bool                         bCompleteInline   = false;
+    bool                         bLateDoneInCancel = false;
+    std::atomic<int>             startCalls{0};
+    std::atomic<int>             cancelCalls{0};
+    std::atomic<embrHalStatus_t> nextStatus{EMBR_HAL_OK};
+
+  private:
+    static bool arm(
+        void                    *pCtx,
+        const embrHalSpiChunk_t *pChunk
+    )
+    {
+        auto *pSelf     = static_cast<AsyncSpi *>(pCtx);
+        pSelf->armed    = *pChunk;
+        pSelf->bRunning = true;
+        return true;
+    }
+
+    static bool takeDone(
+        void            *pCtx,
+        embrHalStatus_t *pStatus
+    )
+    {
+        auto *pSelf = static_cast<AsyncSpi *>(pCtx);
+        if (!pSelf->bRunning)
+        {
+            return false;
+        }
+        pSelf->bRunning = false;
+        for (uint32_t i = 0U; i < pSelf->armed.len; ++i)
+        {
+            pSelf->armed.pRx[i] = static_cast<uint8_t>(0xA0U + (i & 0x0FU));
+        }
+        *pStatus = pSelf->nextStatus.load();
+        return true;
+    }
+
+    static void stop(
+        void *pCtx
+    )
+    {
+        static_cast<AsyncSpi *>(pCtx)->bRunning = false;
+    }
+
+    static embrHalStatus_t start(
+        void          *pCtx,
+        const uint8_t *pTx,
+        uint8_t       *pRx,
+        uint32_t       len
+    )
+    {
+        auto *pSelf = static_cast<AsyncSpi *>(pCtx);
+        pSelf->startCalls.fetch_add(1);
+        if (pSelf->startReturn != EMBR_HAL_OK)
+        {
+            return pSelf->startReturn;
+        }
+        const embrHalSpiChunk_t all = {.pTx = pTx, .pRx = pRx, .len = len};
+        const embrHalStatus_t   status =
+            embrHalSpiAsyncStart(&pSelf->async, &all, len, false);
+        if (pSelf->bCompleteInline)
+        {
+            pSelf->completeFromIsr(EMBR_HAL_OK);
+        }
+        return status;
+    }
+
+    static void cancel(
+        void *pCtx
+    )
+    {
+        auto *pSelf = static_cast<AsyncSpi *>(pCtx);
+        pSelf->cancelCalls.fetch_add(1);
+        if (pSelf->bLateDoneInCancel)
+        {
+            // Right after the wait has timed out, and before the hardware is stopped.
+            pSelf->bLateDoneInCancel = false;
+            pSelf->completeFromIsr(EMBR_HAL_OK);
+        }
+        embrHalSpiAsyncCancel(&pSelf->async);
+    }
+
+    /** The hardware: only touched with the lock held. */
+    bool              bRunning = false;
+    embrHalSpiChunk_t armed{};
+};
+
+} // namespace
+
+/* ==== Tests =============================================================== */
+
+TEST(
+    OsHalWaiterTest,
+    InvalidArgumentsAndInitFailure
+)
+{
+    HostOs            os;
+    embrOsHalWaiter_t waiter{};
+
+    EXPECT_FALSE(embrOsHalWaiterInit(nullptr, os.asOs()));
+    os.bFailAlloc = true;
+    EXPECT_FALSE(embrOsHalWaiterInit(&waiter, os.asOs()));
+    EXPECT_EQ(embrOsHalWaiterWait(&waiter, 10U), EMBR_HAL_INVALID);
+
+    os.bFailAlloc = false;
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+    EXPECT_EQ(embrOsHalWaiterWait(nullptr, 10U), EMBR_HAL_INVALID);
+
+    uint8_t buf[4]{};
+    EXPECT_EQ(
+        embrOsHalSpiTransfer(&waiter, nullptr, buf, buf, 4U, 10U),
+        EMBR_HAL_INVALID
+    );
+    const embrHalSpiObj_t empty{};
+    EXPECT_EQ(
+        embrOsHalSpiTransfer(&waiter, &empty.iface, buf, buf, 4U, 10U),
+        EMBR_HAL_INVALID
+    );
+
+    AsyncSpi spi(&waiter);
+    EXPECT_EQ(
+        embrOsHalSpiTransfer(&waiter, &spi.obj.iface, buf, buf, 0U, 10U),
+        EMBR_HAL_OK
+    );
+    EXPECT_EQ(spi.startCalls.load(), 0);
+
+    spi.startReturn = EMBR_HAL_UNSUPPORTED;
+    EXPECT_EQ(
+        embrOsHalSpiTransfer(&waiter, &spi.obj.iface, buf, buf, 4U, 10U),
+        EMBR_HAL_UNSUPPORTED
+    );
+}
+
+TEST(
+    OsHalWaiterTest,
+    SynchronousCompletionAndStatusPropagation
+)
+{
+    HostOs            os;
+    embrOsHalWaiter_t waiter{};
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+
+    // Direct WaiterDone -> WaiterWait propagates error status cleanly.
+    embrOsHalWaiterDone(&waiter, EMBR_HAL_ERROR);
+    EXPECT_EQ(embrOsHalWaiterWait(&waiter, 10U), EMBR_HAL_ERROR);
+
+    // Inline completion during Start() returns OK without blocking.
+    AsyncSpi spi(&waiter);
+    spi.bCompleteInline = true;
+    std::array<uint8_t, 4> tx{1U, 2U, 3U, 4U};
+    std::array<uint8_t, 4> rx{};
+    EXPECT_EQ(
+        embrOsHalSpiTransfer(
+            &waiter, &spi.obj.iface, tx.data(), rx.data(), 4U, 50U
+        ),
+        EMBR_HAL_OK
+    );
+    EXPECT_EQ(rx, (std::array<uint8_t, 4>{0xA0U, 0xA1U, 0xA2U, 0xA3U}));
+}
+
+TEST(
+    OsHalWaiterTest,
+    TimeoutCancelsTransferAndLateCompletionCannotWakeNextWait
+)
+{
+    // Catches: a completion that fires in the window between semTake timing out
+    // and embrHalSpiCancel() stopping the ISR leaving a stale semaphore token
+    // that would immediately wake the next wait with stale status.
+    HostOs            os;
+    embrOsHalWaiter_t waiter{};
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+
+    AsyncSpi               spi(&waiter);
+    std::array<uint8_t, 4> tx{1U, 2U, 3U, 4U};
+    std::array<uint8_t, 4> rx{};
+
+    // Transfer 1: times out, and a late Done(OK) arrives right before cancel
+    // stops the ISR.
+    spi.bLateDoneInCancel = true;
+    EXPECT_EQ(
+        embrOsHalSpiTransfer(
+            &waiter, &spi.obj.iface, tx.data(), rx.data(), 4U, 1U
+        ),
+        EMBR_HAL_TIMEOUT
+    );
+    EXPECT_EQ(spi.cancelCalls.load(), 1);
+
+    // Transfer 2: never completes — must ALSO time out, NOT wake from transfer
+    // 1's late Done(OK)!
+    EXPECT_EQ(
+        embrOsHalSpiTransfer(
+            &waiter, &spi.obj.iface, tx.data(), rx.data(), 4U, 1U
+        ),
+        EMBR_HAL_TIMEOUT
+    );
+    EXPECT_EQ(spi.cancelCalls.load(), 2);
+}
+
+TEST(
+    OsHalWaiterTest,
+    TwoThreadCompletionAndTimeoutRacePassesTsan
+)
+{
+    // Catches: data races between the sleeping task (start, semTake, cancel,
+    // drain) and an ISR thread completing transfers with varying timing,
+    // including completions racing with timeout cancellation.
+    HostOs            os;
+    embrOsHalWaiter_t waiter{};
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+
+    AsyncSpi          spi(&waiter);
+    std::atomic<bool> bStop{false};
+
+    std::thread isrThread(
+        [&]
+        {
+            int n = 0;
+            while (!bStop.load(std::memory_order_acquire))
+            {
+                ++n;
+                // Alternate between immediate completions and error statuses.
+                const embrHalStatus_t st =
+                    ((n % 5) == 0) ? EMBR_HAL_ERROR : EMBR_HAL_OK;
+                spi.completeFromIsr(st);
+            }
+        }
+    );
+
+    std::array<uint8_t, 8> tx{1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U};
+    std::array<uint8_t, 8> rx{};
+    int                    okCount  = 0;
+    int                    errCount = 0;
+    for (int i = 0; i < 300; ++i)
+    {
+        // Mix normal waits with 0 ms timeouts to exercise the cancel + drain
+        // race against the live ISR thread.
+        const uint32_t        timeout = ((i % 7) == 0) ? 0U : 1000U;
+        const embrHalStatus_t st      = embrOsHalSpiTransfer(
+            &waiter, &spi.obj.iface, tx.data(), rx.data(), 8U, timeout
+        );
+        if (st == EMBR_HAL_OK)
+        {
+            ++okCount;
+            EXPECT_EQ(rx[0], 0xA0U);
+            EXPECT_EQ(rx[7], 0xA7U);
+        }
+        else if (st == EMBR_HAL_ERROR)
+        {
+            ++errCount;
+        }
+        else
+        {
+            EXPECT_EQ(st, EMBR_HAL_TIMEOUT);
+        }
+    }
+    EXPECT_GT(okCount, 100);
+    EXPECT_GT(errCount, 10);
+
+    bStop.store(true, std::memory_order_release);
+    isrThread.join();
+
+    // After the thread stops, the semaphore must be empty (no stale token).
+    EXPECT_EQ(embrOsHalWaiterWait(&waiter, 0U), EMBR_HAL_TIMEOUT);
+}

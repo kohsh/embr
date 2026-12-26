@@ -362,6 +362,9 @@ struct FakeSpi
         static const embrHalSpiOps_t kOps = {
             .transmit    = &FakeSpi::transmit,
             .transmitDma = &FakeSpi::transmitDma,
+            .transfer    = nullptr,
+            .start       = nullptr,
+            .cancel      = nullptr,
         };
         return embrHalSpi_t{.pOps = &kOps, .pCtx = this};
     }

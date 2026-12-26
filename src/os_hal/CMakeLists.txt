@@ -8,11 +8,11 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 # ==== Sources =================================================================
 
 if(EMBR_TARGET STREQUAL "host")
-  set(embr_os_hal_sources lock_host.cpp)
+  set(embr_os_hal_sources lock_host.cpp waiter.c)
 elseif(EMBR_OS_BACKEND STREQUAL "none")
-  set(embr_os_hal_sources lock_none.c)
+  set(embr_os_hal_sources lock_none.c waiter.c)
 else()
-  set(embr_os_hal_sources lock_freertos.c)
+  set(embr_os_hal_sources lock_freertos.c waiter.c)
 endif()
 
 # ==== Target Definition =======================================================
@@ -20,12 +20,27 @@ endif()
 add_library(embr_os_hal STATIC ${embr_os_hal_sources})
 add_library(embr::os_hal ALIAS embr_os_hal)
 
+target_include_directories(embr_os_hal
+  PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
 # The backend too: it has the hooks that FreeRTOS calls.
 target_link_libraries(embr_os_hal PUBLIC embr::hal embr::os PRIVATE embr::os_backend)
 
 if(EMBR_TARGET STREQUAL "host")
   target_compile_features(embr_os_hal PUBLIC c_std_11 PRIVATE cxx_std_20)
-  embr_enable_strict_cxx_warnings(embr_os_hal)
+  if(MSVC)
+    target_compile_options(embr_os_hal PRIVATE ${EMBR_MSVC_WARNING_FLAGS})
+  else()
+    set_source_files_properties(lock_host.cpp
+      DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+      PROPERTIES
+        COMPILE_OPTIONS "${EMBR_STRICT_CXX_WARNING_FLAGS}"
+    )
+    embr_enable_strict_c_warnings_on_sources(waiter.c)
+  endif()
+  embr_enable_fatal_link_warnings(embr_os_hal)
 else()
   target_compile_features(embr_os_hal PUBLIC c_std_11)
   if(EMBR_OS_BACKEND STREQUAL "freertos")

@@ -1,1 +1,1 @@
-embr_hal_peripheral(spi SOURCES spi.c LIBRARIES idf::esp_driver_spi)
+embr_hal_peripheral(spi SOURCES ../irq/spi_async.c spi.c LIBRARIES idf::esp_driver_spi)

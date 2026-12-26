@@ -7,6 +7,8 @@ find_package(Threads REQUIRED)
 
 add_executable(embr_os_hal_tests
   SharedObjectTest.cpp
+  WaiterTest.cpp
+  ../../hal/irq/spi_async.c
 )
 target_link_libraries(embr_os_hal_tests PRIVATE embr::os_hal GTest::gtest_main Threads::Threads)
 if(NOT EMBR_HAL_THREAD_SAFE)

@@ -145,7 +145,7 @@ Refactor `cmake/EmbrFirmwareTarget.cmake` into modular backend handlers:
 
 ### 4.4 Phase 4 — `ESP32-S3` (Xtensa LX7)
 - Reuses `src/hal/espidf/`, `src/os/espidf/`, `src/lite/dwc2/`, and `src/boot/port/espidf/` verbatim.
-- Only delta in `embr`:
+- Only delta in Embr:
   - `IDF_TARGET=esp32s3` in `EmbrEspIdf.cmake` (`xtensa-esp-elf-gcc`).
   - DWC2 base address `0x60080000` + internal FS PHY setup in `usb_pcd_dwc2.c`.
   - `src/board/esp32s3_feather/`: board descriptor + partition map.
@@ -186,7 +186,7 @@ Because bring-up happens in simulation first, every Renode/QEMU model and build 
   - **ESP32-P4 & ESP32-S3:** run `esptool image_info` and `gen_esp32part.py` validation on built bootloader, `factory`, `ota_0`, and `-full.bin` images to verify chip ID, entry point, SHA-256 append digest, and partition alignment.
 - **Static register & pinmux assertions:** every board package includes compile-time `_Static_assert` checks for `EMBR_HAL_*_STORAGE_SIZE`, flash slot boundaries, and conflict-free GPIO assignments (no strapping/USB/flash pin collisions).
 
-### 6.2 First-Class Testing Infrastructure Parity (`embr`)
+### 6.2 First-Class Testing Infrastructure Parity (Embr)
 Every new MCU target (`stm32g474ce_weact`, `rp2350_pico2_arm`, `rp2350_pico2_riscv`, `esp32p4_pico`, `esp32s3_feather`) must achieve full parity with `stm32f411ce_blackpill` across every Embr testing layer:
 
 | Testing Layer | Scope Required for Every New MCU Target |

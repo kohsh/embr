@@ -6,6 +6,7 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/drv/bme280/bme280.h>
+#include <embr/hal/system.h>
 #include <gtest/gtest.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -16,21 +17,43 @@
 namespace
 {
 
+/* ==== Time ================================================================ */
+
+/** @brief The time in us, which passes only while the bus is busy. */
+uint64_t g_nowUs = 0U; // NOLINT(readability-identifier-naming)
+
+/** @brief A transfer of a few bytes at 1 MHz, the fastest there is. */
+constexpr uint64_t kTransferUs = 40U;
+
+} // namespace
+
+/** @brief The tick that the driver measures by, on that time. */
+uint32_t
+embrHalSystemGetTickMs()
+{
+    return static_cast<uint32_t>(g_nowUs / 1000U);
+}
+
+namespace
+{
+
 /* ==== Internal Types ====================================================== */
 
 /** @brief Register-level fake BME280 attached to a fake embrHalI2c_t bus. */
 struct FakeBme280I2c
 {
     std::array<uint8_t, 256> regs{};
-    uint8_t                  address7           = EMBR_DRV_BME280_ADDR_LOW;
-    uint8_t                  pendingCtrlHum     = 0U;
-    uint8_t                  activeCtrlHum      = 0U;
-    uint8_t                  lastCtrlMeas       = 0U;
-    int                      resetCount         = 0;
-    int                      imUpdatePollsLeft  = 0;
-    int                      measuringPollsLeft = 0;
-    int                      forcedTriggers     = 0;
-    embrHalStatus_t          forceError         = EMBR_HAL_OK;
+    uint8_t                  address7       = EMBR_DRV_BME280_ADDR_LOW;
+    uint8_t                  pendingCtrlHum = 0U;
+    uint8_t                  activeCtrlHum  = 0U;
+    uint8_t                  lastCtrlMeas   = 0U;
+    int                      resetCount     = 0;
+    uint64_t                 updatedAtUs    = 0U;
+    uint64_t                 measuredAtUs   = 0U;
+    /** Never done if set. */
+    bool            bStuck         = false;
+    int             forcedTriggers = 0;
+    embrHalStatus_t forceError     = EMBR_HAL_OK;
 
     FakeBme280I2c()
     {
@@ -122,6 +145,19 @@ struct FakeBme280I2c
         return out;
     }
 
+    /** @brief The longest a measurement takes (datasheet, Appendix 9.1). */
+    [[nodiscard]] uint64_t measureUs() const
+    {
+        const auto samples = [](unsigned setting)
+        {
+            return setting == 0U ? 0U : 1U << (setting - 1U);
+        };
+        return 1250U + (2U * 575U) +
+               (2300U *
+                (samples(lastCtrlMeas >> 5U) +
+                 samples((lastCtrlMeas >> 2U) & 7U) + samples(activeCtrlHum)));
+    }
+
     static embrHalStatus_t transfer(
         void          *pCtx,
         uint8_t        addr,
@@ -133,7 +169,8 @@ struct FakeBme280I2c
     )
     {
         (void)timeoutMs;
-        auto *pSelf = static_cast<FakeBme280I2c *>(pCtx);
+        g_nowUs     += kTransferUs;
+        auto *pSelf  = static_cast<FakeBme280I2c *>(pCtx);
         if (pSelf->forceError != EMBR_HAL_OK)
         {
             return pSelf->forceError;
@@ -154,9 +191,9 @@ struct FakeBme280I2c
                 if (reg == 0xE0U && val == 0xB6U)
                 {
                     pSelf->resetCount++;
-                    pSelf->imUpdatePollsLeft = 2;
-                    pSelf->pendingCtrlHum    = 0U;
-                    pSelf->activeCtrlHum     = 0U;
+                    pSelf->updatedAtUs    = g_nowUs + 2000U;
+                    pSelf->pendingCtrlHum = 0U;
+                    pSelf->activeCtrlHum  = 0U;
                 }
                 else if (reg == 0xF2U)
                 {
@@ -171,7 +208,7 @@ struct FakeBme280I2c
                     if ((val & 0x03U) == 0x01U || (val & 0x03U) == 0x02U)
                     {
                         pSelf->forcedTriggers++;
-                        pSelf->measuringPollsLeft = 2;
+                        pSelf->measuredAtUs = g_nowUs + pSelf->measureUs();
                     }
                 }
                 else
@@ -192,14 +229,12 @@ struct FakeBme280I2c
                 if (reg == 0xF3U)
                 {
                     uint8_t st = 0U;
-                    if (pSelf->imUpdatePollsLeft > 0)
+                    if (g_nowUs < pSelf->updatedAtUs)
                     {
-                        pSelf->imUpdatePollsLeft--;
                         st |= 0x01U;
                     }
-                    if (pSelf->measuringPollsLeft > 0)
+                    if (g_nowUs < pSelf->measuredAtUs || pSelf->bStuck)
                     {
-                        pSelf->measuringPollsLeft--;
                         st |= 0x08U;
                     }
                     pRx[i] = st;
@@ -283,7 +318,7 @@ TEST(
 
     ASSERT_EQ(embrDrvBme280Init(&dev, &cfg), EMBR_HAL_OK);
     EXPECT_EQ(fake.resetCount, 1);
-    EXPECT_EQ(fake.imUpdatePollsLeft, 0);
+    EXPECT_GE(g_nowUs, fake.updatedAtUs);
     EXPECT_EQ(fake.activeCtrlHum, EMBR_DRV_BME280_OSRS_1X);
     EXPECT_EQ(dev.calib.digT1, 27504U);
     EXPECT_EQ(dev.calib.digH4, 320);
@@ -292,7 +327,7 @@ TEST(
     embrDrvBme280Reading_t out{};
     ASSERT_EQ(embrDrvBme280Measure(&dev, &out), EMBR_HAL_OK);
     EXPECT_EQ(fake.forcedTriggers, 1);
-    EXPECT_EQ(fake.measuringPollsLeft, 0);
+    EXPECT_GE(g_nowUs, fake.measuredAtUs);
     EXPECT_EQ(
         fake.lastCtrlMeas, static_cast<uint8_t>((2U << 5U) | (3U << 2U) | 1U)
     );
@@ -330,4 +365,36 @@ TEST(
     // Measure before init returns INVALID.
     embrDrvBme280Reading_t out{};
     EXPECT_EQ(embrDrvBme280Measure(&dev, &out), EMBR_HAL_INVALID);
+}
+
+/**
+ * For the bug where the driver counts polls and not time: at the highest
+ * oversampling a measurement takes 113 ms, thousands of polls on a fast bus.
+ */
+TEST(
+    DrvBme280Test,
+    WaitsAsLongAsTheSlowestMeasurementTakes
+)
+{
+    FakeBme280I2c         fake;
+    embrDrvBme280Dev_t    dev{};
+    embrDrvBme280Config_t cfg{};
+    cfg.i2c       = fake.iface();
+    cfg.address7  = EMBR_DRV_BME280_ADDR_LOW;
+    cfg.osrsTemp  = EMBR_DRV_BME280_OSRS_16X;
+    cfg.osrsPress = EMBR_DRV_BME280_OSRS_16X;
+    cfg.osrsHum   = EMBR_DRV_BME280_OSRS_16X;
+    ASSERT_EQ(embrDrvBme280Init(&dev, &cfg), EMBR_HAL_OK);
+
+    embrDrvBme280Reading_t out{};
+    uint64_t               start = g_nowUs;
+    EXPECT_EQ(embrDrvBme280Measure(&dev, &out), EMBR_HAL_OK);
+    EXPECT_GE(g_nowUs - start, 112800U);
+    EXPECT_EQ(out.temperatureCentiC, 2508);
+
+    // A sensor that never ends is given up soon after.
+    fake.bStuck = true;
+    start       = g_nowUs;
+    EXPECT_EQ(embrDrvBme280Measure(&dev, &out), EMBR_HAL_TIMEOUT);
+    EXPECT_LE(g_nowUs - start, 120000U);
 }

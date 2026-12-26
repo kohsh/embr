@@ -6,6 +6,7 @@
 
 /* ==== Application Includes ================================================ */
 #include <embr/drv/bme280/bme280.h>
+#include <embr/hal/system.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
@@ -36,7 +37,8 @@
 #define BME280_SKIPPED_16BIT (0x8000)
 
 #define BME280_DEFAULT_TIMEOUT_MS (50U)
-#define BME280_MAX_STATUS_POLLS   (200U)
+/** @brief Longer than from reset to the end of `im_update` (Table 1: 2 ms). */
+#define BME280_STARTUP_MS (5U)
 
 /* ==== Forward Declarations ================================================ */
 
@@ -51,8 +53,13 @@ static embrHalStatus_t s_readRegs(
     uint8_t                  *pOut,
     uint16_t                  len
 );
-static embrHalStatus_t
-s_pollStatusClear(const embrDrvBme280Dev_t *pDev, uint8_t mask);
+static embrHalStatus_t s_pollStatusClear(
+    const embrDrvBme280Dev_t *pDev,
+    uint8_t                   mask,
+    uint32_t                  withinMs
+);
+static uint32_t        s_measureMs(const embrDrvBme280Dev_t *pDev);
+static uint32_t        s_samples(uint8_t oversampling);
 static embrHalStatus_t s_readCalibration(embrDrvBme280Dev_t *pDev);
 
 /* ==== Public Function Implementations ===================================== */
@@ -99,7 +106,8 @@ embrDrvBme280Init
     {
         return status;
     }
-    status = s_pollStatusClear(pDev, BME280_STATUS_IM_UPDATE);
+    status =
+        s_pollStatusClear(pDev, BME280_STATUS_IM_UPDATE, BME280_STARTUP_MS);
     if (status != EMBR_HAL_OK)
     {
         return status;
@@ -163,7 +171,8 @@ embrDrvBme280Measure
         return status;
     }
 
-    status = s_pollStatusClear(pDev, BME280_STATUS_MEASURING);
+    status =
+        s_pollStatusClear(pDev, BME280_STATUS_MEASURING, s_measureMs(pDev));
     if (status != EMBR_HAL_OK)
     {
         return status;
@@ -342,16 +351,21 @@ s_readRegs
     );
 }
 
+/** @brief Waits until the sensor clears @p mask, for at least @p withinMs. */
 static embrHalStatus_t
 s_pollStatusClear
 (
     const embrDrvBme280Dev_t *pDev,
-    uint8_t                   mask
+    uint8_t                   mask,
+    uint32_t                  withinMs
 )
 {
-    for (uint32_t i = 0U; i < BME280_MAX_STATUS_POLLS; ++i)
+    const uint32_t start = embrHalSystemGetTickMs();
+    for (;;)
     {
-        uint8_t               regVal = 0U;
+        // Before the read, so that the last one is made after the time is over.
+        const bool bLast  = (embrHalSystemGetTickMs() - start) > withinMs;
+        uint8_t    regVal = 0U;
         const embrHalStatus_t status =
             s_readRegs(pDev, BME280_REG_STATUS, &regVal, 1U);
         if (status != EMBR_HAL_OK)
@@ -362,8 +376,35 @@ s_pollStatusClear
         {
             return EMBR_HAL_OK;
         }
+        if (bLast)
+        {
+            return EMBR_HAL_TIMEOUT;
+        }
     }
-    return EMBR_HAL_TIMEOUT;
+}
+
+/** @brief The longest a measurement takes, rounded up (Appendix 9.1). */
+static uint32_t
+s_measureMs
+(
+    const embrDrvBme280Dev_t *pDev
+)
+{
+    // 1.25 ms, 2.3 ms for each sample, and 0.575 ms for pressure and for humidity.
+    const uint32_t samples = s_samples(pDev->osrsTemp) +
+                             s_samples(pDev->osrsPress) +
+                             s_samples(pDev->osrsHum);
+    return ((2400U + (2300U * samples)) / 1000U) + 1U;
+}
+
+/** @brief How many samples an oversampling setting takes: 0, 1, 2, 4, 8 or 16. */
+static uint32_t
+s_samples
+(
+    uint8_t oversampling
+)
+{
+    return oversampling == 0U ? 0U : 1UL << (oversampling - 1U);
 }
 
 static embrHalStatus_t

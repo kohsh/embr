@@ -5,11 +5,12 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/i2c_fsm.h"
 #include "stm32_i2c_pins.h"
 #include "stm32_i2c_table.h"
 
 #include <embr/hal/i2c.h>
-#include <embr/hal/i2c_fsm.h>
 #include <embr/hal/i2c_timing.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -52,8 +53,6 @@ _Static_assert(
 /* ==== Forward Declarations ================================================ */
 
 static const stm32G4I2cPort_t *s_findPort(uint8_t unit);
-static uint32_t                s_lock(stm32G4I2c_t *pHw);
-static void                    s_unlock(stm32G4I2c_t *pHw, uint32_t primask);
 static void                    s_resetPeripheral(stm32G4I2c_t *pHw);
 static bool                    s_timedOut(uint32_t startMs, uint32_t timeoutMs);
 static void                    s_programCr2(
@@ -192,7 +191,7 @@ embrHalI2cIrqHandler
     embrHalI2cCompletion_t done    = {0};
     bool                   bInvoke = false;
 
-    const uint32_t primask = s_lock(pHw);
+    const uint32_t primask = embrHalChipLock();
     if (pHw->fsm.mode != EMBR_HAL_I2C_MODE_ACTIVE)
     {
         CLEAR_BIT(pHw->pRegs->CR1, STM32G4_I2C_IRQ_MASK);
@@ -208,14 +207,14 @@ embrHalI2cIrqHandler
             bInvoke = embrHalI2cFsmIsrFinishLocked(&pHw->fsm, result, &done);
         }
     }
-    s_unlock(pHw, primask);
+    embrHalChipUnlock(primask);
 
     if (bInvoke && done.cb != NULL)
     {
         done.cb(done.pCtx, done.status);
-        const uint32_t afterMask = s_lock(pHw);
+        const uint32_t afterMask = embrHalChipLock();
         embrHalI2cFsmIsrAfterCbLocked(&pHw->fsm);
-        s_unlock(pHw, afterMask);
+        embrHalChipUnlock(afterMask);
     }
 }
 
@@ -235,29 +234,6 @@ s_findPort
         }
     }
     return NULL;
-}
-
-static uint32_t
-s_lock
-(
-    stm32G4I2c_t *pHw
-)
-{
-    const uint32_t primask = __get_PRIMASK();
-    __disable_irq();
-    embrHalI2cFsmLock(&pHw->fsm);
-    return primask;
-}
-
-static void
-s_unlock
-(
-    stm32G4I2c_t *pHw,
-    uint32_t      primask
-)
-{
-    embrHalI2cFsmUnlock(&pHw->fsm);
-    __set_PRIMASK(primask);
 }
 
 static void
@@ -403,9 +379,9 @@ s_i2cTransfer
         return EMBR_HAL_INVALID;
     }
 
-    uint32_t        primask = s_lock(pHw);
+    uint32_t        primask = embrHalChipLock();
     embrHalStatus_t status  = embrHalI2cFsmBeginBlockingLocked(&pHw->fsm);
-    s_unlock(pHw, primask);
+    embrHalChipUnlock(primask);
     if (status != EMBR_HAL_OK)
     {
         return status;
@@ -433,9 +409,9 @@ s_i2cTransfer
         s_resetPeripheral(pHw);
     }
 
-    primask = s_lock(pHw);
+    primask = embrHalChipLock();
     embrHalI2cFsmEndBlockingLocked(&pHw->fsm);
-    s_unlock(pHw, primask);
+    embrHalChipUnlock(primask);
     return status;
 }
 
@@ -456,7 +432,7 @@ s_i2cStart
         return EMBR_HAL_INVALID;
     }
 
-    const uint32_t        primask = s_lock(pHw);
+    const uint32_t        primask = embrHalChipLock();
     const embrHalStatus_t status  = embrHalI2cFsmBeginAsyncLocked(
         &pHw->fsm, address7, pTx, txLen, pRx, rxLen
     );
@@ -471,7 +447,7 @@ s_i2cStart
         SET_BIT(pRegs->CR1, STM32G4_I2C_IRQ_MASK);
         s_programCr2(pRegs, address7, bRead, len, bAutoEnd, true);
     }
-    s_unlock(pHw, primask);
+    embrHalChipUnlock(primask);
     return status;
 }
 
@@ -487,16 +463,16 @@ s_i2cCancel
         return;
     }
 
-    uint32_t primask = s_lock(pHw);
+    uint32_t primask = embrHalChipLock();
     embrHalI2cFsmBeginCancelLocked(&pHw->fsm);
     s_resetPeripheral(pHw);
     while (embrHalI2cFsmIsCallbackActiveLocked(&pHw->fsm))
     {
-        s_unlock(pHw, primask);
-        primask = s_lock(pHw);
+        embrHalChipUnlock(primask);
+        primask = embrHalChipLock();
     }
     embrHalI2cFsmEndCancelLocked(&pHw->fsm);
-    s_unlock(pHw, primask);
+    embrHalChipUnlock(primask);
 }
 
 static bool

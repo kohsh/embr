@@ -223,21 +223,21 @@ set(EMBR_ESPIDF_BOOTLOADER_SOURCES "" CACHE STRING "Sources compiled into the 2n
 set(EMBR_ESPIDF_BOOTLOADER_INCLUDE_DIRS "" CACHE STRING "Include directories for those sources (a list)")
 set(EMBR_ESPIDF_BOOTLOADER_DEFINITIONS "" CACHE STRING "Compile definitions for the 2nd-stage bootloader (a list)")
 
-# The ESP-IDF components Embr's modules and apps link.
-set(EMBR_ESPIDF_COMPONENTS
-  freertos esp_system esp_hw_support esp_timer esp_common log newlib
-  esp_driver_gpio esp_driver_gptimer esp_driver_ledc esp_driver_pcnt esp_driver_spi esp_driver_uart usb
-  spi_flash esp_partition app_update efuse bootloader_support
-  bootloader partition_table esptool_py
-  CACHE STRING "ESP-IDF components in the build")
+set(EMBR_ESPIDF_COMPONENTS "" CACHE STRING "More ESP-IDF components for the build (a list)")
 
 # _embr_espidf_components(<out>)
-#   EMBR_ESPIDF_COMPONENTS, without the drivers of peripherals and the update
-#   parts that the modules in EMBR_MODULES don't use.
+#   The components Embr's modules and apps link, without the drivers of
+#   peripherals and the update parts that the modules in EMBR_MODULES don't use.
 function(_embr_espidf_components out)
   include(EmbrModule)
   embr_select_modules("${_EMBR_ESPIDF_CMAKE_DIR}/../src")
-  set(_list ${EMBR_ESPIDF_COMPONENTS})
+  # Not in the cache: a build folder must not keep an older Embr's list.
+  set(_list
+    freertos esp_system esp_hw_support esp_timer esp_common log newlib
+    esp_driver_gpio esp_driver_gptimer esp_driver_ledc esp_driver_pcnt esp_driver_spi esp_driver_uart usb
+    spi_flash esp_partition app_update efuse bootloader_support
+    bootloader partition_table esptool_py
+  )
   embr_module_selected(_boot "boot_.*")
   foreach(_pair timer=esp_driver_gptimer pwm=esp_driver_ledc quad_timer=esp_driver_pcnt spi=esp_driver_spi uart=esp_driver_uart usb_pcd=usb)
     string(REPLACE "=" ";" _pair "${_pair}")
@@ -254,6 +254,8 @@ function(_embr_espidf_components out)
   if(NOT _boot)
     list(REMOVE_ITEM _list app_update esp_partition efuse bootloader_support)
   endif()
+  list(APPEND _list ${EMBR_ESPIDF_COMPONENTS})
+  list(REMOVE_DUPLICATES _list)
   set(${out} ${_list} PARENT_SCOPE)
 endfunction()
 

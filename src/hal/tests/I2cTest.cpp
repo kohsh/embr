@@ -1,12 +1,17 @@
 /**
  * @file I2cTest.cpp
  * @brief Unit, contract, exhaustive-interleaving, and two-thread TSan tests for
- *        `embr/hal/i2c.h`, `embr/hal/i2c_timing.h`, and `embr/hal/i2c_fsm.h`.
+ *        `embr/hal/i2c.h`, `embr/hal/i2c_timing.h`, and `irq/i2c_fsm.h`.
  */
+
+/* ==== Application Includes ================================================ */
+extern "C"
+{
+#include "../irq/i2c_fsm.h"
+}
 
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/i2c.h>
-#include <embr/hal/i2c_fsm.h>
 #include <embr/hal/i2c_timing.h>
 #include <gtest/gtest.h>
 
@@ -14,6 +19,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -26,6 +32,30 @@ constexpr uint32_t kStm32F4Clocks[] = {16000000U, 42000000U, 48000000U,
                                        50000000U};
 constexpr uint32_t kStm32G4Clocks[] = {16000000U, 48000000U, 80000000U,
                                        170000000U};
+
+/* ==== The Chip's Lock ===================================================== */
+
+std::mutex g_chipLock; // NOLINT(readability-identifier-naming)
+
+/** @brief embrHalChipLock() on the host, for the state of one controller. */
+void
+fsmLock
+(
+    const embrHalI2cFsm_t * /*pFsm*/
+)
+{
+    g_chipLock.lock();
+}
+
+/** @brief embrHalChipUnlock(). */
+void
+fsmUnlock
+(
+    const embrHalI2cFsm_t * /*pFsm*/
+)
+{
+    g_chipLock.unlock();
+}
 
 /* ==== Internal Types ====================================================== */
 
@@ -222,15 +252,15 @@ fireSimulatedIsr
 )
 {
     embrHalI2cCompletion_t done{};
-    embrHalI2cFsmLock(pFsm);
+    fsmLock(pFsm);
     const bool bFinished = embrHalI2cFsmIsrFinishLocked(pFsm, status, &done);
-    embrHalI2cFsmUnlock(pFsm);
+    fsmUnlock(pFsm);
     if (bFinished && done.cb != nullptr)
     {
         done.cb(done.pCtx, done.status);
-        embrHalI2cFsmLock(pFsm);
+        fsmLock(pFsm);
         embrHalI2cFsmIsrAfterCbLocked(pFsm);
-        embrHalI2cFsmUnlock(pFsm);
+        fsmUnlock(pFsm);
     }
     return bFinished;
 }
@@ -455,21 +485,21 @@ TEST(
         pC->remaining--;
         if (pC->remaining > 0)
         {
-            embrHalI2cFsmLock(pC->pFsm);
+            fsmLock(pC->pFsm);
             pC->lastStart = embrHalI2cFsmBeginAsyncLocked(
                 pC->pFsm, 0x76U, nullptr, 0U, nullptr, 0U
             );
-            embrHalI2cFsmUnlock(pC->pFsm);
+            fsmUnlock(pC->pFsm);
         }
     };
 
     embrHalI2cFsmInit(&fsm, cb, &ctx);
-    embrHalI2cFsmLock(&fsm);
+    fsmLock(&fsm);
     ASSERT_EQ(
         embrHalI2cFsmBeginAsyncLocked(&fsm, 0x76U, nullptr, 0U, nullptr, 0U),
         EMBR_HAL_OK
     );
-    embrHalI2cFsmUnlock(&fsm);
+    fsmUnlock(&fsm);
 
     for (int i = 0; i < 100; ++i)
     {
@@ -501,14 +531,14 @@ TEST(
         };
         embrHalI2cFsmInit(&fsm, cb, &callbacks);
 
-        embrHalI2cFsmLock(&fsm);
+        fsmLock(&fsm);
         ASSERT_EQ(
             embrHalI2cFsmBeginAsyncLocked(
                 &fsm, 0x76U, nullptr, 0U, nullptr, 0U
             ),
             EMBR_HAL_OK
         );
-        embrHalI2cFsmUnlock(&fsm);
+        fsmUnlock(&fsm);
 
         if (injectStep == 0)
         {
@@ -518,9 +548,9 @@ TEST(
         }
 
         // Cancel step 1: BeginCancelLocked.
-        embrHalI2cFsmLock(&fsm);
+        fsmLock(&fsm);
         embrHalI2cFsmBeginCancelLocked(&fsm);
-        embrHalI2cFsmUnlock(&fsm);
+        fsmUnlock(&fsm);
 
         if (injectStep == 1)
         {
@@ -530,9 +560,9 @@ TEST(
         }
 
         // Cancel step 2: check callback active.
-        embrHalI2cFsmLock(&fsm);
+        fsmLock(&fsm);
         EXPECT_FALSE(embrHalI2cFsmIsCallbackActiveLocked(&fsm));
-        embrHalI2cFsmUnlock(&fsm);
+        fsmUnlock(&fsm);
 
         if (injectStep == 2)
         {
@@ -542,9 +572,9 @@ TEST(
         }
 
         // Cancel step 3: EndCancelLocked.
-        embrHalI2cFsmLock(&fsm);
+        fsmLock(&fsm);
         embrHalI2cFsmEndCancelLocked(&fsm);
-        embrHalI2cFsmUnlock(&fsm);
+        fsmUnlock(&fsm);
 
         if (injectStep == 3)
         {
@@ -554,14 +584,14 @@ TEST(
         }
 
         // Bus must be free and usable after cancel.
-        embrHalI2cFsmLock(&fsm);
+        fsmLock(&fsm);
         EXPECT_EQ(
             embrHalI2cFsmBeginAsyncLocked(
                 &fsm, 0x76U, nullptr, 0U, nullptr, 0U
             ),
             EMBR_HAL_OK
         );
-        embrHalI2cFsmUnlock(&fsm);
+        fsmUnlock(&fsm);
     }
 }
 
@@ -579,39 +609,39 @@ TEST(
     auto                   dummyCb = [](void *, embrHalStatus_t) {};
     embrHalI2cFsmInit(&fsm, dummyCb, nullptr);
 
-    embrHalI2cFsmLock(&fsm);
+    fsmLock(&fsm);
     ASSERT_EQ(
         embrHalI2cFsmBeginAsyncLocked(&fsm, 0x76U, nullptr, 0U, nullptr, 0U),
         EMBR_HAL_OK
     );
     // Core 1 ISR finishes transfer and enters callback (inCallback == 1).
     ASSERT_TRUE(embrHalI2cFsmIsrFinishLocked(&fsm, EMBR_HAL_OK, &done));
-    embrHalI2cFsmUnlock(&fsm);
+    fsmUnlock(&fsm);
 
     // Core 0 calls Cancel() while Core 1 is inside doneCb.
-    embrHalI2cFsmLock(&fsm);
+    fsmLock(&fsm);
     embrHalI2cFsmBeginCancelLocked(&fsm);
     EXPECT_TRUE(embrHalI2cFsmIsCallbackActiveLocked(&fsm));
-    embrHalI2cFsmUnlock(&fsm);
+    fsmUnlock(&fsm);
 
     // Core 1's doneCb attempts to chain a new Start() -> MUST get BUSY.
-    embrHalI2cFsmLock(&fsm);
+    fsmLock(&fsm);
     EXPECT_EQ(
         embrHalI2cFsmBeginAsyncLocked(&fsm, 0x76U, nullptr, 0U, nullptr, 0U),
         EMBR_HAL_BUSY
     );
-    embrHalI2cFsmUnlock(&fsm);
+    fsmUnlock(&fsm);
 
     // Core 1 finishes doneCb.
-    embrHalI2cFsmLock(&fsm);
+    fsmLock(&fsm);
     embrHalI2cFsmIsrAfterCbLocked(&fsm);
-    embrHalI2cFsmUnlock(&fsm);
+    fsmUnlock(&fsm);
 
     // Core 0 observes inCallback == 0 and completes cancel.
-    embrHalI2cFsmLock(&fsm);
+    fsmLock(&fsm);
     EXPECT_FALSE(embrHalI2cFsmIsCallbackActiveLocked(&fsm));
     embrHalI2cFsmEndCancelLocked(&fsm);
-    embrHalI2cFsmUnlock(&fsm);
+    fsmUnlock(&fsm);
 
     EXPECT_EQ(fsm.mode, EMBR_HAL_I2C_MODE_IDLE);
 }
@@ -648,11 +678,11 @@ TEST(
         }
         if (pS->bChain.load(std::memory_order_relaxed))
         {
-            embrHalI2cFsmLock(&pS->fsm);
+            fsmLock(&pS->fsm);
             (void)embrHalI2cFsmBeginAsyncLocked(
                 &pS->fsm, 0x76U, nullptr, 0U, nullptr, 0U
             );
-            embrHalI2cFsmUnlock(&pS->fsm);
+            fsmUnlock(&pS->fsm);
         }
     };
     embrHalI2cFsmInit(&shared.fsm, doneCb, &shared);
@@ -674,11 +704,11 @@ TEST(
         shared.bChain.store((i % 2) == 0, std::memory_order_relaxed);
         shared.bAllowCb.store(true, std::memory_order_release);
 
-        embrHalI2cFsmLock(&shared.fsm);
+        fsmLock(&shared.fsm);
         const embrHalStatus_t st = embrHalI2cFsmBeginAsyncLocked(
             &shared.fsm, 0x76U, nullptr, 0U, nullptr, 0U
         );
-        embrHalI2cFsmUnlock(&shared.fsm);
+        fsmUnlock(&shared.fsm);
         ASSERT_EQ(st, EMBR_HAL_OK);
 
         // Let ISR thread run concurrently for a brief spin.
@@ -688,26 +718,26 @@ TEST(
         }
 
         // Cancel from task thread.
-        embrHalI2cFsmLock(&shared.fsm);
+        fsmLock(&shared.fsm);
         embrHalI2cFsmBeginCancelLocked(&shared.fsm);
         while (embrHalI2cFsmIsCallbackActiveLocked(&shared.fsm))
         {
-            embrHalI2cFsmUnlock(&shared.fsm);
+            fsmUnlock(&shared.fsm);
             std::this_thread::yield();
-            embrHalI2cFsmLock(&shared.fsm);
+            fsmLock(&shared.fsm);
         }
         embrHalI2cFsmEndCancelLocked(&shared.fsm);
-        embrHalI2cFsmUnlock(&shared.fsm);
+        fsmUnlock(&shared.fsm);
 
         // After cancel returns, callback MUST NOT run again until next Start.
         shared.bAllowCb.store(false, std::memory_order_release);
         std::this_thread::yield();
 
         // Also verify blocking transfer works cleanly right after cancel.
-        embrHalI2cFsmLock(&shared.fsm);
+        fsmLock(&shared.fsm);
         ASSERT_EQ(embrHalI2cFsmBeginBlockingLocked(&shared.fsm), EMBR_HAL_OK);
         embrHalI2cFsmEndBlockingLocked(&shared.fsm);
-        embrHalI2cFsmUnlock(&shared.fsm);
+        fsmUnlock(&shared.fsm);
     }
 
     shared.bStop.store(true, std::memory_order_release);

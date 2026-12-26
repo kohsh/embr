@@ -5,10 +5,11 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/i2c_fsm.h"
 #include "pin_route.h"
 
 #include <embr/hal/i2c.h>
-#include <embr/hal/i2c_fsm.h>
 
 /* ==== System Includes ===================================================== */
 #include <hardware/gpio.h>
@@ -63,8 +64,6 @@ static embrHalI2cObj_t *s_i2cOwners[2] = {NULL, NULL};
 static i2c_inst_t     *s_mapI2c(uint8_t unit, uint32_t *pIdx, uint32_t *pIrq);
 static void            s_i2c0Irq(void);
 static void            s_i2c1Irq(void);
-static uint32_t        s_lock(rp2350I2c_t *pHw);
-static void            s_unlock(rp2350I2c_t *pHw, uint32_t saved);
 static void            s_recoverBus(uint32_t scl, uint32_t sda, bool bPullUps);
 static void            s_setTarget(i2c_hw_t *pRegs, uint8_t address7);
 static void            s_abortAndFlush(i2c_hw_t *pRegs);
@@ -192,7 +191,7 @@ embrHalI2cIrqHandler
     embrHalI2cCompletion_t done    = {0};
     bool                   bInvoke = false;
 
-    const uint32_t saved = s_lock(pHw);
+    const uint32_t saved = embrHalChipLock();
     if (pHw->fsm.mode != EMBR_HAL_I2C_MODE_ACTIVE)
     {
         pRegs->intr_mask = 0U;
@@ -224,14 +223,14 @@ embrHalI2cIrqHandler
             s_feedAsyncLocked(pHw);
         }
     }
-    s_unlock(pHw, saved);
+    embrHalChipUnlock(saved);
 
     if (bInvoke && done.cb != NULL)
     {
         done.cb(done.pCtx, done.status);
-        const uint32_t afterSaved = s_lock(pHw);
+        const uint32_t afterSaved = embrHalChipLock();
         embrHalI2cFsmIsrAfterCbLocked(&pHw->fsm);
-        s_unlock(pHw, afterSaved);
+        embrHalChipUnlock(afterSaved);
     }
 }
 
@@ -275,28 +274,6 @@ s_i2c1Irq
 )
 {
     embrHalI2cIrqHandler(s_i2cOwners[1]);
-}
-
-static uint32_t
-s_lock
-(
-    rp2350I2c_t *pHw
-)
-{
-    const uint32_t saved = save_and_disable_interrupts();
-    embrHalI2cFsmLock(&pHw->fsm);
-    return saved;
-}
-
-static void
-s_unlock
-(
-    rp2350I2c_t *pHw,
-    uint32_t     saved
-)
-{
-    embrHalI2cFsmUnlock(&pHw->fsm);
-    restore_interrupts(saved);
 }
 
 static void
@@ -520,9 +497,9 @@ s_i2cTransfer
         return EMBR_HAL_INVALID;
     }
 
-    uint32_t        saved  = s_lock(pHw);
+    uint32_t        saved  = embrHalChipLock();
     embrHalStatus_t status = embrHalI2cFsmBeginBlockingLocked(&pHw->fsm);
-    s_unlock(pHw, saved);
+    embrHalChipUnlock(saved);
     if (status != EMBR_HAL_OK)
     {
         return status;
@@ -633,9 +610,9 @@ s_i2cTransfer
         }
     }
 
-    saved = s_lock(pHw);
+    saved = embrHalChipLock();
     embrHalI2cFsmEndBlockingLocked(&pHw->fsm);
-    s_unlock(pHw, saved);
+    embrHalChipUnlock(saved);
     return status;
 }
 
@@ -656,7 +633,7 @@ s_i2cStart
         return EMBR_HAL_INVALID;
     }
 
-    const uint32_t        saved  = s_lock(pHw);
+    const uint32_t        saved  = embrHalChipLock();
     const embrHalStatus_t status = embrHalI2cFsmBeginAsyncLocked(
         &pHw->fsm, address7, pTx, txLen, pRx, rxLen
     );
@@ -670,7 +647,7 @@ s_i2cStart
         (void)pRegs->clr_intr;
         s_feedAsyncLocked(pHw);
     }
-    s_unlock(pHw, saved);
+    embrHalChipUnlock(saved);
     return status;
 }
 
@@ -686,14 +663,14 @@ s_i2cCancel
         return;
     }
 
-    uint32_t saved = s_lock(pHw);
+    uint32_t saved = embrHalChipLock();
     embrHalI2cFsmBeginCancelLocked(&pHw->fsm);
     s_abortAndFlush(i2c_get_hw(pHw->pI2c));
     while (embrHalI2cFsmIsCallbackActiveLocked(&pHw->fsm))
     {
-        s_unlock(pHw, saved);
-        saved = s_lock(pHw);
+        embrHalChipUnlock(saved);
+        saved = embrHalChipLock();
     }
     embrHalI2cFsmEndCancelLocked(&pHw->fsm);
-    s_unlock(pHw, saved);
+    embrHalChipUnlock(saved);
 }

@@ -59,7 +59,7 @@ include(FetchContent)
 FetchContent_Declare(
   embr
   GIT_REPOSITORY https://github.com/kohsh/embr.git
-  GIT_TAG        v2.6.5
+  GIT_TAG        v2.6.6
 )
 set(EMBR_WITH_LINK ON)            # only if you want the host byte streams
 set(EMBR_WITH_BOOT ON)            # only if you want the bootloader

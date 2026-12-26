@@ -183,7 +183,8 @@ def run_lint(
 
     def tidy(fpath: Path) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [ct, "--quiet", "-p", str(build_dir), str(fpath)],
+            # A GCC build (Linux's default) has warning flags that clang doesn't know
+            [ct, "--quiet", "-p", str(build_dir), "--extra-arg=-Wno-unknown-warning-option", str(fpath)],
             cwd=config.repo_root,
             env=env,
             stdout=subprocess.PIPE,

@@ -7,6 +7,8 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 | Example | Shows | Checked from outside the chip |
 | :-- | :-- | :-- |
 | [`blink`](blink/main.c) | GPIO output, the tick and delays | The LED lights ten times, for 50 ms each |
+| [`flash`](flash/main.c) | Erasing, writing and reading the last flash sector; what a region refuses | |
+| [`reset`](reset/main.c) | The reset call, the watchdog, the reset cause and the chip's number | The program itself comes back up twice, and knows why |
 | [`shared_uart`](shared_uart/main.c) | FreeRTOS tasks sharing a UART, with `EMBR_HAL_THREAD_SAFE` | All 160 lines of four tasks arrive whole |
 
 Each prints to the board's UART at 115200 baud and ends with one line, `PASS` or

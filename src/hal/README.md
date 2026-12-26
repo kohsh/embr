@@ -3,7 +3,7 @@
 **Interface** (C11, host and firmware; `embr::hal`). The peripherals drivers
 use, each an object behind an operations table: GPIO, PWM, quadrature
 timers, SPI (with DMA), the system clock and tick, a timebase, UART and the
-USB device controller (PCD). `embr::hal_backend` is the backend
+USB device controller (PCD), flash and the watchdog. `embr::hal_backend` is the backend
 `EMBR_HAL_BACKEND` selects.
 
 | Backend | Module | `EMBR_HAL_BACKEND` | Where |
@@ -13,6 +13,17 @@ USB device controller (PCD). `embr::hal_backend` is the backend
 | RP2350 | [`embr::hal_rp2350`](rp2350/README.md) | `rp2350` | firmware (Arm Cortex-M33 & Hazard3 RISC-V) |
 | ESP-IDF | [`embr::hal_espidf`](espidf/README.md) | `espidf` | firmware (ESP32-P4 RISC-V & ESP32-S3 Xtensa) |
 | host | [`embr::hal_host`](host/README.md) | `host` | host builds and tests |
+
+## What there is
+
+| Header | What | Notes |
+| :-- | :-- | :-- |
+| `gpio.h`, `pwm.h`, `quad_timer.h` | Pins, PWM outputs, encoders | |
+| `spi.h`, `uart.h`, `usb_pcd.h` | Buses and the USB device controller | SPI sends only, so far |
+| `flash.h` | The program flash, a region at a time | An object can't touch anything outside its region |
+| `watchdog.h` | The watchdog | Up to 32 s on STM32, 16 s on the RP2350, 1 h on the ESP32s |
+| `system.h`, `timebase.h` | Clocks, the tick and delays, why the chip was reset, its number | |
+| `status.h` | `embrHalStatus_t`, for calls that fail in more than one way | |
 
 ## Configs say what is meant
 

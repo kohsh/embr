@@ -10,12 +10,14 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include <embr/hal/flash.h>
 #include <embr/hal/gpio.h>
 #include <embr/hal/pwm.h>
 #include <embr/hal/quad_timer.h>
 #include <embr/hal/spi.h>
 #include <embr/hal/uart.h>
 #include <embr/hal/usb_pcd.h>
+#include <embr/hal/watchdog.h>
 
 /* ==== Public Function Implementations ===================================== */
 
@@ -125,4 +127,43 @@ embrHalUsbPcdIrqHandler
 )
 {
     (void)pObj;
+}
+
+bool
+embrHalFlashCreate
+(
+    embrHalFlashObj_t          *pObj,
+    const embrHalFlashConfig_t *pCfg
+)
+{
+    (void)pObj;
+    (void)pCfg;
+    return false;
+}
+
+uint32_t
+embrHalWatchdogMaxMs
+(
+    void
+)
+{
+    return 0U;
+}
+
+embrHalStatus_t
+embrHalWatchdogStart
+(
+    uint32_t timeoutMs
+)
+{
+    (void)timeoutMs;
+    return EMBR_HAL_UNSUPPORTED;
+}
+
+void
+embrHalWatchdogKick
+(
+    void
+)
+{
 }

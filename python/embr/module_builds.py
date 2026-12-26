@@ -21,6 +21,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LIST_FILE = "embr_modules.txt"
+#: EMBR_HAL_PERIPHERALS in cmake/EmbrModule.cmake.
+PERIPHERALS = ("hal_flash", "hal_gpio", "hal_pwm", "hal_quad_timer", "hal_spi", "hal_uart", "hal_usb_pcd",
+               "hal_watchdog")
 
 
 def run(cmd: list[str], log: Path) -> bool:
@@ -49,8 +52,12 @@ def check_preset(preset: str, only: list[str], work: Path) -> list[str]:
         print(f"{preset}: the full configure failed\n{tail(log)}")
         return [f"{preset}: configure"]
     modules = read_modules(base)
+    # One HAL peripheral alone, too: its backend with that and nothing else.
+    backend = next((name for name in modules if name.startswith("hal_")), None)
+    peripherals = {name: backend for name in PERIPHERALS} if backend else {}
     failed = []
-    for name in sorted(set(only) & set(modules) if only else modules):
+    for name in sorted(set(only) & {*modules, *peripherals} if only else {*modules, *peripherals}):
+        target = peripherals.get(name) or name
         started = time.monotonic()
         build = work / preset / name
         shutil.rmtree(build, ignore_errors=True)
@@ -58,8 +65,8 @@ def check_preset(preset: str, only: list[str], work: Path) -> list[str]:
         ok = run([*configure, "-B", str(build), f"-DEMBR_MODULES={name}",
                   f"-DFETCHCONTENT_BASE_DIR={base / '_deps'}"], log)
         # An interface library has nothing to build: that it configures is the check.
-        if ok and modules[name] == "STATIC_LIBRARY":
-            ok = run(["cmake", "--build", str(build), "--target", f"embr_{name}"], log)
+        if ok and modules[target] == "STATIC_LIBRARY":
+            ok = run(["cmake", "--build", str(build), "--target", f"embr_{target}"], log)
         count = len(read_modules(build)) if ok else 0
         print(f"  {'ok  ' if ok else 'FAIL'} {preset} {name}: {count} of {len(modules)} modules, "
               f"{time.monotonic() - started:.0f} s", flush=True)

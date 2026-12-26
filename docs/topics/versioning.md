@@ -63,6 +63,10 @@ set(EMBR_MODULES drv_st7789 drv_encoder)
   enters those folders. The configure step prints the result.
 - `hal` and `os` bring the backend that `EMBR_HAL_BACKEND` and `EMBR_OS_BACKEND`
   name.
+- Of the HAL, only the peripherals in use are compiled: each driver's
+  `module.cmake` names its own (`embr_module_uses(drv_st7789 gpio spi)`). A
+  product that calls the HAL itself lists `hal_gpio`, `hal_pwm`, `hal_quad_timer`,
+  `hal_spi`, `hal_uart` or `hal_usb_pcd`, or `hal` for all of it.
 - `boot_*` and `link_*` modules need no `EMBR_WITH_BOOT` or `EMBR_WITH_LINK`:
   the list decides.
 - `embr::drv` links the drivers that are in the build.
@@ -70,7 +74,7 @@ set(EMBR_MODULES drv_st7789 drv_encoder)
   turns them off.
 - An unknown name, or one that the backend doesn't have, fails the configure.
 
-`python3 embr.py --run module-builds` builds every module alone, on the host or
+`python3 embr.py --run module-builds` builds every module and every HAL peripheral alone, on the host or
 with `--board <board>`. The gate and CI run it, so a missing `REQUIRES` fails there
 and not in a product.
 

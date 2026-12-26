@@ -27,8 +27,9 @@ namespace
 using embr::hal::test::FakeInterrupt;
 using embr::hal::test::kOneCore;
 using embr::hal::test::kTwoCores;
+using embr::hal::test::letOtherCoreRun;
 using embr::hal::test::OneCore;
-using embr::hal::test::thisCore;
+using embr::hal::test::OtherCore;
 
 /** @brief A backend as short as can be: its hardware is one flag. */
 struct Device
@@ -186,31 +187,19 @@ TEST(
                 (void)device.start(); // Refused once it is being cancelled
             }
         };
-        std::atomic<bool> bStop{false};
-        std::thread       other(
-            [&]
-            {
-                thisCore = 1U;
-                while (!bStop.load())
-                {
-                    device.interrupt();
-                }
-            }
-        );
-        for (int round = 0; round < 3000; ++round)
         {
-            bAlive = true;
-            ASSERT_TRUE(device.start());
-            for (int i = 0; i < round % 8; ++i)
+            const OtherCore other([&] { device.interrupt(); });
+            for (int round = 0; round < 1600; ++round)
             {
-                std::this_thread::yield();
+                bAlive           = true;
+                const int before = calls.load();
+                ASSERT_TRUE(device.start());
+                letOtherCoreRun(round, calls, before);
+                device.cancel();
+                bAlive = false;
+                value  = 0;
             }
-            device.cancel();
-            bAlive = false;
-            value  = 0;
         }
-        bStop = true;
-        other.join();
         EXPECT_EQ(bad, 0);
         EXPECT_GT(calls.load(), 100)
             << "hardly ever called: this proves nothing";

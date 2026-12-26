@@ -29,8 +29,9 @@ namespace
 using embr::hal::test::FakeInterrupt;
 using embr::hal::test::kOneCore;
 using embr::hal::test::kTwoCores;
+using embr::hal::test::letOtherCoreRun;
 using embr::hal::test::OneCore;
-using embr::hal::test::thisCore;
+using embr::hal::test::OtherCore;
 
 /* ==== Internal Types ====================================================== */
 
@@ -592,7 +593,8 @@ TEST(
 /**
  * For the bugs where cancel returns while the callback still runs on the other core,
  * where an interrupt takes the next transfer for the one that was cancelled, and where
- * cancel comes between taking the SPI and starting its DMA.
+ * cancel comes between taking the SPI and starting its DMA. The callback always starts
+ * the next transfer.
  */
 TEST(
     HalSpiTwoCoresTest,
@@ -606,7 +608,10 @@ TEST(
         bool             bAlive = false;
         int              bad    = 0;
         std::atomic<int> calls{0};
+        FakeSpiBackend  *pSpi     = nullptr;
+        std::vector<uint8_t> *pRx = nullptr;
     } owner;
+    owner.pSpi         = &spi;
     spi.async.pDoneCtx = &owner;
     spi.async.doneCb   = [](void *pCtx, embrHalStatus_t)
     {
@@ -614,39 +619,34 @@ TEST(
         pOwner->bad  += pOwner->bAlive ? 0 : 1;
         pOwner->value++;
         pOwner->calls.fetch_add(1);
+        // The next transfer, from the callback: refused once a cancel waits for this.
+        std::this_thread::yield();
+        (void)embrHalSpiStart(
+            &pOwner->pSpi->obj.iface, nullptr, pOwner->pRx->data(), 64U
+        );
     };
 
-    std::atomic<bool> bStop{false};
-    std::thread       other(
-        [&]
-        {
-            thisCore = 1U;
-            while (!bStop.load())
-            {
-                embrHalSpiAsyncInterrupt(&spi.async);
-            }
-        }
-    );
-    for (int round = 0; round < 4000; ++round)
     {
-        // Its own memory in each round: gone after the cancel.
-        std::vector<uint8_t> tx(64U, static_cast<uint8_t>(round));
-        std::vector<uint8_t> rx(64U);
-        owner.bAlive = true;
-        ASSERT_EQ(
-            embrHalSpiStart(&spi.obj.iface, tx.data(), rx.data(), 64U),
-            EMBR_HAL_OK
-        );
-        for (int i = 0; i < round % 8; ++i)
+        const OtherCore other([&] { embrHalSpiAsyncInterrupt(&spi.async); });
+        for (int round = 0; round < 1600; ++round)
         {
-            std::this_thread::yield();
+            // Its own memory in each round: gone after the cancel.
+            std::vector<uint8_t> tx(64U, static_cast<uint8_t>(round));
+            std::vector<uint8_t> rx(64U);
+            owner.pRx        = &rx;
+            owner.bAlive     = true;
+            const int before = owner.calls.load();
+            ASSERT_EQ(
+                embrHalSpiStart(&spi.obj.iface, tx.data(), rx.data(), 64U),
+                EMBR_HAL_OK
+            );
+            letOtherCoreRun(round, owner.calls, before);
+            embrHalSpiCancel(&spi.obj.iface);
+            ASSERT_FALSE(spi.bHwRunning) << "started again behind the cancel";
+            owner.bAlive = false;
+            owner.value  = 0;
         }
-        embrHalSpiCancel(&spi.obj.iface);
-        owner.bAlive = false;
-        owner.value  = 0;
     }
-    bStop = true;
-    other.join();
     EXPECT_EQ(owner.bad, 0);
     EXPECT_GT(owner.calls.load(), 100)
         << "hardly any transfer ended: this proves nothing";

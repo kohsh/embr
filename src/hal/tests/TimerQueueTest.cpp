@@ -5,6 +5,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "FakeChip.h"
+
 extern "C"
 {
 #include "irq/irq_slot.h"
@@ -26,6 +28,9 @@ extern "C"
 
 namespace
 {
+
+using embr::hal::test::letOtherCoreRun;
+using embr::hal::test::OtherCore;
 
 /* ==== A Chip With One Core ================================================ */
 
@@ -375,23 +380,11 @@ TEST_F(
 namespace
 {
 
-/** @brief A chip with two cores, each a thread; interrupts run on core 1. */
-std::mutex            g_twoCores;  // NOLINT(readability-identifier-naming)
-std::atomic<uint64_t> g_time{0U};  // NOLINT(readability-identifier-naming)
-thread_local uint32_t t_core = 0U; // NOLINT(readability-identifier-naming)
+/** @brief A chip with two cores, whose time passes whenever somebody looks. */
+std::atomic<uint64_t> g_time{0U}; // NOLINT(readability-identifier-naming)
 
 constexpr embrHalTimerPort_t kTwoCores = {
-    .irq =
-        {
-            .lock =
-                []
-            {
-                g_twoCores.lock();
-                return uint32_t{0U};
-            },
-            .unlock = [](uint32_t) { g_twoCores.unlock(); },
-            .core   = [] { return t_core; },
-        },
+    .irq      = embr::hal::test::kTwoCores,
     .nowUs    = [] { return g_time.fetch_add(1U); },
     .setAlarm = [](uint64_t) {},
 };
@@ -420,9 +413,8 @@ TEST(
         .pCurrent = nullptr,
         .running  = 0U,
     };
-    std::atomic<bool> bStop{false};
-    std::atomic<int>  bad{0};
-    std::atomic<int>  calls{0};
+    std::atomic<int> bad{0};
+    std::atomic<int> calls{0};
     struct Shared
     {
         Resource          resource;
@@ -430,16 +422,6 @@ TEST(
         std::atomic<int> *pCalls;
     } shared{.resource = {}, .pBad = &bad, .pCalls = &calls};
 
-    std::thread other(
-        [&]
-        {
-            t_core = 1U;
-            while (!bStop.load())
-            {
-                embrHalTimerQueueRun(&queue);
-            }
-        }
-    );
     embrHalTimer_t timer{};
     timer.pCtx     = &shared;
     timer.callback = [](void *pCtx)
@@ -452,20 +434,19 @@ TEST(
         pShared->resource.value++;
         pShared->pCalls->fetch_add(1);
     };
-    for (int round = 0; round < 3000; ++round)
     {
-        shared.resource.bAlive = true;
-        embrHalTimerQueueStart(&queue, &timer, 1U, 1U);
-        for (int i = 0; i < (round % 7) * 20; ++i)
+        const OtherCore other([&] { embrHalTimerQueueRun(&queue); });
+        for (int round = 0; round < 1600; ++round)
         {
-            std::this_thread::yield();
+            shared.resource.bAlive = true;
+            const int before       = calls.load();
+            embrHalTimerQueueStart(&queue, &timer, 1U, 1U);
+            letOtherCoreRun(round, calls, before);
+            embrHalTimerQueueStop(&queue, &timer);
+            shared.resource.bAlive = false;
+            shared.resource.value  = 0;
         }
-        embrHalTimerQueueStop(&queue, &timer);
-        shared.resource.bAlive = false;
-        shared.resource.value  = 0;
     }
-    bStop = true;
-    other.join();
     EXPECT_EQ(bad.load(), 0);
     EXPECT_GT(calls.load(), 100)
         << "the callback hardly ran: this proves nothing";
@@ -477,9 +458,8 @@ TEST(
     AClearedSlotsCallbackIsOver
 )
 {
-    embrHalIrqSlot_t  slot{};
-    std::atomic<bool> bStop{false};
-    std::atomic<int>  calls{0};
+    embrHalIrqSlot_t slot{};
+    std::atomic<int> calls{0};
     struct Shared
     {
         Resource          resource;
@@ -487,40 +467,30 @@ TEST(
         int               bad = 0;
     } shared{.resource = {}, .pCalls = &calls};
 
-    std::thread other(
-        [&]
-        {
-            t_core = 1U;
-            while (!bStop.load())
-            {
-                embrHalIrqSlotRun(&slot, &kTwoCores.irq);
-            }
-        }
-    );
-    for (int round = 0; round < 3000; ++round)
     {
-        shared.resource.bAlive = true;
-        ASSERT_TRUE(embrHalIrqSlotSet(
-            &slot, &kTwoCores.irq,
-            [](void *pCtx)
-            {
-                auto *pShared  = static_cast<Shared *>(pCtx);
-                pShared->bad  += pShared->resource.bAlive ? 0 : 1;
-                pShared->resource.value++;
-                pShared->pCalls->fetch_add(1);
-            },
-            &shared
-        ));
-        for (int i = 0; i < (round % 7) * 20; ++i)
+        const OtherCore other([&]
+                              { embrHalIrqSlotRun(&slot, &kTwoCores.irq); });
+        for (int round = 0; round < 1600; ++round)
         {
-            std::this_thread::yield();
+            shared.resource.bAlive = true;
+            const int before       = calls.load();
+            ASSERT_TRUE(embrHalIrqSlotSet(
+                &slot, &kTwoCores.irq,
+                [](void *pCtx)
+                {
+                    auto *pShared  = static_cast<Shared *>(pCtx);
+                    pShared->bad  += pShared->resource.bAlive ? 0 : 1;
+                    pShared->resource.value++;
+                    pShared->pCalls->fetch_add(1);
+                },
+                &shared
+            ));
+            letOtherCoreRun(round, calls, before);
+            embrHalIrqSlotClear(&slot, &kTwoCores.irq);
+            shared.resource.bAlive = false;
+            shared.resource.value  = 0;
         }
-        embrHalIrqSlotClear(&slot, &kTwoCores.irq);
-        shared.resource.bAlive = false;
-        shared.resource.value  = 0;
     }
-    bStop = true;
-    other.join();
     EXPECT_EQ(shared.bad, 0);
     EXPECT_GT(calls.load(), 100);
 }

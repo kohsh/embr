@@ -14,9 +14,12 @@ extern "C"
 
 /* ==== Standard Library Includes =========================================== */
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <thread>
 #include <utility>
 
 namespace embr::hal::test
@@ -126,8 +129,81 @@ inline constexpr embrHalIrqPort_t kTwoCores = {
         coresLock.lock();
         return uint32_t{0U};
     },
-    .unlock = [](uint32_t) { coresLock.unlock(); },
-    .core   = [] { return thisCore; },
+    .unlock =
+        [](uint32_t)
+    {
+        coresLock.unlock();
+        // Two real cores both run. These may share one, and code that waits by taking
+        // the lock again and again would keep the other from getting on.
+        std::this_thread::yield();
+    },
+    .core = [] { return thisCore; },
 };
+
+/**
+ * @brief The second core: a thread that calls @p interrupt until this object goes.
+ *
+ * It pauses now and then. std::mutex isn't fair, and a thread that takes it again and
+ * again can keep the first core out for minutes on a busy machine.
+ */
+class OtherCore
+{
+  public:
+    explicit OtherCore(
+        std::function<void()> interrupt
+    )
+    : m_thread(
+          [this, interrupt = std::move(interrupt)]
+          {
+              thisCore = 1U;
+              while (!m_bStop.load())
+              {
+                  for (int i = 0; i < 50; ++i)
+                  {
+                      interrupt();
+                  }
+                  std::this_thread::sleep_for(std::chrono::microseconds(1));
+              }
+          }
+      )
+    {
+    }
+    ~OtherCore()
+    {
+        m_bStop = true;
+        m_thread.join();
+    }
+    OtherCore(const OtherCore &)            = delete;
+    OtherCore &operator=(const OtherCore &) = delete;
+    OtherCore(OtherCore &&)                 = delete;
+    OtherCore &operator=(OtherCore &&)      = delete;
+
+  private:
+    std::atomic<bool> m_bStop{false};
+    std::thread       m_thread;
+};
+
+/**
+ * @brief Between starting something and stopping it: gives the other core a few turns,
+ *        and in every eighth round waits until it has called back, however busy the
+ *        machine is. So a test never passes because nothing happened.
+ * @param before What @p calls was before the start.
+ */
+inline void
+letOtherCoreRun(
+    int                     round,
+    const std::atomic<int> &calls,
+    int                     before
+)
+{
+    for (int i = 0; i < round % 8; ++i)
+    {
+        std::this_thread::yield();
+    }
+    while (round % 8 == 0 && calls.load() == before)
+    {
+        std::this_thread::sleep_for(std::chrono::microseconds(10));
+    }
+}
 
 } // namespace embr::hal::test

@@ -140,6 +140,20 @@ embrHalStm32PinRoute
     return true;
 }
 
+uint32_t
+embrHalStm32GpioLine
+(
+    const embrHalGpioObj_t *pObj,
+    uint32_t               *pPort
+)
+{
+    const stm32Gpio_t *pHw = (const stm32Gpio_t *)(const void *)pObj->storage;
+    // The ports' registers follow each other.
+    *pPort = (uint32_t)(((uintptr_t)pHw->pPort - GPIOA_BASE) /
+                        (GPIOB_BASE - GPIOA_BASE));
+    return POSITION_VAL(pHw->pin);
+}
+
 /* ==== Static Function Implementations ===================================== */
 
 static uint32_t

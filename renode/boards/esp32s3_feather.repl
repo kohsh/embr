@@ -122,10 +122,16 @@ peri2d: Miscellaneous.EmbrEspRegs @ sysbus 0x6001A000
 
 timg0: Miscellaneous.EmbrEspTimg @ sysbus 0x6001F000
     resetController: rtccntl
+    apbHz: 80000000
+    Timer0 -> intmatrix@50
+    Timer1 -> intmatrix@51
     IRQ -> intmatrix@52
 
 timg1: Miscellaneous.EmbrEspTimg @ sysbus 0x60020000
     resetController: rtccntl
+    apbHz: 80000000
+    Timer0 -> intmatrix@53
+    Timer1 -> intmatrix@54
     IRQ -> intmatrix@55
 
 peri3: Miscellaneous.EmbrEspRegs @ sysbus 0x60021000

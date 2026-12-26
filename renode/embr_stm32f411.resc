@@ -15,6 +15,7 @@
 mach create "embr_stm32f411"
 
 include @renode/models/EmbrStm32F4Flash.cs
+include @renode/models/EmbrStm32Syscfg.cs
 
 machine LoadPlatformDescription @renode/boards/stm32f411ce_blackpill.repl
 

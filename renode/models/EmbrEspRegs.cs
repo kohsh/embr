@@ -52,7 +52,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             presets[offset] = value;
         }
 
-        public uint ReadDoubleWord(long offset)
+        public virtual uint ReadDoubleWord(long offset)
         {
             uint v = randoms.Contains(offset) ? (uint)random.Next() ^ ((uint)random.Next() << 16) : storage[offset / 4];
             if(forceSet.TryGetValue(offset, out var m))

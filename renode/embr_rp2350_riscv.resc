@@ -8,7 +8,9 @@
 
 mach create "embr_rp2350_riscv"
 
+include @renode/models/EmbrHazard3Zcmp.cs
 include @renode/models/EmbrRp2350Flash.cs
+include @renode/models/EmbrRp2350IoBank0.cs
 include @renode/models/EmbrRp2350PioEncoder.cs
 
 machine LoadPlatformDescription @renode/boards/rp2350_pico2_riscv.repl

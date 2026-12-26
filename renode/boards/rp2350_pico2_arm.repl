@@ -23,6 +23,9 @@ timer0:
 timer1:
     [0-3] -> nvic@[4-7]
 
+io_bank0:
+    0 -> nvic@21
+
 dma:
     0 -> nvic@10
 

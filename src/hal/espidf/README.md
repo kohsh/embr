@@ -21,6 +21,9 @@ ESP-IDF (`v5.4`) drivers for the ESP32-P4 (dual-core RISC-V) and ESP32-S3
   one at a time in ISR context.
 - `timebase.c`: a periodic `esp_timer` tick (ESP-IDF owns the hardware
   timers).
+- `clock.c`: the microsecond clock on a `gptimer` that counts the crystal.
+- `gpio_irq.c`: pin interrupts through ESP-IDF's per-pin handlers, which the program
+  may use too.
 - `system.c`: tick, busy-wait delay and halt. ESP-IDF configures clocks
   before `app_main()`; `embrHalSystemClockInit()` only accepts the running
   CPU frequency (`0` = default).

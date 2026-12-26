@@ -9,7 +9,13 @@
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/gpio.h>
 
+/* ==== System Includes ===================================================== */
+#include <hal/gpio_types.h>
+
 /* ==== Function Prototypes ================================================= */
+
+/** @brief The pin's number. */
+gpio_num_t embrHalEspIdfGpioPin(const embrHalGpioObj_t *pObj);
 
 /** @brief True if @p pin is one the chip has. */
 bool embrHalEspIdfPinIsValid(embrHalPin_t pin);

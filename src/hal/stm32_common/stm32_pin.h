@@ -14,6 +14,9 @@
 
 /* ==== Function Prototypes ================================================= */
 
+/** @brief The pin's number, and in @p pPort its port, A being 0. */
+uint32_t embrHalStm32GpioLine(const embrHalGpioObj_t *pObj, uint32_t *pPort);
+
 /**
  * @brief The registers of @p pin's port, with the port's clock on.
  * @return NULL if the chip has no such pin.

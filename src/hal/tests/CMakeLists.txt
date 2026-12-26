@@ -4,7 +4,8 @@
 
 find_package(Threads REQUIRED)
 file(GLOB _embr_hal_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*Test.cpp")
-add_executable(embr_hal_tests ${_embr_hal_tests})
+# What interrupts and tasks share (irq/), as the backends compile it.
+add_executable(embr_hal_tests ${_embr_hal_tests} ../irq/irq_slot.c ../irq/timer_queue.c)
 target_link_libraries(embr_hal_tests PRIVATE embr::hal GTest::gtest_main Threads::Threads)
 target_compile_features(embr_hal_tests PRIVATE cxx_std_20)
 embr_enable_strict_cxx_warnings(embr_hal_tests)

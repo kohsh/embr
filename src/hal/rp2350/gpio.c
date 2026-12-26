@@ -118,6 +118,15 @@ embrHalRp2350PinRoute
     return true;
 }
 
+uint32_t
+embrHalRp2350GpioPin
+(
+    const embrHalGpioObj_t *pObj
+)
+{
+    return ((const rp2350Gpio_t *)(const void *)pObj->storage)->pin;
+}
+
 /* ==== Static Function Implementations ===================================== */
 
 static void

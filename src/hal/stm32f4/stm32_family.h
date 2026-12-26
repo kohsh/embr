@@ -57,6 +57,12 @@
 /** @brief The reset flags that mean power came on. */
 #define EMBR_HAL_STM32_RESET_POWER (RCC_CSR_PORRSTF | RCC_CSR_BORRSTF)
 
+/** @brief The external interrupts of lines 0 to 15. */
+#define EMBR_HAL_STM32_EXTI_MASK    (EXTI->IMR)
+#define EMBR_HAL_STM32_EXTI_RISING  (EXTI->RTSR)
+#define EMBR_HAL_STM32_EXTI_FALLING (EXTI->FTSR)
+#define EMBR_HAL_STM32_EXTI_PENDING (EXTI->PR)
+
 /* ==== Inline Functions ==================================================== */
 
 /** @brief The UART's status flags. */

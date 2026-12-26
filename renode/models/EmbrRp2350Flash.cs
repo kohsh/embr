@@ -33,7 +33,7 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    internal static class Rp2350BusAlias
+    public static class Rp2350BusAlias
     {
         public static uint ApplyWrite(uint current, long fullOffset, uint value, out long regOffset)
         {
@@ -342,6 +342,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint gpioOut;
         private uint gpioOe;
         private uint gpioInExternal = 0xFFFFFFFFU;
+        private uint levels = 0xFFFFFFFFU;
         private uint spinlocks;
         private uint riscvSoftIrq;
         private uint mtimeCtrl = 0x0000000DU;
@@ -371,6 +372,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public GPIO MtimeIrq { get; }
         public GPIO SoftIrq { get; }
         public long Size => 0x1000;
+
+        /// <summary>A pin's level has changed, driven by the chip or from outside.</summary>
+        public event Action<int, bool> PinChanged;
+
+        public bool GetPin(int pin) => pin >= 0 && pin < PinCount && ((levels >> pin) & 1U) != 0;
 
         public void ApplyCoprocGpioOut(int op, uint maskOrVal)
         {
@@ -446,6 +452,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     gpioInExternal &= ~(1U << number);
                 }
+                UpdateOutputs();
             }
         }
 
@@ -579,6 +586,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     ? ((gpioOut & (1U << i)) != 0)
                     : ((gpioInExternal & (1U << i)) != 0);
                 connections[i].Set(level);
+                if (level != GetPin(i))
+                {
+                    levels ^= 1U << i;
+                    PinChanged?.Invoke(i, level);
+                }
             }
         }
 
@@ -1576,6 +1588,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             // with n - 1 in bits 28:26 and shamt in bits 24:20.
             this.cpu.InstallCustomInstruction(
                 "000xxx0xxxxxxxxxx100xxxxx0001011", ExecuteBextmi, "h3.bextmi");
+            EmbrHazard3Zcmp.Install(machine, cpu);
             this.cpu.RegisterCSR(0xBD0, () => { lock (sync) { return pmpcfgm0; } },
                 v => { lock (sync) { pmpcfgm0 = (uint)v & 0xFFFFU; } }, "pmpcfgm0");
             this.cpu.RegisterCSR(0xBF0, () => { lock (sync) { return msleep; } },

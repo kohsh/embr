@@ -12,6 +12,7 @@ then checks what the program can't know: what the outside of the chip saw
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import re
 import socket
@@ -34,7 +35,8 @@ TIMEOUT_S = 120.0
 PROBE_ADDRESS = 0x70000000
 #: The probe's input for the LED.
 LED = 0
-MONITOR_ERROR = "There was an error executing command"
+# What Renode prints when a script or a model of the twin is wrong: nothing will run.
+TWIN_ERRORS = ("There was an error executing command", "Errors during compilation or loading")
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,17 @@ TWINS: dict[str, Twin] = {
 }
 
 
+#: The output and the input of examples/support/include/embr/example/loop_pins.h, each a GPIO port and its pin.
+LOOP_PINS: dict[str, tuple[tuple[str, int], tuple[str, int]]] = {
+    "stm32f411ce_blackpill": (("gpioPortB", 12), ("gpioPortB", 5)),
+    "stm32g474ce_weact": (("gpioPortB", 12), ("gpioPortB", 5)),
+    "rp2350_pico2_arm": (("gpio", 3), ("gpio", 2)),
+    "rp2350_pico2_riscv": (("gpio", 3), ("gpio", 2)),
+    "esp32p4_pico": (("gpio", 21), ("gpio", 20)),
+    "esp32s3_feather": (("gpio", 6), ("gpio", 5)),
+}
+
+
 @dataclass
 class Result:
     """What a run left behind."""
@@ -105,6 +118,30 @@ def edges(result: Result, pin: int) -> list[Edge]:
     """Every edge the probe saw on its input @p pin."""
     found = re.findall(rf"probe: pin {pin} (high|low) at (\d+) us", result.log)
     return [Edge(level == "high", int(at)) for level, at in found]
+
+
+#: The interrupt that comes at every instruction (examples/support/include/embr/example/sweep.h).
+SWEEP_MODEL = "renode/models/EmbrIrqSweep.cs"
+
+
+def sweep_parts(board: str) -> str:
+    """Platform text: the sweep between the two loop pins."""
+    (window_port, window_pin), (port, pin) = LOOP_PINS[board]
+    return (f"\nsweep: Miscellaneous.EmbrIrqSweep @ sysbus 0x70001000\n    Stimulus -> {port}@{pin}\n"
+            f"\n{window_port}:\n    {window_pin} -> sweep@0\n")
+
+
+def check_sweeps(result: Result, windows: int) -> Optional[str]:
+    """What is wrong unless @p windows pieces of code were swept to their end."""
+    ended = [int(rounds) for rounds in re.findall(r"sweep: window \d+ round (\d+): closed before", result.log)]
+    if len(ended) != windows:
+        return f"{len(ended)} sweeps got past the code, not {windows}"
+    for window, rounds in enumerate(ended):
+        places = re.findall(rf"sweep: window {window} round \d+: at (0x[0-9A-F]+)", result.log)
+        if len(places) != rounds - 1:
+            return f"sweep {window} has {len(places)} interrupts in {rounds - 1} rounds"
+        print(f"       sweep {window}: {len(places)} rounds at {len(set(places))} different instructions")
+    return None
 
 
 def twin_file(name: str) -> Optional[ModuleType]:
@@ -196,7 +233,8 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
     console, said = Console(port), None
 
     def failed() -> bool:
-        return proc.poll() is not None or MONITOR_ERROR in log.read_text(encoding="utf-8", errors="replace")
+        text = log.read_text(encoding="utf-8", errors="replace")
+        return proc.poll() is not None or any(error in text for error in TWIN_ERRORS)
 
     with log.open("w", encoding="utf-8") as out:
         proc = subprocess.Popen(
@@ -215,6 +253,12 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
                 while said is None and not failed() and time.monotonic() < deadline:
                     console.read()
                     said = verdict(console.text)
+            if said is not None:
+                # Renode logs from a thread of its own: let it write what it still has.
+                proc.stdin.write("quit\n")
+                proc.stdin.flush()
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    proc.wait(timeout=20)
         finally:
             console.close()
             proc.kill()

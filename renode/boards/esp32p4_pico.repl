@@ -94,10 +94,14 @@ peri0c: Miscellaneous.EmbrEspRegs @ sysbus 0x50091100
 
 timg0: Miscellaneous.EmbrEspTimg @ sysbus 0x500C2000
     resetController: lpaon
+    Timer0 -> intmatrix@46
+    Timer1 -> intmatrix@47
     IRQ -> intmatrix@48
 
 timg1: Miscellaneous.EmbrEspTimg @ sysbus 0x500C3000
     resetController: lpaon
+    Timer0 -> intmatrix@49
+    Timer1 -> intmatrix@50
     IRQ -> intmatrix@51
 
 peri0d: Miscellaneous.EmbrEspRegs @ sysbus 0x500C4000

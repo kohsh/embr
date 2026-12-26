@@ -11,6 +11,9 @@
 
 /* ==== Function Prototypes ================================================= */
 
+/** @brief The pin's number. */
+uint32_t embrHalRp2350GpioPin(const embrHalGpioObj_t *pObj);
+
 /** @brief True if @p pin is one the chip has. */
 bool embrHalRp2350PinIsValid(embrHalPin_t pin);
 

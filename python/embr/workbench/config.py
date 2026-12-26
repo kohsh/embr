@@ -19,6 +19,13 @@ DEFAULT_RISCV_GCC_VERSION = "14.2.0-3"
 DEFAULT_ESPIDF_VERSION = "v5.4.5"
 DEFAULT_WINDOWS_SDK_WINGET_ID = "Microsoft.WindowsSDK.10.0.22621"
 
+# CI's versions. An older clang can't read .clang-format, and an older Doxygen the docs' diagrams.
+DEFAULT_CLANG_FORMAT_VERSION = "23.1.5"
+DEFAULT_CLANG_TIDY_VERSION = "23.1.6"
+DEFAULT_DOXYGEN_VERSION = "1.18.0"
+# The web tests use Node's own WebSocket
+DEFAULT_NODE_MIN_MAJOR = 22
+
 
 @dataclass(frozen=True)
 class BoardPresetSpec:
@@ -51,6 +58,10 @@ class WorkbenchConfig:
     riscv_gcc_version: str = DEFAULT_RISCV_GCC_VERSION
     espidf_version: str = DEFAULT_ESPIDF_VERSION
     windows_sdk_winget_id: str = DEFAULT_WINDOWS_SDK_WINGET_ID
+    clang_format_version: str = DEFAULT_CLANG_FORMAT_VERSION
+    clang_tidy_version: str = DEFAULT_CLANG_TIDY_VERSION
+    doxygen_version: str = DEFAULT_DOXYGEN_VERSION
+    node_min_major: int = DEFAULT_NODE_MIN_MAJOR
     format_roots: tuple[str, ...] = ("src", "tests")
     lint_roots: tuple[str, ...] = ("src", "tests")
     lint_shard_env: str = "EMBR_LINT_SHARD"

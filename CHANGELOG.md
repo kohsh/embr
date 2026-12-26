@@ -4,7 +4,7 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 2.6.6 - Unreleased
+## 2.6.6 - 2026-12-26
 
 ### Fixed
 
@@ -13,6 +13,14 @@ first; the source archives are on
   open as well, and nobody could open it again.
 - **link_serial 1.0.1:** The 1200-baud touch reports a port in use as busy on
   Linux, too. It said that it failed.
+
+- **workbench:** A clang-format, clang-tidy, Doxygen or Node that is too old counts
+  as missing. Ubuntu's were accepted, and then failed on the style files and docs.
+  On Linux the workbench installs the versions CI uses into `.tools/`, and takes
+  the Node that comes with Emscripten.
+- **workbench:** `lint` works on a GCC build, which passes warning flags that clang doesn't know.
+- **workbench:** `ctest` without a build says so and fails. It found no tests and
+  reported success.
 
 ### Changed
 

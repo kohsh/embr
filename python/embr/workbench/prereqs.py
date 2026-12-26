@@ -37,12 +37,18 @@ from embr.workbench.tools import (
     find_graphviz_dot,
     find_llvm_tool,
     find_ninja,
+    find_node,
     find_picotool,
     find_qemu_esp,
     find_renode,
     find_riscv_toolchain,
     find_windows_sdk_lib,
+    doxygen_problem,
+    install_doxygen_portable,
     install_emsdk_portable,
+    install_llvm_portable,
+    llvm_tool_problem,
+    node_is_recent,
     install_espidf_portable,
     install_openocd_portable_windows,
     install_picotool_portable,
@@ -257,13 +263,14 @@ def _make_check_renode(category: str = "emulation") -> Callable[[WorkbenchConfig
 def _check_docs(_config: WorkbenchConfig, search_path: str) -> PrereqStatus:
     dox_p = find_doxygen(search_path)
     dot_p = find_graphviz_dot(search_path)
+    problem = doxygen_problem(dox_p)
     return PrereqStatus(
         "docs",
         "Doxygen + Graphviz (HTML docs)",
         "optional",
-        bool(dox_p and dot_p),
+        bool(dot_p) and not problem,
         path=dox_p or "",
-        version=(f"doxygen {cmd_version([dox_p, '--version'])}" if dox_p else "missing doxygen")
+        version=(problem or f"doxygen {cmd_version([dox_p or '', '--version'])}")
         + (", graphviz OK" if dot_p else ", missing dot"),
     )
 
@@ -286,30 +293,32 @@ def _check_flash(_config: WorkbenchConfig, search_path: str) -> PrereqStatus:
 def _check_llvm(config: WorkbenchConfig, search_path: str) -> PrereqStatus:
     cf_p = find_llvm_tool("clang-format", search_path)
     ct_p = find_llvm_tool("clang-tidy", search_path)
+    problems = [p for p in (llvm_tool_problem("clang-format", cf_p), llvm_tool_problem("clang-tidy", ct_p)) if p]
     return PrereqStatus(
         "llvm",
         "LLVM (clang-format + clang-tidy)",
         "optional",
-        bool(cf_p and ct_p),
+        not problems,
         path=ct_p or cf_p or "",
-        version=(cmd_version([cf_p, "--version"]) if cf_p else "missing clang-format")
-        + (", clang-tidy OK" if ct_p else ", missing clang-tidy"),
-        note="" if (cf_p and ct_p) else f"Optional (install LLVM for `{config.prog} --run format` / `--run lint`)",
+        version=", ".join(problems) if problems else f"{cmd_version([cf_p or '', '--version'])}, clang-tidy OK",
+        note=f"Optional (for `{config.prog} --run format` / `--run lint`)" if problems else "",
     )
 
 
 def _check_web(_config: WorkbenchConfig, search_path: str) -> PrereqStatus:
     emcc_p = find_emscripten(search_path)
-    node_p = shutil.which("node", path=search_path)
+    node_p = find_node(search_path)
+    node_ok = bool(node_p) and node_is_recent(node_p or "")
     return PrereqStatus(
         "web",
         "Emscripten + Node (WebAssembly)",
         "optional",
-        bool(emcc_p and node_p),
+        bool(emcc_p) and node_ok,
         path=emcc_p or node_p or "",
         version=(cmd_version([emcc_p, "--version"]) if emcc_p else "missing emcc")
-        + (f", node {cmd_version([node_p, '--version'])}" if node_p else ", missing node"),
-        note="" if (emcc_p and node_p) else "Optional (for the `web` preset and WebAssembly tests)",
+        + (f", node {cmd_version([node_p, '--version'])}" if node_p else ", missing node")
+        + ("" if node_ok or not node_p else f" is too old (need {_config.node_min_major})"),
+        note="" if (emcc_p and node_ok) else "Optional (for the `web` preset and WebAssembly tests)",
     )
 
 
@@ -374,13 +383,11 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
             if "arm_gcc" in keys:
                 pkgs += ["gcc-arm-none-eabi", "libnewlib-arm-none-eabi"]
             if "docs" in keys:
-                pkgs += ["doxygen", "graphviz"]
+                pkgs.append("graphviz")
             if "flash" in keys:
                 pkgs.append("openocd")
             if "llvm" in keys:
-                pkgs += ["clang-format", "clang-tidy"]
-            if "web" in keys:
-                pkgs.append("nodejs")
+                pkgs.append("python3-venv")
             if pkgs:
                 run_cmd_live(["sudo", "apt-get", "update"])
                 run_cmd_live(["sudo", "apt-get", "install", "-y", *pkgs])
@@ -396,11 +403,9 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
             if "arm_gcc" in keys:
                 pkgs += ["arm-none-eabi-gcc-cs", "arm-none-eabi-newlib"]
             if "docs" in keys:
-                pkgs += ["doxygen", "graphviz"]
+                pkgs.append("graphviz")
             if "flash" in keys:
                 pkgs.append("openocd")
-            if "llvm" in keys:
-                pkgs.append("clang-tools-extra")
             if pkgs:
                 run_cmd_live(["sudo", "dnf", "install", "-y", *pkgs])
         elif mgr == "pacman":
@@ -415,17 +420,19 @@ def _install_standard_keys(config: WorkbenchConfig, keys: set[str]) -> None:
             if "arm_gcc" in keys:
                 pkgs += ["arm-none-eabi-gcc", "arm-none-eabi-newlib"]
             if "docs" in keys:
-                pkgs += ["doxygen", "graphviz"]
+                pkgs.append("graphviz")
             if "flash" in keys:
                 pkgs.append("openocd")
-            if "llvm" in keys:
-                pkgs.append("clang")
             if pkgs:
                 run_cmd_live(["sudo", "pacman", "-S", "--needed", "--noconfirm", *pkgs])
         else:
             print(c_yellow("  Unrecognized Linux package manager; install system packages manually."))
-        if "web" in keys and not find_emscripten():
-            install_emsdk_portable()
+        if "llvm" in keys:
+            install_llvm_portable()
+        if "docs" in keys and doxygen_problem(find_doxygen()):
+            install_doxygen_portable()
+        if "web" in keys and not (find_emscripten() and node_is_recent(find_node() or "")):
+            install_emsdk_portable()  # Brings its own Node
         if "renode" in keys:
             install_renode_portable()
 

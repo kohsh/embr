@@ -25,8 +25,9 @@ from embr.workbench import (  # noqa: E402
     WorkbenchItem,
     run_gate,
 )
-from embr.workbench.packs.cmake import resolve_build_bundle  # noqa: E402
-from embr.workbench.packs.quality import collect_c_cpp_files  # noqa: E402
+from embr.workbench import tools  # noqa: E402
+from embr.workbench.packs.cmake import resolve_build_bundle, run_ctest  # noqa: E402
+from embr.workbench.packs.quality import collect_c_cpp_files, run_format  # noqa: E402
 from embr.workbench.tools import (  # noqa: E402
     IS_WINDOWS,
     PrereqStatus,
@@ -225,6 +226,81 @@ class PrereqRegistryTest(unittest.TestCase):
                 idf_ninja.write_text("", encoding="utf-8")
                 with mock.patch("embr.workbench.tools.IS_MACOS", False), mock.patch("embr.workbench.tools.IS_WINDOWS", False):
                     self.assertEqual(find_ninja(""), str(idf_ninja))
+
+
+@unittest.skipIf(os.name == "nt", "the stand-in tools are shell scripts")
+class ToolVersionTest(unittest.TestCase):
+    """Tools that are too old count as missing, and the project's own copies win."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name).resolve()
+        self.addCleanup(self._tmp.cleanup)
+        self.before = tools.current_config()
+        self.addCleanup(lambda: tools.set_config(self.before))
+        self.config = WorkbenchConfig(repo_root=self.root)
+        tools.set_config(self.config)
+        patched = mock.patch.dict(os.environ, {"PATH": f"{self.root / 'path'}:/usr/bin:/bin", "EMSDK": "",
+                                               "EMBR_CLANG_FORMAT": "", "EMBR_CLANG_TIDY": ""})
+        patched.start()
+        self.addCleanup(patched.stop)
+        mac = mock.patch.object(tools, "IS_MACOS", False)  # Or Homebrew's come first
+        mac.start()
+        self.addCleanup(mac.stop)
+
+    def tool(self, path: str, output: str) -> Path:
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(f"#!/bin/sh\ncat <<'X'\n{output}\nX\n", encoding="utf-8")
+        file.chmod(0o755)
+        return file
+
+    def status(self, key: str) -> PrereqStatus:
+        registry = PrereqRegistry().add_standard()
+        return next(s for s in registry.check_all(self.config) if s.key == key)
+
+    def test_old_clang_tools_are_a_problem_and_new_ones_are_not(self) -> None:
+        self.tool("path/clang-format", "Ubuntu clang-format version 18.1.3 (1ubuntu1)")
+        self.tool("path/clang-tidy", "LLVM (http://llvm.org/):\n  LLVM version 18.1.3")
+        status = self.status("llvm")
+        self.assertFalse(status.found)
+        self.assertIn("clang-format 18 is too old (need 23)", status.version)
+        self.assertIn("clang-tidy 18 is too old (need 23)", status.version)
+
+        own = self.tool(".tools/llvm/bin/clang-format", "clang-format version 23.1.5")
+        self.tool(".tools/llvm/bin/clang-tidy", "LLVM (http://llvm.org/):\n  LLVM version 24.1.0")
+        self.assertTrue(self.status("llvm").found, "the same or a newer major version")
+        self.assertEqual(tools.find_llvm_tool("clang-format"), str(own))
+
+    def test_formatting_stops_at_an_old_clang_format(self) -> None:
+        self.tool("path/clang-format", "clang-format version 18.1.3")
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(run_format(self.config, check_only=True), 1)
+        self.assertIn("too old", output.getvalue())
+
+    def test_old_doxygen_is_a_problem(self) -> None:
+        self.tool("path/dot", "dot")
+        self.tool("path/doxygen", "1.9.8")
+        self.assertIn("doxygen 1.9.8 is too old", self.status("docs").version)
+        self.tool("path/doxygen", "1.18.0 (abcdef)")
+        self.assertTrue(self.status("docs").found)
+
+    def test_emsdks_node_replaces_an_old_one(self) -> None:
+        self.tool("path/emcc", "shared:INFO: (Emscripten: Running sanity checks)\nemcc 7.0.5")
+        self.tool("path/node", "v18.19.1")
+        status = self.status("web")
+        self.assertFalse(status.found)
+        self.assertIn("emcc 7.0.5, node v18.19.1 is too old (need 22)", status.version)
+        newer = self.tool(".emsdk/node/24.19.0_64bit/bin/node", "v24.19.0")
+        self.assertTrue(self.status("web").found)
+        self.assertTrue(tools.build_child_env()["PATH"].startswith(str(newer.parent)))
+
+    def test_ctest_needs_a_build(self) -> None:
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(run_ctest(self.config, "host-debug"), 1)
+        self.assertIn("isn't built yet", output.getvalue())
 
 
 class PacksTest(unittest.TestCase):

@@ -27,10 +27,12 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 
 ### Added
 
+- **hal 3.0.0:** Flash (`flash.h`), the watchdog (`watchdog.h`), and in `system.h`
+  why the chip was reset, its unique number and a reset call, on every backend.
 - **os_hal 1.0.0:** With `EMBR_HAL_THREAD_SAFE`, each HAL object holds a lock in its
   own memory, so tasks on any core may share it. Off by default.
 - **examples:** `examples/`, one program per peripheral for all six boards, which
-  `embr.py --run examples` also runs in Renode. The first is `blink`.
+  `embr.py --run examples` also runs in Renode. `blink`, `flash`, `reset` and, thread-safe, `shared_uart`.
 - **renode:** `EmbrPinProbe.cs` logs each edge of a pin with its time.
 - **build:** `EMBR_MODULES` lists the modules to build, and Embr adds what they
   need. Of the HAL it compiles the peripherals in use. `embr.py --run

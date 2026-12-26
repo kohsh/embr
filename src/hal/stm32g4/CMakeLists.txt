@@ -18,6 +18,7 @@ set(_embr_hal_sources
   stm32_dma.c
   stm32_system.c
   stm32_family.h
+  ../stm32_common/stm32_chip.c
   ../stm32_common/stm32_dma.h
   ../stm32_common/stm32_gpio.c
   ../stm32_common/stm32_pin.h
@@ -42,6 +43,8 @@ set(_embr_hal_libraries
   HAL::STM32::G4::TIM
   HAL::STM32::G4::TIMEx
 )
+embr_hal_peripheral(flash SOURCES stm32_flash.c LIBRARIES HAL::STM32::G4::FLASHEx)
+embr_hal_peripheral(watchdog SOURCES ../stm32_common/stm32_watchdog.c)
 embr_hal_peripheral(pwm SOURCES ../stm32_common/stm32_pwm.c)
 embr_hal_peripheral(quad_timer SOURCES ../stm32_common/stm32_quad_timer.c)
 embr_hal_peripheral(spi SOURCES ../stm32_common/stm32_spi.c LIBRARIES HAL::STM32::G4::SPI HAL::STM32::G4::SPIEx)

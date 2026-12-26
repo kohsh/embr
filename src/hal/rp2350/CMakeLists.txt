@@ -6,21 +6,25 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 #   private: drivers and apps see only embr::hal. C11, firmware only.
 
 # Always there: GPIO, the clocks and the tick.
-set(_embr_hal_sources gpio.c pin_route.h system.c timebase.c)
+set(_embr_hal_sources chip.c gpio.c pin_route.h system.c timebase.c)
 set(_embr_hal_libraries
   pico_stdlib
   hardware_clocks
+  hardware_flash
   hardware_gpio
   hardware_irq
   hardware_resets
   hardware_sync
   hardware_timer
+  hardware_watchdog
 )
+embr_hal_peripheral(flash SOURCES flash.c)
+embr_hal_peripheral(watchdog SOURCES watchdog.c)
 embr_hal_peripheral(pwm SOURCES pwm.c LIBRARIES hardware_pwm)
 embr_hal_peripheral(quad_timer SOURCES quad_timer.c LIBRARIES hardware_pio)
 embr_hal_peripheral(spi SOURCES spi.c LIBRARIES hardware_spi hardware_dma)
 embr_hal_peripheral(uart SOURCES uart.c LIBRARIES hardware_uart)
-embr_hal_peripheral(usb_pcd SOURCES usb_pcd.c LIBRARIES hardware_flash)
+embr_hal_peripheral(usb_pcd SOURCES usb_pcd.c)
 set(embr_hal_rp2350_sources ${_embr_hal_sources})
 
 add_library(embr_hal_rp2350 STATIC ${embr_hal_rp2350_sources})

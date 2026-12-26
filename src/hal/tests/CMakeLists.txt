@@ -3,6 +3,7 @@
 #   arithmetic the backends share.
 
 add_executable(embr_hal_tests
+  FlashTest.cpp
   PinTest.cpp
   TimingTest.cpp
 )

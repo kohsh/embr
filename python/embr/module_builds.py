@@ -22,7 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LIST_FILE = "embr_modules.txt"
 #: EMBR_HAL_PERIPHERALS in cmake/EmbrModule.cmake.
-PERIPHERALS = ("hal_gpio", "hal_pwm", "hal_quad_timer", "hal_spi", "hal_uart", "hal_usb_pcd")
+PERIPHERALS = ("hal_flash", "hal_gpio", "hal_pwm", "hal_quad_timer", "hal_spi", "hal_uart", "hal_usb_pcd",
+               "hal_watchdog")
 
 
 def run(cmd: list[str], log: Path) -> bool:

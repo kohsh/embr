@@ -60,6 +60,9 @@
         (pInit)->NSSPMode  = SPI_NSS_PULSE_DISABLE;                            \
     } while (0)
 
+/** @brief The reset flags that mean power came on. */
+#define EMBR_HAL_STM32_RESET_POWER (RCC_CSR_BORRSTF)
+
 /* ==== Inline Functions ==================================================== */
 
 /** @brief The UART's status flags. */

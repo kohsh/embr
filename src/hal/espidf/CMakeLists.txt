@@ -9,7 +9,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 
 # Always there: GPIO, the clocks and the tick. ESP-IDF's components are chosen
 # the same way in cmake/EmbrEspIdf.cmake.
-set(_embr_hal_sources gpio.c pin_route.h system.c timebase.c)
+set(_embr_hal_sources chip.c gpio.c pin_route.h system.c timebase.c)
 set(_embr_hal_libraries
   idf::freertos
   idf::esp_driver_gpio
@@ -20,6 +20,8 @@ set(_embr_hal_libraries
   idf::hal
   idf::soc
 )
+embr_hal_peripheral(flash SOURCES flash.c LIBRARIES idf::spi_flash)
+embr_hal_peripheral(watchdog SOURCES watchdog.c)
 embr_hal_peripheral(pwm SOURCES pwm.c LIBRARIES idf::esp_driver_ledc)
 embr_hal_peripheral(quad_timer SOURCES quad_timer.c LIBRARIES idf::esp_driver_pcnt)
 embr_hal_peripheral(spi SOURCES spi.c LIBRARIES idf::esp_driver_spi)

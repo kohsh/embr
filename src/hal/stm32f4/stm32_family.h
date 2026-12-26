@@ -54,6 +54,9 @@
 /** @brief The rest of `SPI_InitTypeDef` in this family. */
 #define EMBR_HAL_STM32_SPI_INIT_MORE(pInit) (void)(pInit)
 
+/** @brief The reset flags that mean power came on. */
+#define EMBR_HAL_STM32_RESET_POWER (RCC_CSR_PORRSTF | RCC_CSR_BORRSTF)
+
 /* ==== Inline Functions ==================================================== */
 
 /** @brief The UART's status flags. */

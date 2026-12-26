@@ -72,6 +72,8 @@ endfunction()
 # ==== Examples ================================================================
 
 embr_add_example(blink)
+embr_add_example(flash)
+embr_add_example(reset)
 
 if(EMBR_HAL_THREAD_SAFE AND NOT EMBR_OS_BACKEND STREQUAL "none")
   embr_add_example(shared_uart embr::os_backend)

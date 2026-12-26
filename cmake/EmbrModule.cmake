@@ -86,7 +86,7 @@ endfunction()
 # The HAL's peripherals. `hal_<name>` in EMBR_MODULES selects one; GPIO, the
 # clocks and the tick are always there.
 # In the cache, as this file may first be included inside a function.
-set(EMBR_HAL_PERIPHERALS gpio pwm quad_timer spi uart usb_pcd CACHE INTERNAL "")
+set(EMBR_HAL_PERIPHERALS flash gpio pwm quad_timer spi uart usb_pcd watchdog CACHE INTERNAL "")
 
 function(embr_module_uses name)
   get_property(_reading GLOBAL PROPERTY EMBR_READING_DECLARATIONS)

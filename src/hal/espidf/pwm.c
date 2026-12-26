@@ -14,7 +14,10 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "pin_route.h"
+
 #include <embr/hal/pwm.h>
+#include <embr/hal/timing.h>
 
 /* ==== System Includes ===================================================== */
 #include <driver/ledc.h>
@@ -27,7 +30,7 @@
 /* ==== Internal Macros ===================================================== */
 
 /** @brief The nominal counter clock the prescaler divides. */
-#define ESPIDF_PWM_NOMINAL_CLK_HZ (80000000ULL)
+#define ESPIDF_PWM_NOMINAL_CLK_HZ (80000000UL)
 
 /* ==== Internal Types ====================================================== */
 
@@ -35,7 +38,6 @@ typedef struct espIdfPwm
 {
     ledc_timer_t   timer;
     ledc_channel_t channel;
-    uint32_t       period;
     uint32_t       resolutionBits;
     bool           bConfigured;
 } espIdfPwm_t;
@@ -55,16 +57,17 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static uint32_t s_resolutionBits(uint32_t counts);
-static uint32_t s_scaleDuty(const espIdfPwm_t *pHw, uint32_t cmp);
+static uint32_t s_resolutionBits(uint32_t clockHz, uint32_t frequencyHz);
 static bool     s_pwmStart(void *pCtx);
-static void     s_pwmSetCompare(void *pCtx, uint32_t cmp);
+static void     s_pwmSetDuty(void *pCtx, uint16_t duty);
+static uint32_t s_pwmGetFrequencyHz(void *pCtx);
 
 /* ==== Static Constants ==================================================== */
 
 static const embrHalPwmOps_t espIdfPwmOps = {
-    .start      = s_pwmStart,
-    .setCompare = s_pwmSetCompare,
+    .start          = s_pwmStart,
+    .setDuty        = s_pwmSetDuty,
+    .getFrequencyHz = s_pwmGetFrequencyHz,
 };
 
 /* ==== Public Function Implementations ===================================== */
@@ -76,36 +79,33 @@ embrHalPwmCreate
     const embrHalPwmConfig_t *pCfg
 )
 {
-    if (pObj == NULL || pCfg == NULL ||
-        pCfg->pin.port != EMBR_HAL_GPIO_PORT_FLAT ||
+    if (pObj == NULL || pCfg == NULL || !embrHalEspIdfPinIsValid(pCfg->pin) ||
         pCfg->channel > EMBR_HAL_PWM_CH_4)
     {
         return false;
     }
 
-    const uint64_t counts = (uint64_t)pCfg->period + 1ULL;
-    const uint64_t div    = (uint64_t)pCfg->prescaler + 1ULL;
-    const uint64_t freqHz = ESPIDF_PWM_NOMINAL_CLK_HZ / (div * counts);
-    if (counts < 2ULL || counts > 0xFFFFFFFFULL || freqHz == 0ULL ||
-        freqHz > 0xFFFFFFFFULL)
+    // LEDC counts in powers of two: the finest steps that this frequency leaves.
+    const uint32_t resolutionBits =
+        s_resolutionBits(ESPIDF_PWM_NOMINAL_CLK_HZ, pCfg->frequencyHz);
+    if (resolutionBits == 0U)
     {
         return false;
     }
 
     espIdfPwm_t *pHw = (espIdfPwm_t *)(void *)pObj->storage;
     memset(pHw, 0, sizeof(*pHw));
-    pHw->timer   = (ledc_timer_t)(pCfg->timerId % (uint32_t)SOC_LEDC_TIMER_NUM);
-    pHw->channel = (ledc_channel_t)(((uint32_t)pCfg->timerId * 4U +
-                                     (uint32_t)pCfg->channel) %
-                                    (uint32_t)SOC_LEDC_CHANNEL_NUM);
-    pHw->period  = pCfg->period;
-    pHw->resolutionBits = s_resolutionBits((uint32_t)counts);
+    pHw->timer = (ledc_timer_t)(pCfg->unit % (uint32_t)SOC_LEDC_TIMER_NUM);
+    pHw->channel =
+        (ledc_channel_t)(((uint32_t)pCfg->unit * 4U + (uint32_t)pCfg->channel) %
+                         (uint32_t)SOC_LEDC_CHANNEL_NUM);
+    pHw->resolutionBits = resolutionBits;
 
     const ledc_timer_config_t timerCfg = {
         .speed_mode      = LEDC_LOW_SPEED_MODE,
         .duty_resolution = (ledc_timer_bit_t)pHw->resolutionBits,
         .timer_num       = pHw->timer,
-        .freq_hz         = (uint32_t)freqHz,
+        .freq_hz         = pCfg->frequencyHz,
         .clk_cfg         = LEDC_AUTO_CLK,
     };
     if (ledc_timer_config(&timerCfg) != ESP_OK)
@@ -116,7 +116,7 @@ embrHalPwmCreate
     (void)ledc_timer_pause(LEDC_LOW_SPEED_MODE, pHw->timer);
 
     const ledc_channel_config_t chanCfg = {
-        .gpio_num   = (int)pCfg->pin.pin,
+        .gpio_num   = (int)embrHalPinNumber(pCfg->pin),
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .channel    = pHw->channel,
         .intr_type  = LEDC_INTR_DISABLE,
@@ -129,9 +129,9 @@ embrHalPwmCreate
         return false;
     }
 
-    embrHalGpioAfPin_t afPin = pCfg->pin;
-    afPin.alternate          = 0U; /* LEDC owns the GPIO matrix route. */
-    if (!embrHalGpioConfigureAf(&afPin))
+    if (!embrHalEspIdfPinTune(
+            pCfg->pin, EMBR_HAL_GPIO_PULL_NONE, EMBR_HAL_GPIO_SPEED_LOW
+        ))
     {
         return false;
     }
@@ -144,35 +144,26 @@ embrHalPwmCreate
 
 /* ==== Static Function Implementations ===================================== */
 
+/** @brief The most bits that leave 2^bits counts per period, or 0 if none do. */
 static uint32_t
 s_resolutionBits
 (
-    uint32_t counts
+    uint32_t clockHz,
+    uint32_t frequencyHz
 )
 {
-    uint32_t bits = 1U;
-    while ((bits < (uint32_t)SOC_LEDC_TIMER_BIT_WIDTH) &&
-           ((2ULL << bits) <= (uint64_t)counts))
+    if (frequencyHz == 0U)
+    {
+        return 0U;
+    }
+    const uint32_t counts = clockHz / frequencyHz;
+    uint32_t       bits   = 0U;
+    while (bits < (uint32_t)SOC_LEDC_TIMER_BIT_WIDTH &&
+           (2ULL << bits) <= counts)
     {
         ++bits;
     }
     return bits;
-}
-
-static uint32_t
-s_scaleDuty
-(
-    const espIdfPwm_t *pHw,
-    uint32_t           cmp
-)
-{
-    const uint64_t counts = (uint64_t)pHw->period + 1ULL;
-    const uint64_t full   = 1ULL << pHw->resolutionBits;
-    if ((uint64_t)cmp >= counts)
-    {
-        return (uint32_t)full;
-    }
-    return (uint32_t)(((uint64_t)cmp * full) / counts);
 }
 
 static bool
@@ -190,10 +181,10 @@ s_pwmStart
 }
 
 static void
-s_pwmSetCompare
+s_pwmSetDuty
 (
     void    *pCtx,
-    uint32_t cmp
+    uint16_t duty
 )
 {
     const espIdfPwm_t *pHw = (const espIdfPwm_t *)pCtx;
@@ -201,10 +192,23 @@ s_pwmSetCompare
     {
         return;
     }
-    if (ledc_set_duty(
-            LEDC_LOW_SPEED_MODE, pHw->channel, s_scaleDuty(pHw, cmp)
-        ) == ESP_OK)
+    // A duty of 2^bits is fully on.
+    const uint32_t level =
+        embrHalDutyToCounts(duty, 1UL << pHw->resolutionBits);
+    if (ledc_set_duty(LEDC_LOW_SPEED_MODE, pHw->channel, level) == ESP_OK)
     {
         (void)ledc_update_duty(LEDC_LOW_SPEED_MODE, pHw->channel);
     }
+}
+
+static uint32_t
+s_pwmGetFrequencyHz
+(
+    void *pCtx
+)
+{
+    const espIdfPwm_t *pHw = (const espIdfPwm_t *)pCtx;
+    return (pHw != NULL && pHw->bConfigured)
+               ? ledc_get_freq(LEDC_LOW_SPEED_MODE, pHw->timer)
+               : 0U;
 }

@@ -4,6 +4,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "pin_route.h"
+
 #include <embr/hal/uart.h>
 
 /* ==== System Includes ===================================================== */
@@ -93,17 +95,13 @@ embrHalUartCreate
         return false;
     }
 
-    embrHalGpioAfPin_t txPin = pCfg->pinTx;
-    embrHalGpioAfPin_t rxPin = pCfg->pinRx;
-    if (txPin.alternate == 0U)
-    {
-        txPin.alternate = (uint8_t)GPIO_FUNC_UART;
-    }
-    if (rxPin.alternate == 0U)
-    {
-        rxPin.alternate = (uint8_t)GPIO_FUNC_UART;
-    }
-    if (!embrHalGpioConfigureAf(&txPin) || !embrHalGpioConfigureAf(&rxPin))
+    // Pulled up, so that an open line reads as idle.
+    if (!embrHalRp2350PinRoute(
+            pCfg->pinTx, GPIO_FUNC_UART, EMBR_HAL_GPIO_PULL_UP
+        ) ||
+        !embrHalRp2350PinRoute(
+            pCfg->pinRx, GPIO_FUNC_UART, EMBR_HAL_GPIO_PULL_UP
+        ))
     {
         return false;
     }

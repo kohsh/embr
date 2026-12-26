@@ -4,7 +4,7 @@
  */
 
 /* ==== Application Includes ================================================ */
-#include "stm32_family.h"
+#include "stm32_pin.h"
 
 #include <embr/hal/uart.h>
 
@@ -98,8 +98,13 @@ embrHalUartCreate
 
     SET_BIT(*pPort->pClockEnable, pPort->clockMask);
     (void)READ_BIT(*pPort->pClockEnable, pPort->clockMask);
-    if (!embrHalGpioConfigureAf(&pCfg->pinTx) ||
-        !embrHalGpioConfigureAf(&pCfg->pinRx))
+    // Pulled up, so that an open line reads as idle.
+    if (!embrHalStm32PinRoute(
+            pCfg->pinTx, EMBR_HAL_GPIO_PULL_UP, EMBR_HAL_GPIO_SPEED_VERY_HIGH
+        ) ||
+        !embrHalStm32PinRoute(
+            pCfg->pinRx, EMBR_HAL_GPIO_PULL_UP, EMBR_HAL_GPIO_SPEED_VERY_HIGH
+        ))
     {
         return false;
     }

@@ -35,8 +35,6 @@ typedef struct embrDrvBacklightConfig
     const embrHalPwmConfig_t *pPwmCfg;
     /** @brief Optional pre-bound PWM interface (for host mocks). */
     embrHalPwm_t pwm;
-    /** @brief Timer compare value corresponding to 100% brightness. */
-    uint32_t maxCompare;
     /** @brief Initial brightness percentage [0..100]. */
     uint8_t initialPct;
     /** @brief True if 0 compare = full brightness (inverted PWM). */
@@ -51,8 +49,6 @@ typedef struct embrDrvBacklightDev
 {
     /** @brief Owned PWM HAL object. */
     embrHalPwmObj_t pwm;
-    /** @brief Compare value at 100% duty. */
-    uint32_t maxCompare;
     /** @brief Last applied brightness percentage [0..100]. */
     uint8_t currentPct;
     /** @brief Polarity inversion flag. */

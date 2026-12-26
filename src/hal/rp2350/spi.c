@@ -4,10 +4,11 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "pin_route.h"
+
 #include <embr/hal/spi.h>
 
 /* ==== System Includes ===================================================== */
-#include <hardware/clocks.h>
 #include <hardware/dma.h>
 #include <hardware/gpio.h>
 #include <hardware/irq.h>
@@ -49,7 +50,6 @@ static bool             s_bDmaIrqRegistered = false;
 /* ==== Forward Declarations ================================================ */
 
 static spi_inst_t *s_mapSpi(embrHalSpiId_t id);
-static uint32_t    s_mapPrescalerDiv(embrHalSpiPrescaler_t prescaler);
 static void        s_dmaIrq0Handler(void);
 static bool        s_spiTransmit(
     void          *pCtx,
@@ -86,17 +86,13 @@ embrHalSpiCreate
         return false;
     }
 
-    embrHalGpioAfPin_t sckPin  = pCfg->pinSck;
-    embrHalGpioAfPin_t mosiPin = pCfg->pinMosi;
-    if (sckPin.alternate == 0U)
-    {
-        sckPin.alternate = (uint8_t)GPIO_FUNC_SPI;
-    }
-    if (mosiPin.alternate == 0U)
-    {
-        mosiPin.alternate = (uint8_t)GPIO_FUNC_SPI;
-    }
-    if (!embrHalGpioConfigureAf(&sckPin) || !embrHalGpioConfigureAf(&mosiPin))
+    if (pCfg->maxHz == 0U ||
+        !embrHalRp2350PinRoute(
+            pCfg->pinSck, GPIO_FUNC_SPI, EMBR_HAL_GPIO_PULL_NONE
+        ) ||
+        !embrHalRp2350PinRoute(
+            pCfg->pinMosi, GPIO_FUNC_SPI, EMBR_HAL_GPIO_PULL_NONE
+        ))
     {
         return false;
     }
@@ -107,28 +103,17 @@ embrHalSpiCreate
     pHw->txCpltCb   = pCfg->txCpltCb;
     pHw->pTxCpltCtx = pCfg->pTxCpltCtx;
 
-    uint32_t periHz = clock_get_hz(clk_peri);
-    if (periHz == 0U)
-    {
-        periHz = 150000000UL;
-    }
-    const uint32_t baud = periHz / s_mapPrescalerDiv(pCfg->prescaler);
-    (void)spi_init(pSpi, (baud > 0U) ? baud : 1000000UL);
-    spi_set_format(pSpi, 8U, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
+    // The SDK picks the fastest clock that isn't above this one.
+    (void)spi_init(pSpi, pCfg->maxHz);
+    spi_set_format(
+        pSpi, 8U, (pCfg->mode >= EMBR_HAL_SPI_MODE_2) ? SPI_CPOL_1 : SPI_CPOL_0,
+        (((uint32_t)pCfg->mode & 1U) != 0U) ? SPI_CPHA_1 : SPI_CPHA_0,
+        SPI_MSB_FIRST
+    );
 
-    if (pCfg->dmaTx.bEnabled)
+    if (pCfg->bDma)
     {
-        int ch = -1;
-        if ((pCfg->dmaTx.stream < NUM_DMA_CHANNELS) &&
-            !dma_channel_is_claimed(pCfg->dmaTx.stream))
-        {
-            dma_channel_claim(pCfg->dmaTx.stream);
-            ch = (int)pCfg->dmaTx.stream;
-        }
-        else
-        {
-            ch = dma_claim_unused_channel(false);
-        }
+        const int ch = dma_claim_unused_channel(false);
         if (ch < 0)
         {
             return false;
@@ -210,26 +195,6 @@ s_mapSpi
         case EMBR_HAL_SPI_0: return spi0;
         case EMBR_HAL_SPI_1: return spi1;
         default: return NULL;
-    }
-}
-
-static uint32_t
-s_mapPrescalerDiv
-(
-    embrHalSpiPrescaler_t prescaler
-)
-{
-    switch (prescaler)
-    {
-        case EMBR_HAL_SPI_PRESCALER_2: return 2U;
-        case EMBR_HAL_SPI_PRESCALER_4: return 4U;
-        case EMBR_HAL_SPI_PRESCALER_8: return 8U;
-        case EMBR_HAL_SPI_PRESCALER_16: return 16U;
-        case EMBR_HAL_SPI_PRESCALER_32: return 32U;
-        case EMBR_HAL_SPI_PRESCALER_64: return 64U;
-        case EMBR_HAL_SPI_PRESCALER_128: return 128U;
-        case EMBR_HAL_SPI_PRESCALER_256: return 256U;
-        default: return 8U;
     }
 }
 

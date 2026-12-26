@@ -9,7 +9,7 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
-#include <embr/hal/gpio.h>
+#include <embr/hal/pin.h>
 
 /* ==== Standard Library Includes =========================================== */
 #ifndef __cplusplus
@@ -33,6 +33,9 @@ extern "C"
  */
 #define EMBR_HAL_PWM_STORAGE_SIZE (256U)
 
+/** @brief The duty of an output that is always high; 0 is always low. @since hal 3.0.0 */
+#define EMBR_HAL_PWM_DUTY_FULL (0xFFFFU)
+
 /* ==== Types =============================================================== */
 
 /**
@@ -43,8 +46,10 @@ typedef struct embrHalPwmOps
 {
     /** Starts PWM waveform generation. */
     bool (*start)(void *pCtx);
-    /** Updates raw compare/duty register value. */
-    void (*setCompare)(void *pCtx, uint32_t cmp);
+    /** Sets the share of each period the output is high. @since hal 3.0.0 */
+    void (*setDuty)(void *pCtx, uint16_t duty);
+    /** Returns the frequency the hardware really makes, in Hz. @since hal 3.0.0 */
+    uint32_t (*getFrequencyHz)(void *pCtx);
 } embrHalPwmOps_t;
 
 /**
@@ -87,12 +92,19 @@ typedef enum embrHalPwmChannel
  */
 typedef struct embrHalPwmConfig
 {
-    /** Hardware timer instance number (e.g. `2` for TIM2). */
-    uint8_t             timerId;
+    /**
+     * The chip's PWM unit and channel that reach the pin: on STM32 the timer
+     * (`2` is TIM2) and its channel; on the ESP32s any of the LEDC's. The
+     * RP2350 takes both from the pin.
+     */
+    uint8_t             unit;
     embrHalPwmChannel_t channel;
-    uint32_t            prescaler;
-    uint32_t            period;
-    embrHalGpioAfPin_t  pin;
+    embrHalPin_t        pin;
+    /**
+     * Periods per second. Outputs on the same unit share it. The hardware may
+     * only come close: embrHalPwmGetFrequencyHz() says what it is.
+     */
+    uint32_t frequencyHz;
 } embrHalPwmConfig_t;
 
 /* ==== Public Function Declarations ======================================== */
@@ -118,19 +130,34 @@ embrHalPwmStart(
 }
 
 /**
- * @brief Sets the raw compare value on a bound PWM channel.
- * @since hal 1.0.0
+ * @brief Makes the output high for @p duty of each period, from 0 (never) to
+ *        #EMBR_HAL_PWM_DUTY_FULL (always).
+ * @since hal 3.0.0
  */
 static inline void
-embrHalPwmSetCompare(
+embrHalPwmSetDuty(
     const embrHalPwm_t *pPwm,
-    uint32_t            compare
+    uint16_t            duty
 )
 {
-    if (pPwm != NULL && pPwm->pOps != NULL && pPwm->pOps->setCompare != NULL)
+    if (pPwm != NULL && pPwm->pOps != NULL && pPwm->pOps->setDuty != NULL)
     {
-        pPwm->pOps->setCompare(pPwm->pCtx, compare);
+        pPwm->pOps->setDuty(pPwm->pCtx, duty);
     }
+}
+
+/** @brief The frequency the output really has, in Hz; 0 if unknown. @since hal 3.0.0 */
+static inline uint32_t
+embrHalPwmGetFrequencyHz(
+    const embrHalPwm_t *pPwm
+)
+{
+    if (pPwm != NULL && pPwm->pOps != NULL &&
+        pPwm->pOps->getFrequencyHz != NULL)
+    {
+        return pPwm->pOps->getFrequencyHz(pPwm->pCtx);
+    }
+    return 0U;
 }
 
 #ifdef __cplusplus

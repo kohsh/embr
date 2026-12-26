@@ -9,6 +9,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 
 set(embr_hal_espidf_sources
   gpio.c
+  pin_route.h
   pwm.c
   quad_timer.c
   spi.c

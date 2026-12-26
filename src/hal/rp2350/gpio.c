@@ -5,6 +5,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "pin_route.h"
+
 #include <embr/hal/gpio.h>
 
 /* ==== System Includes ===================================================== */
@@ -36,7 +38,6 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static bool s_isValidFlatPin(embrHalGpioPort_t port, uint8_t pin);
 static void s_applyPull(uint32_t pin, embrHalGpioPull_t pull);
 static bool s_gpioRead(void *pCtx);
 static void s_gpioWrite(void *pCtx, bool bHigh);
@@ -57,13 +58,12 @@ embrHalGpioCreate
     const embrHalGpioConfig_t *pCfg
 )
 {
-    if (pObj == NULL || pCfg == NULL ||
-        !s_isValidFlatPin(pCfg->port, pCfg->pin))
+    if (pObj == NULL || pCfg == NULL || !embrHalRp2350PinIsValid(pCfg->pin))
     {
         return false;
     }
 
-    const uint32_t pin = (uint32_t)pCfg->pin;
+    const uint32_t pin = embrHalPinNumber(pCfg->pin);
     rp2350Gpio_t  *pHw = (rp2350Gpio_t *)(void *)pObj->storage;
     pHw->pin           = pin;
     pHw->mode          = pCfg->mode;
@@ -92,33 +92,33 @@ embrHalGpioCreate
 }
 
 bool
-embrHalGpioConfigureAf
+embrHalRp2350PinIsValid
 (
-    const embrHalGpioAfPin_t *pAf
+    embrHalPin_t pin
 )
 {
-    if (pAf == NULL || !s_isValidFlatPin(pAf->port, pAf->pin))
+    return embrHalPinIsWired(pin) && embrHalPinPort(pin) == 0U &&
+           embrHalPinNumber(pin) < NUM_BANK0_GPIOS;
+}
+
+bool
+embrHalRp2350PinRoute
+(
+    embrHalPin_t      pin,
+    gpio_function_t   function,
+    embrHalGpioPull_t pull
+)
+{
+    if (!embrHalRp2350PinIsValid(pin))
     {
         return false;
     }
-
-    const uint32_t pin = (uint32_t)pAf->pin;
-    gpio_set_function(pin, (gpio_function_t)pAf->alternate);
-    s_applyPull(pin, pAf->pull);
+    gpio_set_function(embrHalPinNumber(pin), function);
+    s_applyPull(embrHalPinNumber(pin), pull);
     return true;
 }
 
 /* ==== Static Function Implementations ===================================== */
-
-static bool
-s_isValidFlatPin
-(
-    embrHalGpioPort_t port,
-    uint8_t           pin
-)
-{
-    return (port == EMBR_HAL_GPIO_PORT_FLAT) && (pin < NUM_BANK0_GPIOS);
-}
 
 static void
 s_applyPull

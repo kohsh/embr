@@ -14,11 +14,9 @@
 /** @brief The register that turns the GPIO ports on; port A is bit 0. */
 #define EMBR_HAL_STM32_GPIO_CLOCKS (RCC->AHB1ENR)
 
-/** @brief The ports, as EMBR_HAL_GPIO_PORT_* and their registers. */
+/** @brief The ports from A on; NULL where the chip has none. */
 #define EMBR_HAL_STM32_GPIO_PORTS                                              \
-    {EMBR_HAL_GPIO_PORT_A, GPIOA}, {EMBR_HAL_GPIO_PORT_B, GPIOB},              \
-        {EMBR_HAL_GPIO_PORT_C, GPIOC}, {EMBR_HAL_GPIO_PORT_D, GPIOD},          \
-        {EMBR_HAL_GPIO_PORT_E, GPIOE}, {EMBR_HAL_GPIO_PORT_H, GPIOH},
+    GPIOA, GPIOB, GPIOC, GPIOD, GPIOE, NULL, NULL, GPIOH
 
 /* clang-format off */
 /** @brief The timers: number, registers, clock, update interrupt, APB2, encoder, PWM. */
@@ -37,12 +35,24 @@
     {EMBR_HAL_UART_1, USART1, &RCC->APB2ENR, RCC_APB2ENR_USART1EN, USART1_IRQn},          \
     {EMBR_HAL_UART_2, USART2, &RCC->APB1ENR, RCC_APB1ENR_USART2EN, USART2_IRQn},          \
     {EMBR_HAL_UART_6, USART6, &RCC->APB2ENR, RCC_APB2ENR_USART6EN, USART6_IRQn},
+
+/** @brief The SPIs: EMBR_HAL_SPI_*, registers, clock, APB2, DMA request to send. */
+#define EMBR_HAL_STM32_SPIS \
+    {EMBR_HAL_SPI_1, SPI1, &RCC->APB2ENR, RCC_APB2ENR_SPI1EN, true,  DMA_CHANNEL_3}, \
+    {EMBR_HAL_SPI_2, SPI2, &RCC->APB1ENR, RCC_APB1ENR_SPI2EN, false, DMA_CHANNEL_0}, \
+    {EMBR_HAL_SPI_3, SPI3, &RCC->APB1ENR, RCC_APB1ENR_SPI3EN, false, DMA_CHANNEL_0},
 /* clang-format on */
 
 #define EMBR_HAL_STM32_UART_RX_READY USART_SR_RXNE
 #define EMBR_HAL_STM32_UART_TX_READY USART_SR_TXE
 #define EMBR_HAL_STM32_UART_ERRORS                                             \
     (USART_SR_ORE | USART_SR_FE | USART_SR_NE | USART_SR_PE)
+
+/** @brief Set while the SPI still has bits to send. */
+#define EMBR_HAL_STM32_SPI_BUSY (SPI_SR_BSY)
+
+/** @brief The rest of `SPI_InitTypeDef` in this family. */
+#define EMBR_HAL_STM32_SPI_INIT_MORE(pInit) (void)(pInit)
 
 /* ==== Inline Functions ==================================================== */
 

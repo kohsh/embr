@@ -5,6 +5,7 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "stm32_pin.h"
 #include "stm32_timer.h"
 
 #include <embr/hal/quad_timer.h>
@@ -35,6 +36,7 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
+static uint32_t s_mapFilter(uint32_t glitchNs, uint32_t clockHz);
 static bool     s_quadStart(void *pCtx);
 static uint16_t s_quadGetCount(void *pCtx);
 static void     s_quadSetCount(void *pCtx, uint16_t count);
@@ -61,7 +63,7 @@ embrHalQuadTimerCreate
         return false;
     }
 
-    const stm32Timer_t *pTimer = embrHalStm32TimerFind(pCfg->timerId);
+    const stm32Timer_t *pTimer = embrHalStm32TimerFind(pCfg->unit);
     if (pTimer == NULL || !pTimer->bEncoder)
     {
         return false;
@@ -71,8 +73,14 @@ embrHalQuadTimerCreate
     memset(pHw, 0, sizeof(*pHw));
 
     embrHalStm32TimerEnableClock(pTimer);
-    if (!embrHalGpioConfigureAf(&pCfg->pinA) ||
-        !embrHalGpioConfigureAf(&pCfg->pinB))
+    const uint32_t filter =
+        s_mapFilter(pCfg->glitchNs, embrHalStm32TimerClockHz(pTimer));
+    if (!embrHalStm32PinRoute(
+            pCfg->pinA, EMBR_HAL_GPIO_PULL_UP, EMBR_HAL_GPIO_SPEED_LOW
+        ) ||
+        !embrHalStm32PinRoute(
+            pCfg->pinB, EMBR_HAL_GPIO_PULL_UP, EMBR_HAL_GPIO_SPEED_LOW
+        ))
     {
         return false;
     }
@@ -89,11 +97,11 @@ embrHalQuadTimerCreate
     enc.IC1Polarity             = TIM_ICPOLARITY_RISING;
     enc.IC1Selection            = TIM_ICSELECTION_DIRECTTI;
     enc.IC1Prescaler            = TIM_ICPSC_DIV1;
-    enc.IC1Filter               = pCfg->icFilter;
+    enc.IC1Filter               = filter;
     enc.IC2Polarity             = TIM_ICPOLARITY_RISING;
     enc.IC2Selection            = TIM_ICSELECTION_DIRECTTI;
     enc.IC2Prescaler            = TIM_ICPSC_DIV1;
-    enc.IC2Filter               = pCfg->icFilter;
+    enc.IC2Filter               = filter;
 
     if (HAL_TIM_Encoder_Init(&pHw->htim, &enc) != HAL_OK)
     {
@@ -106,6 +114,28 @@ embrHalQuadTimerCreate
 }
 
 /* ==== Static Function Implementations ===================================== */
+
+/** @brief The shortest input filter that swallows a pulse of @p glitchNs, or the longest. */
+static uint32_t
+s_mapFilter
+(
+    uint32_t glitchNs,
+    uint32_t clockHz
+)
+{
+    // Clock ticks a level must hold, by the filter's number (ICxF).
+    static const uint16_t kTicks[] = {
+        0U,  2U,  4U,  8U,  12U,  16U,  24U,  32U,
+        48U, 64U, 80U, 96U, 128U, 160U, 192U, 256U,
+    };
+    const uint64_t need   = ((uint64_t)glitchNs * clockHz) / 1000000000ULL;
+    uint32_t       filter = 0U;
+    while (filter < 15U && kTicks[filter] < need)
+    {
+        ++filter;
+    }
+    return filter;
+}
 
 static bool
 s_quadStart

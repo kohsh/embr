@@ -224,7 +224,7 @@ struct FakePwm
 {
     bool     bStarted     = false;
     bool     bStartResult = true;
-    uint32_t lastCompare  = 0U;
+    uint16_t lastDuty     = 0U;
     int      setCalls     = 0;
 
     static bool start(
@@ -236,21 +236,22 @@ struct FakePwm
         return pSelf->bStartResult;
     }
 
-    static void setCompare(
+    static void setDuty(
         void    *pCtx,
-        uint32_t cmp
+        uint16_t duty
     )
     {
-        auto *pSelf        = static_cast<FakePwm *>(pCtx);
-        pSelf->lastCompare = cmp;
+        auto *pSelf     = static_cast<FakePwm *>(pCtx);
+        pSelf->lastDuty = duty;
         pSelf->setCalls++;
     }
 
     embrHalPwm_t asHal()
     {
         static const embrHalPwmOps_t kOps = {
-            .start      = &FakePwm::start,
-            .setCompare = &FakePwm::setCompare,
+            .start          = &FakePwm::start,
+            .setDuty        = &FakePwm::setDuty,
+            .getFrequencyHz = nullptr,
         };
         return embrHalPwm_t{.pOps = &kOps, .pCtx = this};
     }

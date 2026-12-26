@@ -14,11 +14,8 @@
 /** @brief The register that turns the GPIO ports on; port A is bit 0. */
 #define EMBR_HAL_STM32_GPIO_CLOCKS (RCC->AHB2ENR)
 
-/** @brief The ports, as EMBR_HAL_GPIO_PORT_* and their registers. */
-#define EMBR_HAL_STM32_GPIO_PORTS                                              \
-    {EMBR_HAL_GPIO_PORT_A, GPIOA}, {EMBR_HAL_GPIO_PORT_B, GPIOB},              \
-        {EMBR_HAL_GPIO_PORT_C, GPIOC}, {EMBR_HAL_GPIO_PORT_D, GPIOD},          \
-        {EMBR_HAL_GPIO_PORT_E, GPIOE},
+/** @brief The ports from A on; NULL where the chip has none. */
+#define EMBR_HAL_STM32_GPIO_PORTS GPIOA, GPIOB, GPIOC, GPIOD, GPIOE
 
 /* clang-format off */
 /** @brief The timers: number, registers, clock, update interrupt, APB2, encoder, PWM. */
@@ -39,12 +36,29 @@
 #define EMBR_HAL_STM32_UARTS                                                              \
     {EMBR_HAL_UART_1, USART1, &RCC->APB2ENR,  RCC_APB2ENR_USART1EN,  USART1_IRQn},        \
     {EMBR_HAL_UART_2, USART2, &RCC->APB1ENR1, RCC_APB1ENR1_USART2EN, USART2_IRQn},
+
+/** @brief The SPIs: EMBR_HAL_SPI_*, registers, clock, APB2, DMA request to send. */
+#define EMBR_HAL_STM32_SPIS \
+    {EMBR_HAL_SPI_1, SPI1, &RCC->APB2ENR,  RCC_APB2ENR_SPI1EN,  true,  DMA_REQUEST_SPI1_TX}, \
+    {EMBR_HAL_SPI_2, SPI2, &RCC->APB1ENR1, RCC_APB1ENR1_SPI2EN, false, DMA_REQUEST_SPI2_TX}, \
+    {EMBR_HAL_SPI_3, SPI3, &RCC->APB1ENR1, RCC_APB1ENR1_SPI3EN, false, DMA_REQUEST_SPI3_TX},
 /* clang-format on */
 
 #define EMBR_HAL_STM32_UART_RX_READY USART_ISR_RXNE_RXFNE
 #define EMBR_HAL_STM32_UART_TX_READY USART_ISR_TXE_TXFNF
 #define EMBR_HAL_STM32_UART_ERRORS                                             \
     (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE | USART_ISR_PE)
+
+/** @brief Set while the SPI still has bits to send. */
+#define EMBR_HAL_STM32_SPI_BUSY (SPI_SR_FTLVL | SPI_SR_BSY)
+
+/** @brief The rest of `SPI_InitTypeDef` in this family. */
+#define EMBR_HAL_STM32_SPI_INIT_MORE(pInit)                                    \
+    do                                                                         \
+    {                                                                          \
+        (pInit)->CRCLength = SPI_CRC_LENGTH_DATASIZE;                          \
+        (pInit)->NSSPMode  = SPI_NSS_PULSE_DISABLE;                            \
+    } while (0)
 
 /* ==== Inline Functions ==================================================== */
 

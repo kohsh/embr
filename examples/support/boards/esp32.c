@@ -79,21 +79,9 @@ embrExampleBoardConsoleInit
     static const embrHalUartConfig_t kConsole = {
         .uart     = EMBR_HAL_UART_0,
         .baudrate = 115200U,
-        .pinTx =
-            {
-                .port  = EMBR_HAL_GPIO_PORT_FLAT,
-                .pin   = BOARD_UART_TX_PIN,
-                .pull  = EMBR_HAL_GPIO_PULL_UP,
-                .speed = EMBR_HAL_GPIO_SPEED_VERY_HIGH,
-            },
-        .pinRx =
-            {
-                .port  = EMBR_HAL_GPIO_PORT_FLAT,
-                .pin   = BOARD_UART_RX_PIN,
-                .pull  = EMBR_HAL_GPIO_PULL_UP,
-                .speed = EMBR_HAL_GPIO_SPEED_VERY_HIGH,
-            },
-        .irqPrio = CONSOLE_IRQ_PRIO,
+        .pinTx    = EMBR_HAL_PIN(BOARD_UART_TX_PIN),
+        .pinRx    = EMBR_HAL_PIN(BOARD_UART_RX_PIN),
+        .irqPrio  = CONSOLE_IRQ_PRIO,
     };
     return embrExampleConsoleOpen(&kConsole);
 }
@@ -105,8 +93,7 @@ embrExampleBoardLed
 )
 {
     static const embrHalGpioConfig_t kLed = {
-        .port  = EMBR_HAL_GPIO_PORT_FLAT,
-        .pin   = BOARD_LED_PIN,
+        .pin   = EMBR_HAL_PIN(BOARD_LED_PIN),
         .mode  = EMBR_HAL_GPIO_MODE_OUTPUT_PP,
         .pull  = EMBR_HAL_GPIO_PULL_NONE,
         .speed = EMBR_HAL_GPIO_SPEED_LOW,

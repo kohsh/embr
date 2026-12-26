@@ -14,7 +14,6 @@
 
 /* ==== Constants =========================================================== */
 
-#define GPIO_FUNC_UART   2U
 #define CONSOLE_IRQ_PRIO 6U
 
 /* ==== Static Variables ==================================================== */
@@ -46,23 +45,9 @@ embrExampleBoardConsoleInit
     static const embrHalUartConfig_t kConsole = {
         .uart     = EMBR_HAL_UART_0,
         .baudrate = 115200U,
-        .pinTx =
-            {
-                .port      = EMBR_HAL_GPIO_PORT_FLAT,
-                .pin       = 0U,
-                .pull      = EMBR_HAL_GPIO_PULL_UP,
-                .speed     = EMBR_HAL_GPIO_SPEED_VERY_HIGH,
-                .alternate = GPIO_FUNC_UART,
-            },
-        .pinRx =
-            {
-                .port      = EMBR_HAL_GPIO_PORT_FLAT,
-                .pin       = 1U,
-                .pull      = EMBR_HAL_GPIO_PULL_UP,
-                .speed     = EMBR_HAL_GPIO_SPEED_VERY_HIGH,
-                .alternate = GPIO_FUNC_UART,
-            },
-        .irqPrio = CONSOLE_IRQ_PRIO,
+        .pinTx    = EMBR_HAL_PIN(0),
+        .pinRx    = EMBR_HAL_PIN(1),
+        .irqPrio  = CONSOLE_IRQ_PRIO,
     };
     return embrExampleConsoleOpen(&kConsole);
 }
@@ -74,8 +59,7 @@ embrExampleBoardLed
 )
 {
     static const embrHalGpioConfig_t kLed = {
-        .port  = EMBR_HAL_GPIO_PORT_FLAT,
-        .pin   = 25U,
+        .pin   = EMBR_HAL_PIN(25U),
         .mode  = EMBR_HAL_GPIO_MODE_OUTPUT_PP,
         .pull  = EMBR_HAL_GPIO_PULL_NONE,
         .speed = EMBR_HAL_GPIO_SPEED_LOW,

@@ -9,7 +9,7 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
-#include <embr/hal/gpio.h>
+#include <embr/hal/pin.h>
 
 /* ==== Standard Library Includes =========================================== */
 #ifndef __cplusplus
@@ -140,8 +140,8 @@ typedef enum embrHalUsbId
 typedef struct embrHalUsbPcdConfig
 {
     embrHalUsbId_t                  usb;
-    embrHalGpioAfPin_t              pinDm;
-    embrHalGpioAfPin_t              pinDp;
+    embrHalPin_t                    pinDm;
+    embrHalPin_t                    pinDp;
     uint32_t                        irqPrio;
     const embrHalUsbPcdCallbacks_t *pCallbacks;
     void                           *pCbCtx;

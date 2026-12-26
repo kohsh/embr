@@ -9,7 +9,7 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
-#include <embr/hal/gpio.h>
+#include <embr/hal/pin.h>
 
 /* ==== Standard Library Includes =========================================== */
 #ifndef __cplusplus
@@ -101,10 +101,11 @@ typedef enum embrHalUartId
  */
 typedef struct embrHalUartConfig
 {
-    embrHalUartId_t        uart;
-    uint32_t               baudrate;
-    embrHalGpioAfPin_t     pinTx;
-    embrHalGpioAfPin_t     pinRx;
+    embrHalUartId_t uart;
+    uint32_t        baudrate;
+    embrHalPin_t    pinTx;
+    embrHalPin_t    pinRx;
+    /** 0 (most urgent) to 15. */
     uint32_t               irqPrio;
     embrHalUartRxByteFn_t  rxByteCb;
     embrHalUartTxEmptyFn_t txEmptyCb;

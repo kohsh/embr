@@ -4,10 +4,13 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "pin_route.h"
+
 #include <embr/hal/pwm.h>
+#include <embr/hal/timing.h>
 
 /* ==== System Includes ===================================================== */
-#include <hardware/gpio.h>
+#include <hardware/clocks.h>
 #include <hardware/pwm.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -20,6 +23,8 @@ typedef struct rp2350Pwm
 {
     uint32_t slice;
     uint32_t channel;
+    uint32_t counts;      /**< Clock ticks per period. */
+    uint32_t frequencyHz; /**< What the slice really makes. */
     bool     bConfigured;
 } rp2350Pwm_t;
 
@@ -38,15 +43,16 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static uint32_t s_mapChannel(embrHalPwmChannel_t ch);
 static bool     s_pwmStart(void *pCtx);
-static void     s_pwmSetCompare(void *pCtx, uint32_t cmp);
+static void     s_pwmSetDuty(void *pCtx, uint16_t duty);
+static uint32_t s_pwmGetFrequencyHz(void *pCtx);
 
 /* ==== Static Constants ==================================================== */
 
 static const embrHalPwmOps_t rp2350PwmOps = {
-    .start      = s_pwmStart,
-    .setCompare = s_pwmSetCompare,
+    .start          = s_pwmStart,
+    .setDuty        = s_pwmSetDuty,
+    .getFrequencyHz = s_pwmGetFrequencyHz,
 };
 
 /* ==== Public Function Implementations ===================================== */
@@ -58,52 +64,39 @@ embrHalPwmCreate
     const embrHalPwmConfig_t *pCfg
 )
 {
-    if (pObj == NULL || pCfg == NULL ||
-        pCfg->pin.port != EMBR_HAL_GPIO_PORT_FLAT ||
-        pCfg->pin.pin >= NUM_BANK0_GPIOS)
+    if (pObj == NULL || pCfg == NULL || !embrHalRp2350PinIsValid(pCfg->pin))
     {
         return false;
     }
-
-    embrHalGpioAfPin_t afPin = pCfg->pin;
-    if (afPin.alternate == 0U)
-    {
-        afPin.alternate = (uint8_t)GPIO_FUNC_PWM;
-    }
-    if (!embrHalGpioConfigureAf(&afPin))
+    // A level equal to the counts means always high, and must fit 16 bits too.
+    const uint32_t      clockHz = clock_get_hz(clk_sys);
+    embrHalTimerSplit_t split;
+    if (!embrHalTimerSplitFor(
+            clockHz, pCfg->frequencyHz, 255U, 0xFFFFU, &split
+        ))
     {
         return false;
     }
-
-    const uint32_t slice = (pCfg->timerId < NUM_PWM_SLICES)
-                               ? (uint32_t)pCfg->timerId
-                               : pwm_gpio_to_slice_num(pCfg->pin.pin);
-    const uint32_t chan  = (pCfg->channel <= EMBR_HAL_PWM_CH_2)
-                               ? s_mapChannel(pCfg->channel)
-                               : pwm_gpio_to_channel(pCfg->pin.pin);
+    if (!embrHalRp2350PinRoute(
+            pCfg->pin, GPIO_FUNC_PWM, EMBR_HAL_GPIO_PULL_NONE
+        ))
+    {
+        return false;
+    }
 
     rp2350Pwm_t *pHw = (rp2350Pwm_t *)(void *)pObj->storage;
     memset(pHw, 0, sizeof(*pHw));
-    pHw->slice       = slice;
-    pHw->channel     = chan;
+    pHw->slice       = pwm_gpio_to_slice_num(embrHalPinNumber(pCfg->pin));
+    pHw->channel     = pwm_gpio_to_channel(embrHalPinNumber(pCfg->pin));
+    pHw->counts      = split.counts;
+    pHw->frequencyHz = clockHz / (split.prescaler * split.counts);
     pHw->bConfigured = true;
 
     pwm_config cfg = pwm_get_default_config();
-    uint32_t   div = pCfg->prescaler + 1U;
-    if (div == 0U)
-    {
-        div = 1U;
-    }
-    if (div > 255U)
-    {
-        div = 255U;
-    }
-    pwm_config_set_clkdiv_int(&cfg, (uint8_t)div);
-    const uint16_t wrap =
-        (pCfg->period > 0xFFFFU) ? 0xFFFFU : (uint16_t)pCfg->period;
-    pwm_config_set_wrap(&cfg, wrap);
-    pwm_init(slice, &cfg, false);
-    pwm_set_chan_level(slice, chan, 0U);
+    pwm_config_set_clkdiv_int(&cfg, split.prescaler);
+    pwm_config_set_wrap(&cfg, (uint16_t)(split.counts - 1U));
+    pwm_init(pHw->slice, &cfg, false);
+    pwm_set_chan_level(pHw->slice, pHw->channel, 0U);
 
     pObj->iface.pOps = &rp2350PwmOps;
     pObj->iface.pCtx = pHw;
@@ -111,15 +104,6 @@ embrHalPwmCreate
 }
 
 /* ==== Static Function Implementations ===================================== */
-
-static uint32_t
-s_mapChannel
-(
-    embrHalPwmChannel_t ch
-)
-{
-    return (ch == EMBR_HAL_PWM_CH_2) ? PWM_CHAN_B : PWM_CHAN_A;
-}
 
 static bool
 s_pwmStart
@@ -137,10 +121,10 @@ s_pwmStart
 }
 
 static void
-s_pwmSetCompare
+s_pwmSetDuty
 (
     void    *pCtx,
-    uint32_t cmp
+    uint16_t duty
 )
 {
     const rp2350Pwm_t *pHw = (const rp2350Pwm_t *)pCtx;
@@ -148,6 +132,18 @@ s_pwmSetCompare
     {
         return;
     }
-    const uint16_t level = (cmp > 0xFFFFU) ? 0xFFFFU : (uint16_t)cmp;
-    pwm_set_chan_level(pHw->slice, pHw->channel, level);
+    pwm_set_chan_level(
+        pHw->slice, pHw->channel,
+        (uint16_t)embrHalDutyToCounts(duty, pHw->counts)
+    );
+}
+
+static uint32_t
+s_pwmGetFrequencyHz
+(
+    void *pCtx
+)
+{
+    const rp2350Pwm_t *pHw = (const rp2350Pwm_t *)pCtx;
+    return (pHw != NULL) ? pHw->frequencyHz : 0U;
 }

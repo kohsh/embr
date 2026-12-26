@@ -5,9 +5,11 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "stm32_pin.h"
 #include "stm32_timer.h"
 
 #include <embr/hal/pwm.h>
+#include <embr/hal/timing.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
@@ -19,6 +21,8 @@ typedef struct stm32Pwm
 {
     TIM_HandleTypeDef htim;
     uint32_t          channel;
+    uint32_t          counts;      /**< Timer ticks per period. */
+    uint32_t          frequencyHz; /**< What the timer really makes. */
 } stm32Pwm_t;
 
 _Static_assert(
@@ -38,13 +42,15 @@ _Static_assert(
 
 static uint32_t s_mapPwmChannel(embrHalPwmChannel_t ch);
 static bool     s_pwmStart(void *pCtx);
-static void     s_pwmSetCompare(void *pCtx, uint32_t cmp);
+static void     s_pwmSetDuty(void *pCtx, uint16_t duty);
+static uint32_t s_pwmGetFrequencyHz(void *pCtx);
 
 /* ==== Static Constants ==================================================== */
 
 static const embrHalPwmOps_t stm32PwmOps = {
-    .start      = s_pwmStart,
-    .setCompare = s_pwmSetCompare,
+    .start          = s_pwmStart,
+    .setDuty        = s_pwmSetDuty,
+    .getFrequencyHz = s_pwmGetFrequencyHz,
 };
 
 /* ==== Public Function Implementations ===================================== */
@@ -61,7 +67,7 @@ embrHalPwmCreate
         return false;
     }
 
-    const stm32Timer_t *pTimer = embrHalStm32TimerFind(pCfg->timerId);
+    const stm32Timer_t *pTimer = embrHalStm32TimerFind(pCfg->unit);
     if (pTimer == NULL || !pTimer->bPwm)
     {
         return false;
@@ -72,15 +78,28 @@ embrHalPwmCreate
     pHw->channel = s_mapPwmChannel(pCfg->channel);
 
     embrHalStm32TimerEnableClock(pTimer);
-    if (!embrHalGpioConfigureAf(&pCfg->pin))
+    const uint32_t      clockHz = embrHalStm32TimerClockHz(pTimer);
+    embrHalTimerSplit_t split;
+    if (!embrHalTimerSplitFor(
+            clockHz, pCfg->frequencyHz, 0x10000U, 0xFFFFU, &split
+        ))
+    {
+        return false;
+    }
+    pHw->counts      = split.counts;
+    pHw->frequencyHz = clockHz / (split.prescaler * split.counts);
+
+    if (!embrHalStm32PinRoute(
+            pCfg->pin, EMBR_HAL_GPIO_PULL_NONE, EMBR_HAL_GPIO_SPEED_LOW
+        ))
     {
         return false;
     }
 
     pHw->htim.Instance               = pTimer->pInstance;
-    pHw->htim.Init.Prescaler         = pCfg->prescaler;
+    pHw->htim.Init.Prescaler         = split.prescaler - 1U;
     pHw->htim.Init.CounterMode       = TIM_COUNTERMODE_UP;
-    pHw->htim.Init.Period            = pCfg->period;
+    pHw->htim.Init.Period            = split.counts - 1U;
     pHw->htim.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
     pHw->htim.Init.RepetitionCounter = 0U;
     pHw->htim.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
@@ -142,10 +161,10 @@ s_pwmStart
 }
 
 static void
-s_pwmSetCompare
+s_pwmSetDuty
 (
     void    *pCtx,
-    uint32_t cmp
+    uint16_t duty
 )
 {
     stm32Pwm_t *pHw = (stm32Pwm_t *)pCtx;
@@ -153,5 +172,17 @@ s_pwmSetCompare
     {
         return;
     }
-    __HAL_TIM_SET_COMPARE(&pHw->htim, pHw->channel, cmp);
+    __HAL_TIM_SET_COMPARE(
+        &pHw->htim, pHw->channel, embrHalDutyToCounts(duty, pHw->counts)
+    );
+}
+
+static uint32_t
+s_pwmGetFrequencyHz
+(
+    void *pCtx
+)
+{
+    const stm32Pwm_t *pHw = (const stm32Pwm_t *)pCtx;
+    return (pHw != NULL) ? pHw->frequencyHz : 0U;
 }

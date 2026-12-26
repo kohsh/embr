@@ -5,6 +5,7 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "TcpBind.h"
 #include "TcpConnectionTransport.h"
 #include <embr/link/transport/TcpListener.h>
 
@@ -105,18 +106,7 @@ TcpListener::start()
     m_pImpl->io.restart();
     m_pImpl->workGuard.emplace(asio::make_work_guard(m_pImpl->io));
     m_pImpl->bStopping.store(false, std::memory_order_release);
-    m_pImpl->acceptor.open(ep.protocol(), ec);
-    if (!ec)
-    {
-        m_pImpl->acceptor.set_option(
-            asio::socket_base::reuse_address(true), ec
-        );
-        m_pImpl->acceptor.bind(ep, ec);
-    }
-    if (!ec)
-    {
-        m_pImpl->acceptor.listen(asio::socket_base::max_listen_connections, ec);
-    }
+    listenOn(m_pImpl->acceptor, ep, ec);
     if (ec)
     {
         m_pImpl->closeAcceptor();

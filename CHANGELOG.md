@@ -4,6 +4,14 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.6.7 - 2026-12-26
+
+### Fixed
+
+- **link_transport 1.0.1:** On Windows, `TcpListener` and `TcpServerTransport`
+  refuse a port that another program listens on. Both could have it, and
+  either got the connections.
+
 ## 2.6.6 - 2026-12-26
 
 ### Fixed

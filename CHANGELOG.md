@@ -29,11 +29,21 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 
 - **hal 3.0.0:** Flash (`flash.h`), the watchdog (`watchdog.h`), and in `system.h`
   why the chip was reset, its unique number and a reset call, on every backend.
+- **hal 3.0.0:** A microsecond clock and any number of timers that call back
+  (`timer.h`), and a callback when a pin changes (`gpio_irq.h`), on every backend.
+  What they share with interrupts is written once and runs in the host tests too.
 - **os_hal 1.0.0:** With `EMBR_HAL_THREAD_SAFE`, each HAL object holds a lock in its
   own memory, so tasks on any core may share it. Off by default.
 - **examples:** `examples/`, one program per peripheral for all six boards, which
-  `embr.py --run examples` also runs in Renode. `blink`, `flash`, `reset` and, thread-safe, `shared_uart`.
+  `embr.py --run examples` also runs in Renode. `blink`, `flash`, `reset`,
+  `timer`, `gpio_irq`, `irq_sweep` and, thread-safe, `shared_uart`.
 - **renode:** `EmbrPinProbe.cs` logs each edge of a pin with its time.
+- **renode:** `EmbrIrqSweep.cs` raises a pin one instruction later each time, so that
+  an interrupt comes at every instruction of a piece of code. `irq_sweep` uses it on
+  the timers and pin interrupts, after it has found a race planted for it.
+- **renode:** The twins have the ESP32s' general-purpose timers, the RP2350's pin
+  interrupts and Hazard3's `cm.push` and `cm.pop`, and the STM32's choice of the port
+  behind an external interrupt.
 - **build:** `EMBR_MODULES` lists the modules to build, and Embr adds what they
   need. Of the HAL it compiles the peripherals in use. `embr.py --run
   module-builds` proves that each builds alone.

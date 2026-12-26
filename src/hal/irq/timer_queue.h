@@ -19,7 +19,7 @@ typedef struct embrHalTimerPort
 {
     embrHalIrqPort_t irq;
     /** Microseconds; only goes up. Called with the lock held. */
-    uint64_t (*nowUs)(void);
+    uint64_t (*nowUs)(void); // NOLINT(modernize-redundant-void-arg): C
     /**
      * Raises the alarm's interrupt at @p dueUs, or at once if that is past, in place
      * of the alarm set before. It may come early. Called with the lock held.

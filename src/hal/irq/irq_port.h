@@ -17,8 +17,8 @@
 typedef struct embrHalIrqPort
 {
     /** Keeps this core's interrupts and the other core out; nests by its result. */
-    uint32_t (*lock)(void);
+    uint32_t (*lock)(void); // NOLINT(modernize-redundant-void-arg): C
     void (*unlock)(uint32_t state);
     /** Which core this is, from 0. */
-    uint32_t (*core)(void);
+    uint32_t (*core)(void); // NOLINT(modernize-redundant-void-arg): C
 } embrHalIrqPort_t;

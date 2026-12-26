@@ -56,7 +56,7 @@ place()
     }
 }
 
-const embrHalTimerPort_t kPort = {
+constexpr embrHalTimerPort_t kPort = {
     .irq =
         {
             .lock =
@@ -87,7 +87,7 @@ class HalTimerQueueTest : public ::testing::Test
         g_chip = Chip{};
     }
 
-    /** @brief A timer that writes @p name to the log. */
+    /** @brief A timer that writes @p name to the m_log. */
     struct Named
     {
         embrHalTimer_t        timer{};
@@ -106,8 +106,8 @@ class HalTimerQueueTest : public ::testing::Test
         timer.timer.pCtx     = &timer;
         timer.timer.callback = [](void *pCtx)
         {
-            auto *pTimer        = static_cast<Named *>(pCtx);
-            pTimer->pTest->log += pTimer->name;
+            const auto *pTimer    = static_cast<const Named *>(pCtx);
+            pTimer->pTest->m_log += pTimer->name;
             if (pTimer->then)
             {
                 pTimer->then();
@@ -122,9 +122,9 @@ class HalTimerQueueTest : public ::testing::Test
     {
         while (g_chip.alarm <= end)
         {
-            g_chip.now   = std::max(g_chip.now, g_chip.alarm) + lateUs;
+            g_chip.now   = std::max(g_chip.now, g_chip.alarm) + m_lateUs;
             g_chip.alarm = UINT64_MAX;
-            embrHalTimerQueueRun(&queue);
+            embrHalTimerQueueRun(&m_queue);
         }
         g_chip.now = std::max(g_chip.now, end);
     }
@@ -133,25 +133,28 @@ class HalTimerQueueTest : public ::testing::Test
     void expectSound() const
     {
         uint64_t last = 0U;
-        for (const embrHalTimer_t *pAt = queue.pFirst; pAt != nullptr;
+        for (const embrHalTimer_t *pAt = m_queue.pFirst; pAt != nullptr;
              pAt                       = pAt->pNext)
         {
             EXPECT_TRUE(pAt->bQueued);
             EXPECT_GE(pAt->dueUs, last);
             last = pAt->dueUs;
         }
-        if (queue.pFirst != nullptr)
+        if (m_queue.pFirst != nullptr)
         {
-            EXPECT_LE(g_chip.alarm, queue.pFirst->dueUs)
+            EXPECT_LE(g_chip.alarm, m_queue.pFirst->dueUs)
                 << "nobody would wake for the first one";
         }
     }
 
-    embrHalTimerQueue_t queue{.pPort    = &kPort,
-                              .pFirst   = nullptr,
-                              .pCurrent = nullptr,
-                              .running  = 0U};
-    std::string         log;
+    embrHalTimerQueue_t m_queue{
+        .pPort    = &kPort,
+        .pFirst   = nullptr,
+        .pCurrent = nullptr,
+        .running  = 0U,
+    };
+    std::string m_log;
+    uint64_t    m_lateUs = 0U; /**< How long the interrupt takes to come. */
 };
 
 } // namespace
@@ -169,16 +172,16 @@ TEST_F(
     ready(a, "a");
     ready(b, "b");
     ready(c, "c");
-    embrHalTimerQueueStart(&queue, &a.timer, 300U, 0U);
-    embrHalTimerQueueStart(&queue, &b.timer, 100U, 0U);
-    embrHalTimerQueueStart(&queue, &c.timer, 100U, 0U);
+    embrHalTimerQueueStart(&m_queue, &a.timer, 300U, 0U);
+    embrHalTimerQueueStart(&m_queue, &b.timer, 100U, 0U);
+    embrHalTimerQueueStart(&m_queue, &c.timer, 100U, 0U);
     expectSound();
     runUntil(1050U);
-    EXPECT_EQ(log, "");
+    EXPECT_EQ(m_log, "");
     runUntil(1100U);
-    EXPECT_EQ(log, "bc") << "together, in the order they were started";
+    EXPECT_EQ(m_log, "bc") << "together, in the order they were started";
     runUntil(2000U);
-    EXPECT_EQ(log, "bca");
+    EXPECT_EQ(m_log, "bca");
     EXPECT_FALSE(a.timer.bQueued);
 }
 
@@ -196,8 +199,8 @@ TEST_F(
         g_chip.now +=
             7U; // The callback, and the interrupt before it, take time
     };
-    lateUs = 3U;
-    embrHalTimerQueueStart(&queue, &a.timer, 100U, 100U);
+    m_lateUs = 3U;
+    embrHalTimerQueueStart(&m_queue, &a.timer, 100U, 100U);
     runUntil(1500U);
     EXPECT_EQ(
         times, (std::vector<uint64_t>{1103U, 1203U, 1303U, 1403U, 1503U})
@@ -220,7 +223,7 @@ TEST_F(
             g_chip.now += 250U; // Interrupts were off for two and a half
         }
     };
-    embrHalTimerQueueStart(&queue, &a.timer, 100U, 100U);
+    embrHalTimerQueueStart(&m_queue, &a.timer, 100U, 100U);
     runUntil(1700U);
     EXPECT_EQ(
         times, (std::vector<uint64_t>{1100U, 1350U, 1400U, 1500U, 1600U, 1700U})
@@ -241,21 +244,21 @@ TEST_F(
     {
         if (++times == 3)
         {
-            embrHalTimerQueueStop(&queue, &a.timer);
-            embrHalTimerQueueStart(&queue, &b.timer, 10U, 0U);
+            embrHalTimerQueueStop(&m_queue, &a.timer);
+            embrHalTimerQueueStart(&m_queue, &b.timer, 10U, 0U);
         }
     };
     b.then = [&]
     {
         if (++times < 6)
         {
-            embrHalTimerQueueStart(&queue, &b.timer, 10U, 0U);
+            embrHalTimerQueueStart(&m_queue, &b.timer, 10U, 0U);
         }
     };
-    embrHalTimerQueueStart(&queue, &a.timer, 100U, 100U);
+    embrHalTimerQueueStart(&m_queue, &a.timer, 100U, 100U);
     runUntil(5000U);
-    EXPECT_EQ(log, "aaabbb");
-    EXPECT_EQ(queue.pFirst, nullptr);
+    EXPECT_EQ(m_log, "aaabbb");
+    EXPECT_EQ(m_queue.pFirst, nullptr);
 }
 
 TEST_F(
@@ -265,13 +268,13 @@ TEST_F(
 {
     Named a;
     ready(a, "a");
-    embrHalTimerQueueStart(&queue, &a.timer, 100U, 0U);
+    embrHalTimerQueueStart(&m_queue, &a.timer, 100U, 0U);
     g_chip.now = 1090U;
-    embrHalTimerQueueStart(&queue, &a.timer, 100U, 0U);
+    embrHalTimerQueueStart(&m_queue, &a.timer, 100U, 0U);
     runUntil(1189U);
-    EXPECT_EQ(log, "");
+    EXPECT_EQ(m_log, "");
     runUntil(1190U);
-    EXPECT_EQ(log, "a");
+    EXPECT_EQ(m_log, "a");
 }
 
 /* ==== Tests: The Interrupt Everywhere ===================================== */
@@ -289,12 +292,14 @@ TEST_F(
     for (int at = 0; at <= last; ++at)
     {
         SCOPED_TRACE(at);
-        g_chip = Chip{};
-        queue  = {.pPort    = &kPort,
-                  .pFirst   = nullptr,
-                  .pCurrent = nullptr,
-                  .running  = 0U};
-        log.clear();
+        g_chip  = Chip{};
+        m_queue = {
+            .pPort    = &kPort,
+            .pFirst   = nullptr,
+            .pCurrent = nullptr,
+            .running  = 0U,
+        };
+        m_log.clear();
         Named a;
         Named b;
         Named c;
@@ -305,22 +310,22 @@ TEST_F(
         g_chip.interrupt = [&]
         {
             g_chip.now += 60U; // Late enough that a and b may be due
-            embrHalTimerQueueRun(&queue);
+            embrHalTimerQueueRun(&m_queue);
         };
-        embrHalTimerQueueStart(&queue, &a.timer, 50U, 0U);
-        embrHalTimerQueueStart(&queue, &b.timer, 40U, 70U);
-        embrHalTimerQueueStart(&queue, &c.timer, 200U, 0U);
-        embrHalTimerQueueStop(&queue, &b.timer);
-        const std::string before = log;
+        embrHalTimerQueueStart(&m_queue, &a.timer, 50U, 0U);
+        embrHalTimerQueueStart(&m_queue, &b.timer, 40U, 70U);
+        embrHalTimerQueueStart(&m_queue, &c.timer, 200U, 0U);
+        embrHalTimerQueueStop(&m_queue, &b.timer);
+        const std::string before = m_log;
         expectSound();
         last            = std::max(last, g_chip.places);
         g_chip.injectAt = -1;
 
         runUntil(3000U);
-        EXPECT_EQ(std::count(log.begin(), log.end(), 'a'), 1);
-        EXPECT_EQ(std::count(log.begin(), log.end(), 'c'), 1);
+        EXPECT_EQ(std::count(m_log.begin(), m_log.end(), 'a'), 1);
+        EXPECT_EQ(std::count(m_log.begin(), m_log.end(), 'c'), 1);
         EXPECT_EQ(
-            std::count(log.begin(), log.end(), 'b'),
+            std::count(m_log.begin(), m_log.end(), 'b'),
             std::count(before.begin(), before.end(), 'b')
         ) << "called after it was stopped";
     }
@@ -374,7 +379,7 @@ std::mutex            g_twoCores;  // NOLINT(readability-identifier-naming)
 std::atomic<uint64_t> g_time{0U};  // NOLINT(readability-identifier-naming)
 thread_local uint32_t t_core = 0U; // NOLINT(readability-identifier-naming)
 
-const embrHalTimerPort_t kTwoCores = {
+constexpr embrHalTimerPort_t kTwoCores = {
     .irq =
         {
             .lock =
@@ -408,13 +413,15 @@ TEST(
     AStoppedTimersCallbackIsOver
 )
 {
-    embrHalTimerQueue_t queue{.pPort    = &kTwoCores,
-                              .pFirst   = nullptr,
-                              .pCurrent = nullptr,
-                              .running  = 0U};
-    std::atomic<bool>   bStop{false};
-    std::atomic<int>    bad{0};
-    std::atomic<int>    calls{0};
+    embrHalTimerQueue_t queue{
+        .pPort    = &kTwoCores,
+        .pFirst   = nullptr,
+        .pCurrent = nullptr,
+        .running  = 0U,
+    };
+    std::atomic<bool> bStop{false};
+    std::atomic<int>  bad{0};
+    std::atomic<int>  calls{0};
     struct Shared
     {
         Resource          resource;

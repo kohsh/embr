@@ -8,8 +8,11 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 | :-- | :-- | :-- |
 | [`blink`](blink/main.c) | GPIO output, the tick and delays | The LED lights ten times, for 50 ms each |
 | [`flash`](flash/main.c) | Erasing, writing and reading the last flash sector; what a region refuses | |
+| [`gpio_irq`](gpio_irq/main.c) | Callbacks on rising, falling and both edges of a pin | A wire between two pins |
+| [`irq_sweep`](irq_sweep/main.c) | An interrupt at every instruction of code that shares data with it | The interrupt comes one instruction later in each round, to the end of the code |
 | [`reset`](reset/main.c) | The reset call, the watchdog, the reset cause and the chip's number | The program itself comes back up twice, and knows why |
 | [`shared_uart`](shared_uart/main.c) | FreeRTOS tasks sharing a UART, with `EMBR_HAL_THREAD_SAFE` | All 160 lines of four tasks arrive whole |
+| [`timer`](timer/main.c) | The microsecond clock, a periodic timer and one-shots | The LED turns over 100 times, 1 ms apart, without drifting |
 
 Each prints to the board's UART at 115200 baud and ends with one line, `PASS` or
 `FAIL: <reason>`.
@@ -37,6 +40,16 @@ and flash what it leaves in `build/<preset>/examples/`:
 | Pico 2 | `embr_example_<name>.uf2` | Hold BOOTSEL and copy it over |
 | ESP32-P4-Pico, ESP32-S3 Feather | `embr_example_<name>-full.bin` | `esptool write_flash 0x0` |
 
+Two pins are for examples that need a wire between them or a signal from outside
+(`support/include/embr/example/loop_pins.h`):
+
+| Board | Out | In |
+| :-- | :-- | :-- |
+| Black Pill, WeAct STM32G474 | PB12 | PB5 |
+| Pico 2 | GP3 | GP2 |
+| ESP32-P4-Pico | GPIO21 | GPIO20 |
+| ESP32-S3 Feather | GPIO6 | GPIO5 |
+
 An example starts at the beginning of flash and replaces what is there, Embr Boot
 included.
 
@@ -49,6 +62,17 @@ included.
 | ESP32-S3 Feather | GPIO39, GPIO38 | GPIO13 |
 
 So far the examples have only run in Renode.
+
+## Interrupts at every instruction
+
+Races between a program and its interrupts show only when the interrupt comes at the
+wrong instruction. `sweep.h` runs a piece of code again and again while the twin
+(`renode/models/EmbrIrqSweep.cs`) raises a pin one instruction later each time, until
+the interrupt has been everywhere in it. After each round the example checks that all is
+sound.
+
+A sweep that never hits the wrong place would pass too. So `irq_sweep` first
+sweeps a counter that both sides change without protection, and fails if no count is lost.
 
 ## Add one
 

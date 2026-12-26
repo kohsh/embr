@@ -10,6 +10,9 @@ mach create "embr_stm32g474"
 include @renode/models/EmbrStm32G4Flash.cs
 include @renode/models/EmbrStm32Syscfg.cs
 include @renode/models/EmbrStm32Spi.cs
+include @renode/models/EmbrStm32G4Rng.cs
+include @renode/models/EmbrStm32G4Fdcan.cs
+include @renode/models/EmbrStm32G4Dac.cs
 
 machine LoadPlatformDescription @renode/boards/stm32g474ce_weact.repl
 

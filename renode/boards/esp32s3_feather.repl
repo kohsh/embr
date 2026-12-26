@@ -162,7 +162,13 @@ spi2: Miscellaneous.EmbrEspGpspi @ sysbus 0x60024000
     IRQ -> intmatrix@21
 
 peri4b: Miscellaneous.EmbrEspRegs @ sysbus 0x60025000
-    size: 0x16000
+    size: 0x6000
+
+twai0: CAN.EmbrEspTwai @ sysbus 0x6002B000
+    IRQ -> intmatrix@37
+
+peri4c: Miscellaneous.EmbrEspRegs @ sysbus 0x6002C000
+    size: 0xF000
 
 sha: Miscellaneous.EmbrEspSha @ sysbus 0x6003B000
 

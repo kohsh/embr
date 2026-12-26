@@ -139,8 +139,11 @@ intmatrix: Miscellaneous.EmbrEspIntMatrix @ sysbus 0x500D6000
     [0-63] -> clic@[0-63]
     [64-127] -> clic1@[0-63]
 
-peri1c: Miscellaneous.EmbrEspRegs @ sysbus 0x500D7000
-    size: 0x9000
+twai0: CAN.EmbrEspTwai @ sysbus 0x500D7000
+    IRQ -> intmatrix@40
+
+peri1c: Miscellaneous.EmbrEspRegs @ sysbus 0x500D8000
+    size: 0x8000
 
 gpio: Miscellaneous.EmbrEspP4Gpio @ sysbus 0x500E0000
     IRQ -> intmatrix@74

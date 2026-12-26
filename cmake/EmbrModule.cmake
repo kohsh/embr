@@ -139,11 +139,42 @@ function(embr_hal_peripheral peripheral)
 endfunction()
 
 # For a backend: every peripherals/<name>.cmake beside its CMakeLists.txt, each of
-# which calls embr_hal_peripheral(). A chip without a peripheral has no file.
+# which calls embr_hal_peripheral(). A chip without a peripheral has no file:
+# embr::hal_backend gets EMBR_HAL_HAS_<NAME>=0 (1 when present), naming hal_<x>
+# in EMBR_MODULES on such a chip fails the configure, and a shared fallback
+# source in src/hal/unsupported/<name>.c supplies EMBR_HAL_UNSUPPORTED stubs.
 macro(embr_hal_include_peripherals)
+  get_property(_embr_used_peripherals GLOBAL PROPERTY EMBR_USED_PERIPHERALS)
   foreach(_embr_peripheral IN LISTS EMBR_HAL_PERIPHERALS)
-    include("${CMAKE_CURRENT_LIST_DIR}/peripherals/${_embr_peripheral}.cmake" OPTIONAL)
+    set(_embr_periph_cmake "${CMAKE_CURRENT_LIST_DIR}/peripherals/${_embr_peripheral}.cmake")
+    if(_embr_peripheral STREQUAL "gpio" OR EXISTS "${_embr_periph_cmake}")
+      set(_embr_has_periph 1)
+      if(EXISTS "${_embr_periph_cmake}")
+        include("${_embr_periph_cmake}")
+      endif()
+    else()
+      set(_embr_has_periph 0)
+      if(_embr_peripheral IN_LIST _embr_used_peripherals)
+        message(FATAL_ERROR
+          "EMBR_MODULES selects HAL peripheral 'hal_${_embr_peripheral}', "
+          "which backend '${EMBR_HAL_BACKEND}' does not have")
+      endif()
+      set(_embr_fallback "${CMAKE_CURRENT_LIST_DIR}/../unsupported/${_embr_peripheral}.c")
+      if(EXISTS "${_embr_fallback}")
+        embr_hal_peripheral(${_embr_peripheral} SOURCES "${_embr_fallback}")
+      endif()
+    endif()
+    string(TOUPPER "${_embr_peripheral}" _embr_periph_upper)
+    if(TARGET embr_hal_backend)
+      target_compile_definitions(embr_hal_backend INTERFACE
+        EMBR_HAL_HAS_${_embr_periph_upper}=${_embr_has_periph})
+    endif()
   endforeach()
+  unset(_embr_used_peripherals)
+  unset(_embr_periph_cmake)
+  unset(_embr_has_periph)
+  unset(_embr_fallback)
+  unset(_embr_periph_upper)
 endmacro()
 
 function(embr_select_modules source_dir)

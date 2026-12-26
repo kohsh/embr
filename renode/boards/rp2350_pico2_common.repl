@@ -89,6 +89,8 @@ gpio: Miscellaneous.EmbrRp2350Sio @ sysbus 0xD0000000
 watchdog: Miscellaneous.EmbrRp2350Watchdog @ sysbus 0x400D8000
     powman: powman
 
+trng: Miscellaneous.EmbrRp2350Trng @ sysbus 0x400F0000
+
 key: Miscellaneous.Button @ none
     invert: true
     -> gpio@22
@@ -97,6 +99,5 @@ sysbus:
     init:
         Tag <0x40068000, 0x40068FFF> "BUSCTRL"
         Tag <0x400A0000, 0x400A0FFF> "ADC"
-        Tag <0x400F0000, 0x400F0FFF> "TRNG"
         Tag <0x400F8000, 0x400F8FFF> "SHA256"
         Tag <0x40120000, 0x40120FFF> "OTP"

@@ -8,7 +8,7 @@ efuse Preset 0x48 0x6055
 # RTC_CNTL_TIME_UPDATE: TIME_VALID
 rtccntl ForceBits 0x0C 0x40000000
 # RNG_DATA (0x6003507C): hardware random numbers
-peri4b RandomRegister 0x1007C
+peri4c RandomRegister 0x907C
 # I2C_MST_ANA_CONF0 (0x6000E040, soc/regi2c_defs.h): BBPLL_CAL_DONE
 regi2c ForceBits 0x40 0x01000000
 # Analog I2C_ULP (block 0x61) reg 3: O_DONE_FLAG (bit 0), BG_O_DONE_FLAG (bit 3)

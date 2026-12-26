@@ -204,6 +204,26 @@ timer6: Timers.STM32_Timer @ sysbus 0x40001000
     initialLimit: 0xFFFF
     -> nvic@54
 
+timer7: Analog.EmbrStm32G4BasicTimer @ sysbus 0x40001400
+    frequency: 170000000
+    IRQ -> nvic@55
+    TRGO -> dac1@2
+
+dac1: Analog.EmbrStm32G4Dac @ sysbus 0x50000800
+    DmaCh1 -> dmamux@6
+    DmaCh2 -> dmamux@7
+
+rng: Miscellaneous.EmbrStm32G4Rng @ sysbus 0x50060800
+    IRQ -> nvic@80
+
+fdcanRam: Memory.ArrayMemory @ sysbus 0x4000A400
+    size: 0xA50
+
+fdcan1: CAN.EmbrStm32G4Fdcan @ sysbus 0x40006400
+    messageRam: fdcanRam
+    Int0 -> nvic@21
+    Int1 -> nvic@22
+
 timer15: Timers.STM32_Timer @ sysbus 0x40014000
     frequency: 170000000
     initialLimit: 0xFFFF

@@ -17,3 +17,4 @@ include @renode/models/EmbrEspPcnt.cs
 include @renode/models/EmbrEspGdma.cs
 include @renode/models/EmbrEspGpspi.cs
 include @renode/models/EmbrEspI2c.cs
+include @renode/models/EmbrEspTwai.cs

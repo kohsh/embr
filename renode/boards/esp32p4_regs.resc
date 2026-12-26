@@ -86,10 +86,10 @@ peri1 ForceBits 0x4024 0x80000000   # PARL_IO_ST_REG
 peri1e ClearOnWrite 0x0 0x800000   # SPI_CMD_REG
 peri1e ForceBits 0x30 0x1   # SPI_DMA_CONF_REG
 peri1e ForceBits 0x3C 0x3F00   # SPI_DMA_INT_RAW_REG
-peri1c ForceBits 0x3034 0x2110   # I3C_MST_INT_RAW_REG
-peri1c ForceBits 0x5068 0x2   # LCDCAM_LC_DMA_INT_RAW_REG
-peri1c ForceBits 0x7054 0xC0000000   # ADC_INT_RAW_REG
-peri1c ClearOnWrite 0x8028 0x8   # UHCI_ACK_NUM_REG
+peri1c ForceBits 0x2034 0x2110   # I3C_MST_INT_RAW_REG
+peri1c ForceBits 0x4068 0x2   # LCDCAM_LC_DMA_INT_RAW_REG
+peri1c ForceBits 0x6054 0xC0000000   # ADC_INT_RAW_REG
+peri1c ClearOnWrite 0x7028 0x8   # UHCI_ACK_NUM_REG
 hpsys ForceBits 0x15C 0x1   # HP_SYSTEM_SYS_USBOTG20_CTRL_REG
 hpsys ForceBits 0x164 0x1F80   # HP_SYSTEM_L2_MEM_REFRESH_REG
 hpsys ForceBits 0x168 0x4   # HP_SYSTEM_TCM_INIT_REG

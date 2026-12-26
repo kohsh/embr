@@ -985,7 +985,7 @@ carries `@since`.
   board's BSP, with an opt-in status screen
 - **os, hal, drv, board:** the OS interface and its FreeRTOS backend, the
   HAL interface and its STM32F4 and host backends, six drivers and the bare
-  Black Pill, moved from vmx-deck under Embr's names
+  Black Pill, moved from VMX Deck under Embr's names
 - **lite_stm32f4:** a small register-level STM32F4 HAL (chip, clocks, flash,
   button, USB CDC, ST7789), split out of Embr Boot's port
 - **reference:** the reference board's BSP, a reference bootloader and the

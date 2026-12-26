@@ -9,7 +9,7 @@ copyright line, so it was rewritten too (109 objects, all identical).
 
 Embr is MIT-licensed ([`LICENSE`](../../LICENSE)) and publishes source-only
 releases. A compliance audit across Embr,
-[vmx](https://github.com/kohsh/vmx), and
+[VMX](https://github.com/kohsh/vmx), and
 [VMX Deck](https://github.com/kohsh/vmx-deck) confirmed **zero copyleft
 (GPL/LGPL/AGPL/MPL) compatibility issues**: every fetched dependency is
 permissive (`MIT`, `BSD-2-Clause` / `CC0`, `BSD-3-Clause`, `Apache-2.0`,

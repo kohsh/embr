@@ -8,6 +8,7 @@
 #include "console.h"
 
 /* ==== Library Includes ==================================================== */
+#include <embr/hal/gpio_irq.h>
 #include <embr/hal/stm32/pin.h>
 #include <embr/hal/system.h>
 #include <embr/hal/timebase.h>
@@ -44,6 +45,13 @@ static embrHalTimebaseObj_t s_timebase;
 
 void BOARD_TICK_IRQ_HANDLER(void);
 void TIM5_IRQHandler(void);
+void EXTI0_IRQHandler(void);
+void EXTI1_IRQHandler(void);
+void EXTI2_IRQHandler(void);
+void EXTI3_IRQHandler(void);
+void EXTI4_IRQHandler(void);
+void EXTI9_5_IRQHandler(void);
+void EXTI15_10_IRQHandler(void);
 
 /* ==== Function Implementations ============================================ */
 
@@ -112,4 +120,68 @@ TIM5_IRQHandler
 )
 {
     embrHalClockIrqHandler();
+}
+
+/** @brief The pins' interrupts, one for each line or group of lines. */
+void
+EXTI0_IRQHandler
+(
+    void
+)
+{
+    embrHalGpioIrqHandler();
+}
+
+void
+EXTI1_IRQHandler
+(
+    void
+)
+{
+    embrHalGpioIrqHandler();
+}
+
+void
+EXTI2_IRQHandler
+(
+    void
+)
+{
+    embrHalGpioIrqHandler();
+}
+
+void
+EXTI3_IRQHandler
+(
+    void
+)
+{
+    embrHalGpioIrqHandler();
+}
+
+void
+EXTI4_IRQHandler
+(
+    void
+)
+{
+    embrHalGpioIrqHandler();
+}
+
+void
+EXTI9_5_IRQHandler
+(
+    void
+)
+{
+    embrHalGpioIrqHandler();
+}
+
+void
+EXTI15_10_IRQHandler
+(
+    void
+)
+{
+    embrHalGpioIrqHandler();
 }

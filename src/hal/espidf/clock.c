@@ -6,6 +6,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "../irq/chip.h"
+#include "intr_level.h"
 
 /* ==== System Includes ===================================================== */
 #include <driver/gptimer.h>
@@ -25,7 +26,6 @@ static gptimer_handle_t s_timer = NULL;
 
 static uint64_t s_nowUs(void);
 static void     s_setAlarm(uint64_t dueUs);
-static int      s_intrPriority(uint32_t irqPrio);
 static bool     s_onAlarm(
     gptimer_handle_t                  timer,
     const gptimer_alarm_event_data_t *pEvent,
@@ -61,7 +61,7 @@ embrHalClockStart
         .clk_src       = GPTIMER_CLK_SRC_XTAL, // The same at every CPU speed
         .direction     = GPTIMER_COUNT_UP,
         .resolution_hz = CLOCK_HZ,
-        .intr_priority = s_intrPriority(pSource->irqPrio),
+        .intr_priority = embrHalEspIdfIntrLevel(pSource->irqPrio),
     };
     const gptimer_event_callbacks_t callbacks = {.on_alarm = s_onAlarm};
 
@@ -124,20 +124,6 @@ s_setAlarm
     // The hardware also raises an alarm that is already past.
     const gptimer_alarm_config_t alarm = {.alarm_count = dueUs};
     (void)gptimer_set_alarm_action(s_timer, &alarm);
-}
-
-/** @brief ESP-IDF's 1 to 3, where 3 is the most urgent. */
-static int
-s_intrPriority
-(
-    uint32_t irqPrio
-)
-{
-    if (irqPrio <= 5U)
-    {
-        return 3;
-    }
-    return irqPrio <= 10U ? 2 : 1;
 }
 
 static bool

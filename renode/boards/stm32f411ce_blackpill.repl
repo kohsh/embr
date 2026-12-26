@@ -32,3 +32,24 @@ timer11:
 key: Miscellaneous.Button @ gpioPortA 0
     invert: true
     -> gpioPortA@0
+
+syscfg: Miscellaneous.EmbrStm32Syscfg @ sysbus 0x40013800
+    [0-15] -> exti@[0-15]
+
+gpioPortA:
+    [0-15] -> syscfg@[0-15]
+
+gpioPortB:
+    [0-15] -> syscfg@[16-31]
+
+gpioPortC:
+    [0-15] -> syscfg@[32-47]
+
+gpioPortD:
+    [0-15] -> syscfg@[48-63]
+
+gpioPortE:
+    [0-15] -> syscfg@[64-79]
+
+gpioPortH:
+    [0-15] -> syscfg@[112-127]

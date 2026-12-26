@@ -83,6 +83,17 @@ TWINS: dict[str, Twin] = {
 }
 
 
+#: The output and the input of examples/support/include/embr/example/loop_pins.h, each a GPIO port and its pin.
+LOOP_PINS: dict[str, tuple[tuple[str, int], tuple[str, int]]] = {
+    "stm32f411ce_blackpill": (("gpioPortB", 12), ("gpioPortB", 5)),
+    "stm32g474ce_weact": (("gpioPortB", 12), ("gpioPortB", 5)),
+    "rp2350_pico2_arm": (("gpio", 3), ("gpio", 2)),
+    "rp2350_pico2_riscv": (("gpio", 3), ("gpio", 2)),
+    "esp32p4_pico": (("gpio", 21), ("gpio", 20)),
+    "esp32s3_feather": (("gpio", 6), ("gpio", 5)),
+}
+
+
 @dataclass
 class Result:
     """What a run left behind."""

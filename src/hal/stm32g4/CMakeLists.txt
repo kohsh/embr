@@ -21,6 +21,7 @@ set(_embr_hal_sources
   ../stm32_common/stm32_chip.c
   ../stm32_common/stm32_dma.h
   ../stm32_common/stm32_gpio.c
+  ../stm32_common/stm32_gpio_irq.c
   ../stm32_common/stm32_lock.c
   ../irq/irq_slot.c
   ../stm32_common/stm32_pin.h

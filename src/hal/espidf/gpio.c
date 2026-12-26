@@ -137,6 +137,15 @@ embrHalEspIdfPinTune
     return true;
 }
 
+gpio_num_t
+embrHalEspIdfGpioPin
+(
+    const embrHalGpioObj_t *pObj
+)
+{
+    return ((const espIdfGpio_t *)(const void *)pObj->storage)->pin;
+}
+
 /* ==== Static Function Implementations ===================================== */
 
 static void

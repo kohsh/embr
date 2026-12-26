@@ -20,6 +20,7 @@ typedef struct rp2350Timebase
 {
     uint32_t          alarmNum;
     uint32_t          periodUs;
+    uint32_t          dueUs; /**< When the next tick is due (TIMERAWL). */
     volatile uint32_t tickMs;
     volatile bool     bActive;
 } rp2350Timebase_t;
@@ -86,10 +87,17 @@ embrHalTimebaseIrqHandler
     const uint32_t mask = 1UL << pTb->alarmNum;
     if ((timer0_hw->intr & mask) != 0U)
     {
-        hw_clear_bits(&timer0_hw->intr, mask);
-        pTb->tickMs++;
-        const uint32_t next             = timer0_hw->timerawl + pTb->periodUs;
-        timer0_hw->alarm[pTb->alarmNum] = next;
+        // Each tick is due one period after the last one was due, however late
+        // this runs: counting from now would add every delay up, and the clock
+        // would fall behind. An alarm matches one exact time, so ticks that
+        // are already past are counted here, or none would come again.
+        do
+        {
+            pTb->tickMs++;
+            pTb->dueUs                      += pTb->periodUs;
+            timer0_hw->alarm[pTb->alarmNum]  = pTb->dueUs;
+            hw_clear_bits(&timer0_hw->intr, mask);
+        } while ((int32_t)(timer0_hw->timerawl - pTb->dueUs) >= 0);
     }
 }
 
@@ -127,7 +135,8 @@ embrRp2350TimebaseStart
     hw_set_bits(&timer0_hw->inte, 1UL << alarmNum);
     irq_set_exclusive_handler(irqNum, s_alarmIrqHandler);
     irq_set_enabled(irqNum, true);
-    timer0_hw->alarm[alarmNum] = timer0_hw->timerawl + pTb->periodUs;
+    pTb->dueUs                 = timer0_hw->timerawl + pTb->periodUs;
+    timer0_hw->alarm[alarmNum] = pTb->dueUs;
     return true;
 }
 

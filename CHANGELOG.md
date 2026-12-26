@@ -4,6 +4,16 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.6.8 - 2026-12-26
+
+### Fixed
+
+- **hal_rp2350 1.0.1:** The millisecond tick keeps time. Each tick was timed from
+  when the last one ran and not from when it was due, so every delay of an
+  interrupt added up and the clock fell behind.
+- **hal_espidf 1.0.1:** `embrHalSystemDelayMs()` waits on the clock the tick uses.
+  It counted CPU cycles, which differ when the CPU's frequency changes.
+
 ## 2.6.7 - 2026-12-26
 
 ### Fixed

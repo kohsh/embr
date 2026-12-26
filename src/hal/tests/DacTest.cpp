@@ -7,7 +7,7 @@
 /* ==== Application Includes ================================================ */
 extern "C"
 {
-#include "../irq/async_gate.h"
+#include "irq/async_gate.h"
 }
 
 /* ==== Library Includes ==================================================== */

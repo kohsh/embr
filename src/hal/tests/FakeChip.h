@@ -9,7 +9,7 @@
 /* ==== Application Includes ================================================ */
 extern "C"
 {
-#include "../irq/irq_port.h"
+#include "irq/irq_port.h"
 }
 
 /* ==== Standard Library Includes =========================================== */
@@ -17,6 +17,7 @@ extern "C"
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <utility>
 
 namespace embr::hal::test
 {
@@ -37,8 +38,8 @@ struct OneCore
     /** @brief The chip that kOneCore works on. */
     static OneCore &get()
     {
-        static OneCore s_chip;
-        return s_chip;
+        static OneCore chip;
+        return chip;
     }
 
     void place()
@@ -53,7 +54,7 @@ struct OneCore
 
     /**
      * @brief Runs @p round with the interrupt at every place it has.
-     * @param round Gets the chip fresh and `injectAt` set; sets `interrupt` itself.
+     * @param round Gets the chip fresh and `injectAt` set; sets a FakeInterrupt itself.
      * @return How many places there were.
      */
     static int everywhere(
@@ -71,6 +72,26 @@ struct OneCore
         get() = OneCore{};
         return last;
     }
+};
+
+/** @brief What OneCore's interrupt does, for as long as this exists. */
+class FakeInterrupt
+{
+  public:
+    explicit FakeInterrupt(
+        std::function<void()> interrupt
+    )
+    {
+        OneCore::get().interrupt = std::move(interrupt);
+    }
+    ~FakeInterrupt()
+    {
+        OneCore::get().interrupt = nullptr;
+    }
+    FakeInterrupt(const FakeInterrupt &)            = delete;
+    FakeInterrupt &operator=(const FakeInterrupt &) = delete;
+    FakeInterrupt(FakeInterrupt &&)                 = delete;
+    FakeInterrupt &operator=(FakeInterrupt &&)      = delete;
 };
 
 /** @brief OneCore's lock. */
@@ -92,22 +113,21 @@ inline constexpr embrHalIrqPort_t kOneCore = {
 };
 
 /** @brief Which core this thread is, for kTwoCores. */
-inline thread_local uint32_t t_core =
-    0U; // NOLINT(readability-identifier-naming)
+inline thread_local uint32_t thisCore = 0U;
 
 /** @brief A lock between threads. */
-inline std::mutex g_coresLock; // NOLINT(readability-identifier-naming)
+inline std::mutex coresLock;
 
 /** @brief A chip whose cores are threads, for ThreadSanitizer. */
 inline constexpr embrHalIrqPort_t kTwoCores = {
     .lock =
         []
     {
-        g_coresLock.lock();
+        coresLock.lock();
         return uint32_t{0U};
     },
-    .unlock = [](uint32_t) { g_coresLock.unlock(); },
-    .core   = [] { return t_core; },
+    .unlock = [](uint32_t) { coresLock.unlock(); },
+    .core   = [] { return thisCore; },
 };
 
 } // namespace embr::hal::test

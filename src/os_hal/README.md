@@ -28,4 +28,25 @@ memory, and `embrHalSpiTransmit()` and the like take it:
 - `Create()` isn't covered: create an object before you share it.
 - The option changes the objects' size, so it holds for the whole program.
 
-API: `embr/hal/lock.h` in [`embr_hal`](https://kohsh.github.io/embr/group__embr__hal.html).
+## Sleeping during a transfer
+
+`embr/os_hal/waiter.h`: a task starts a transfer and sleeps until its interrupt, so
+that others can run. Name the waiter in the peripheral's config:
+
+```c
+static embrOsHalWaiter_t s_waiter;
+
+embrOsHalWaiterInit(&s_waiter, os);
+config.doneCb   = embrOsHalWaiterDone;
+config.pDoneCtx = &s_waiter;
+...
+embrOsHalSpiTransfer(&s_waiter, &spi.iface, tx, rx, sizeof rx, 100U);
+```
+
+After a timeout the transfer is cancelled, and its interrupt can't wake the next wait.
+`embrOsHalI2cTransfer()` does the same for I2C, and `embrOsHalWaiterWait()` for whatever
+else calls back with a status. [`os_wait`](../../examples/os_wait/main.c) shows a second
+task getting the CPU meanwhile.
+
+API: [`embr_os_hal`](https://kohsh.github.io/embr/group__embr__os__hal.html), and
+`embr/hal/lock.h` in [`embr_hal`](https://kohsh.github.io/embr/group__embr__hal.html).

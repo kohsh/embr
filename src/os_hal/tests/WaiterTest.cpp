@@ -6,11 +6,11 @@
  */
 
 /* ==== Application Includes ================================================ */
-#include "../../hal/tests/FakeChip.h"
+#include "tests/FakeChip.h"
 
 extern "C"
 {
-#include "../../hal/irq/spi_async.h"
+#include "irq/spi_async.h"
 }
 
 /* ==== Library Includes ==================================================== */
@@ -133,7 +133,7 @@ class HostOs
         (void)pCtx;
         auto *pS = reinterpret_cast<HostSem *>(pSem);
         {
-            std::lock_guard<std::mutex> lock(pS->mtx);
+            std::scoped_lock const lock(pS->mtx);
             pS->bGiven = true;
         }
         pS->cv.notify_one();
@@ -194,9 +194,9 @@ class AsyncSpi
         const embrHalSpiChunk_t *pChunk
     )
     {
-        auto *pSelf     = static_cast<AsyncSpi *>(pCtx);
-        pSelf->armed    = *pChunk;
-        pSelf->bRunning = true;
+        auto *pSelf       = static_cast<AsyncSpi *>(pCtx);
+        pSelf->m_armed    = *pChunk;
+        pSelf->m_bRunning = true;
         return true;
     }
 
@@ -206,14 +206,14 @@ class AsyncSpi
     )
     {
         auto *pSelf = static_cast<AsyncSpi *>(pCtx);
-        if (!pSelf->bRunning)
+        if (!pSelf->m_bRunning)
         {
             return false;
         }
-        pSelf->bRunning = false;
-        for (uint32_t i = 0U; i < pSelf->armed.len; ++i)
+        pSelf->m_bRunning = false;
+        for (uint32_t i = 0U; i < pSelf->m_armed.len; ++i)
         {
-            pSelf->armed.pRx[i] = static_cast<uint8_t>(0xA0U + (i & 0x0FU));
+            pSelf->m_armed.pRx[i] = static_cast<uint8_t>(0xA0U + (i & 0x0FU));
         }
         *pStatus = pSelf->nextStatus.load();
         return true;
@@ -223,7 +223,7 @@ class AsyncSpi
         void *pCtx
     )
     {
-        static_cast<AsyncSpi *>(pCtx)->bRunning = false;
+        static_cast<AsyncSpi *>(pCtx)->m_bRunning = false;
     }
 
     static embrHalStatus_t start(
@@ -265,8 +265,8 @@ class AsyncSpi
     }
 
     /** The hardware: only touched with the lock held. */
-    bool              bRunning = false;
-    embrHalSpiChunk_t armed{};
+    bool              m_bRunning = false;
+    embrHalSpiChunk_t m_armed{};
 };
 
 } // namespace
@@ -467,7 +467,7 @@ TEST(
             [](void *pCtx, uint8_t, const uint8_t *, uint16_t, uint8_t *,
                uint16_t)
         {
-            auto *pI2c = static_cast<FakeI2c *>(pCtx);
+            auto const *pI2c = static_cast<FakeI2c *>(pCtx);
             if (pI2c->bAnswers)
             {
                 embrOsHalWaiterDone(pI2c->pWaiter, pI2c->answer);
@@ -488,11 +488,13 @@ TEST(
     HostOs            os;
     embrOsHalWaiter_t waiter{};
     ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
-    FakeI2c         fake{.pWaiter  = &waiter,
-                         .answer   = EMBR_HAL_OK,
-                         .bAnswers = true,
-                         .bLate    = false,
-                         .cancels  = 0};
+    FakeI2c fake{
+        .pWaiter  = &waiter,
+        .answer   = EMBR_HAL_OK,
+        .bAnswers = true,
+        .bLate    = false,
+        .cancels  = 0,
+    };
     embrHalI2cObj_t obj{};
     obj.iface.pOps = &kOps;
     obj.iface.pCtx = &fake;

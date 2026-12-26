@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 
 /* ==== Standard Library Includes =========================================== */
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -106,16 +107,16 @@ class FakeSpiNorChip
     int                  pageWraps        = 0;
 
   private:
-    bool                 bCsHigh = true;
-    bool                 bWel    = false;
-    std::vector<uint8_t> cmdBuf;
-    uint32_t             readAddr = 0U;
+    bool                 m_bCsHigh = true;
+    bool                 m_bWel    = false;
+    std::vector<uint8_t> m_cmdBuf;
+    uint32_t             m_readAddr = 0U;
 
     static bool csRead(
         void *pCtx
     )
     {
-        return static_cast<FakeSpiNorChip *>(pCtx)->bCsHigh;
+        return static_cast<FakeSpiNorChip *>(pCtx)->m_bCsHigh;
     }
 
     static void csWrite(
@@ -124,93 +125,95 @@ class FakeSpiNorChip
     )
     {
         auto *pSelf = static_cast<FakeSpiNorChip *>(pCtx);
-        if (pSelf->bCsHigh && !bHigh)
+        if (pSelf->m_bCsHigh && !bHigh)
         {
-            pSelf->cmdBuf.clear();
+            pSelf->m_cmdBuf.clear();
         }
-        else if (!pSelf->bCsHigh && bHigh)
+        else if (!pSelf->m_bCsHigh && bHigh)
         {
             pSelf->commitOnCsRise();
         }
-        pSelf->bCsHigh = bHigh;
+        pSelf->m_bCsHigh = bHigh;
     }
 
     void commitOnCsRise()
     {
-        if (cmdBuf.empty())
+        if (m_cmdBuf.empty())
         {
             return;
         }
-        const uint8_t op = cmdBuf[0];
+        const uint8_t op = m_cmdBuf[0];
         if (busyRemaining > 0U && op != 0x05U)
         {
             return;
         }
-        if (op == 0x06U && cmdBuf.size() == 1U)
+        if (op == 0x06U && m_cmdBuf.size() == 1U)
         {
             if (!bRejectWren)
             {
-                bWel = true;
+                m_bWel = true;
             }
         }
-        else if (op == 0x02U && cmdBuf.size() >= 5U && bWel)
+        else if (op == 0x02U && m_cmdBuf.size() >= 5U && m_bWel)
         {
             if (bProtected)
             {
                 // Protected page: operation ignored, WEL remains set.
                 return;
             }
-            const uint32_t addr   = (uint32_t{cmdBuf[1]} << 16U) |
-                                    (uint32_t{cmdBuf[2]} << 8U) |
-                                    uint32_t{cmdBuf[3]};
+            const uint32_t addr   = (uint32_t{m_cmdBuf[1]} << 16U) |
+                                    (uint32_t{m_cmdBuf[2]} << 8U) |
+                                    uint32_t{m_cmdBuf[3]};
             const uint32_t base   = addr & ~0xFFU;
             uint32_t       offset = addr & 0xFFU;
-            if (cmdBuf.size() - 4U > 256U)
+            if (m_cmdBuf.size() - 4U > 256U)
             {
                 pageWraps++;
             }
-            for (size_t i = 4U; i < cmdBuf.size(); ++i)
+            for (size_t i = 4U; i < m_cmdBuf.size(); ++i)
             {
                 const uint32_t idx  = (base | (offset & 0xFFU)) % mem.size();
-                mem[idx]           &= cmdBuf[i];
+                mem[idx]           &= m_cmdBuf[i];
                 offset++;
             }
-            bWel          = false;
+            m_bWel        = false;
             busyRemaining = busyPollsToClear;
             pagePrograms++;
         }
-        else if (op == 0x20U && cmdBuf.size() == 4U && bWel)
+        else if (op == 0x20U && m_cmdBuf.size() == 4U && m_bWel)
         {
             if (bProtected)
             {
                 return;
             }
             const uint32_t addr =
-                ((uint32_t{cmdBuf[1]} << 16U) | (uint32_t{cmdBuf[2]} << 8U) |
-                 uint32_t{cmdBuf[3]}) &
+                ((uint32_t{m_cmdBuf[1]} << 16U) |
+                 (uint32_t{m_cmdBuf[2]} << 8U) | uint32_t{m_cmdBuf[3]}) &
                 ~0xFFFU;
             std::memset(mem.data() + (addr % mem.size()), 0xFF, 4096U);
-            bWel          = false;
+            m_bWel        = false;
             busyRemaining = busyPollsToClear;
             sectorErases++;
         }
-        else if (op == 0xD8U && cmdBuf.size() == 4U && bWel)
+        else if (op == 0xD8U && m_cmdBuf.size() == 4U && m_bWel)
         {
             if (bProtected)
             {
                 return;
             }
             const uint32_t addr =
-                ((uint32_t{cmdBuf[1]} << 16U) | (uint32_t{cmdBuf[2]} << 8U) |
-                 uint32_t{cmdBuf[3]}) &
+                ((uint32_t{m_cmdBuf[1]} << 16U) |
+                 (uint32_t{m_cmdBuf[2]} << 8U) | uint32_t{m_cmdBuf[3]}) &
                 ~0xFFFFU;
             std::memset(mem.data() + (addr % mem.size()), 0xFF, 65536U);
-            bWel          = false;
+            m_bWel        = false;
             busyRemaining = busyPollsToClear;
             blockErases++;
         }
     }
 
+    // One case for each of the chip's commands.
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity)
     static embrHalStatus_t spiTransfer(
         void          *pCtx,
         const uint8_t *pTx,
@@ -229,11 +232,11 @@ class FakeSpiNorChip
         {
             const uint8_t txByte = (pTx != nullptr) ? pTx[i] : 0xFFU;
             uint8_t       rxByte = 0xFFU;
-            if (!pSelf->bCsHigh)
+            if (!pSelf->m_bCsHigh)
             {
-                pSelf->cmdBuf.push_back(txByte);
-                const size_t  pos = pSelf->cmdBuf.size() - 1U;
-                const uint8_t op  = pSelf->cmdBuf[0];
+                pSelf->m_cmdBuf.push_back(txByte);
+                const size_t  pos = pSelf->m_cmdBuf.size() - 1U;
+                const uint8_t op  = pSelf->m_cmdBuf[0];
                 if (op == 0x05U && pos >= 1U)
                 {
                     if (pSelf->busyRemaining > 0U)
@@ -247,7 +250,8 @@ class FakeSpiNorChip
                     const bool bBusy =
                         (pSelf->busyRemaining > 0U) || pSelf->bHangBusy;
                     rxByte = static_cast<uint8_t>(
-                        (bBusy ? 0x01U : 0x00U) | (pSelf->bWel ? 0x02U : 0x00U)
+                        (bBusy ? 0x01U : 0x00U) |
+                        (pSelf->m_bWel ? 0x02U : 0x00U)
                     );
                 }
                 else if (pSelf->busyRemaining == 0U && !pSelf->bHangBusy)
@@ -271,16 +275,17 @@ class FakeSpiNorChip
                     {
                         if (pos == 3U)
                         {
-                            pSelf->readAddr =
-                                (uint32_t{pSelf->cmdBuf[1]} << 16U) |
-                                (uint32_t{pSelf->cmdBuf[2]} << 8U) |
-                                uint32_t{pSelf->cmdBuf[3]};
+                            pSelf->m_readAddr =
+                                (uint32_t{pSelf->m_cmdBuf[1]} << 16U) |
+                                (uint32_t{pSelf->m_cmdBuf[2]} << 8U) |
+                                uint32_t{pSelf->m_cmdBuf[3]};
                         }
                         else if (pos >= 4U)
                         {
                             rxByte =
-                                pSelf->mem[pSelf->readAddr % pSelf->mem.size()];
-                            pSelf->readAddr++;
+                                pSelf->mem
+                                    [pSelf->m_readAddr % pSelf->mem.size()];
+                            pSelf->m_readAddr++;
                         }
                     }
                 }
@@ -325,7 +330,8 @@ TEST(
 )
 {
     for (const auto &[mfr, cap] : std::array<std::pair<uint8_t, uint8_t>, 4>{
-             {{0x00U, 0x16U}, {0xFFU, 0x16U}, {0xEFU, 0x0BU}, {0xEFU, 0x19U}}})
+             {{0x00U, 0x16U}, {0xFFU, 0x16U}, {0xEFU, 0x0BU}, {0xEFU, 0x19U}},
+         })
     {
         FakeSpiNorChip  chip(mfr, 0x40U, cap);
         embrDrvSpiNor_t dev{};
@@ -380,7 +386,7 @@ TEST(
     ASSERT_EQ(embrDrvSpiNorInit(&dev, &cfg), EMBR_HAL_OK);
 
     // Fill flash with zeroes to verify erase restores 0xFF.
-    std::fill(chip.mem.begin(), chip.mem.end(), 0x00U);
+    std::ranges::fill(chip.mem, 0x00U);
 
     // Single 4 KB sector erase.
     ASSERT_EQ(embrDrvSpiNorEraseSector(&dev, 4096U), EMBR_HAL_OK);
@@ -447,7 +453,7 @@ TEST(
     EXPECT_EQ(chip.blockErases, 0);
 
     // Uninitialized device
-    embrDrvSpiNor_t uninit{};
+    embrDrvSpiNor_t const uninit{};
     EXPECT_EQ(embrDrvSpiNorRead(&uninit, 0U, buf.data(), 1U), EMBR_HAL_INVALID);
 }
 

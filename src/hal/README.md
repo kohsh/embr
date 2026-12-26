@@ -3,7 +3,7 @@
 **Interface** (C11, host and firmware; `embr::hal`). The peripherals drivers
 use, each an object behind an operations table: GPIO, PWM, quadrature
 timers, SPI (with DMA), the system clock and tick, a timebase, UART and the
-USB device controller (PCD), flash and the watchdog; and timers and pin interrupts that call back. `embr::hal_backend` is the backend
+USB device controller (PCD), I2C, CAN, flash, the watchdog, random numbers and the DAC; and timers and pin interrupts that call back. `embr::hal_backend` is the backend
 `EMBR_HAL_BACKEND` selects.
 
 | Backend | Module | `EMBR_HAL_BACKEND` | Where |
@@ -21,21 +21,31 @@ USB device controller (PCD), flash and the watchdog; and timers and pin interrup
 | `gpio.h`, `pwm.h`, `quad_timer.h` | Pins, PWM outputs, encoders | |
 | `gpio_irq.h` | A callback when a pin changes | On STM32, pins with the same number share a line: one of them at a time |
 | `timer.h` | A microsecond clock, and any number of timers that call back, once or periodically | One hardware timer for all: TIM2 or TIM5 on STM32, alarm 1 of TIMER0 on the RP2350, a `gptimer` on the ESP32s |
-| `spi.h`, `uart.h`, `usb_pcd.h` | Buses and the USB device controller | SPI sends only, so far |
+| `i2c.h` | I2C controller, 7-bit addresses | 400 kHz on the STM32F4, 1 MHz on the others |
+| `spi.h` | SPI master, both directions, polled or by DMA | Declare receive buffers with `EMBR_HAL_DMA_BUFFER()` (`dma.h`) |
+| `uart.h`, `usb_pcd.h` | Serial ports and the USB device controller | |
+| `can.h` | CAN, and CAN FD on the STM32G4 | STM32G4, ESP32s |
+| `rng.h` | Random bytes, or none if the generator fails | Not on the STM32F411. On the ESP32s the noise comes from the ADC, so not while that is in use |
+| `dac.h` | Analog output: a value, or a waveform by DMA | STM32G4 |
 | `flash.h` | The program flash, a region at a time | An object can't touch anything outside its region |
 | `watchdog.h` | The watchdog | Up to 32 s on STM32, 16 s on the RP2350, 1 h on the ESP32s |
 | `system.h`, `timebase.h` | Clocks, the tick and delays, why the chip was reset, its number | |
 | `status.h` | `embrHalStatus_t`, for calls that fail in more than one way | |
 
+A chip without one of them still has the header: `Create()` returns false and calls
+return `EMBR_HAL_UNSUPPORTED`. `EMBR_HAL_HAS_CAN` and its like are 1 or 0 for the
+preprocessor. Naming such a peripheral in `EMBR_MODULES` stops CMake.
+
 ## Callbacks
 
-A callback runs in the interrupt: keep it short. Once `embrHalTimerStop()` or
-`embrHalGpioIrqDisable()` has returned, the callback isn't running on any core and
+A callback runs in the interrupt: keep it short. Once `embrHalTimerStop()`,
+`embrHalGpioIrqDisable()` or a `Cancel()` has returned, the callback isn't running on any core and
 won't again, so what it uses can go. A callback may start, stop, enable and disable
 anything, itself included.
 
-`irq/` holds what interrupts and tasks share, without vendor code: the timer list and
-the callback slots. Three kinds of test check it: with the interrupt at every step and
+`irq/` holds what interrupts and tasks share, without vendor code: the timer list, the
+callback slots, and who may use a peripheral while a transfer runs or is cancelled
+(`async_gate.h`). Three kinds of test check it: with the interrupt at every step and
 with a thread as the other core on the host, and in the real firmware with an interrupt
 at every instruction ([`irq_sweep`](../../examples/irq_sweep/main.c)).
 

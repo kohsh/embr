@@ -10,6 +10,7 @@ add_executable(embr_os_hal_tests
   WaiterTest.cpp
   ../../hal/irq/spi_async.c
 )
+target_include_directories(embr_os_hal_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/hal)
 target_link_libraries(embr_os_hal_tests PRIVATE embr::os_hal GTest::gtest_main Threads::Threads)
 if(NOT EMBR_HAL_THREAD_SAFE)
   target_compile_definitions(embr_os_hal_tests PRIVATE EMBR_HAL_THREAD_SAFE=1)

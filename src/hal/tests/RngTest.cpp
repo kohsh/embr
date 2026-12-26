@@ -7,7 +7,7 @@
 /* ==== Application Includes ================================================ */
 extern "C"
 {
-#include "../rng/rng_source.h"
+#include "rng/rng_source.h"
 }
 
 /* ==== Library Includes ==================================================== */
@@ -96,10 +96,12 @@ class HalRngTest : public ::testing::Test
         }
     }
 
-    embrHalRngSource_t      m_source{.pPort    = &kPort,
-                                     .bStarted = false,
-                                     .bHasLast = false,
-                                     .last     = 0U};
+    embrHalRngSource_t m_source{
+        .pPort    = &kPort,
+        .bStarted = false,
+        .bHasLast = false,
+        .last     = 0U,
+    };
     std::array<uint8_t, 12> m_out{};
 };
 

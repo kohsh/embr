@@ -30,7 +30,9 @@ supported targets equally:
 
 | Firmware Driver | Renode Digital Twin | Host Simulator Drop-In |
 | :-- | :-- | :-- |
+| `embr::drv_spi_nor` (`src/drv/spi_nor/`) | `renode/models/EmbrSpiNor.cs`: write enable, page wrap, protection, busy times | |
 | `embr::drv_st7789` (`src/drv/st7789/`) | `renode/models/EmbrSt7789.cs` wired to `EmbrPanelBridge.cs` (`display:`) | `embr::sim::RenodeBridgeClient` (`PanelSnapshot::framebuffer`, RGB565) + `computePanelLayout()` (`PanelLayout::lcd`) |
+| `embr::drv_bme280` (`src/drv/bme280/`) | `renode/models/EmbrBme280.cs`: the registers, the compensation backwards, and the time a measurement takes | |
 | `embr::drv_encoder` (`src/drv/encoder/`) | `renode/models/EmbrQuadEncoder.cs` wired to `EmbrPanelBridge.cs` (`encoder1:`..`encoder4:`, STM32 TIM CNT), `renode/models/EmbrRp2350PioEncoder.cs` (RP2350 PIO0 RX FIFO mirrors), and `renode/models/EmbrEspPcnt.cs` (ESP32-P4 & ESP32-S3 PCNT via GPIO matrix) | `embr::sim::KnobController` + `KnobWidget` (wheel, click-or-drag-to-detent, timed long-press -> `PanelCommand`) |
 | `embr::drv_backlight` (`src/drv/backlight/`) | `renode/models/EmbrPanelBridge.cs` (`backlightAddress:`, reading STM32 TIM CCR, RP2350 `EmbrRp2350Pwm` mirror, or ESP32 `EmbrEspLedc.cs` duty-percent mirror) | `embr::sim::PanelSnapshot::backlightPct` + `backlightOverlayAlpha()` |
 | `embr::drv_led` (`src/drv/led/`) | `renode/models/EmbrPanelBridge.cs` (GPIO input 0 via `-> bridge@0`, `ledActiveLow:`) | `embr::sim::PanelSnapshot::bLedOn` |
@@ -43,6 +45,11 @@ supported targets equally:
 | ESP32-S3 SPI flash (`embr::boot_port_espidf` / Embr Boot) | `renode/models/EmbrEspSpiFlash.cs` in the S3 layout (4 MB, SPI1 at `0x60002000`, the MMU table at `0x600C5000` over the IBUS/DBUS cache windows; joins the split address of ESP-IDF's S3 erase) with the rest of the S3 twin (`renode/embr_esp32s3.resc`: real mask ROM, two Xtensa LX7 cores, RTC_CNTL and RTC watchdog, SYSTIMER, interrupt matrix, RER/WER emulation `EmbrXtensaEri.cs`) | `embr::boot::FirmwareBench` + `FaultyTransport` (fault-injected updates over `EmbrUsbOtgFs`) |
 | `embr/hal/timer.h` | Renode's `STM32_Timer` (TIM5), `EmbrRp2350Timer` in `EmbrRp2350Flash.cs`, `renode/models/EmbrEspTimgCounter.cs` in `EmbrEspTimg.cs` | `src/hal/tests/TimerQueueTest.cpp` |
 | `embr/hal/gpio_irq.h` | Renode's `STM32F4_EXTI` behind `renode/models/EmbrStm32Syscfg.cs`, `renode/models/EmbrRp2350IoBank0.cs`, `renode/models/EmbrEspP4Gpio.cs` | `src/hal/tests/TimerQueueTest.cpp` |
+| `embr/hal/i2c.h` | `EmbrStm32F4I2c.cs`, Renode's `STM32F7_I2C` (STM32G4), `EmbrRp2350I2c.cs`, `EmbrEspI2c.cs` | `src/hal/tests/I2cTest.cpp` |
+| `embr/hal/spi.h` | `EmbrStm32Spi.cs` with `EmbrStm32Dma.cs`, `EmbrRp2350Spi` in `EmbrRp2350Flash.cs`, `EmbrEspGpspi.cs`; at the other end `EmbrSpiEcho.cs` | `src/hal/tests/SpiTest.cpp` |
+| `embr/hal/can.h` | `EmbrStm32G4Fdcan.cs`, `EmbrEspTwai.cs`; the other node is `EmbrCanPeer.cs` | `src/hal/tests/CanTest.cpp` |
+| `embr/hal/rng.h` | `EmbrStm32G4Rng.cs`, `EmbrRp2350Trng.cs`; `EmbrEspNoiseProbe.cs` watches the ESP32s' noise | `src/hal/tests/RngTest.cpp` |
+| `embr/hal/dac.h` | `EmbrStm32G4Dac.cs` with TIM7 | `src/hal/tests/DacTest.cpp`, `AsyncGateTest.cpp` |
 | Races with interrupts | `renode/models/EmbrIrqSweep.cs`: an interrupt at every instruction ([`irq_sweep`](../../examples/README.md)) | |
 
 ## Drop-In Pattern for a Product

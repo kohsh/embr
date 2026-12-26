@@ -6,12 +6,20 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 
 | Example | Shows | Checked from outside the chip |
 | :-- | :-- | :-- |
+| [`bme280`](bme280/main.c) | The BME280 driver at its slowest setting | The sensor's twin measures 23.45 °C, 1013.25 hPa and 55.2 %, and takes 113 ms for it |
 | [`blink`](blink/main.c) | GPIO output, the tick and delays | The LED lights ten times, for 50 ms each |
+| [`can`](can/main.c) | CAN and, on the STM32G4, CAN FD: both ways, filters, lost frames, bus-off and recovery | Another node on the bus sends, answers and disturbs |
+| [`dac`](dac/main.c) | Single values, a 1 kHz sine by DMA, and the next waveform from the callback | Every sample, and when it came |
 | [`flash`](flash/main.c) | Erasing, writing and reading the last flash sector; what a region refuses | |
 | [`gpio_irq`](gpio_irq/main.c) | Callbacks on rising, falling and both edges of a pin | A wire between two pins |
+| [`i2c`](i2c/main.c) | Blocking and interrupt-driven transfers, a bus scan, a missing device, cancelling | The bus clock |
 | [`irq_sweep`](irq_sweep/main.c) | An interrupt at every instruction of code that shares data with it | The interrupt comes one instruction later in each round, to the end of the code |
+| [`os_wait`](os_wait/main.c) | FreeRTOS: a task sleeps during an SPI transfer while another counts | The transfer's length |
 | [`reset`](reset/main.c) | The reset call, the watchdog, the reset cause and the chip's number | The program itself comes back up twice, and knows why |
 | [`shared_uart`](shared_uart/main.c) | FreeRTOS tasks sharing a UART, with `EMBR_HAL_THREAD_SAFE` | All 160 lines of four tasks arrive whole |
+| [`rng`](rng/main.c) | Random bytes, and what a failing generator leaves: nothing | The generator is made to fail; on the ESP32s, that there was noise for every buffer |
+| [`spi`](spi/main.c) | All four modes, 70 KB both ways by DMA, cancelling, a chain of transfers from the callback | Modes and lengths on the wire |
+| [`spi_nor`](spi_nor/main.c) | The NOR flash driver: pages, sectors, blocks, protection | The flash refuses what a real one refuses |
 | [`timer`](timer/main.c) | The microsecond clock, a periodic timer and one-shots | The LED turns over 100 times, 1 ms apart, without drifting |
 
 Each prints to the board's UART at 115200 baud and ends with one line, `PASS` or
@@ -49,6 +57,8 @@ Two pins are for examples that need a wire between them or a signal from outside
 | Pico 2 | GP3 | GP2 |
 | ESP32-P4-Pico | GPIO21 | GPIO20 |
 | ESP32-S3 Feather | GPIO6 | GPIO5 |
+
+The others have their pins in `<name>/pins.h`.
 
 An example starts at the beginning of flash and replaces what is there, Embr Boot
 included.

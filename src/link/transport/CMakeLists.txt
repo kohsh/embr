@@ -10,6 +10,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 
 set(embr_link_transport_sources
   InMemoryTransport.cpp
+  TcpBind.h
   TcpClientTransport.cpp
   TcpConnectionTransport.cpp
   TcpConnectionTransport.h
@@ -23,6 +24,12 @@ set(embr_link_transport_sources
   include/embr/link/transport/TcpListener.h
   include/embr/link/transport/TcpServerTransport.h
 )
+
+if (WIN32)
+  list(APPEND embr_link_transport_sources TcpBind_windows.cpp)
+else()
+  list(APPEND embr_link_transport_sources TcpBind_posix.cpp)
+endif()
 
 # ==== Target Definition =======================================================
 

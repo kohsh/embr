@@ -6,6 +6,7 @@
 /* ==== Application Includes ================================================ */
 #include <embr/link/transport/TcpServerTransport.h>
 
+#include "TcpBind.h"
 #include "TcpStreamSession.h"
 
 /* ==== Library Includes ==================================================== */
@@ -87,18 +88,7 @@ TcpServerTransport::start()
 
     m_pImpl->session.prepareStart();
 
-    m_pImpl->acceptor.open(ep.protocol(), ec);
-    if (ec)
-    {
-        return false;
-    }
-
-    m_pImpl->acceptor.set_option(asio::socket_base::reuse_address(true), ec);
-    m_pImpl->acceptor.bind(ep, ec);
-    if (!ec)
-    {
-        m_pImpl->acceptor.listen(asio::socket_base::max_listen_connections, ec);
-    }
+    listenOn(m_pImpl->acceptor, ep, ec);
     if (ec)
     {
         m_pImpl->closeAcceptor();

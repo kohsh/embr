@@ -9,6 +9,7 @@
 /* ==== Library Includes ==================================================== */
 #include <embr/link/transport/TcpClientTransport.h>
 #include <embr/link/transport/TcpListener.h>
+#include <embr/link/transport/TcpServerTransport.h>
 #include <gtest/gtest.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -29,6 +30,7 @@ using namespace std::chrono_literals;
 using embr::link::ITransport;
 using embr::link::TcpClientTransport;
 using embr::link::TcpListener;
+using embr::link::TcpServerTransport;
 using embr::link::testing::EndpointRecorder;
 
 /* ==== Internal Types ====================================================== */
@@ -168,6 +170,31 @@ waitConnectionCount
 } // namespace
 
 /* ==== Tests =============================================================== */
+
+TEST(
+    TcpListenerTest,
+    APortHasOneListener
+)
+{
+    TcpListener first({.bindHost = "127.0.0.1", .port = 0U});
+    AcceptLog   log;
+    first.setAcceptHandler(log.handler());
+    ASSERT_TRUE(first.start());
+    const uint16_t port = first.boundPort();
+
+    TcpListener second({.bindHost = "127.0.0.1", .port = port});
+    EXPECT_FALSE(second.start());
+    EXPECT_FALSE(second.isListening());
+    TcpServerTransport server("127.0.0.1", port);
+    EXPECT_FALSE(server.start());
+
+    // Free again at once, though it had a connection.
+    const Client client = connectClient(port);
+    ASSERT_TRUE(log.waitCount(1U));
+    first.stop();
+    EXPECT_TRUE(second.start());
+    second.stop();
+}
 
 TEST(
     TcpListenerTest,

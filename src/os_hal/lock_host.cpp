@@ -22,7 +22,7 @@ static_assert(alignof(std::timed_mutex) <= alignof(embrHalLock_t));
 /* ==== Static Function Implementations ===================================== */
 
 std::timed_mutex &
-mutexOf
+s_mutexOf
 (
     embrHalLock_t *pLock
 )
@@ -52,10 +52,10 @@ embrHalLockTake
 {
     if (timeoutMs == EMBR_HAL_WAIT_FOREVER)
     {
-        mutexOf(pLock).lock();
+        s_mutexOf(pLock).lock();
         return true;
     }
-    return mutexOf(pLock).try_lock_for(std::chrono::milliseconds(timeoutMs));
+    return s_mutexOf(pLock).try_lock_for(std::chrono::milliseconds(timeoutMs));
 }
 
 void
@@ -64,5 +64,5 @@ embrHalLockGive
     embrHalLock_t *pLock
 )
 {
-    mutexOf(pLock).unlock();
+    s_mutexOf(pLock).unlock();
 }

@@ -181,7 +181,10 @@ expectValidStm32F4Timing
         highTicks = 9ULL * ccrVal;
     }
 
-    ASSERT_GT(ccrVal, 0U) << "no clock at all";
+    if (lowTicks == 0U || highTicks == 0U)
+    {
+        FAIL() << "no clock at all";
+    }
     const uint64_t tLowNs  = (lowTicks * 1000000000ULL) / pclk1Hz;
     const uint64_t tHighNs = (highTicks * 1000000000ULL) / pclk1Hz;
     const auto     recomputedHz =

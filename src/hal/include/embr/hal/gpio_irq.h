@@ -54,7 +54,8 @@ typedef struct embrHalGpioIrqConfig
  * @brief Calls back on every change of the pin that @p pCfg asks for, from now on.
  *        Changes that come faster than the callback returns may be reported as one.
  *        On a chip with two cores it runs on the one that calls this.
- * @param pObj A pin from embrHalGpioCreate().
+ * @param pObj A pin from embrHalGpioCreate(). It must stay in place while enabled.
+ * @param pCfg What to call, and when; copied.
  * @return #EMBR_HAL_BUSY if the pin has a callback already, or on STM32 if a pin with
  *         the same number on another port has: they share a line.
  * @since hal 3.0.0

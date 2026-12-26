@@ -134,7 +134,7 @@ def cmd_version(cmd: list[str], env: Optional[dict[str, str]] = None) -> str:
         )
         for line in res.stdout.splitlines():
             line = line.strip()
-            if line:
+            if line and ":INFO:" not in line:  # emcc's first run talks about its cache
                 return line[:72]
     except Exception:
         pass
@@ -367,6 +367,9 @@ def find_llvm_tool(tool_name: str, search_path: Optional[str] = None) -> Optiona
     if override:
         return override if Path(override).is_file() else None
     exe = f"{tool_name}.exe" if IS_WINDOWS else tool_name
+    portable = TOOLS_DIR / "llvm" / "bin" / exe
+    if portable.is_file():
+        return str(portable)
     if IS_MACOS:
         for cand in (
             f"/opt/homebrew/opt/llvm/bin/{exe}",
@@ -396,7 +399,68 @@ def find_llvm_tool(tool_name: str, search_path: Optional[str] = None) -> Optiona
     return None
 
 
+def version_tuple(text: str) -> tuple[int, ...]:
+    """The first version number in @p text, as numbers; empty without one."""
+    match = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", text)
+    return tuple(int(part) for part in match.groups() if part is not None) if match else ()
+
+
+def llvm_tool_problem(tool_name: str, path: Optional[str]) -> str:
+    """What is wrong with the clang tool at @p path, or an empty string.
+
+    A newer major version is fine; an older one can't read the style files."""
+    needed = _CONFIG.clang_format_version if tool_name == "clang-format" else _CONFIG.clang_tidy_version
+    if not path:
+        return f"missing {tool_name}"
+    version = version_tuple(cmd_version([path, "--version"]) if tool_name == "clang-format" else _tidy_version(path))
+    if version and version[0] < version_tuple(needed)[0]:
+        return f"{tool_name} {version[0]} is too old (need {version_tuple(needed)[0]})"
+    return ""
+
+
+def _tidy_version(path: str) -> str:
+    """clang-tidy prints `LLVM (http...)` first and its version on the next line."""
+    try:
+        return subprocess.run([path, "--version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                              timeout=5).stdout.replace("http://llvm.org/", "")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def doxygen_problem(path: Optional[str]) -> str:
+    """What is wrong with the Doxygen at @p path, or an empty string."""
+    if not path:
+        return "missing doxygen"
+    version = version_tuple(cmd_version([path, "--version"]))
+    needed = version_tuple(_CONFIG.doxygen_version)
+    if version and version[:2] < needed[:2]:
+        return f"doxygen {'.'.join(map(str, version))} is too old (need {_CONFIG.doxygen_version})"
+    return ""
+
+
+def find_node(search_path: Optional[str] = None) -> Optional[str]:
+    """Node on PATH, or the one emsdk brings if that is missing or older than `node_min_major`."""
+    on_path = shutil.which("node", path=search_path)
+    if on_path and node_is_recent(on_path):
+        return on_path
+    exe = "bin/node.exe" if IS_WINDOWS else "bin/node"
+    roots = [Path(e) for e in [os.environ.get("EMSDK")] if e] + [EMSDK_PORTABLE_DIR]
+    for root in roots:
+        for cand in sorted((root / "node").glob(f"*/{exe}"), reverse=True):
+            if node_is_recent(str(cand)):
+                return str(cand)
+    return on_path
+
+
+def node_is_recent(path: str) -> bool:
+    version = version_tuple(cmd_version([path, "--version"]))
+    return bool(version) and version[0] >= _CONFIG.node_min_major
+
+
 def find_doxygen(search_path: Optional[str] = None) -> Optional[str]:
+    portable = TOOLS_DIR / "doxygen" / "bin" / ("doxygen.exe" if IS_WINDOWS else "doxygen")
+    if portable.is_file():
+        return str(portable)
     p = shutil.which("doxygen", path=search_path)
     if p:
         return p
@@ -598,6 +662,7 @@ def detect_linux_pkg_manager() -> Optional[str]:
 def build_child_env() -> dict[str, str]:
     env = os.environ.copy()
     extra_paths: list[str] = []
+    first_paths: list[str] = []
     if RENODE_PORTABLE_DIR.exists():
         extra_paths.append(str(RENODE_PORTABLE_DIR))
         if (RENODE_PORTABLE_DIR / "bin").exists():
@@ -637,7 +702,12 @@ def build_child_env() -> dict[str, str]:
         env["IDF_PATH"] = str(idf_path)
     if idf_tools and not env.get("IDF_TOOLS_PATH"):
         env["IDF_TOOLS_PATH"] = str(idf_tools)
+    node_p = find_node()
+    if node_p and node_p != shutil.which("node"):
+        first_paths.append(str(Path(node_p).parent))
     dox_p = find_doxygen()
+    if dox_p and dox_p != shutil.which("doxygen"):
+        first_paths.append(str(Path(dox_p).parent))
     if dox_p:
         extra_paths.append(str(Path(dox_p).parent))
     dot_p = find_graphviz_dot()
@@ -658,6 +728,8 @@ def build_child_env() -> dict[str, str]:
                 deduped.append(p)
         if deduped:
             env["PATH"] = sep.join(deduped) + (sep + existing if existing else "")
+    if first_paths:  # These replace an older one that is on PATH
+        env["PATH"] = os.pathsep.join([*first_paths, env.get("PATH", "")])
     return env
 
 
@@ -797,6 +869,50 @@ def install_openocd_portable_windows() -> bool:
         return True
     print(c_red(f"  Extracted {asset}, but bin/openocd.exe was not found under {OPENOCD_PORTABLE_DIR}"))
     return False
+
+
+def install_llvm_portable() -> bool:
+    """Install CI's clang-format and clang-tidy into .tools/llvm/, a Python environment of its own.
+
+    Distributions ship older ones, which can't read the style files."""
+    folder = TOOLS_DIR / "llvm"
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    python = folder / ("Scripts/python.exe" if IS_WINDOWS else "bin/python")
+    if (
+        run_cmd_live([sys.executable, "-m", "venv", str(folder)]) != 0
+        or run_cmd_live([str(python), "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+                         f"clang-format=={_CONFIG.clang_format_version}",
+                         f"clang-tidy=={_CONFIG.clang_tidy_version}"]) != 0
+    ):
+        shutil.rmtree(folder, ignore_errors=True)
+        print(c_red("  clang-format and clang-tidy: the installation failed (it needs Python's venv module)."))
+        return False
+    print(c_green(f"  Installed clang-format {_CONFIG.clang_format_version} and clang-tidy "
+                  f"{_CONFIG.clang_tidy_version} to {folder}"))
+    return True
+
+
+def install_doxygen_portable() -> bool:
+    """Install CI's Doxygen into .tools/doxygen/ (Linux). Its project offers a program for x86-64 only."""
+    version = _CONFIG.doxygen_version
+    if ARCH not in ("x86_64", "amd64"):
+        print(c_yellow(f"  Doxygen {version} has no ready-made program for {ARCH}: build it from "
+                       "https://www.doxygen.nl/download.html, or leave the docs to CI."))
+        return False
+    asset = f"doxygen-{version}.linux.bin.tar.gz"
+    url = f"https://github.com/doxygen/doxygen/releases/download/Release_{version.replace('.', '_')}/{asset}"
+    folder = TOOLS_DIR / "doxygen"
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / asset
+        download_file(url, archive, asset)
+        if folder.exists():
+            shutil.rmtree(folder)
+        folder.mkdir(parents=True)
+        _extract_strip_top_dir_tar(archive, folder)
+    print(c_green(f"  Installed Doxygen {version} to {folder}"))
+    return (folder / "bin/doxygen").is_file()
 
 
 def install_emsdk_portable() -> bool:

@@ -23,6 +23,8 @@ from embr.workbench.tools import (
     find_doxygen,
     find_graphviz_dot,
     find_llvm_tool,
+    llvm_tool_problem,
+    doxygen_problem,
     run_cmd_live,
     set_config,
 )
@@ -71,6 +73,10 @@ def run_format(
     set_config(config)
     env = build_child_env()
     cf = find_llvm_tool("clang-format", env.get("PATH"))
+    problem = llvm_tool_problem("clang-format", cf)
+    if cf and problem:
+        print(c_red(f"  {problem}. `{config.prog}` -> Prerequisites installs it."))
+        return 1
     if not cf:
         print(
             c_red(
@@ -119,6 +125,10 @@ def run_lint(
     set_config(config)
     env = build_child_env()
     ct = find_llvm_tool("clang-tidy", env.get("PATH"))
+    problem = llvm_tool_problem("clang-tidy", ct)
+    if ct and problem:
+        print(c_red(f"  {problem}. `{config.prog}` -> Prerequisites installs it."))
+        return 1
     if not ct:
         print(
             c_red(
@@ -212,6 +222,9 @@ def run_docs(
     dot = find_graphviz_dot(env.get("PATH"))
     if not dox or (require_dot and not dot):
         print(c_red("  Doxygen and/or Graphviz (dot) not found."))
+        return 1
+    if doxygen_problem(dox):
+        print(c_red(f"  {doxygen_problem(dox)}. `{config.prog}` -> Prerequisites says more."))
         return 1
 
     docs_dir = config.docs_dir

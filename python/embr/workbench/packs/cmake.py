@@ -26,7 +26,10 @@ def build_preset(config: WorkbenchConfig, preset: str) -> int:
 def run_ctest(config: WorkbenchConfig, preset: str, label: str = "") -> int:
     """Run CTest for @p preset (optionally restricted to @p label)."""
     set_config(config)
-    cmd = ["ctest", "--preset", preset, "--output-on-failure"]
+    if not any((config.repo_root / "build" / preset).glob("CTestTestfile.cmake")):
+        print(c_yellow(f"  {preset} isn't built yet: `{config.prog} --build {preset}` first."))
+        return 1
+    cmd = ["ctest", "--preset", preset, "--output-on-failure", "--no-tests=error"]
     if label:
         cmd += ["--label-regex", label]
     return run_cmd_live(cmd, cwd=config.repo_root, env=build_child_env())

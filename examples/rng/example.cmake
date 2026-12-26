@@ -1,0 +1,4 @@
+# STM32F411 has no hardware RNG.
+if(EMBR_HAL_BACKEND STREQUAL "stm32f4")
+  set(EMBR_EXAMPLE_SKIP TRUE)
+endif()

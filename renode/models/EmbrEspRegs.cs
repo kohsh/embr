@@ -41,6 +41,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             randoms.Add(offset);
         }
 
+        public void InjectRandomStuck(long offset, uint afterReads, uint stuckReads, uint stuckValue = 0xA5A5A5A5U)
+        {
+            randomStuck[offset] = new RandomStuckState
+            {
+                AfterReads = afterReads,
+                StuckRemaining = stuckReads,
+                StuckValue = stuckValue,
+            };
+        }
+
+        public void ClearRandomStuck(long offset)
+        {
+            if(randomStuck.Remove(offset))
+            {
+                this.Log(LogLevel.Info, "rng: stuck fault recovered");
+            }
+        }
+
         public void ClearOnWrite(long offset, uint mask)
         {
             clearOnWrite[offset] = (clearOnWrite.TryGetValue(offset, out var m) ? m : 0U) | mask;
@@ -54,7 +72,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public virtual uint ReadDoubleWord(long offset)
         {
-            uint v = randoms.Contains(offset) ? (uint)random.Next() ^ ((uint)random.Next() << 16) : storage[offset / 4];
+            uint v;
+            if(randoms.Contains(offset))
+            {
+                v = NextRandom(offset);
+            }
+            else
+            {
+                v = storage[offset / 4];
+            }
             if(forceSet.TryGetValue(offset, out var m))
             {
                 v |= m;
@@ -113,6 +139,40 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return storage[offset / 4];
         }
 
+        private uint NextRandom(long offset)
+        {
+            if(randomStuck.TryGetValue(offset, out var st))
+            {
+                if(st.AfterReads > 0)
+                {
+                    st.AfterReads--;
+                }
+                else if(st.StuckRemaining > 0)
+                {
+                    if(!st.Logged)
+                    {
+                        st.Logged = true;
+                        this.Log(LogLevel.Info, "rng: stuck fault injected");
+                    }
+                    st.StuckRemaining--;
+                    if(st.StuckRemaining == 0)
+                    {
+                        randomStuck.Remove(offset);
+                    }
+                    return st.StuckValue;
+                }
+            }
+            return (uint)random.Next() ^ ((uint)random.Next() << 16);
+        }
+
+        private class RandomStuckState
+        {
+            public uint AfterReads;
+            public uint StuckRemaining;
+            public uint StuckValue;
+            public bool Logged;
+        }
+
         private readonly long size;
         private readonly bool logAccesses;
         private readonly uint[] storage;
@@ -120,6 +180,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly Dictionary<long, uint> clearOnWrite = new Dictionary<long, uint>();
         private readonly Dictionary<long, List<(int, int)>> mirrors = new Dictionary<long, List<(int, int)>>();
         private readonly HashSet<long> randoms = new HashSet<long>();
+        private readonly Dictionary<long, RandomStuckState> randomStuck = new Dictionary<long, RandomStuckState>();
         private readonly System.Random random = new System.Random(0x5EED);
         private readonly Dictionary<long, uint> presets = new Dictionary<long, uint>();
     }

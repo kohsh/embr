@@ -68,22 +68,28 @@ void embrHalLockGive(embrHalLock_t *pLock);
 
 /* ==== For the HAL's Headers and Backends ================================== */
 
-#if EMBR_HAL_THREAD_SAFE
+#if !EMBR_HAL_THREAD_SAFE
 /** @brief The interface's way to its object's lock. @since hal 3.0.0 */
-#define EMBR_HAL_LOCK_MEMBER embrHalLock_t *pLock;
+#define EMBR_HAL_LOCK_MEMBER
 /** @brief The object's lock. @since hal 3.0.0 */
-#define EMBR_HAL_LOCK_STORAGE embrHalLock_t lock;
+#define EMBR_HAL_LOCK_STORAGE
 /** @brief For a backend's `Create()`: readies the lock of the object @p pObj. @since hal 3.0.0 */
+#define EMBR_HAL_LOCK_BIND(pObj) ((void)(pObj))
+/** @brief Takes the lock behind the interface @p pIface; true if there is none. @since hal 3.0.0 */
+#define EMBR_HAL_LOCK_TAKE(pIface, timeoutMs) (true)
+/** @brief Gives it back. @since hal 3.0.0 */
+#define EMBR_HAL_LOCK_GIVE(pIface) ((void)(pIface))
+#else
+#define EMBR_HAL_LOCK_MEMBER  embrHalLock_t *pLock;
+#define EMBR_HAL_LOCK_STORAGE embrHalLock_t lock;
 #define EMBR_HAL_LOCK_BIND(pObj)                                               \
     do                                                                         \
     {                                                                          \
         embrHalLockInit(&(pObj)->lock);                                        \
         (pObj)->iface.pLock = &(pObj)->lock;                                   \
     } while (0)
-/** @brief Takes the lock behind the interface @p pIface; true if there is none. @since hal 3.0.0 */
 #define EMBR_HAL_LOCK_TAKE(pIface, timeoutMs)                                  \
     ((pIface)->pLock == NULL || embrHalLockTake((pIface)->pLock, (timeoutMs)))
-/** @brief Gives it back. @since hal 3.0.0 */
 #define EMBR_HAL_LOCK_GIVE(pIface)                                             \
     do                                                                         \
     {                                                                          \
@@ -92,12 +98,6 @@ void embrHalLockGive(embrHalLock_t *pLock);
             embrHalLockGive((pIface)->pLock);                                  \
         }                                                                      \
     } while (0)
-#else
-#define EMBR_HAL_LOCK_MEMBER
-#define EMBR_HAL_LOCK_STORAGE
-#define EMBR_HAL_LOCK_BIND(pObj)              ((void)(pObj))
-#define EMBR_HAL_LOCK_TAKE(pIface, timeoutMs) (true)
-#define EMBR_HAL_LOCK_GIVE(pIface)            ((void)(pIface))
 #endif
 
 #ifdef __cplusplus

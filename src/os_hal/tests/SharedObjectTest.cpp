@@ -195,6 +195,7 @@ TEST(
     Bus                      bus;
     std::latch               go(kThreads);
     std::vector<std::thread> threads;
+    threads.reserve(kThreads);
     for (int id = 0; id < kThreads; ++id)
     {
         threads.emplace_back(

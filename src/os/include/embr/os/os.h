@@ -418,7 +418,11 @@ embrOsQueueReceive(
     return false;
 }
 
-/** @since os 1.0.0 */
+/**
+ * @brief Starts a task. Its stack is @p stackWords words of 32 bits, on every
+ *        backend.
+ * @since os 1.0.0
+ */
 static inline embrOsTask_t *
 embrOsTaskCreate(
     const embrOs_t *pOs,

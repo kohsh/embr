@@ -128,6 +128,7 @@ embrHalUartCreate
 
     pObj->iface.pOps = &stm32UartOps;
     pObj->iface.pCtx = pHw;
+    EMBR_HAL_LOCK_BIND(pObj);
     return true;
 }
 

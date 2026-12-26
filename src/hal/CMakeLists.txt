@@ -20,6 +20,12 @@ target_include_directories(embr_hal
 )
 target_compile_features(embr_hal INTERFACE c_std_11)
 
+# Changes the size of the HAL's objects, so everything that sees them gets it.
+option(EMBR_HAL_THREAD_SAFE "Give each HAL object a lock, so that tasks may share it" OFF)
+if(EMBR_HAL_THREAD_SAFE)
+  target_compile_definitions(embr_hal INTERFACE EMBR_HAL_THREAD_SAFE=1)
+endif()
+
 # ==== Backends ================================================================
 
 add_library(embr_hal_backend INTERFACE)
@@ -42,6 +48,10 @@ elseif(EMBR_HAL_BACKEND STREQUAL "espidf")
   target_link_libraries(embr_hal_backend INTERFACE embr::hal_espidf)
 else()
   message(FATAL_ERROR "Unsupported EMBR_HAL_BACKEND '${EMBR_HAL_BACKEND}'. Supported: host, stm32f4, stm32g4, rp2350, espidf")
+endif()
+
+if(EMBR_HAL_THREAD_SAFE)
+  target_link_libraries(embr_hal_backend INTERFACE embr::os_hal)
 endif()
 
 # ==== Tests ===================================================================

@@ -122,6 +122,7 @@ embrHalUartCreate
 
     pObj->iface.pOps = &rp2350UartOps;
     pObj->iface.pCtx = pHw;
+    EMBR_HAL_LOCK_BIND(pObj);
 
     s_uartOwners[idx] = pObj;
     irq_set_exclusive_handler(irqNum, (idx == 0U) ? s_uart0Irq : s_uart1Irq);

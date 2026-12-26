@@ -158,6 +158,7 @@ embrHalUartCreate
 
     pObj->iface.pOps = &espIdfUartOps;
     pObj->iface.pCtx = pHw;
+    EMBR_HAL_LOCK_BIND(pObj);
     return true;
 }
 

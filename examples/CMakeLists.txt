@@ -72,3 +72,7 @@ endfunction()
 # ==== Examples ================================================================
 
 embr_add_example(blink)
+
+if(EMBR_HAL_THREAD_SAFE AND NOT EMBR_OS_BACKEND STREQUAL "none")
+  embr_add_example(shared_uart embr::os_backend)
+endif()

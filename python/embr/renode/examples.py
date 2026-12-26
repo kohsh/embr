@@ -116,9 +116,21 @@ def check_blink(result: Result, twin: Twin) -> Optional[str]:
     return f"the LED was on for {wrong} us, not 50 to 52 ms" if wrong else None
 
 
+def check_shared_uart(result: Result, _twin: Twin) -> Optional[str]:
+    """All 160 lines came, each whole: 1000 times one letter."""
+    lines = [line for line in result.console.splitlines() if re.search(r"[a-d]{4}", line) and "===" not in line
+             and re.fullmatch(r"[a-d]*", line)]
+    broken = [line for line in lines if len(line) != 1000 or len(set(line)) != 1]
+    if broken:
+        return f"{len(broken)} broken lines, such as {broken[0][:60]!r}"
+    counts = [sum(line[0] == letter for line in lines) for letter in "abcd"]
+    return None if counts == [40] * 4 else f"{counts} lines of a, b, c, d, not 40 each"
+
+
 #: What to check after `PASS`, by example; the reason if it is wrong.
 CHECKS: dict[str, Callable[[Result, Twin], Optional[str]]] = {
     "blink": check_blink,
+    "shared_uart": check_shared_uart,
 }
 
 
@@ -246,7 +258,7 @@ def main() -> int:
               f"{'' if problem is None else ': ' + problem} ({time.monotonic() - started:.0f} s)", flush=True)
         if problem is not None:
             failed.append(name)
-            print("--- console\n" + result.console[-2000:] + "\n--- Renode\n" + result.log[-3000:])
+            print("--- console\n" + result.console[-6000:] + "\n--- Renode\n" + result.log[-6000:])
     print(f"{len(names) - len(failed)} of {len(names)} examples passed on {args.board}.")
     return 1 if failed else 0
 

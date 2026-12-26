@@ -2,7 +2,8 @@
 # module.cmake (cmake/EmbrModule.cmake).
 #
 # - codec: COBS, CRC-16 and frames
-# - os, hal: the OS and HAL interfaces and their backends
+# - os, hal: the OS and HAL interfaces and their backends; os_hal: where they
+#   meet
 # - drv: the drivers, one module each
 # - board: the bare boards (firmware)
 # - lite: the lite HALs, for bootloaders (firmware)
@@ -14,6 +15,7 @@
 embr_add_module(codec codec)
 embr_add_module(os os)
 embr_add_module(hal hal)
+embr_add_module(os_hal os_hal)
 add_subdirectory(drv)
 add_subdirectory(board)
 add_subdirectory(lite)

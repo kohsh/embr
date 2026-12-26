@@ -7,6 +7,7 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 | Example | Shows | Checked from outside the chip |
 | :-- | :-- | :-- |
 | [`blink`](blink/main.c) | GPIO output, the tick and delays | The LED lights ten times, for 50 ms each |
+| [`shared_uart`](shared_uart/main.c) | FreeRTOS tasks sharing a UART, with `EMBR_HAL_THREAD_SAFE` | All 160 lines of four tasks arrive whole |
 
 Each prints to the board's UART at 115200 baud and ends with one line, `PASS` or
 `FAIL: <reason>`.
@@ -16,6 +17,7 @@ Each prints to the board's UART at 115200 baud and ends with one line, `PASS` or
 ```sh
 python3 embr.py --run examples --board rp2350_pico2_arm             # all of them
 python3 embr.py --run examples --board esp32p4_pico --example blink
+python3 embr.py --run examples --board all --thread-safe            # with EMBR_HAL_THREAD_SAFE
 ```
 
 The runner ([`embr.renode.examples`](../python/embr/renode/examples.py)) waits

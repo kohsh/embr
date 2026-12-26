@@ -9,6 +9,7 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
+#include <embr/hal/lock.h>
 #include <embr/hal/pin.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -66,6 +67,7 @@ typedef struct embrHalSpi
     const embrHalSpiOps_t *pOps;
     /** Concrete HAL instance pointer. */
     void *pCtx;
+    EMBR_HAL_LOCK_MEMBER
 } embrHalSpi_t;
 
 /**
@@ -79,6 +81,7 @@ typedef struct embrHalSpiObj
     embrHalSpi_t iface;
     /** Backend-private state. */
     alignas(8) uint8_t storage[EMBR_HAL_SPI_STORAGE_SIZE];
+    EMBR_HAL_LOCK_STORAGE
 } embrHalSpiObj_t;
 
 /** @brief Portable SPI bus instance identifiers. @since hal 1.0.0 */
@@ -145,7 +148,8 @@ void embrHalSpiDmaTxIrqHandler(embrHalSpiObj_t *pObj);
 void embrHalSpiIrqHandler(embrHalSpiObj_t *pObj);
 
 /**
- * @brief Performs a blocking SPI transmit on a bound SPI bus.
+ * @brief Sends @p len bytes and waits for them. From a task only.
+ * @return False if the bus was still busy after @p timeoutMs, or failed.
  * @since hal 1.0.0
  */
 static inline bool
@@ -156,16 +160,21 @@ embrHalSpiTransmit(
     uint32_t            timeoutMs
 )
 {
-    if (pSpi != NULL && pSpi->pOps != NULL && pSpi->pOps->transmit != NULL)
+    if (pSpi == NULL || pSpi->pOps == NULL || pSpi->pOps->transmit == NULL ||
+        !EMBR_HAL_LOCK_TAKE(pSpi, timeoutMs))
     {
-        return pSpi->pOps->transmit(pSpi->pCtx, pData, len, timeoutMs);
+        return false;
     }
-    return false;
+    const bool bOk = pSpi->pOps->transmit(pSpi->pCtx, pData, len, timeoutMs);
+    EMBR_HAL_LOCK_GIVE(pSpi);
+    return bOk;
 }
 
 /**
- * @brief Starts an asynchronous DMA SPI transmit (returns false if unavailable
- *        or busy).
+ * @brief Starts sending @p len bytes with DMA; the config's `txCpltCb` reports
+ *        the end, from an interrupt. @p pData must stay until then. From a task
+ *        only.
+ * @return False if a transfer is still running, or the bus has no DMA.
  * @since hal 1.0.0
  */
 static inline bool
@@ -175,11 +184,14 @@ embrHalSpiTransmitDma(
     uint16_t            len
 )
 {
-    if (pSpi != NULL && pSpi->pOps != NULL && pSpi->pOps->transmitDma != NULL)
+    if (pSpi == NULL || pSpi->pOps == NULL || pSpi->pOps->transmitDma == NULL ||
+        !EMBR_HAL_LOCK_TAKE(pSpi, 0U))
     {
-        return pSpi->pOps->transmitDma(pSpi->pCtx, pData, len);
+        return false;
     }
-    return false;
+    const bool bOk = pSpi->pOps->transmitDma(pSpi->pCtx, pData, len);
+    EMBR_HAL_LOCK_GIVE(pSpi);
+    return bOk;
 }
 
 #ifdef __cplusplus

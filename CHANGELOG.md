@@ -15,6 +15,8 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
   highest clock in Hz and a mode, PWM a frequency and a duty as a share of full, and
   encoders a glitch time in nanoseconds. DMA streams go in `pBackend`.
   [Moving to HAL 3.0](docs/topics/hal_3_migration.md) has every change.
+- **os_espidf 2.0.0:** A task gets the stack it asks for. The size, in words, was
+  passed on as bytes, so tasks had a quarter of it.
 - **drv_backlight 2.0.0:** No `maxCompare`: the PWM knows its own scale.
 
 ### Fixed
@@ -25,6 +27,8 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 
 ### Added
 
+- **os_hal 1.0.0:** With `EMBR_HAL_THREAD_SAFE`, each HAL object holds a lock in its
+  own memory, so tasks on any core may share it. Off by default.
 - **examples:** `examples/`, one program per peripheral for all six boards, which
   `embr.py --run examples` also runs in Renode. The first is `blink`.
 - **renode:** `EmbrPinProbe.cs` logs each edge of a pin with its time.

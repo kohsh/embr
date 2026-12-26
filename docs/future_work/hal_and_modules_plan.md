@@ -99,7 +99,7 @@ still knows nothing about an OS.
 - **On:** any task on any core may call any object. Each object holds an
   `embrHalLock_t` in its own storage, so nothing is allocated. The OS backend
   supplies the lock (on FreeRTOS, a static mutex with priority inheritance).
-  Without an OS it is a spinlock with interrupts masked.
+  Without an OS it is an atomic flag that waiting code polls; interrupts stay on, as they never take it.
 - Both: stopping is safe while the object's interrupt runs on the other core, and
   functions marked for interrupts never take the lock.
 
@@ -165,10 +165,10 @@ Each stage is its own pull request or more, and leaves `main` passing.
 | 1 | Pico libraries link SDK headers only | One copy of each SDK file per program; both Pico 2 boards pass the Renode suite | done |
 | 2 | `EMBR_MODULES`; smaller downloads | Any single module builds alone on each backend, checked by CI | done |
 | 3 | `examples/`, the Renode runner; blink | Blink passes on six boards | done |
-| 4 | HAL 3.0: the API rules, thread safety, OS-aware waiting, targets per peripheral | VMX Deck builds and passes on it, with the option off and on | API rules and shared STM32 code done; thread safety, OS-aware waiting and per-peripheral targets next |
+| 4 | HAL 3.0: the API rules, thread safety, targets per peripheral | VMX Deck builds and passes on it, with the option off and on | targets per peripheral next |
 | 5 | Flash, watchdog, reset cause, chip ID; Embr Boot uses them | Embr Boot's suite passes unchanged | |
 | 6 | Microsecond clock, timers; GPIO interrupts; the interrupt-sweep harness | The sweep passes on six boards, and finds a planted race | |
-| 7 | I2C and BME280; SPI in both directions and SPI NOR flash | Both drivers pass against their twins | |
+| 7 | I2C and BME280; SPI in both directions and SPI NOR flash; OS-aware waiting | Both drivers pass against their twins | |
 | 8 | ADC; UART with DMA | Values fed to the twin arrive; no byte is lost at full rate | |
 | 9 | Sleep | The twin shows the core stopped, and each wake-up source works | |
 | 10 | Random numbers, CAN and CAN FD, DAC | On the chips that have them | |

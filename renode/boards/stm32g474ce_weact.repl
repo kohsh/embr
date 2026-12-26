@@ -149,10 +149,25 @@ usart2: UART.STM32F7_USART @ sysbus 0x40004400
     frequency: 170000000
     IRQ -> nvic@38
 
-spi1: SPI.STM32SPI @ sysbus 0x40013000
-    series: STM32Series.L5
+dmamux: Miscellaneous.EmbrStm32Dmamux @ sysbus 0x40020800
+
+dma1: Miscellaneous.EmbrStm32G4Dma @ sysbus 0x40020000
+    dmamux: dmamux
+    [0-6] -> nvic@[11-17]
+
+dma2: Miscellaneous.EmbrStm32G4Dma @ sysbus 0x40020400
+    dmamux: dmamux
+    muxBase: 8
+    [0-4] -> nvic@[56-60]
+
+spi1: Miscellaneous.EmbrStm32Spi @ sysbus 0x40013000
+    dma: dma1
+    drAddress: 0x4001300C
+    txReq: 11
+    rxReq: 10
+    pclkHz: 170000000
+    g4: true
     IRQ -> nvic@35
-    DMAReceive -> dmamux@10
 
 spi2: SPI.STM32SPI @ sysbus 0x40003800
     series: STM32Series.L5
@@ -165,19 +180,6 @@ spi3: SPI.STM32SPI @ sysbus 0x40003C00
 i2c1: I2C.STM32F7_I2C @ sysbus 0x40005400
     EventInterrupt -> nvic@31
     ErrorInterrupt -> nvic@32
-
-dma1: DMA.STM32LDMA @ sysbus 0x40020000
-    [0-6] -> nvic@[11-17]
-
-dma2: DMA.STM32LDMA @ sysbus 0x40020400
-    [0-4] -> nvic@[56-60]
-
-dmamux: Miscellaneous.STM32_DMAMUX @ sysbus 0x40020800
-    numberOfInputRequestChannels: 115
-    numberOfOutputRequestChannels: 16
-    numberOfRequestGeneratorChannels: 4
-    [0-7] -> dma1@[0-7]
-    [8-15] -> dma2@[0-7]
 
 timer5: Timers.STM32_Timer @ sysbus 0x40000C00
     frequency: 170000000

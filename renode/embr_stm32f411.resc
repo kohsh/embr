@@ -17,6 +17,7 @@ mach create "embr_stm32f411"
 include @renode/models/EmbrStm32F4Flash.cs
 include @renode/models/EmbrStm32Syscfg.cs
 include @renode/models/EmbrStm32F4I2c.cs
+include @renode/models/EmbrStm32Dma.cs
 include @renode/models/EmbrStm32Spi.cs
 
 machine LoadPlatformDescription @renode/boards/stm32f411ce_blackpill.repl
@@ -24,10 +25,14 @@ machine LoadPlatformDescription @renode/boards/stm32f411ce_blackpill.repl
 sysbus Unregister sysbus.flash_controller
 sysbus Unregister sysbus.i2c1
 sysbus Unregister sysbus.spi1
+sysbus Unregister sysbus.dma1
 sysbus Unregister sysbus.dma2
 machine LoadPlatformDescriptionFromString """
 flash_ctl: MTD.EmbrStm32F4Flash @ sysbus 0x40023C00
     flash: flash
+
+dma1: Miscellaneous.EmbrStm32F4Dma @ sysbus 0x40026000
+    [0-7] -> nvic@[11-17,47]
 
 dma2: Miscellaneous.EmbrStm32F4Dma @ sysbus 0x40026400
     [0-7] -> nvic@[56-60,68-70]

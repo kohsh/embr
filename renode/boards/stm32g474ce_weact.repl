@@ -167,6 +167,11 @@ dmamux: Miscellaneous.STM32_DMAMUX @ sysbus 0x40020800
     [0-7] -> dma1@[0-7]
     [8-15] -> dma2@[0-7]
 
+timer5: Timers.STM32_Timer @ sysbus 0x40000C00
+    frequency: 170000000
+    initialLimit: 0xFFFFFFFF
+    -> nvic@50
+
 timer2: Timers.STM32_Timer @ sysbus 0x40000000
     frequency: 170000000
     initialLimit: 0xFFFFFFFF

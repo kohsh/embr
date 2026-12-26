@@ -34,7 +34,8 @@ TIMEOUT_S = 120.0
 PROBE_ADDRESS = 0x70000000
 #: The probe's input for the LED.
 LED = 0
-MONITOR_ERROR = "There was an error executing command"
+# What Renode prints when a script or a model of the twin is wrong: nothing will run.
+TWIN_ERRORS = ("There was an error executing command", "Errors during compilation or loading")
 
 
 @dataclass(frozen=True)
@@ -196,7 +197,8 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
     console, said = Console(port), None
 
     def failed() -> bool:
-        return proc.poll() is not None or MONITOR_ERROR in log.read_text(encoding="utf-8", errors="replace")
+        text = log.read_text(encoding="utf-8", errors="replace")
+        return proc.poll() is not None or any(error in text for error in TWIN_ERRORS)
 
     with log.open("w", encoding="utf-8") as out:
         proc = subprocess.Popen(

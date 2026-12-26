@@ -11,6 +11,7 @@
 #include <embr/hal/stm32/pin.h>
 #include <embr/hal/system.h>
 #include <embr/hal/timebase.h>
+#include <embr/hal/timer.h>
 
 /* ==== Constants =========================================================== */
 
@@ -42,6 +43,7 @@ static embrHalTimebaseObj_t s_timebase;
 /* ==== Function Prototypes ================================================= */
 
 void BOARD_TICK_IRQ_HANDLER(void);
+void TIM5_IRQHandler(void);
 
 /* ==== Function Implementations ============================================ */
 
@@ -100,4 +102,14 @@ BOARD_TICK_IRQ_HANDLER
 )
 {
     embrHalTimebaseIrqHandler(&s_timebase);
+}
+
+/** @brief The microsecond clock's interrupt (embrHalClockSource_t::unit 5). */
+void
+TIM5_IRQHandler
+(
+    void
+)
+{
+    embrHalClockIrqHandler();
 }

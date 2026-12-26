@@ -226,7 +226,7 @@ set(EMBR_ESPIDF_BOOTLOADER_DEFINITIONS "" CACHE STRING "Compile definitions for 
 # The ESP-IDF components Embr's modules and apps link.
 set(EMBR_ESPIDF_COMPONENTS
   freertos esp_system esp_hw_support esp_timer esp_common log newlib
-  esp_driver_gpio esp_driver_ledc esp_driver_pcnt esp_driver_spi esp_driver_uart usb
+  esp_driver_gpio esp_driver_gptimer esp_driver_ledc esp_driver_pcnt esp_driver_spi esp_driver_uart usb
   spi_flash esp_partition app_update efuse bootloader_support
   bootloader partition_table esptool_py
   CACHE STRING "ESP-IDF components in the build")
@@ -239,7 +239,7 @@ function(_embr_espidf_components out)
   embr_select_modules("${_EMBR_ESPIDF_CMAKE_DIR}/../src")
   set(_list ${EMBR_ESPIDF_COMPONENTS})
   embr_module_selected(_boot "boot_.*")
-  foreach(_pair pwm=esp_driver_ledc quad_timer=esp_driver_pcnt spi=esp_driver_spi uart=esp_driver_uart usb_pcd=usb)
+  foreach(_pair timer=esp_driver_gptimer pwm=esp_driver_ledc quad_timer=esp_driver_pcnt spi=esp_driver_spi uart=esp_driver_uart usb_pcd=usb)
     string(REPLACE "=" ";" _pair "${_pair}")
     list(GET _pair 0 _peripheral)
     list(GET _pair 1 _component)

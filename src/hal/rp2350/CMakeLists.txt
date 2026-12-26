@@ -6,7 +6,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 #   private: drivers and apps see only embr::hal. C11, firmware only.
 
 # Always there: GPIO, the clocks and the tick.
-set(_embr_hal_sources chip.c gpio.c pin_route.h system.c timebase.c)
+set(_embr_hal_sources ../irq/irq_slot.c chip.c chip_lock.c gpio.c pin_route.h system.c timebase.c)
 set(_embr_hal_libraries
   pico_stdlib
   hardware_clocks

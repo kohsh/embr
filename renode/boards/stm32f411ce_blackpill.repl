@@ -23,6 +23,9 @@ timer3:
 timer4:
     frequency: 96000000
 
+timer5:
+    frequency: 96000000
+
 timer11:
     frequency: 96000000
 

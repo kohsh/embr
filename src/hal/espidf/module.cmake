@@ -1,8 +1,8 @@
 # The module's version and what it needs (cmake/EmbrModule.cmake).
 
 embr_module(hal_espidf
-  VERSION 1.0.1
+  VERSION 3.0.0
   REQUIRES
-    hal 2.1
+    hal 3.0
     lite_dwc2 1.0
 )

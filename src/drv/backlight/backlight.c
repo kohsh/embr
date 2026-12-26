@@ -11,7 +11,7 @@
 
 /* ==== Forward Declarations ================================================ */
 
-static uint32_t s_pctToCompare(const embrDrvBacklightDev_t *pDev, uint8_t pct);
+static uint16_t s_pctToDuty(const embrDrvBacklightDev_t *pDev, uint8_t pct);
 
 /* ==== Public Function Implementations ===================================== */
 
@@ -22,7 +22,7 @@ embrDrvBacklightInit
     const embrDrvBacklightConfig_t *pCfg
 )
 {
-    if (pDev == NULL || pCfg == NULL || pCfg->maxCompare == 0U)
+    if (pDev == NULL || pCfg == NULL)
     {
         return false;
     }
@@ -45,12 +45,11 @@ embrDrvBacklightInit
         return false;
     }
 
-    pDev->maxCompare = pCfg->maxCompare;
     pDev->bActiveLow = pCfg->bActiveLow;
 
     uint8_t clamped  = (pCfg->initialPct > 100U) ? 100U : pCfg->initialPct;
     pDev->currentPct = clamped;
-    embrHalPwmSetCompare(&pDev->pwm.iface, s_pctToCompare(pDev, clamped));
+    embrHalPwmSetDuty(&pDev->pwm.iface, s_pctToDuty(pDev, clamped));
 
     if (!embrHalPwmStart(&pDev->pwm.iface))
     {
@@ -75,7 +74,7 @@ embrDrvBacklightSet
 
     uint8_t clamped  = (percent > 100U) ? 100U : percent;
     pDev->currentPct = clamped;
-    embrHalPwmSetCompare(&pDev->pwm.iface, s_pctToCompare(pDev, clamped));
+    embrHalPwmSetDuty(&pDev->pwm.iface, s_pctToDuty(pDev, clamped));
 }
 
 uint8_t
@@ -89,14 +88,15 @@ embrDrvBacklightGet
 
 /* ==== Static Function Implementations ===================================== */
 
-static uint32_t
-s_pctToCompare
+static uint16_t
+s_pctToDuty
 (
     const embrDrvBacklightDev_t *pDev,
     uint8_t                      pct
 )
 {
-    uint32_t clamped = (pct > 100U) ? 100U : (uint32_t)pct;
-    uint32_t duty    = (clamped * pDev->maxCompare) / 100U;
-    return pDev->bActiveLow ? (pDev->maxCompare - duty) : duty;
+    const uint32_t clamped = (pct > 100U) ? 100U : (uint32_t)pct;
+    const uint32_t duty    = (clamped * EMBR_HAL_PWM_DUTY_FULL) / 100U;
+    return (uint16_t)(pDev->bActiveLow ? (EMBR_HAL_PWM_DUTY_FULL - duty)
+                                       : duty);
 }

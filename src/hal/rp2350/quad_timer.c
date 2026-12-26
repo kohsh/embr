@@ -4,6 +4,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "pin_route.h"
+
 #include <embr/hal/quad_timer.h>
 
 /* ==== Generated PIO Header ================================================ */
@@ -69,30 +71,20 @@ embrHalQuadTimerCreate
     const embrHalQuadTimerConfig_t *pCfg
 )
 {
-    if (pObj == NULL || pCfg == NULL ||
-        pCfg->pinA.port != EMBR_HAL_GPIO_PORT_FLAT ||
-        pCfg->pinB.port != EMBR_HAL_GPIO_PORT_FLAT ||
-        pCfg->pinB.pin != (uint8_t)(pCfg->pinA.pin + 1U))
+    if (pObj == NULL || pCfg == NULL || !embrHalPinIsWired(pCfg->pinA) ||
+        pCfg->pinB != EMBR_HAL_PIN(embrHalPinNumber(pCfg->pinA) + 1U))
     {
         return false;
     }
 
-    const uint32_t pioIdx = (pCfg->timerId >= 4U) ? 1U : 0U;
-    const uint32_t sm     = (uint32_t)(pCfg->timerId % 4U);
+    const uint32_t pioIdx = (pCfg->unit >= 4U) ? 1U : 0U;
+    const uint32_t sm     = (uint32_t)(pCfg->unit % 4U);
     PIO            pio    = (pioIdx == 0U) ? pio0 : pio1;
 
-    embrHalGpioAfPin_t afA = pCfg->pinA;
-    embrHalGpioAfPin_t afB = pCfg->pinB;
-    if (afA.alternate == 0U)
-    {
-        afA.alternate =
-            (uint8_t)((pioIdx == 0U) ? GPIO_FUNC_PIO0 : GPIO_FUNC_PIO1);
-    }
-    if (afB.alternate == 0U)
-    {
-        afB.alternate = afA.alternate;
-    }
-    if (!embrHalGpioConfigureAf(&afA) || !embrHalGpioConfigureAf(&afB))
+    const gpio_function_t function =
+        (pioIdx == 0U) ? GPIO_FUNC_PIO0 : GPIO_FUNC_PIO1;
+    if (!embrHalRp2350PinRoute(pCfg->pinA, function, EMBR_HAL_GPIO_PULL_UP) ||
+        !embrHalRp2350PinRoute(pCfg->pinB, function, EMBR_HAL_GPIO_PULL_UP))
     {
         return false;
     }
@@ -114,7 +106,7 @@ embrHalQuadTimerCreate
 
     pio_sm_claim(pio, sm);
     quadrature_encoder_program_init(
-        pio, sm, s_pioOffset[pioIdx], pCfg->pinA.pin, 1.0f
+        pio, sm, s_pioOffset[pioIdx], embrHalPinNumber(pCfg->pinA), 1.0f
     );
 
     rp2350QuadTimer_t *pHw = (rp2350QuadTimer_t *)(void *)pObj->storage;

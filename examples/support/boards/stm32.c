@@ -8,6 +8,7 @@
 #include "console.h"
 
 /* ==== Library Includes ==================================================== */
+#include <embr/hal/stm32/pin.h>
 #include <embr/hal/system.h>
 #include <embr/hal/timebase.h>
 
@@ -51,8 +52,8 @@ embrExampleBoardStart
 )
 {
     static const embrHalTimebaseConfig_t kTick = {
-        .timerId = BOARD_TICK_TIMER,
-        .tickHz  = 1000U,
+        .unit   = BOARD_TICK_TIMER,
+        .tickHz = 1000U,
     };
     embrHalTimebaseBind(&s_timebase, &kTick);
     return embrHalSystemInit() && embrHalSystemClockInit(&BOARD_CLOCK);
@@ -67,23 +68,9 @@ embrExampleBoardConsoleInit
     static const embrHalUartConfig_t kConsole = {
         .uart     = EMBR_HAL_UART_1,
         .baudrate = 115200U,
-        .pinTx =
-            {
-                .port      = EMBR_HAL_GPIO_PORT_A,
-                .pin       = 9U,
-                .pull      = EMBR_HAL_GPIO_PULL_UP,
-                .speed     = EMBR_HAL_GPIO_SPEED_VERY_HIGH,
-                .alternate = USART1_ALTERNATE,
-            },
-        .pinRx =
-            {
-                .port      = EMBR_HAL_GPIO_PORT_A,
-                .pin       = 10U,
-                .pull      = EMBR_HAL_GPIO_PULL_UP,
-                .speed     = EMBR_HAL_GPIO_SPEED_VERY_HIGH,
-                .alternate = USART1_ALTERNATE,
-            },
-        .irqPrio = CONSOLE_IRQ_PRIO,
+        .pinTx    = EMBR_HAL_STM32_PIN_AF(A, 9, USART1_ALTERNATE),
+        .pinRx    = EMBR_HAL_STM32_PIN_AF(A, 10, USART1_ALTERNATE),
+        .irqPrio  = CONSOLE_IRQ_PRIO,
     };
     return embrExampleConsoleOpen(&kConsole);
 }
@@ -95,8 +82,7 @@ embrExampleBoardLed
 )
 {
     static const embrHalGpioConfig_t kLed = {
-        .port         = EMBR_HAL_GPIO_PORT_C,
-        .pin          = BOARD_LED_PIN,
+        .pin          = EMBR_HAL_STM32_PIN(C, BOARD_LED_PIN),
         .mode         = EMBR_HAL_GPIO_MODE_OUTPUT_PP,
         .pull         = EMBR_HAL_GPIO_PULL_NONE,
         .speed        = EMBR_HAL_GPIO_SPEED_LOW,

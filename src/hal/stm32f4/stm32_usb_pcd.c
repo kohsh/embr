@@ -5,6 +5,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "stm32_pin.h"
+
 #include <embr/hal/usb_pcd.h>
 
 /* ==== System Includes ===================================================== */
@@ -282,8 +284,14 @@ s_usbStart
     }
 
     __HAL_RCC_USB_OTG_FS_CLK_ENABLE();
-    if (!embrHalGpioConfigureAf(&pHw->cfg.pinDm) ||
-        !embrHalGpioConfigureAf(&pHw->cfg.pinDp))
+    if (!embrHalStm32PinRoute(
+            pHw->cfg.pinDm, EMBR_HAL_GPIO_PULL_NONE,
+            EMBR_HAL_GPIO_SPEED_VERY_HIGH
+        ) ||
+        !embrHalStm32PinRoute(
+            pHw->cfg.pinDp, EMBR_HAL_GPIO_PULL_NONE,
+            EMBR_HAL_GPIO_SPEED_VERY_HIGH
+        ))
     {
         return false;
     }

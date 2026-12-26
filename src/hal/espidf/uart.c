@@ -11,6 +11,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "pin_route.h"
+
 #include <embr/hal/uart.h>
 
 /* ==== System Includes ===================================================== */
@@ -97,8 +99,8 @@ embrHalUartCreate
 {
     uart_port_t port = UART_NUM_0;
     if (pObj == NULL || pCfg == NULL || !s_mapUart(pCfg->uart, &port) ||
-        pCfg->pinTx.port != EMBR_HAL_GPIO_PORT_FLAT ||
-        pCfg->pinRx.port != EMBR_HAL_GPIO_PORT_FLAT)
+        !embrHalEspIdfPinIsValid(pCfg->pinTx) ||
+        !embrHalEspIdfPinIsValid(pCfg->pinRx))
     {
         return false;
     }
@@ -122,18 +124,21 @@ embrHalUartCreate
     };
     if (uart_param_config(port, &uartCfg) != ESP_OK ||
         uart_set_pin(
-            port, (int)pCfg->pinTx.pin, (int)pCfg->pinRx.pin,
-            UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE
+            port, (int)embrHalPinNumber(pCfg->pinTx),
+            (int)embrHalPinNumber(pCfg->pinRx), UART_PIN_NO_CHANGE,
+            UART_PIN_NO_CHANGE
         ) != ESP_OK)
     {
         return false;
     }
 
-    embrHalGpioAfPin_t txPin = pCfg->pinTx;
-    embrHalGpioAfPin_t rxPin = pCfg->pinRx;
-    txPin.alternate          = 0U;
-    rxPin.alternate          = 0U;
-    if (!embrHalGpioConfigureAf(&txPin) || !embrHalGpioConfigureAf(&rxPin))
+    // Pulled up, so that an open line reads as idle.
+    if (!embrHalEspIdfPinTune(
+            pCfg->pinTx, EMBR_HAL_GPIO_PULL_UP, EMBR_HAL_GPIO_SPEED_VERY_HIGH
+        ) ||
+        !embrHalEspIdfPinTune(
+            pCfg->pinRx, EMBR_HAL_GPIO_PULL_UP, EMBR_HAL_GPIO_SPEED_VERY_HIGH
+        ))
     {
         return false;
     }

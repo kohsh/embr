@@ -3,7 +3,7 @@
  * @brief ESP-IDF `esp_timer` periodic tick timebase implementation.
  *
  * ESP-IDF owns the hardware timers (SYSTIMER behind `esp_timer`), so the
- * bound timebase is a periodic `esp_timer` at `tickHz`; `timerId` is
+ * bound timebase is a periodic `esp_timer` at `tickHz`; `unit` is
  * ignored. Each period runs embrHalTimebaseIrqHandler(), which advances the
  * millisecond tick. Unbound, the tick reads `esp_timer_get_time()`.
  */

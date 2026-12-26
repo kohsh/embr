@@ -43,3 +43,9 @@ elseif(EMBR_HAL_BACKEND STREQUAL "espidf")
 else()
   message(FATAL_ERROR "Unsupported EMBR_HAL_BACKEND '${EMBR_HAL_BACKEND}'. Supported: host, stm32f4, stm32g4, rp2350, espidf")
 endif()
+
+# ==== Tests ===================================================================
+
+if(EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
+  add_subdirectory(tests)
+endif()

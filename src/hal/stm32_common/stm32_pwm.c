@@ -1,14 +1,15 @@
 /**
  * @file stm32_pwm.c
- * @brief STM32F4 Timer PWM channel HAL implementation (opaque handle, zero
+ * @brief STM32 Timer PWM channel HAL implementation (opaque handle, zero
  *        globals).
  */
 
 /* ==== Application Includes ================================================ */
-#include <embr/hal/pwm.h>
+#include "stm32_pin.h"
+#include "stm32_timer.h"
 
-/* ==== System Includes ===================================================== */
-#include <stm32f4xx_hal.h>
+#include <embr/hal/pwm.h>
+#include <embr/hal/timing.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
@@ -20,6 +21,8 @@ typedef struct stm32Pwm
 {
     TIM_HandleTypeDef htim;
     uint32_t          channel;
+    uint32_t          counts;      /**< Timer ticks per period. */
+    uint32_t          frequencyHz; /**< What the timer really makes. */
 } stm32Pwm_t;
 
 _Static_assert(
@@ -37,17 +40,17 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static TIM_TypeDef *s_mapPwmTimer(uint8_t timerId);
-static void         s_enablePwmTimerClk(uint8_t timerId);
-static uint32_t     s_mapPwmChannel(embrHalPwmChannel_t ch);
-static bool         s_pwmStart(void *pCtx);
-static void         s_pwmSetCompare(void *pCtx, uint32_t cmp);
+static uint32_t s_mapPwmChannel(embrHalPwmChannel_t ch);
+static bool     s_pwmStart(void *pCtx);
+static void     s_pwmSetDuty(void *pCtx, uint16_t duty);
+static uint32_t s_pwmGetFrequencyHz(void *pCtx);
 
 /* ==== Static Constants ==================================================== */
 
 static const embrHalPwmOps_t stm32PwmOps = {
-    .start      = s_pwmStart,
-    .setCompare = s_pwmSetCompare,
+    .start          = s_pwmStart,
+    .setDuty        = s_pwmSetDuty,
+    .getFrequencyHz = s_pwmGetFrequencyHz,
 };
 
 /* ==== Public Function Implementations ===================================== */
@@ -64,8 +67,8 @@ embrHalPwmCreate
         return false;
     }
 
-    TIM_TypeDef *pTimInst = s_mapPwmTimer(pCfg->timerId);
-    if (pTimInst == NULL)
+    const stm32Timer_t *pTimer = embrHalStm32TimerFind(pCfg->unit);
+    if (pTimer == NULL || !pTimer->bPwm)
     {
         return false;
     }
@@ -74,16 +77,29 @@ embrHalPwmCreate
     memset(pHw, 0, sizeof(*pHw));
     pHw->channel = s_mapPwmChannel(pCfg->channel);
 
-    s_enablePwmTimerClk(pCfg->timerId);
-    if (!embrHalGpioConfigureAf(&pCfg->pin))
+    embrHalStm32TimerEnableClock(pTimer);
+    const uint32_t      clockHz = embrHalStm32TimerClockHz(pTimer);
+    embrHalTimerSplit_t split;
+    if (!embrHalTimerSplitFor(
+            clockHz, pCfg->frequencyHz, 0x10000U, 0xFFFFU, &split
+        ))
+    {
+        return false;
+    }
+    pHw->counts      = split.counts;
+    pHw->frequencyHz = clockHz / (split.prescaler * split.counts);
+
+    if (!embrHalStm32PinRoute(
+            pCfg->pin, EMBR_HAL_GPIO_PULL_NONE, EMBR_HAL_GPIO_SPEED_LOW
+        ))
     {
         return false;
     }
 
-    pHw->htim.Instance               = pTimInst;
-    pHw->htim.Init.Prescaler         = pCfg->prescaler;
+    pHw->htim.Instance               = pTimer->pInstance;
+    pHw->htim.Init.Prescaler         = split.prescaler - 1U;
     pHw->htim.Init.CounterMode       = TIM_COUNTERMODE_UP;
-    pHw->htim.Init.Period            = pCfg->period;
+    pHw->htim.Init.Period            = split.counts - 1U;
     pHw->htim.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
     pHw->htim.Init.RepetitionCounter = 0U;
     pHw->htim.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
@@ -113,46 +129,6 @@ embrHalPwmCreate
 }
 
 /* ==== Static Function Implementations ===================================== */
-
-static TIM_TypeDef *
-s_mapPwmTimer
-(
-    uint8_t timerId
-)
-{
-    switch (timerId)
-    {
-        case 1U: return TIM1;
-        case 2U: return TIM2;
-        case 3U: return TIM3;
-        case 4U: return TIM4;
-        case 5U: return TIM5;
-        case 9U: return TIM9;
-        case 10U: return TIM10;
-        case 11U: return TIM11;
-        default: return NULL;
-    }
-}
-
-static void
-s_enablePwmTimerClk
-(
-    uint8_t timerId
-)
-{
-    switch (timerId)
-    {
-        case 1U: __HAL_RCC_TIM1_CLK_ENABLE(); break;
-        case 2U: __HAL_RCC_TIM2_CLK_ENABLE(); break;
-        case 3U: __HAL_RCC_TIM3_CLK_ENABLE(); break;
-        case 4U: __HAL_RCC_TIM4_CLK_ENABLE(); break;
-        case 5U: __HAL_RCC_TIM5_CLK_ENABLE(); break;
-        case 9U: __HAL_RCC_TIM9_CLK_ENABLE(); break;
-        case 10U: __HAL_RCC_TIM10_CLK_ENABLE(); break;
-        case 11U: __HAL_RCC_TIM11_CLK_ENABLE(); break;
-        default: break;
-    }
-}
 
 static uint32_t
 s_mapPwmChannel
@@ -185,10 +161,10 @@ s_pwmStart
 }
 
 static void
-s_pwmSetCompare
+s_pwmSetDuty
 (
     void    *pCtx,
-    uint32_t cmp
+    uint16_t duty
 )
 {
     stm32Pwm_t *pHw = (stm32Pwm_t *)pCtx;
@@ -196,5 +172,17 @@ s_pwmSetCompare
     {
         return;
     }
-    __HAL_TIM_SET_COMPARE(&pHw->htim, pHw->channel, cmp);
+    __HAL_TIM_SET_COMPARE(
+        &pHw->htim, pHw->channel, embrHalDutyToCounts(duty, pHw->counts)
+    );
+}
+
+static uint32_t
+s_pwmGetFrequencyHz
+(
+    void *pCtx
+)
+{
+    const stm32Pwm_t *pHw = (const stm32Pwm_t *)pCtx;
+    return (pHw != NULL) ? pHw->frequencyHz : 0U;
 }

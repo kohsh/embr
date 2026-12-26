@@ -9,7 +9,7 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
-#include <embr/hal/gpio.h>
+#include <embr/hal/pin.h>
 
 /* ==== Standard Library Includes =========================================== */
 #ifndef __cplusplus
@@ -91,36 +91,14 @@ typedef enum embrHalSpiId
     EMBR_HAL_SPI_0,
 } embrHalSpiId_t;
 
-/** @brief Portable SPI clock divider prescaler options. @since hal 1.0.0 */
-typedef enum embrHalSpiPrescaler
+/** @brief The clock's idle level and sampling edge, by the usual numbers. @since hal 3.0.0 */
+typedef enum embrHalSpiMode
 {
-    EMBR_HAL_SPI_PRESCALER_2 = 0U,
-    EMBR_HAL_SPI_PRESCALER_4,
-    EMBR_HAL_SPI_PRESCALER_8,
-    EMBR_HAL_SPI_PRESCALER_16,
-    EMBR_HAL_SPI_PRESCALER_32,
-    EMBR_HAL_SPI_PRESCALER_64,
-    EMBR_HAL_SPI_PRESCALER_128,
-    EMBR_HAL_SPI_PRESCALER_256,
-} embrHalSpiPrescaler_t;
-
-/**
- * @brief Portable SPI DMA stream binding descriptor
- *        (`bEnabled == false` disables DMA).
- * @since hal 1.0.0
- */
-typedef struct embrHalSpiDmaConfig
-{
-    bool bEnabled;
-    /** DMA controller number (e.g. 1 or 2). */
-    uint8_t controller;
-    /** Stream index (0..7). */
-    uint8_t stream;
-    /** Channel selection (0..7). */
-    uint8_t channel;
-    /** Interrupt preemption priority. */
-    uint32_t irqPrio;
-} embrHalSpiDmaConfig_t;
+    EMBR_HAL_SPI_MODE_0 = 0U, /**< Idles low, samples on the rising edge. */
+    EMBR_HAL_SPI_MODE_1,      /**< Idles low, samples on the falling edge. */
+    EMBR_HAL_SPI_MODE_2,      /**< Idles high, samples on the falling edge. */
+    EMBR_HAL_SPI_MODE_3,      /**< Idles high, samples on the rising edge. */
+} embrHalSpiMode_t;
 
 /**
  * @brief Platform-neutral configuration for an SPI master + optional TX DMA
@@ -129,13 +107,20 @@ typedef struct embrHalSpiDmaConfig
  */
 typedef struct embrHalSpiConfig
 {
-    embrHalSpiId_t        spi;
-    embrHalSpiPrescaler_t prescaler;
-    embrHalGpioAfPin_t    pinSck;
-    embrHalGpioAfPin_t    pinMosi;
-    embrHalSpiDmaConfig_t dmaTx;
-    embrHalSpiTxCpltFn_t  txCpltCb;
-    void                 *pTxCpltCtx;
+    embrHalSpiId_t spi;
+    /** The fastest clock the device takes; the bus runs at this or just below. */
+    uint32_t         maxHz;
+    embrHalSpiMode_t mode;
+    embrHalPin_t     pinSck;
+    embrHalPin_t     pinMosi;
+    /** Use DMA, which embrHalSpiTransmitDma() needs. */
+    bool bDma;
+    /** Its interrupt's priority, 0 (most urgent) to 15. */
+    uint32_t irqPrio;
+    /** What else the backend needs, e.g. `embrHalStm32SpiDma_t` on STM32. */
+    const void          *pBackend;
+    embrHalSpiTxCpltFn_t txCpltCb;
+    void                *pTxCpltCtx;
 } embrHalSpiConfig_t;
 
 /* ==== Public Function Declarations ======================================== */

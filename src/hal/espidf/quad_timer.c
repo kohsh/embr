@@ -5,12 +5,14 @@
  *
  * One PCNT unit with two channels decodes A/B in 4x mode (every edge of
  * either input). The unit accumulates past its +/-32767 hardware limits, so
- * the 16-bit count wraps like a 16-bit timer counter. `timerId` is ignored:
+ * the 16-bit count wraps like a 16-bit timer counter. `unit` is ignored:
  * the PCNT driver allocates a free unit. `icFilter` (0..15) sets the glitch
  * filter in 625 ns steps (0 = off, 15 = 9.375 us).
  */
 
 /* ==== Application Includes ================================================ */
+#include "pin_route.h"
+
 #include <embr/hal/quad_timer.h>
 
 /* ==== System Includes ===================================================== */
@@ -22,8 +24,9 @@
 
 /* ==== Internal Macros ===================================================== */
 
-#define ESPIDF_QUAD_LIMIT          (32767)
-#define ESPIDF_QUAD_FILTER_STEP_NS (625U)
+#define ESPIDF_QUAD_LIMIT (32767)
+/** @brief The longest pulse the filter can swallow: 1023 ticks of 80 MHz. */
+#define ESPIDF_QUAD_FILTER_MAX_NS (12787U)
 
 /* ==== Internal Types ====================================================== */
 
@@ -79,10 +82,8 @@ embrHalQuadTimerCreate
     const embrHalQuadTimerConfig_t *pCfg
 )
 {
-    if (pObj == NULL || pCfg == NULL ||
-        pCfg->pinA.port != EMBR_HAL_GPIO_PORT_FLAT ||
-        pCfg->pinB.port != EMBR_HAL_GPIO_PORT_FLAT ||
-        pCfg->pinA.pin == pCfg->pinB.pin)
+    if (pObj == NULL || pCfg == NULL || !embrHalEspIdfPinIsValid(pCfg->pinA) ||
+        !embrHalEspIdfPinIsValid(pCfg->pinB) || pCfg->pinA == pCfg->pinB)
     {
         return false;
     }
@@ -101,17 +102,18 @@ embrHalQuadTimerCreate
         return false;
     }
 
-    const uint32_t filter = (pCfg->icFilter > 15U) ? 15U : pCfg->icFilter;
-    if (filter > 0U)
+    if (pCfg->glitchNs > 0U)
     {
         const pcnt_glitch_filter_config_t filterCfg = {
-            .max_glitch_ns = filter * ESPIDF_QUAD_FILTER_STEP_NS,
+            .max_glitch_ns = (pCfg->glitchNs < ESPIDF_QUAD_FILTER_MAX_NS)
+                                 ? pCfg->glitchNs
+                                 : ESPIDF_QUAD_FILTER_MAX_NS,
         };
         (void)pcnt_unit_set_glitch_filter(pHw->unit, &filterCfg);
     }
 
-    const int pinA = (int)pCfg->pinA.pin;
-    const int pinB = (int)pCfg->pinB.pin;
+    const int pinA = (int)embrHalPinNumber(pCfg->pinA);
+    const int pinB = (int)embrHalPinNumber(pCfg->pinB);
     if (!s_newChannel(pHw->unit, pinA, pinB, &pHw->chanA) ||
         !s_newChannel(pHw->unit, pinB, pinA, &pHw->chanB))
     {
@@ -128,11 +130,12 @@ embrHalQuadTimerCreate
     (void)pcnt_unit_add_watch_point(pHw->unit, -ESPIDF_QUAD_LIMIT);
 
     /* PCNT enables the pads' pull-ups; the configured pulls replace them. */
-    embrHalGpioAfPin_t afA = pCfg->pinA;
-    embrHalGpioAfPin_t afB = pCfg->pinB;
-    afA.alternate          = 0U;
-    afB.alternate          = 0U;
-    if (!embrHalGpioConfigureAf(&afA) || !embrHalGpioConfigureAf(&afB))
+    if (!embrHalEspIdfPinTune(
+            pCfg->pinA, EMBR_HAL_GPIO_PULL_UP, EMBR_HAL_GPIO_SPEED_LOW
+        ) ||
+        !embrHalEspIdfPinTune(
+            pCfg->pinB, EMBR_HAL_GPIO_PULL_UP, EMBR_HAL_GPIO_SPEED_LOW
+        ))
     {
         return false;
     }

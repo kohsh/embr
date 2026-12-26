@@ -13,12 +13,13 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "pin_route.h"
+
 #include <embr/hal/atomic.h>
 #include <embr/hal/spi.h>
 
 /* ==== System Includes ===================================================== */
 #include <driver/spi_master.h>
-#include <esp_clk_tree.h>
 #include <freertos/FreeRTOS.h>
 #include <soc/soc_caps.h>
 
@@ -61,12 +62,11 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static bool     s_mapHost(embrHalSpiId_t id, spi_host_device_t *pHost);
-static uint32_t s_mapPrescalerDiv(embrHalSpiPrescaler_t prescaler);
-static int      s_intrFlags(uint32_t irqPrio);
-static void     s_postCb(spi_transaction_t *pTrans);
-static bool     s_reapDma(espIdfSpi_t *pHw, uint32_t timeoutMs);
-static bool     s_spiTransmit(
+static bool s_mapHost(embrHalSpiId_t id, spi_host_device_t *pHost);
+static int  s_intrFlags(uint32_t irqPrio);
+static void s_postCb(spi_transaction_t *pTrans);
+static bool s_reapDma(espIdfSpi_t *pHw, uint32_t timeoutMs);
+static bool s_spiTransmit(
     void          *pCtx,
     const uint8_t *pData,
     uint16_t       len,
@@ -92,8 +92,8 @@ embrHalSpiCreate
 {
     spi_host_device_t host = SPI2_HOST;
     if (pObj == NULL || pCfg == NULL || !s_mapHost(pCfg->spi, &host) ||
-        pCfg->pinSck.port != EMBR_HAL_GPIO_PORT_FLAT ||
-        pCfg->pinMosi.port != EMBR_HAL_GPIO_PORT_FLAT)
+        pCfg->maxHz == 0U || !embrHalEspIdfPinIsValid(pCfg->pinSck) ||
+        !embrHalEspIdfPinIsValid(pCfg->pinMosi))
     {
         return false;
     }
@@ -104,17 +104,17 @@ embrHalSpiCreate
     pHw->pOwner     = pObj;
     pHw->txCpltCb   = pCfg->txCpltCb;
     pHw->pTxCpltCtx = pCfg->pTxCpltCtx;
-    pHw->bHasDma    = pCfg->dmaTx.bEnabled;
+    pHw->bHasDma    = pCfg->bDma;
 
     const spi_bus_config_t busCfg = {
-        .mosi_io_num     = (int)pCfg->pinMosi.pin,
+        .mosi_io_num     = (int)embrHalPinNumber(pCfg->pinMosi),
         .miso_io_num     = -1,
-        .sclk_io_num     = (int)pCfg->pinSck.pin,
+        .sclk_io_num     = (int)embrHalPinNumber(pCfg->pinSck),
         .quadwp_io_num   = -1,
         .quadhd_io_num   = -1,
         .max_transfer_sz = pHw->bHasDma ? ESPIDF_SPI_MAX_TRANSFER : 0,
         .flags           = SPICOMMON_BUSFLAG_MASTER,
-        .intr_flags      = s_intrFlags(pCfg->dmaTx.irqPrio),
+        .intr_flags      = s_intrFlags(pCfg->irqPrio),
     };
     if (spi_bus_initialize(
             host, &busCfg, pHw->bHasDma ? SPI_DMA_CH_AUTO : SPI_DMA_DISABLED
@@ -123,19 +123,9 @@ embrHalSpiCreate
         return false;
     }
 
-    uint32_t srcHz = 0U;
-    if (esp_clk_tree_src_get_freq_hz(
-            (soc_module_clk_t)SPI_CLK_SRC_DEFAULT,
-            ESP_CLK_TREE_SRC_FREQ_PRECISION_CACHED, &srcHz
-        ) != ESP_OK ||
-        srcHz == 0U)
-    {
-        srcHz = 80000000UL;
-    }
-
     const spi_device_interface_config_t devCfg = {
-        .mode           = 0U,
-        .clock_speed_hz = (int)(srcHz / s_mapPrescalerDiv(pCfg->prescaler)),
+        .mode           = (uint8_t)pCfg->mode,
+        .clock_speed_hz = (int)pCfg->maxHz, // Or the next slower one
         .spics_io_num   = -1,
         .flags          = SPI_DEVICE_HALFDUPLEX,
         .queue_size     = 1,
@@ -148,11 +138,13 @@ embrHalSpiCreate
     }
 
     /* The bus driver routes SCK/MOSI through the GPIO matrix. */
-    embrHalGpioAfPin_t sckPin  = pCfg->pinSck;
-    embrHalGpioAfPin_t mosiPin = pCfg->pinMosi;
-    sckPin.alternate           = 0U;
-    mosiPin.alternate          = 0U;
-    if (!embrHalGpioConfigureAf(&sckPin) || !embrHalGpioConfigureAf(&mosiPin))
+    if (!embrHalEspIdfPinTune(
+            pCfg->pinSck, EMBR_HAL_GPIO_PULL_NONE, EMBR_HAL_GPIO_SPEED_VERY_HIGH
+        ) ||
+        !embrHalEspIdfPinTune(
+            pCfg->pinMosi, EMBR_HAL_GPIO_PULL_NONE,
+            EMBR_HAL_GPIO_SPEED_VERY_HIGH
+        ))
     {
         return false;
     }
@@ -210,26 +202,6 @@ s_mapHost
         case EMBR_HAL_SPI_3: *pHost = SPI3_HOST; return true;
 #endif
         default: return false;
-    }
-}
-
-static uint32_t
-s_mapPrescalerDiv
-(
-    embrHalSpiPrescaler_t prescaler
-)
-{
-    switch (prescaler)
-    {
-        case EMBR_HAL_SPI_PRESCALER_2: return 2U;
-        case EMBR_HAL_SPI_PRESCALER_4: return 4U;
-        case EMBR_HAL_SPI_PRESCALER_8: return 8U;
-        case EMBR_HAL_SPI_PRESCALER_16: return 16U;
-        case EMBR_HAL_SPI_PRESCALER_32: return 32U;
-        case EMBR_HAL_SPI_PRESCALER_64: return 64U;
-        case EMBR_HAL_SPI_PRESCALER_128: return 128U;
-        case EMBR_HAL_SPI_PRESCALER_256: return 256U;
-        default: return 8U;
     }
 }
 

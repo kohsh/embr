@@ -32,16 +32,6 @@ embrHalGpioCreate
 }
 
 bool
-embrHalGpioConfigureAf
-(
-    const embrHalGpioAfPin_t *pAf
-)
-{
-    (void)pAf;
-    return false;
-}
-
-bool
 embrHalPwmCreate
 (
     embrHalPwmObj_t          *pObj,

@@ -1,17 +1,11 @@
 /**
  * @file gpio.c
- * @brief ESP-IDF GPIO pin HAL adapter implementation (opaque handle, zero
- *        globals).
- *
- * Pins use flat GPIO numbers (#EMBR_HAL_GPIO_PORT_FLAT). For
- * embrHalGpioConfigureAf(), `alternate` is an IO_MUX function number: `0`
- * leaves the pin's routing to the peripheral driver that claims it (the GPIO
- * matrix) and only applies pull and drive strength; non-zero selects that
- * IO_MUX function directly. `speed` selects the pad drive strength
- * (`LOW` = 5 mA ... `VERY_HIGH` = 40 mA).
+ * @brief ESP-IDF GPIO HAL implementation; pins go by their number.
  */
 
 /* ==== Application Includes ================================================ */
+#include "pin_route.h"
+
 #include <embr/hal/gpio.h>
 
 /* ==== System Includes ===================================================== */
@@ -43,7 +37,6 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static bool s_isValidFlatPin(embrHalGpioPort_t port, uint8_t pin);
 static void s_applyPull(gpio_num_t pin, embrHalGpioPull_t pull);
 static void s_applySpeed(gpio_num_t pin, embrHalGpioSpeed_t speed);
 static bool s_gpioRead(void *pCtx);
@@ -65,13 +58,12 @@ embrHalGpioCreate
     const embrHalGpioConfig_t *pCfg
 )
 {
-    if (pObj == NULL || pCfg == NULL ||
-        !s_isValidFlatPin(pCfg->port, pCfg->pin))
+    if (pObj == NULL || pCfg == NULL || !embrHalEspIdfPinIsValid(pCfg->pin))
     {
         return false;
     }
 
-    const gpio_num_t pin  = (gpio_num_t)pCfg->pin;
+    const gpio_num_t pin  = (gpio_num_t)embrHalPinNumber(pCfg->pin);
     const bool       bOut = (pCfg->mode != EMBR_HAL_GPIO_MODE_INPUT);
     if (bOut && !GPIO_IS_VALID_OUTPUT_GPIO(pin))
     {
@@ -115,40 +107,37 @@ embrHalGpioCreate
 }
 
 bool
-embrHalGpioConfigureAf
+embrHalEspIdfPinIsValid
 (
-    const embrHalGpioAfPin_t *pAf
+    embrHalPin_t pin
 )
 {
-    if (pAf == NULL || !s_isValidFlatPin(pAf->port, pAf->pin))
+    return embrHalPinIsWired(pin) && embrHalPinPort(pin) == 0U &&
+           GPIO_IS_VALID_GPIO(embrHalPinNumber(pin));
+}
+
+bool
+embrHalEspIdfPinTune
+(
+    embrHalPin_t       pin,
+    embrHalGpioPull_t  pull,
+    embrHalGpioSpeed_t speed
+)
+{
+    if (!embrHalEspIdfPinIsValid(pin))
     {
         return false;
     }
-
-    const gpio_num_t pin = (gpio_num_t)pAf->pin;
-    if (pAf->alternate != 0U)
+    const gpio_num_t number = (gpio_num_t)embrHalPinNumber(pin);
+    s_applyPull(number, pull);
+    if (GPIO_IS_VALID_OUTPUT_GPIO(number))
     {
-        gpio_iomux_out(pAf->pin, (int)pAf->alternate, false);
-    }
-    s_applyPull(pin, pAf->pull);
-    if (GPIO_IS_VALID_OUTPUT_GPIO(pin))
-    {
-        s_applySpeed(pin, pAf->speed);
+        s_applySpeed(number, speed);
     }
     return true;
 }
 
 /* ==== Static Function Implementations ===================================== */
-
-static bool
-s_isValidFlatPin
-(
-    embrHalGpioPort_t port,
-    uint8_t           pin
-)
-{
-    return (port == EMBR_HAL_GPIO_PORT_FLAT) && GPIO_IS_VALID_GPIO(pin);
-}
 
 static void
 s_applyPull

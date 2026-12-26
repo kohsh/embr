@@ -114,7 +114,7 @@ embrRp2350TimebaseStart
         return true; /* Unbound timebase falls back to timer0_hw->timerawl */
     }
 
-    uint32_t alarmNum = (uint32_t)s_timebaseCfg.timerId;
+    uint32_t alarmNum = (uint32_t)s_timebaseCfg.unit;
     if (alarmNum >= NUM_ALARMS)
     {
         alarmNum = 0U;

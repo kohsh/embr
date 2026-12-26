@@ -5,9 +5,8 @@ Raspberry Pi Pico SDK (`2.1.1`) for RP2350 (`rp2350-arm-s` Cortex-M33 and
 `rp2350-riscv` Hazard3 RV32IMAC). Pico SDK headers stay private to this
 module.
 
-- `gpio.c`: `hardware_gpio` flat pin numbers (`EMBR_HAL_GPIO_PORT_FLAT`,
-  `0..47`).
-- `pwm.c`: `hardware_pwm` slice/channel outputs.
+- `gpio.c`: `hardware_gpio`, pins by number (`EMBR_HAL_PIN(25)`).
+- `pwm.c`: `hardware_pwm`; the pin decides the slice and the channel.
 - `spi.c`: `hardware_spi` + `hardware_dma` IRQ-driven TX transfers.
 - `uart.c`: `hardware_uart` RX/TX IRQ and blocking transfers.
 - `timebase.c`: `hardware_timer` 1 ms alarm tick.

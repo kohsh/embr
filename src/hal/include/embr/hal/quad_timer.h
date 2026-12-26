@@ -9,7 +9,7 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
-#include <embr/hal/gpio.h>
+#include <embr/hal/pin.h>
 
 /* ==== Standard Library Includes =========================================== */
 #ifndef __cplusplus
@@ -81,12 +81,15 @@ typedef struct embrHalQuadTimerObj
  */
 typedef struct embrHalQuadTimerConfig
 {
-    /** Hardware timer instance number (e.g. `3`, `4`). */
-    uint8_t timerId;
-    /** Input capture glitch filter [0..15]. */
-    uint32_t           icFilter;
-    embrHalGpioAfPin_t pinA;
-    embrHalGpioAfPin_t pinB;
+    /** The chip's counter: on STM32 the timer (`3` is TIM3). */
+    uint8_t unit;
+    /**
+     * Pulses shorter than this are noise and don't count; 0 counts every edge.
+     * The hardware's nearest longer filter, or its longest. The RP2350 has none.
+     */
+    uint32_t     glitchNs;
+    embrHalPin_t pinA;
+    embrHalPin_t pinB;
 } embrHalQuadTimerConfig_t;
 
 /* ==== Public Function Declarations ======================================== */

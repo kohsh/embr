@@ -4,6 +4,7 @@
 How Embr works across its modules.
 
 - @subpage topic_versioning
+- @subpage topic_hal_3_migration
 - @subpage topic_digital_twins
 - @subpage topic_development
 - @subpage topic_releasing

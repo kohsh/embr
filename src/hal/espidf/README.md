@@ -4,21 +4,16 @@
 ESP-IDF (`v5.4`) drivers for the ESP32-P4 (dual-core RISC-V) and ESP32-S3
 (dual-core Xtensa LX7). ESP-IDF headers stay private to this module.
 
-- `gpio.c`: `driver/gpio.h` flat pin numbers (`EMBR_HAL_GPIO_PORT_FLAT`).
-  `speed` sets the pad drive strength. In `embrHalGpioConfigureAf()`,
-  `alternate` is an IO_MUX function number: `0` (the usual case) leaves the
-  pin's routing to the peripheral driver that claims it, through the GPIO
-  matrix, and only applies pull and drive strength.
-- `pwm.c`: LEDC low-speed channels. `timerId` picks the LEDC timer; the
-  counter runs at a nominal 80 MHz / (`prescaler` + 1) with `period` + 1
-  counts. LEDC counts in powers of two, so the raw compare value is scaled to
-  the largest duty resolution that fits.
+- `gpio.c`: `driver/gpio.h`, pins by number (`EMBR_HAL_PIN(8)`). `speed` sets the
+  pad's drive strength. The driver that uses a pin connects it through the GPIO
+  matrix.
+- `pwm.c`: LEDC low-speed channels. `unit` picks the LEDC timer, whose outputs
+  share a frequency. LEDC counts in powers of two; it gets the most bits that the
+  frequency leaves of 80 MHz.
 - `quad_timer.c`: a PCNT unit decoding A/B in 4x mode, accumulating past the
   hardware's 16-bit limits so the count wraps like a 16-bit timer. The driver
-  picks the unit (`timerId` is ignored). `icFilter` sets the glitch filter in
-  625 ns steps.
-- `spi.c`: `spi_master` on `SPI2_HOST` (and `SPI3_HOST` on the S3), TX-only,
-  mode 0, no hardware CS. With DMA, `transmitDma()` queues one GDMA
+  picks the unit (`unit` is ignored). `glitchNs` goes up to 12787.
+- `spi.c`: `spi_master` on `SPI2_HOST` (and `SPI3_HOST` on the S3), TX-only, no hardware CS. With DMA, `transmitDma()` queues one GDMA
   transaction whose completion calls `txCpltCb` in ISR context (the driver
   picks the DMA channel).
 - `uart.c`: the UART driver configures the port, while this module owns its

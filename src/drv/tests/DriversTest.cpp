@@ -108,14 +108,12 @@ TEST(
     const embrDrvBacklightConfig_t cfgA = {
         .pPwmCfg    = nullptr,
         .pwm        = pwmA.asHal(),
-        .maxCompare = 1000U,
         .initialPct = 150U,
         .bActiveLow = false,
     };
     const embrDrvBacklightConfig_t cfgB = {
         .pPwmCfg    = nullptr,
         .pwm        = pwmB.asHal(),
-        .maxCompare = 100U,
         .initialPct = 25U,
         .bActiveLow = true,
     };
@@ -125,16 +123,16 @@ TEST(
 
     EXPECT_TRUE(pwmA.bStarted);
     EXPECT_EQ(embrDrvBacklightGet(&devA), 100U);
-    EXPECT_EQ(pwmA.lastCompare, 1000U);
+    EXPECT_EQ(pwmA.lastDuty, EMBR_HAL_PWM_DUTY_FULL);
 
     EXPECT_TRUE(pwmB.bStarted);
     EXPECT_EQ(embrDrvBacklightGet(&devB), 25U);
-    EXPECT_EQ(pwmB.lastCompare, 75U); // active-low inversion
+    EXPECT_EQ(pwmB.lastDuty, 49152U); // active-low inversion
 
     embrDrvBacklightSet(&devA, 40U);
     EXPECT_EQ(embrDrvBacklightGet(&devA), 40U);
-    EXPECT_EQ(pwmA.lastCompare, 400U);
-    EXPECT_EQ(pwmB.lastCompare, 75U); // untouched
+    EXPECT_EQ(pwmA.lastDuty, 26214U);
+    EXPECT_EQ(pwmB.lastDuty, 49152U); // untouched
 }
 
 TEST(

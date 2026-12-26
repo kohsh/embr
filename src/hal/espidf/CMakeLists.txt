@@ -20,13 +20,8 @@ set(_embr_hal_libraries
   idf::hal
   idf::soc
 )
-embr_hal_peripheral(flash SOURCES flash.c LIBRARIES idf::spi_flash)
-embr_hal_peripheral(watchdog SOURCES watchdog.c)
-embr_hal_peripheral(pwm SOURCES pwm.c LIBRARIES idf::esp_driver_ledc)
-embr_hal_peripheral(quad_timer SOURCES quad_timer.c LIBRARIES idf::esp_driver_pcnt)
-embr_hal_peripheral(spi SOURCES spi.c LIBRARIES idf::esp_driver_spi)
-embr_hal_peripheral(uart SOURCES uart.c LIBRARIES idf::esp_driver_uart)
-embr_hal_peripheral(usb_pcd SOURCES usb_pcd.c LIBRARIES idf::usb embr::lite_dwc2)
+# One file per peripheral: its sources and vendor parts.
+embr_hal_include_peripherals()
 set(embr_hal_espidf_sources ${_embr_hal_sources})
 
 add_library(embr_hal_espidf STATIC ${embr_hal_espidf_sources})

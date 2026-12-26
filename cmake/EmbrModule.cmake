@@ -86,7 +86,24 @@ endfunction()
 # The HAL's peripherals. `hal_<name>` in EMBR_MODULES selects one; GPIO, the
 # clocks and the tick are always there.
 # In the cache, as this file may first be included inside a function.
-set(EMBR_HAL_PERIPHERALS flash gpio pwm quad_timer spi uart usb_pcd watchdog CACHE INTERNAL "")
+set(EMBR_HAL_PERIPHERALS
+  adc
+  can
+  dac
+  flash
+  gpio
+  i2c
+  pwm
+  quad_timer
+  rng
+  sleep
+  spi
+  timer
+  uart
+  usb_pcd
+  watchdog
+  CACHE INTERNAL ""
+)
 
 function(embr_module_uses name)
   get_property(_reading GLOBAL PROPERTY EMBR_READING_DECLARATIONS)
@@ -120,6 +137,14 @@ function(embr_hal_peripheral peripheral)
     set(_embr_hal_libraries ${_embr_hal_libraries} ${_arg_LIBRARIES} PARENT_SCOPE)
   endif()
 endfunction()
+
+# For a backend: every peripherals/<name>.cmake beside its CMakeLists.txt, each of
+# which calls embr_hal_peripheral(). A chip without a peripheral has no file.
+macro(embr_hal_include_peripherals)
+  foreach(_embr_peripheral IN LISTS EMBR_HAL_PERIPHERALS)
+    include("${CMAKE_CURRENT_LIST_DIR}/peripherals/${_embr_peripheral}.cmake" OPTIONAL)
+  endforeach()
+endmacro()
 
 function(embr_select_modules source_dir)
   # ESP-IDF needs the answer before Embr's own directory is entered.

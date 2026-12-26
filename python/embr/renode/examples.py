@@ -4,7 +4,7 @@
 An example prints to its board's UART and ends with `PASS` or
 `FAIL: <reason>`. This starts each on its own machine, waits for that line, and
 then checks what the program can't know: what the outside of the chip saw
-(`CHECKS`).
+(`examples/<name>/twin.py`).
 
   python3 python/embr/renode/examples.py --board BOARD [--example NAME]... [--firmware-dir DIR]
 """
@@ -12,6 +12,7 @@ then checks what the program can't know: what the outside of the chip saw
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import re
 import socket
 import subprocess
@@ -20,7 +21,8 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from types import ModuleType
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "python"))
@@ -105,33 +107,22 @@ def edges(result: Result, pin: int) -> list[Edge]:
     return [Edge(level == "high", int(at)) for level, at in found]
 
 
-def check_blink(result: Result, twin: Twin) -> Optional[str]:
-    """The LED lit ten times, for 50 ms each, seen from its pin."""
-    lit_level = not twin.led[2]
-    seen = edges(result, LED)
-    lit = [b.at - a.at for a, b in zip(seen, seen[1:]) if a.high == lit_level]
-    if len(lit) != 10:
-        return f"the LED lit up {len(lit)} times, not 10"
-    wrong = [us for us in lit if not 50_000 <= us <= 52_500]
-    return f"the LED was on for {wrong} us, not 50 to 52 ms" if wrong else None
+def twin_file(name: str) -> Optional[ModuleType]:
+    """examples/<name>/twin.py, if there is one. It may define
 
-
-def check_shared_uart(result: Result, _twin: Twin) -> Optional[str]:
-    """All 160 lines came, each whole: 1000 times one letter."""
-    lines = [line for line in result.console.splitlines() if re.search(r"[a-d]{4}", line) and "===" not in line
-             and re.fullmatch(r"[a-d]*", line)]
-    broken = [line for line in lines if len(line) != 1000 or len(set(line)) != 1]
-    if broken:
-        return f"{len(broken)} broken lines, such as {broken[0][:60]!r}"
-    counts = [sum(line[0] == letter for line in lines) for letter in "abcd"]
-    return None if counts == [40] * 4 else f"{counts} lines of a, b, c, d, not 40 each"
-
-
-#: What to check after `PASS`, by example; the reason if it is wrong.
-CHECKS: dict[str, Callable[[Result, Twin], Optional[str]]] = {
-    "blink": check_blink,
-    "shared_uart": check_shared_uart,
-}
+    - parts(board, twin) -> str: platform text for what is wired to the chip;
+    - INCLUDES: the models that needs, as paths from Embr's root;
+    - commands(board, twin) -> list[str]: more monitor commands before the start;
+    - check(result, twin) -> Optional[str]: what is wrong after `PASS`, or None.
+    """
+    path = ROOT / "examples" / name / "twin.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location(f"embr_example_{name}", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def verdict(console: str) -> Optional[str]:
@@ -142,20 +133,23 @@ def verdict(console: str) -> Optional[str]:
     return None
 
 
-def machine(twin: Twin, image: Path, work: Path, port: int) -> str:
+def machine(board: str, twin: Twin, outside: Optional[ModuleType], image: Path, work: Path, port: int) -> str:
     """Renode's commands up to the start, with the parts around the chip in a platform file in @p work."""
     gpio, pin, _active_low = twin.led
     parts = work / "parts.repl"
     parts.write_text(
-        f"probe: Miscellaneous.EmbrPinProbe @ sysbus {PROBE_ADDRESS:#x}\n\n{gpio}:\n    {pin} -> probe@{LED}\n",
+        f"probe: Miscellaneous.EmbrPinProbe @ sysbus {PROBE_ADDRESS:#x}\n\n{gpio}:\n    {pin} -> probe@{LED}\n"
+        + (outside.parts(board, twin) if hasattr(outside, "parts") else ""),
         encoding="utf-8",
     )
     return "; ".join([
         *twin.load(image),
         "include @renode/models/EmbrPinProbe.cs",
+        *(f"include @{path}" for path in getattr(outside, "INCLUDES", ())),
         f"machine LoadPlatformDescription @{parts}",
         f"emulation CreateServerSocketTerminal {port} \"console\" false",
         f"connector Connect sysbus.{twin.uart} console",
+        *(outside.commands(board, twin) if hasattr(outside, "commands") else ()),
     ])
 
 
@@ -196,7 +190,7 @@ class Console:
             self._socket.close()
 
 
-def run_example(renode: str, twin: Twin, image: Path, work: Path) -> tuple[Optional[str], Result]:
+def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleType], image: Path, work: Path) -> tuple[Optional[str], Result]:
     """Runs one program; its verdict (None: it never gave one) and the traces."""
     log, port = work / "renode.log", free_port()
     console, said = Console(port), None
@@ -206,7 +200,7 @@ def run_example(renode: str, twin: Twin, image: Path, work: Path) -> tuple[Optio
 
     with log.open("w", encoding="utf-8") as out:
         proc = subprocess.Popen(
-            [renode, "--disable-xwt", "--console", "--plain", "-e", machine(twin, image, work, port)],
+            [renode, "--disable-xwt", "--console", "--plain", "-e", machine(board, twin, outside, image, work, port)],
             cwd=ROOT, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, text=True,
         )
         assert proc.stdin is not None
@@ -248,10 +242,13 @@ def main() -> int:
     twin = TWINS[args.board]
     for name in names:
         started = time.monotonic()
+        outside = twin_file(name)
         with tempfile.TemporaryDirectory(prefix="embr-example-") as tmp:
-            said, result = run_example(renode, twin, twin.image(folder, name).resolve(),
+            said, result = run_example(renode, args.board, twin, outside, twin.image(folder, name).resolve(),
                                        Path(tmp).resolve())
-        problem = said if said != "PASS" else CHECKS.get(name, lambda _r, _t: None)(result, twin)
+        problem = said
+        if said == "PASS":
+            problem = outside.check(result, twin) if hasattr(outside, "check") else None
         if said is None:
             problem = "no verdict"
         print(f"  {'ok  ' if problem is None else 'FAIL'} {args.board} {name}"

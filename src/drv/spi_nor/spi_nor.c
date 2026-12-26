@@ -6,6 +6,7 @@
 
 /* ==== Application Includes ================================================ */
 #include <embr/drv/spi_nor/spi_nor.h>
+#include <embr/hal/system.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>
@@ -64,8 +65,6 @@ embrDrvSpiNorInit
     memset(pDev, 0, sizeof(*pDev));
     pDev->spi               = pCfg->spi;
     pDev->cs                = pCfg->cs;
-    pDev->nowMs             = pCfg->nowMs;
-    pDev->pNowCtx           = pCfg->pNowCtx;
     pDev->transferTimeoutMs = (pCfg->transferTimeoutMs != 0U)
                                   ? pCfg->transferTimeoutMs
                                   : SPI_NOR_DEFAULT_TRANSFER_TIMEOUT_MS;
@@ -189,11 +188,18 @@ embrDrvSpiNorRead
     s_csLow(pDev);
     embrHalStatus_t st =
         embrHalSpiTransfer(&pDev->spi, hdr, NULL, 4U, pDev->transferTimeoutMs);
-    if (st == EMBR_HAL_OK)
+    // In pieces, so that the timeout doesn't have to fit the length.
+    uint8_t *pBytes = (uint8_t *)pOut;
+    while (st == EMBR_HAL_OK && len > 0U)
     {
-        st = embrHalSpiTransfer(
-            &pDev->spi, NULL, (uint8_t *)pOut, len, pDev->transferTimeoutMs
+        const uint32_t piece = (len < EMBR_DRV_SPI_NOR_PAGE_BYTES)
+                                   ? len
+                                   : EMBR_DRV_SPI_NOR_PAGE_BYTES;
+        st                   = embrHalSpiTransfer(
+            &pDev->spi, NULL, pBytes, piece, pDev->transferTimeoutMs
         );
+        pBytes += piece;
+        len    -= piece;
     }
     s_csHigh(pDev);
     return st;
@@ -437,14 +443,13 @@ s_waitReady
     uint32_t               timeoutMs
 )
 {
-    const uint32_t startMs =
-        (pDev->nowMs != NULL) ? pDev->nowMs(pDev->pNowCtx) : 0U;
-    uint32_t polls = 0U;
-
+    const uint32_t startMs = embrHalSystemGetTickMs();
     for (;;)
     {
-        uint8_t               sr1 = 0U;
-        const embrHalStatus_t st  = s_readSr1(pDev, &sr1);
+        // Before the read, so that the last one is made after the time is over.
+        const bool bLast = (embrHalSystemGetTickMs() - startMs) > timeoutMs;
+        uint8_t    sr1   = 0U;
+        const embrHalStatus_t st = s_readSr1(pDev, &sr1);
         if (st != EMBR_HAL_OK)
         {
             return st;
@@ -453,26 +458,11 @@ s_waitReady
         {
             // A completed write/erase clears WEL; if WEL stayed set, the chip
             // rejected/ignored the operation (e.g. write-protected block).
-            if ((sr1 & SPI_NOR_SR1_WEL) != 0U)
-            {
-                return EMBR_HAL_ERROR;
-            }
-            return EMBR_HAL_OK;
+            return (sr1 & SPI_NOR_SR1_WEL) != 0U ? EMBR_HAL_ERROR : EMBR_HAL_OK;
         }
-        if (pDev->nowMs != NULL)
+        if (bLast)
         {
-            if ((pDev->nowMs(pDev->pNowCtx) - startMs) >= timeoutMs)
-            {
-                return EMBR_HAL_TIMEOUT;
-            }
-        }
-        else
-        {
-            ++polls;
-            if (polls > timeoutMs)
-            {
-                return EMBR_HAL_TIMEOUT;
-            }
+            return EMBR_HAL_TIMEOUT;
         }
     }
 }

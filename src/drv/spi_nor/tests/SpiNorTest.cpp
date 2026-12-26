@@ -8,6 +8,7 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/drv/spi_nor/spi_nor.h>
+#include <embr/hal/system.h>
 #include <gtest/gtest.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -15,6 +16,21 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+
+namespace
+{
+
+/** @brief The time in ms: each look at a busy chip's status takes 10. */
+uint32_t g_clockMs = 0U; // NOLINT(readability-identifier-naming)
+
+} // namespace
+
+/** @brief The tick that the driver measures by, on that time. */
+uint32_t
+embrHalSystemGetTickMs()
+{
+    return g_clockMs;
+}
 
 namespace
 {
@@ -63,20 +79,11 @@ class FakeSpiNorChip
         return embrHalSpi_t{.pOps = &kOps, .pCtx = this};
     }
 
-    static uint32_t nowMs(
-        void *pCtx
-    )
-    {
-        return static_cast<FakeSpiNorChip *>(pCtx)->clockMs;
-    }
-
     embrDrvSpiNorConfig_t config()
     {
         return embrDrvSpiNorConfig_t{
             .spi               = spiHal(),
             .cs                = csHal(),
-            .nowMs             = &FakeSpiNorChip::nowMs,
-            .pNowCtx           = this,
             .transferTimeoutMs = 100U,
             .programTimeoutMs  = 50U,
             .eraseTimeoutMs    = 200U,
@@ -87,7 +94,6 @@ class FakeSpiNorChip
     uint8_t              memoryType;
     uint8_t              capacityCode;
     std::vector<uint8_t> mem;
-    uint32_t             clockMs          = 0U;
     uint32_t             busyPollsToClear = 2U;
     uint32_t             busyRemaining    = 0U;
     bool                 bRejectWren      = false;
@@ -232,7 +238,7 @@ class FakeSpiNorChip
                 {
                     if (pSelf->busyRemaining > 0U)
                     {
-                        pSelf->clockMs += 10U;
+                        g_clockMs += 10U;
                         if (!pSelf->bHangBusy)
                         {
                             pSelf->busyRemaining--;

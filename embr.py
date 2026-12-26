@@ -144,6 +144,18 @@ def recipe_versioning(step: str = "all") -> int:
     return 0
 
 
+def recipe_module_builds(board: str | None) -> int:
+    """Every module built alone (`EMBR_MODULES`): on the host, or on @p board, or everywhere (`all`)."""
+    specs = CONFIG.boards if board == "all" else [s for s in [CONFIG.find_board(board or "")] if s]
+    presets = [str(s.firmware_release_preset) for s in specs]
+    if not presets or board == "all":
+        presets.insert(0, CONFIG.default_host_preset)
+    cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/module_builds.py")]
+    for preset in presets:
+        cmd += ["--preset", preset]
+    return run_cmd_live(cmd, cwd=REPO_ROOT, env=build_child_env())
+
+
 def recipe_notices() -> int:
     """Third-party notices, in the sources and in the built documentation site."""
     return run_cmd_live(
@@ -282,6 +294,7 @@ def recipe_gate(preset: str) -> int:
             (f"build {preset}", lambda: build_preset(CONFIG, preset)),
             (f"ctest {preset}", lambda: run_ctest(CONFIG, preset)),
             (f"{preset} (Ninja) and its tests", lambda: build_and_test_ninja(CONFIG, preset, run_tests=True)),
+            ("module-builds", lambda: recipe_module_builds(None)),
             ("lint", lambda: run_lint(CONFIG, preset)),
             ("docs", lambda: run_docs(CONFIG, clean=False, require_dot=False)),
             ("notices", recipe_notices),
@@ -305,6 +318,11 @@ def recipe_book() -> RecipeBook:
         "versioning",
         "@since, the API diff against the last release, the minimum builds",
         lambda _a: recipe_versioning("all"),
+    )
+    book.add(
+        "module-builds",
+        "Every module built alone: on the host, on --board BOARD, or --board all",
+        lambda a: recipe_module_builds(a.board if "--board" in sys.argv else None),
     )
     book.add("notices", "Third-party notices, in the sources and the built docs (run docs first)", lambda _a: recipe_notices())
     book.add("gate", "All of the checks, in the order CI runs them", lambda a: recipe_gate(a.preset))

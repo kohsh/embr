@@ -30,7 +30,7 @@ function(embr_add_driver name)
 endfunction()
 
 foreach(_embr_drv backlight encoder led serial_uart serial_usb st7789)
-  add_subdirectory(${_embr_drv})
+  embr_add_module(drv_${_embr_drv} ${_embr_drv})
 endforeach()
 
 if((EMBR_BUILD_TESTS OR EMBR_BUILD_FUZZERS) AND EMBR_TARGET STREQUAL "host")
@@ -40,15 +40,11 @@ if((EMBR_BUILD_TESTS OR EMBR_BUILD_FUZZERS) AND EMBR_TARGET STREQUAL "host")
   add_subdirectory(fuzz)
 endif()
 
-# embr::drv: every driver, for a product that wants them all.
+# embr::drv: every driver in the build.
 add_library(embr_drv INTERFACE)
 add_library(embr::drv ALIAS embr_drv)
-target_link_libraries(embr_drv
-  INTERFACE
-    embr::drv_backlight
-    embr::drv_encoder
-    embr::drv_led
-    embr::drv_serial_uart
-    embr::drv_serial_usb
-    embr::drv_st7789
-)
+foreach(_embr_drv backlight encoder led serial_uart serial_usb st7789)
+  if(TARGET embr_drv_${_embr_drv})
+    target_link_libraries(embr_drv INTERFACE embr::drv_${_embr_drv})
+  endif()
+endforeach()

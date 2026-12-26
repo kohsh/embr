@@ -40,10 +40,16 @@ if(NOT TARGET freertos_config)
   )
 endif()
 
-FetchContent_Declare(
+set(_embr_freertos_submodules "")
+if(EMBR_HAL_BACKEND STREQUAL "rp2350")
+  set(_embr_freertos_submodules portable/ThirdParty/Community-Supported-Ports)
+endif()
+include(EmbrGitDownload)
+embr_declare_git(
   freertos_kernel
   GIT_REPOSITORY https://github.com/FreeRTOS/FreeRTOS-Kernel.git
   GIT_TAG        89592801dd8b73329a7583719b7e3567b50910e5 # V11.3.3
+  SUBMODULES     ${_embr_freertos_submodules}
 )
 
 if(EMBR_HAL_BACKEND STREQUAL "rp2350")

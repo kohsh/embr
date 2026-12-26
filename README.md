@@ -61,17 +61,18 @@ FetchContent_Declare(
   GIT_REPOSITORY https://github.com/kohsh/embr.git
   GIT_TAG        v2.6.7
 )
-set(EMBR_WITH_LINK ON)            # only if you want the host byte streams
-set(EMBR_WITH_BOOT ON)            # only if you want the bootloader
+set(EMBR_MODULES codec drv_st7789)  # what you use; Embr adds what those need
 FetchContent_MakeAvailable(embr)
 
-embr_require(codec 1.0)           # optional: fail early if the tag is too old
-target_link_libraries(my_firmware PRIVATE embr::codec)
+embr_require(codec 1.0)             # optional: fail early if the tag is too old
+target_link_libraries(my_firmware PRIVATE embr::codec embr::drv_st7789)
 ```
 
-A consumer gets every module's targets but fetches and configures only what
-its options turn on: Embr Link (and Asio) only with `EMBR_WITH_LINK` or
-`EMBR_WITH_BOOT`, Embr Boot (and Monocypher) only with `EMBR_WITH_BOOT`.
+With `EMBR_MODULES`, Embr fetches, configures and builds those modules and what
+they need, and nothing else
+([Module selection](docs/topics/versioning.md#module-selection)). Without it you
+get every module; Embr Link and Embr Boot, with the libraries they fetch, only
+with `EMBR_WITH_LINK` or `EMBR_WITH_BOOT`.
 
 ## Work on it
 

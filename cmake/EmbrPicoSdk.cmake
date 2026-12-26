@@ -85,14 +85,12 @@ macro(embr_configure_pico_sdk_toolchain)
       set(CMAKE_WARN_DEPRECATED OFF)
     endif()
 
-    include(FetchContent)
-    FetchContent_Declare(
+    include("${_EMBR_PICO_CMAKE_DIR}/EmbrGitDownload.cmake")
+    embr_declare_git(
       pico_sdk
       GIT_REPOSITORY https://github.com/raspberrypi/pico-sdk.git
       GIT_TAG        ${EMBR_PICO_SDK_TAG}
-      GIT_SHALLOW    TRUE
-      GIT_SUBMODULES "lib/tinyusb"
-      GIT_PROGRESS   TRUE
+      SUBMODULES     lib/tinyusb
     )
     FetchContent_GetProperties(pico_sdk)
     if(NOT pico_sdk_POPULATED)

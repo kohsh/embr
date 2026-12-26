@@ -11,9 +11,9 @@
 # - link: host byte streams to a device, TCP and serial (host; EMBR_WITH_LINK,
 #   or EMBR_WITH_BOOT, whose update tools use it)
 
-add_subdirectory(codec)
-add_subdirectory(os)
-add_subdirectory(hal)
+embr_add_module(codec codec)
+embr_add_module(os os)
+embr_add_module(hal hal)
 add_subdirectory(drv)
 add_subdirectory(board)
 add_subdirectory(lite)

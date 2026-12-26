@@ -8,8 +8,15 @@ first; the source archives are on
 
 The plan is in `docs/future_work/hal_and_modules_plan.md`.
 
+### Added
+
+- **build:** `EMBR_MODULES` lists the modules to build, and Embr adds what they
+  need. `embr.py --run module-builds` proves that each builds alone.
+
 ### Changed
 
+- **build:** FreeRTOS, CMSIS and the Pico SDK are fetched as one commit, without
+  the folders Embr doesn't use: 5 MB instead of 340 MB for CMSIS.
 - **build (RP2350):** Embr's libraries compile the Pico SDK once, into a shared
   archive, and not once each. A build of the reference firmware compiles a third
   fewer files. Affects hal_rp2350 1.0.1, os_freertos, boot_port_rp2350,

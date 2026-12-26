@@ -99,6 +99,9 @@ jobs:
       - name: Versioning checks
         run: python embr.py --run versioning --no-color
 
+      - name: Every module builds alone (host)
+        run: python embr.py --run module-builds --no-color
+
   # The code-quality half of the gate: clang-format and clang-tidy, pinned to
   # LLVM 23 (the version used locally) through their PyPI wheels. Two shards
   # stay well under the board critical path while saving a full Clang build.

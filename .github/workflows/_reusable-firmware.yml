@@ -45,3 +45,8 @@ jobs:
         with:
           board: ${{ inputs.board }}
           run_renode: ${{ inputs.run_renode }}
+
+      # With the toolchain the build above set up.
+      - name: Every module builds alone
+        if: runner.os == 'Linux'
+        run: python3 embr.py --run module-builds --board "${{ inputs.board }}" --no-color

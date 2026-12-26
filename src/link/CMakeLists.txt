@@ -17,7 +17,7 @@ embr_fetch_monocypher()
 
 # ==== Subdirectories ==========================================================
 
-add_subdirectory(channel)
+embr_add_module(link_channel channel)
 if(EMSCRIPTEN)
   return()
 endif()
@@ -25,10 +25,10 @@ endif()
 embr_fetch_asio()
 find_package(Threads REQUIRED)
 
-add_subdirectory(transport)
-add_subdirectory(serial)
-add_subdirectory(pairing)
-add_subdirectory(secure)
+embr_add_module(link_transport transport)
+embr_add_module(link_serial serial)
+embr_add_module(link_pairing pairing)
+embr_add_module(link_secure secure)
 if(EMBR_BUILD_TESTS)
   add_subdirectory(tests)
 endif()

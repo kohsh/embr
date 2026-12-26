@@ -1,11 +1,16 @@
 /**
  * @file RngTest.cpp
- * @brief Unit tests for the portable RNG fill loop and continuous health check
- *        in `embr/hal/rng.h`.
+ * @brief Random bytes from random words (`rng/rng_source.c`): the bytes, the time, and
+ *        that nothing is left when the generator fails.
  */
 
+/* ==== Application Includes ================================================ */
+extern "C"
+{
+#include "../rng/rng_source.h"
+}
+
 /* ==== Library Includes ==================================================== */
-#include <embr/hal/rng.h>
 #include <gtest/gtest.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -16,200 +21,166 @@
 namespace
 {
 
-/* ==== Internal Types ====================================================== */
+/* ==== A Generator ========================================================= */
 
-struct FakeRngSource
+/** @brief What the generator gives, and what was done to it. */
+struct Generator
 {
     std::vector<uint32_t> words;
-    std::size_t           index        = 0U;
-    std::size_t           failAtIndex  = SIZE_MAX;
-    embrHalStatus_t       failStatus   = EMBR_HAL_ERROR;
-    uint32_t              ticksPerWord = 0U;
-    static uint32_t       sNowMs;
+    size_t                next        = 0U;
+    uint32_t              nowMs       = 1000U;
+    uint32_t              msPerWord   = 0U;
+    embrHalStatus_t       startStatus = EMBR_HAL_OK;
+    /** The answer in place of word number `failAt`. */
+    size_t          failAt  = SIZE_MAX;
+    embrHalStatus_t failure = EMBR_HAL_ERROR;
+    int             starts  = 0;
+    int             ends    = 0;
+} g_chip; // NOLINT(readability-identifier-naming)
 
-    static uint32_t nowMs()
+constexpr embrHalRngPort_t kPort = {
+    .start =
+        []
     {
-        return sNowMs;
-    }
-
-    static embrHalStatus_t nextWord(
-        void     *pCtx,
-        uint32_t *pWord,
-        uint32_t  remainingMs
-    )
+        g_chip.starts++;
+        return g_chip.startStatus;
+    },
+    .word =
+        [](uint32_t *pWord, uint32_t withinMs)
     {
-        auto *pSelf = static_cast<FakeRngSource *>(pCtx);
-        if (pSelf->index == pSelf->failAtIndex)
+        const size_t at = g_chip.next++;
+        if (at == g_chip.failAt)
         {
-            pSelf->index++;
-            return pSelf->failStatus;
+            return g_chip.failure;
         }
-        if (pSelf->ticksPerWord > 0U)
+        if (g_chip.msPerWord > withinMs)
         {
-            if (remainingMs != EMBR_HAL_WAIT_FOREVER &&
-                pSelf->ticksPerWord > remainingMs)
-            {
-                sNowMs += remainingMs;
-                return EMBR_HAL_TIMEOUT;
-            }
-            sNowMs += pSelf->ticksPerWord;
-        }
-        if (pSelf->index >= pSelf->words.size())
-        {
+            g_chip.nowMs += withinMs;
             return EMBR_HAL_TIMEOUT;
         }
-        *pWord = pSelf->words[pSelf->index++];
+        g_chip.nowMs += g_chip.msPerWord;
+        *pWord        = g_chip.words.at(at);
         return EMBR_HAL_OK;
-    }
+    },
+    .end            = [] { g_chip.ends++; },
+    .bStartEachTime = false,
+    .nowMs          = [] { return g_chip.nowMs; },
 };
 
-uint32_t FakeRngSource::sNowMs = 0U;
+/** @brief A fresh generator, and a buffer that holds something else. */
+class HalRngTest : public ::testing::Test
+{
+  protected:
+    HalRngTest()
+    {
+        g_chip       = Generator{};
+        g_chip.words = {0x44332211U, 0x88776655U, 0xCCBBAA99U, 0x01020304U};
+        m_out.fill(0xEEU);
+    }
+
+    embrHalStatus_t fill(
+        size_t   len,
+        uint32_t timeoutMs = 100U
+    )
+    {
+        return embrHalRngSourceFill(&m_source, m_out.data(), len, timeoutMs);
+    }
+
+    void expectWiped(
+        size_t len
+    ) const
+    {
+        for (size_t i = 0U; i < m_out.size(); ++i)
+        {
+            EXPECT_EQ(m_out.at(i), i < len ? 0U : 0xEEU) << "byte " << i;
+        }
+    }
+
+    embrHalRngSource_t      m_source{.pPort    = &kPort,
+                                     .bStarted = false,
+                                     .bHasLast = false,
+                                     .last     = 0U};
+    std::array<uint8_t, 12> m_out{};
+};
 
 } // namespace
 
 /* ==== Tests =============================================================== */
 
-TEST(
+TEST_F(
     HalRngTest,
-    RejectsInvalidArgumentsAndAllowsZeroLength
+    EachWordGivesFourBytesAndTheLastFewer
 )
 {
-    embrHalRngHealth_t     health{};
-    FakeRngSource          src{};
-    std::array<uint8_t, 4> buf{0xAAU, 0xBBU, 0xCCU, 0xDDU};
-
+    ASSERT_EQ(fill(6U), EMBR_HAL_OK);
     EXPECT_EQ(
-        embrHalRngFillFromWords(
-            nullptr, 4U, 10U, &health, FakeRngSource::nextWord, &src,
-            FakeRngSource::nowMs
-        ),
-        EMBR_HAL_INVALID
+        m_out,
+        (std::array<uint8_t, 12>{0x11U, 0x22U, 0x33U, 0x44U, 0x55U, 0x66U,
+                                 0xEEU, 0xEEU, 0xEEU, 0xEEU, 0xEEU, 0xEEU})
     );
-    EXPECT_EQ(
-        embrHalRngFillFromWords(
-            buf.data(), 4U, 10U, nullptr, FakeRngSource::nextWord, &src,
-            FakeRngSource::nowMs
-        ),
-        EMBR_HAL_INVALID
-    );
-    EXPECT_EQ(
-        embrHalRngFillFromWords(
-            buf.data(), 4U, 10U, &health, nullptr, &src, FakeRngSource::nowMs
-        ),
-        EMBR_HAL_INVALID
-    );
-    EXPECT_EQ(
-        embrHalRngFillFromWords(
-            buf.data(), 0U, 10U, &health, FakeRngSource::nextWord, &src,
-            FakeRngSource::nowMs
-        ),
-        EMBR_HAL_OK
-    );
-    EXPECT_EQ(buf[0], 0xAAU) << "zero-length fill must leave buffer untouched";
+    ASSERT_EQ(fill(1U), EMBR_HAL_OK);
+    EXPECT_EQ(m_out[0], 0x99U) << "what is left of a word isn't used again";
+    EXPECT_EQ(g_chip.starts, 1);
+    EXPECT_EQ(g_chip.ends, 2);
 }
 
-TEST(
+/** For the bug where a failure leaves the caller's old bytes, which look random. */
+TEST_F(
     HalRngTest,
-    UnpacksLittleEndianBytesForAnyLength
+    AFailureWipesTheWholeBuffer
 )
 {
-    embrHalRngHealth_t health{};
-    FakeRngSource      src{};
-    FakeRngSource::sNowMs = 100U;
-    src.words             = {0x44332211U, 0x88776655U, 0xCCBBAA99U};
-
-    std::array<uint8_t, 10> out{};
-    out.fill(0xFFU);
-    ASSERT_EQ(
-        embrHalRngFillFromWords(
-            out.data(), 7U, 50U, &health, FakeRngSource::nextWord, &src,
-            FakeRngSource::nowMs
-        ),
-        EMBR_HAL_OK
-    );
-    EXPECT_EQ(out[0], 0x11U);
-    EXPECT_EQ(out[1], 0x22U);
-    EXPECT_EQ(out[2], 0x33U);
-    EXPECT_EQ(out[3], 0x44U);
-    EXPECT_EQ(out[4], 0x55U);
-    EXPECT_EQ(out[5], 0x66U);
-    EXPECT_EQ(out[6], 0x77U);
-    EXPECT_EQ(out[7], 0xFFU) << "must not write past requested length";
-}
-
-TEST(
-    HalRngTest,
-    ContinuousHealthTestCatchesStuckOutputAndRecovers
-)
-{
-    embrHalRngHealth_t health{};
-    FakeRngSource      src{};
-    FakeRngSource::sNowMs = 0U;
-    src.words = {0x12345678U, 0x12345678U, 0x9ABCDEF0U, 0x0FEDCBA9U};
-
-    std::array<uint8_t, 8> out{};
-    out.fill(0xEEU);
-    EXPECT_EQ(
-        embrHalRngFillFromWords(
-            out.data(), out.size(), 50U, &health, FakeRngSource::nextWord, &src,
-            FakeRngSource::nowMs
-        ),
-        EMBR_HAL_ERROR
-    );
-    // Partial bytes already written before the stuck word must be wiped.
-    EXPECT_EQ(out[0], 0U);
-    EXPECT_EQ(out[3], 0U);
-
-    // Health history was reset; subsequent distinct words succeed.
-    EXPECT_EQ(
-        embrHalRngFillFromWords(
-            out.data(), out.size(), 50U, &health, FakeRngSource::nextWord, &src,
-            FakeRngSource::nowMs
-        ),
-        EMBR_HAL_OK
-    );
-    EXPECT_EQ(out[0], 0xF0U);
-    EXPECT_EQ(out[4], 0xA9U);
-}
-
-TEST(
-    HalRngTest,
-    BackendErrorAndTimeoutClearPartialOutput
-)
-{
-    embrHalRngHealth_t health{};
-    FakeRngSource      src{};
-    FakeRngSource::sNowMs = 10U;
-    src.words             = {0x11223344U, 0x55667788U, 0x99AABBCCU};
-    src.failAtIndex       = 1U;
-    src.failStatus        = EMBR_HAL_ERROR;
-
-    std::array<uint8_t, 8> out{};
-    EXPECT_EQ(
-        embrHalRngFillFromWords(
-            out.data(), out.size(), 100U, &health, FakeRngSource::nextWord,
-            &src, FakeRngSource::nowMs
-        ),
-        EMBR_HAL_ERROR
-    );
-    for (uint8_t b : out)
+    for (size_t at = 0U; at < 3U; ++at)
     {
-        EXPECT_EQ(b, 0U);
+        SCOPED_TRACE(at);
+        g_chip.next   = 0U;
+        g_chip.failAt = at;
+        m_out.fill(0xEEU);
+        EXPECT_EQ(fill(10U), EMBR_HAL_ERROR);
+        expectWiped(10U);
     }
+    EXPECT_EQ(g_chip.starts, 3) << "started again after each error";
+    g_chip.failAt = SIZE_MAX;
+    g_chip.next   = 0U;
+    EXPECT_EQ(fill(10U), EMBR_HAL_OK);
+}
 
-    // Timeout after first word clears the partial output too.
-    src.failAtIndex  = SIZE_MAX;
-    src.index        = 0U;
-    src.ticksPerWord = 10U;
-    EXPECT_EQ(
-        embrHalRngFillFromWords(
-            out.data(), out.size(), 15U, &health, FakeRngSource::nextWord, &src,
-            FakeRngSource::nowMs
-        ),
-        EMBR_HAL_TIMEOUT
-    );
-    for (uint8_t b : out)
-    {
-        EXPECT_EQ(b, 0U);
-    }
+TEST_F(
+    HalRngTest,
+    TheSameWordTwiceIsAnError
+)
+{
+    g_chip.words = {5U, 6U, 6U, 7U, 7U, 8U};
+    EXPECT_EQ(fill(12U), EMBR_HAL_ERROR);
+    expectWiped(12U);
+    // Not across a restart, though: the next word is 7, then 7 again.
+    EXPECT_EQ(fill(4U), EMBR_HAL_OK);
+    EXPECT_EQ(fill(4U), EMBR_HAL_ERROR) << "also between two calls";
+}
+
+TEST_F(
+    HalRngTest,
+    TheTimeIsForAllOfIt
+)
+{
+    g_chip.msPerWord = 40U;
+    EXPECT_EQ(fill(12U, 120U), EMBR_HAL_OK);
+    g_chip.next = 0U;
+    EXPECT_EQ(fill(12U, 119U), EMBR_HAL_TIMEOUT);
+    expectWiped(12U);
+    g_chip.next = 0U;
+    EXPECT_EQ(fill(12U, EMBR_HAL_WAIT_FOREVER), EMBR_HAL_OK);
+}
+
+TEST_F(
+    HalRngTest,
+    AGeneratorThatDoesntStartGivesNothing
+)
+{
+    g_chip.startStatus = EMBR_HAL_BUSY;
+    EXPECT_EQ(fill(4U), EMBR_HAL_BUSY);
+    expectWiped(4U);
+    EXPECT_EQ(g_chip.ends, 0);
+    g_chip.startStatus = EMBR_HAL_OK;
+    EXPECT_EQ(fill(4U), EMBR_HAL_OK);
 }

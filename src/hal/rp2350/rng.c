@@ -3,11 +3,11 @@
  * @brief RP2350 hardware TRNG HAL implementation (RP2350 Datasheet §12.12).
  */
 
-/* ==== Library Includes ==================================================== */
-#include <embr/hal/atomic.h>
-#include <embr/hal/lock.h>
-#include <embr/hal/rng.h>
+/* ==== Application Includes ================================================ */
+#include "../rng/rng_source.h"
 
+/* ==== Library Includes ==================================================== */
+#include <embr/hal/system.h>
 /* ==== System Includes ===================================================== */
 #include <hardware/regs/addressmap.h>
 #include <hardware/sync.h>
@@ -57,83 +57,24 @@ typedef struct rp2350TrngBatch
 
 /* ==== Static Variables ==================================================== */
 
-static bool               s_bReady = false;
-static embrHalRngHealth_t s_health;
-#if EMBR_HAL_THREAD_SAFE
-static embrHalLock_t     s_lock;
-static volatile uint32_t s_lockReady = 0U;
-#endif
+static rp2350TrngBatch_t s_batch;
 
 /* ==== Forward Declarations ================================================ */
 
-static uint32_t s_regRead(uint32_t offset);
-static void     s_regWrite(uint32_t offset, uint32_t value);
-static uint32_t s_nowMs(void);
-static void     s_trngStart(void);
-static embrHalStatus_t
-s_trngNextWord(void *pCtx, uint32_t *pWord, uint32_t remainingMs);
+static uint32_t        s_regRead(uint32_t offset);
+static void            s_regWrite(uint32_t offset, uint32_t value);
+static embrHalStatus_t s_start(void);
+static embrHalStatus_t s_word(uint32_t *pWord, uint32_t withinMs);
+static void            s_end(void);
 
-/* ==== Public Function Implementations ===================================== */
+/* ==== Constants the Shared Code Uses ====================================== */
 
-embrHalStatus_t
-embrHalRngFill
-(
-    void    *pOut,
-    size_t   len,
-    uint32_t timeoutMs
-)
-{
-    if (pOut == NULL)
-    {
-        return EMBR_HAL_INVALID;
-    }
-    if (len == 0U)
-    {
-        return EMBR_HAL_OK;
-    }
-
-#if EMBR_HAL_THREAD_SAFE
-    if (embrHalAtomicLoadU32Acq(&s_lockReady) == 0U)
-    {
-        const uint32_t irq = save_and_disable_interrupts();
-        if (s_lockReady == 0U)
-        {
-            embrHalLockInit(&s_lock);
-            embrHalAtomicStoreU32Rel(&s_lockReady, 1U);
-        }
-        restore_interrupts(irq);
-    }
-    if (!embrHalLockTake(&s_lock, timeoutMs))
-    {
-        return EMBR_HAL_BUSY;
-    }
-#endif
-
-    if (!s_bReady)
-    {
-        s_trngStart();
-        s_bReady = true;
-    }
-
-    rp2350TrngBatch_t     batch  = {0};
-    const embrHalStatus_t status = embrHalRngFillFromWords(
-        pOut, len, timeoutMs, &s_health, s_trngNextWord, &batch, s_nowMs
-    );
-    if (status == EMBR_HAL_ERROR)
-    {
-        s_trngStart();
-    }
-
-    for (uint8_t i = 0U; i < TRNG_EHR_WORDS; ++i)
-    {
-        batch.words[i] = 0U;
-    }
-
-#if EMBR_HAL_THREAD_SAFE
-    embrHalLockGive(&s_lock);
-#endif
-    return status;
-}
+const embrHalRngPort_t embrHalChipRngPort = {
+    .start = s_start,
+    .word  = s_word,
+    .end   = s_end,
+    .nowMs = embrHalSystemGetTickMs,
+};
 
 /* ==== Static Function Implementations ===================================== */
 
@@ -156,18 +97,9 @@ s_regWrite
     *(volatile uint32_t *)(uintptr_t)(TRNG_BASE + offset) = value;
 }
 
-static uint32_t
-s_nowMs
-(
-    void
-)
-{
-    return to_ms_since_boot(get_absolute_time());
-}
-
 /** @brief Soft-resets and starts the TRNG with all hardware health tests on. */
-static void
-s_trngStart
+static embrHalStatus_t
+s_start
 (
     void
 )
@@ -181,52 +113,59 @@ s_trngStart
     s_regWrite(TRNG_REG_SAMPLE_CNT1, TRNG_SAMPLE_CNT_DEFAULT);
     s_regWrite(TRNG_REG_RST_BITS_CNT, 1U);
     s_regWrite(TRNG_REG_RND_SRC_EN, 1U);
-    embrHalRngHealthReset(&s_health);
+    s_batch = (rp2350TrngBatch_t){0};
+    return EMBR_HAL_OK;
 }
 
 static embrHalStatus_t
-s_trngNextWord
+s_word
 (
-    void     *pCtx,
     uint32_t *pWord,
-    uint32_t  remainingMs
+    uint32_t  withinMs
 )
 {
-    rp2350TrngBatch_t *pBatch = (rp2350TrngBatch_t *)pCtx;
-    if (pBatch->pos < pBatch->avail)
+    if (s_batch.pos < s_batch.avail)
     {
-        *pWord = pBatch->words[pBatch->pos++];
+        *pWord = s_batch.words[s_batch.pos++];
         return EMBR_HAL_OK;
     }
 
-    const uint32_t startMs = s_nowMs();
-    while (true)
+    const uint32_t startMs = embrHalSystemGetTickMs();
+    for (;;)
     {
         const uint32_t isr = s_regRead(TRNG_REG_ISR);
         if ((isr & TRNG_ISR_ERR_MASK) != 0U)
         {
-            s_trngStart();
             return EMBR_HAL_ERROR;
         }
         if ((isr & TRNG_ISR_EHR_VALID) != 0U &&
             (s_regRead(TRNG_REG_VALID) & 1U) != 0U)
         {
-            // Reading EHR_DATA5 last clears TRNG_VALID and starts the next block.
-            for (uint8_t i = 0U; i < TRNG_EHR_WORDS; ++i)
+            // Reading EHR_DATA5, the last, starts the next block.
+            for (uint32_t i = 0U; i < TRNG_EHR_WORDS; ++i)
             {
-                pBatch->words[i] =
-                    s_regRead(TRNG_REG_EHR_DATA0 + ((uint32_t)i * 4U));
+                s_batch.words[i] = s_regRead(TRNG_REG_EHR_DATA0 + (i * 4U));
             }
             s_regWrite(TRNG_REG_ICR, TRNG_ISR_EHR_VALID);
-            pBatch->avail = TRNG_EHR_WORDS;
-            pBatch->pos   = 1U;
-            *pWord        = pBatch->words[0];
+            s_batch.avail = TRNG_EHR_WORDS;
+            s_batch.pos   = 1U;
+            *pWord        = s_batch.words[0];
             return EMBR_HAL_OK;
         }
-        if (remainingMs != EMBR_HAL_WAIT_FOREVER &&
-            (s_nowMs() - startMs) >= remainingMs)
+        if (withinMs != EMBR_HAL_WAIT_FOREVER &&
+            (embrHalSystemGetTickMs() - startMs) > withinMs)
         {
             return EMBR_HAL_TIMEOUT;
         }
     }
+}
+
+/** @brief Forgets the words that nobody took. */
+static void
+s_end
+(
+    void
+)
+{
+    s_batch = (rp2350TrngBatch_t){0};
 }

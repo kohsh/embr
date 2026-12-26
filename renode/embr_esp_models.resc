@@ -4,6 +4,7 @@
 #
 
 include @renode/models/EmbrEspRegs.cs
+include @renode/models/EmbrEspAnalogBus.cs
 include @renode/models/EmbrEspSpiFlash.cs
 include @renode/models/EmbrEspSha.cs
 include @renode/models/EmbrEspIrq.cs

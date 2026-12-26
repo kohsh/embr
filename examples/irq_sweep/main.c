@@ -14,6 +14,7 @@
 /* ==== Constants =========================================================== */
 
 #define NEVER_US 1000000000U /**< A timer that isn't due during a sweep. */
+#define SOON_US  100U        /**< Still in the list when the program goes on. */
 
 /* ==== Static Variables ==================================================== */
 
@@ -154,7 +155,7 @@ s_timersInterrupt
     void
 )
 {
-    (void)embrHalTimerStartOnce(&s_b, 0U); // Due at once, before a
+    (void)embrHalTimerStartOnce(&s_b, SOON_US); // Goes in before a
 }
 
 static bool
@@ -163,8 +164,12 @@ s_timersAreSound
     bool bInterrupted
 )
 {
-    // b's interrupt has come by now, once; a is still to come and can be stopped.
-    embrHalClockDelayUs(5U);
+    // b comes, once, if the interrupt started it; a is still to come and can be
+    // stopped.
+    if (bInterrupted)
+    {
+        embrHalClockDelayUs(2U * SOON_US);
+    }
     const bool bWaiting = embrHalTimerIsRunning(&s_a);
     embrHalTimerStop(&s_a);
     return bWaiting && !embrHalTimerIsRunning(&s_a) &&

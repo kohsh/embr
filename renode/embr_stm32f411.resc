@@ -16,11 +16,14 @@ mach create "embr_stm32f411"
 
 include @renode/models/EmbrStm32F4Flash.cs
 include @renode/models/EmbrStm32Syscfg.cs
+include @renode/models/EmbrStm32F4I2c.cs
 
 machine LoadPlatformDescription @renode/boards/stm32f411ce_blackpill.repl
 
 sysbus Unregister sysbus.flash_controller
 machine LoadPlatformDescriptionFromString "flash_ctl: MTD.EmbrStm32F4Flash @ sysbus 0x40023C00 { flash: flash }"
+sysbus Unregister sysbus.i2c1
+machine LoadPlatformDescriptionFromString "i2c1: I2C.EmbrStm32F4I2c @ sysbus 0x40005400 { pclkHz: 48000000; EventInterrupt -> nvic@31; ErrorInterrupt -> nvic@32 }"
 
 logLevel 3 sysbus.dma2
 logLevel 3 sysbus.flash_ctl

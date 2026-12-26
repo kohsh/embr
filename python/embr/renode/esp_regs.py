@@ -42,7 +42,7 @@ ESP32P4_BLOCKS: List[Tuple[str, int, int]] = [
     ("peri0c", 0x50091100, 0x30F00),
     ("timg0", 0x500C2000, 0x1000),
     ("timg1", 0x500C3000, 0x1000),
-    ("peri0d", 0x500C4000, 0x5000),
+    ("peri0d", 0x500C6000, 0x3000),
     ("peri1", 0x500CB000, 0x5000),
     ("peri1e", 0x500D1000, 0x2000),
     ("peri1f", 0x500D4000, 0x2000),

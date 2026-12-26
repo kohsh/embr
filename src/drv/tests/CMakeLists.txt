@@ -2,6 +2,7 @@
 # drv).
 
 add_executable(embr_drv_tests
+  Bme280Test.cpp
   DriverFakes.h
   DriversTest.cpp
   ../../lite/dwc2/tests/Dwc2Test.cpp
@@ -10,6 +11,7 @@ add_executable(embr_drv_tests
 target_link_libraries(embr_drv_tests
   PRIVATE
     embr::drv_backlight
+    embr::drv_bme280
     embr::drv_encoder
     embr::drv_led
     embr::drv_serial_uart

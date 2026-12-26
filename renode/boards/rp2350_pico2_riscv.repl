@@ -43,3 +43,9 @@ uart0:
 
 uart1:
     IRQ -> hazard3_irq@34
+
+i2c0:
+    IRQ -> hazard3_irq@36
+
+i2c1:
+    IRQ -> hazard3_irq@37

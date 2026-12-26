@@ -56,6 +56,10 @@ spi0: Miscellaneous.EmbrRp2350Spi @ sysbus 0x40080000
 
 spi1: Miscellaneous.EmbrRp2350Spi @ sysbus 0x40088000
 
+i2c0: Miscellaneous.EmbrRp2350I2c @ sysbus 0x40090000
+
+i2c1: Miscellaneous.EmbrRp2350I2c @ sysbus 0x40098000
+
 pwm: Miscellaneous.EmbrRp2350Pwm @ sysbus 0x400A8000
 
 timer0: Miscellaneous.EmbrRp2350Timer @ sysbus 0x400B0000
@@ -92,8 +96,6 @@ key: Miscellaneous.Button @ none
 sysbus:
     init:
         Tag <0x40068000, 0x40068FFF> "BUSCTRL"
-        Tag <0x40090000, 0x40090FFF> "I2C0"
-        Tag <0x40098000, 0x40098FFF> "I2C1"
         Tag <0x400A0000, 0x400A0FFF> "ADC"
         Tag <0x400F0000, 0x400F0FFF> "TRNG"
         Tag <0x400F8000, 0x400F8FFF> "SHA256"

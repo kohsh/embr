@@ -104,8 +104,14 @@ timg1: Miscellaneous.EmbrEspTimg @ sysbus 0x500C3000
     Timer1 -> intmatrix@50
     IRQ -> intmatrix@51
 
-peri0d: Miscellaneous.EmbrEspRegs @ sysbus 0x500C4000
-    size: 0x5000
+i2c0: Miscellaneous.EmbrEspI2c @ sysbus 0x500C4000
+    IRQ -> intmatrix@44
+
+i2c1: Miscellaneous.EmbrEspI2c @ sysbus 0x500C5000
+    IRQ -> intmatrix@45
+
+peri0d: Miscellaneous.EmbrEspRegs @ sysbus 0x500C6000
+    size: 0x3000
 
 pcnt: Miscellaneous.EmbrEspPcnt @ sysbus 0x500C9000
     gpio: gpio

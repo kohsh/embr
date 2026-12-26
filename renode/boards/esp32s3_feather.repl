@@ -101,7 +101,14 @@ peri2a: Miscellaneous.EmbrEspRegs @ sysbus 0x6000A000
 regi2c: Miscellaneous.EmbrEspS3Regi2c @ sysbus 0x6000E000
 
 peri2b: Miscellaneous.EmbrEspRegs @ sysbus 0x6000E100
-    size: 0x8F00
+    size: 0x4F00
+
+i2c0: Miscellaneous.EmbrEspI2c @ sysbus 0x60013000
+    s3: true
+    IRQ -> intmatrix@42
+
+peri2b2: Miscellaneous.EmbrEspRegs @ sysbus 0x60014000
+    size: 0x3000
 
 pcnt: Miscellaneous.EmbrEspPcnt @ sysbus 0x60017000
     gpio: gpio

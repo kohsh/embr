@@ -68,8 +68,12 @@ bool embrHalSpiAsyncBeginBlocking(embrHalSpiAsync_t *pSpi);
 void embrHalSpiAsyncEndBlocking(embrHalSpiAsync_t *pSpi);
 
 /**
- * @brief Starts @p pAll in chunks of at most @p maxChunk bytes.
+ * @brief Starts a transfer, in chunks if it is long.
+ * @param pSpi         The SPI.
+ * @param pAll         All of the transfer.
+ * @param maxChunk     The most bytes that the hardware moves in one go.
  * @param bTransmitDma Report the end to `txCpltCb` and not to `doneCb`.
+ * @return EMBR_HAL_BUSY while another transfer runs.
  */
 embrHalStatus_t embrHalSpiAsyncStart(
     embrHalSpiAsync_t       *pSpi,

@@ -149,8 +149,10 @@ set(EMBR_MODULES drv_st7789 drv_encoder hal_i2c)
 
 - Each `module.cmake` already lists what it needs. Embr reads all of them first,
   adds up what the list needs, and only enters those folders.
-- `embr::hal_<peripheral>` targets each bring only their own vendor files:
-  ST's HAL sources, the Pico libraries, the ESP-IDF components.
+- Drivers name the HAL peripherals they call, and a product can list `hal_spi` and
+  the like. Only those are compiled, with only their vendor files. An encoder alone
+  compiles 17 files and not 113 on STM32, 65 and not 553 on the Pico 2, but 478 and
+  not 540 on the ESP32-S3, as ESP-IDF's base brings most of itself along.
 - Without `EMBR_MODULES`, everything is built, as today.
 - No on/off option per feature: their combinations can't all be tested.
 - CI builds a minimal blink on each board and fails when it compiles more files,
@@ -165,7 +167,7 @@ Each stage is its own pull request or more, and leaves `main` passing.
 | 1 | Pico libraries link SDK headers only | One copy of each SDK file per program; both Pico 2 boards pass the Renode suite | done |
 | 2 | `EMBR_MODULES`; smaller downloads | Any single module builds alone on each backend, checked by CI | done |
 | 3 | `examples/`, the Renode runner; blink | Blink passes on six boards | done |
-| 4 | HAL 3.0: the API rules, thread safety, targets per peripheral | VMX Deck builds and passes on it, with the option off and on | targets per peripheral next |
+| 4 | HAL 3.0: the API rules, thread safety, only the peripherals in use | VMX Deck builds and passes on it, with the option off and on | done |
 | 5 | Flash, watchdog, reset cause, chip ID; Embr Boot uses them | Embr Boot's suite passes unchanged | |
 | 6 | Microsecond clock, timers; GPIO interrupts; the interrupt-sweep harness | The sweep passes on six boards, and finds a planted race | |
 | 7 | I2C and BME280; SPI in both directions and SPI NOR flash; OS-aware waiting | Both drivers pass against their twins | |

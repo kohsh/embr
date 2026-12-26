@@ -231,7 +231,34 @@ set(EMBR_ESPIDF_COMPONENTS
   bootloader partition_table esptool_py
   CACHE STRING "ESP-IDF components in the build")
 
+# _embr_espidf_components(<out>)
+#   EMBR_ESPIDF_COMPONENTS, without the drivers of peripherals and the update
+#   parts that the modules in EMBR_MODULES don't use.
+function(_embr_espidf_components out)
+  include(EmbrModule)
+  embr_select_modules("${_EMBR_ESPIDF_CMAKE_DIR}/../src")
+  set(_list ${EMBR_ESPIDF_COMPONENTS})
+  embr_module_selected(_boot "boot_.*")
+  foreach(_pair pwm=esp_driver_ledc quad_timer=esp_driver_pcnt spi=esp_driver_spi uart=esp_driver_uart usb_pcd=usb)
+    string(REPLACE "=" ";" _pair "${_pair}")
+    list(GET _pair 0 _peripheral)
+    list(GET _pair 1 _component)
+    embr_hal_has(_has ${_peripheral})
+    if(_component STREQUAL "usb" AND _boot)
+      set(_has TRUE)  # Embr Boot has its own USB port
+    endif()
+    if(NOT _has)
+      list(REMOVE_ITEM _list ${_component})
+    endif()
+  endforeach()
+  if(NOT _boot)
+    list(REMOVE_ITEM _list app_update esp_partition efuse bootloader_support)
+  endif()
+  set(${out} ${_list} PARENT_SCOPE)
+endfunction()
+
 function(_embr_espidf_process)
+  _embr_espidf_components(_components)
   set(_defaults "${_EMBR_ESPIDF_CMAKE_DIR}/espidf/sdkconfig.defaults")
   if(EMBR_ESPIDF_BOARD_SDKCONFIG)
     list(APPEND _defaults "${EMBR_ESPIDF_BOARD_SDKCONFIG}")
@@ -278,7 +305,7 @@ function(_embr_espidf_process)
   set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS TRUE)
   _embr_espidf_quiet_push()
   idf_build_process(${IDF_TARGET}
-    COMPONENTS ${EMBR_ESPIDF_COMPONENTS}
+    COMPONENTS ${_components}
     SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig"
     SDKCONFIG_DEFAULTS ${_defaults}
     BUILD_DIR "${CMAKE_BINARY_DIR}"

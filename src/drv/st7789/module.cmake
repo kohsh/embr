@@ -6,3 +6,4 @@ embr_module(drv_st7789
     hal 3.0
     os 1.0
 )
+embr_module_uses(drv_st7789 gpio spi)

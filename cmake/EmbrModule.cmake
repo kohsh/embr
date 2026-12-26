@@ -21,14 +21,16 @@
 #   it before it enters any module.
 # - embr_add_module(<module> <directory>): add_subdirectory() for a module
 #   that is selected.
+# - embr_module_uses(<module> <peripheral>...): in module.cmake: the HAL
+#   peripherals the module calls (gpio, spi, ...). A list of modules compiles
+#   those only.
+# - embr_hal_has(<out> <peripheral>): whether this build has that one.
 # - embr_module_selected(<out> <regex>...): whether a selected module matches.
 #
 # A requirement "<dep> <major>.<minor>" holds when <dep> has that major and
 # at least that minor; a different major is a breaking change and fails.
 
 include_guard(GLOBAL)
-
-set(_EMBR_VERSION_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/version.h.in")
 
 function(embr_module name)
   cmake_parse_arguments(PARSE_ARGV 1 _arg "" "VERSION" "REQUIRES")
@@ -81,7 +83,52 @@ function(embr_require name minimum)
   endif()
 endfunction()
 
+# The HAL's peripherals. `hal_<name>` in EMBR_MODULES selects one; GPIO, the
+# clocks and the tick are always there.
+# In the cache, as this file may first be included inside a function.
+set(EMBR_HAL_PERIPHERALS gpio pwm quad_timer spi uart usb_pcd CACHE INTERNAL "")
+
+function(embr_module_uses name)
+  get_property(_reading GLOBAL PROPERTY EMBR_READING_DECLARATIONS)
+  if(_reading)
+    foreach(_peripheral IN LISTS ARGN)
+      if(NOT _peripheral IN_LIST EMBR_HAL_PERIPHERALS)
+        message(FATAL_ERROR "embr_module_uses(${name}): the HAL has no '${_peripheral}'")
+      endif()
+    endforeach()
+    set_property(GLOBAL PROPERTY EMBR_DECLARED_${name}_USES "${ARGN}")
+  endif()
+endfunction()
+
+function(embr_hal_has out peripheral)
+  get_property(_all GLOBAL PROPERTY EMBR_ALL_PERIPHERALS)
+  get_property(_used GLOBAL PROPERTY EMBR_USED_PERIPHERALS)
+  if(_all OR peripheral STREQUAL "gpio" OR peripheral IN_LIST _used)
+    set(${out} TRUE PARENT_SCOPE)
+  else()
+    set(${out} FALSE PARENT_SCOPE)
+  endif()
+endfunction()
+
+# For a backend: adds SOURCES to _embr_hal_sources and LIBRARIES to
+# _embr_hal_libraries if this build has <peripheral>.
+function(embr_hal_peripheral peripheral)
+  cmake_parse_arguments(PARSE_ARGV 1 _arg "" "" "SOURCES;LIBRARIES")
+  embr_hal_has(_has ${peripheral})
+  if(_has)
+    set(_embr_hal_sources ${_embr_hal_sources} ${_arg_SOURCES} PARENT_SCOPE)
+    set(_embr_hal_libraries ${_embr_hal_libraries} ${_arg_LIBRARIES} PARENT_SCOPE)
+  endif()
+endfunction()
+
 function(embr_select_modules source_dir)
+  # ESP-IDF needs the answer before Embr's own directory is entered.
+  get_property(_done GLOBAL PROPERTY EMBR_SELECTION_DONE)
+  if(_done)
+    return()
+  endif()
+  set_property(GLOBAL PROPERTY EMBR_SELECTION_DONE TRUE)
+  set_property(GLOBAL PROPERTY EMBR_ALL_PERIPHERALS TRUE)
   set_property(GLOBAL PROPERTY EMBR_SELECTED "")
   if(NOT EMBR_MODULES)
     return()
@@ -95,7 +142,20 @@ function(embr_select_modules source_dir)
   set_property(GLOBAL PROPERTY EMBR_READING_DECLARATIONS FALSE)
   get_property(_declared GLOBAL PROPERTY EMBR_DECLARED)
 
-  set(_todo ${EMBR_MODULES})
+  # Naming the whole HAL means all of it.
+  if(NOT "hal" IN_LIST EMBR_MODULES)
+    set_property(GLOBAL PROPERTY EMBR_ALL_PERIPHERALS FALSE)
+  endif()
+  set(_used "")
+  set(_todo "")
+  foreach(_name IN LISTS EMBR_MODULES)
+    if(_name MATCHES "^hal_(.+)$" AND CMAKE_MATCH_1 IN_LIST EMBR_HAL_PERIPHERALS)
+      list(APPEND _used ${CMAKE_MATCH_1})
+      list(APPEND _todo hal)
+    else()
+      list(APPEND _todo ${_name})
+    endif()
+  endforeach()
   set(_selected "")
   while(_todo)
     list(POP_FRONT _todo _name)
@@ -110,6 +170,8 @@ function(embr_select_modules source_dir)
     list(APPEND _selected ${_name})
     get_property(_needs GLOBAL PROPERTY EMBR_DECLARED_${_name}_NEEDS)
     list(APPEND _todo ${_needs})
+    get_property(_uses GLOBAL PROPERTY EMBR_DECLARED_${_name}_USES)
+    list(APPEND _used ${_uses})
     # The interfaces come with the backend this build is for.
     if(_name STREQUAL "hal")
       list(APPEND _todo hal_${EMBR_HAL_BACKEND})
@@ -122,8 +184,14 @@ function(embr_select_modules source_dir)
   endwhile()
   list(SORT _selected)
   set_property(GLOBAL PROPERTY EMBR_SELECTED "${_selected}")
+  list(REMOVE_DUPLICATES _used)
+  set_property(GLOBAL PROPERTY EMBR_USED_PERIPHERALS "${_used}")
   list(JOIN _selected " " _names)
   message(STATUS "Embr modules: ${_names}")
+  if("hal" IN_LIST _selected AND NOT "hal" IN_LIST EMBR_MODULES)
+    list(JOIN _used " " _names)
+    message(STATUS "Embr's HAL: gpio and ${_names}")
+  endif()
 endfunction()
 
 function(embr_module_selected out)
@@ -191,7 +259,7 @@ function(embr_check_modules)
     list(GET _parts 1 EMBR_MODULE_MINOR)
     list(GET _parts 2 EMBR_MODULE_PATCH)
     set(EMBR_MODULE_VERSION "${_version}")
-    configure_file("${_EMBR_VERSION_TEMPLATE}" "${_gen}/embr/version/${name}.h" @ONLY)
+    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/templates/version.h.in" "${_gen}/embr/version/${name}.h" @ONLY)
     if(TARGET embr_${name})
       get_target_property(_type embr_${name} TYPE)
       string(APPEND _list "${name} ${_type}\n")

@@ -33,7 +33,8 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
   `embr.py --run examples` also runs in Renode. The first is `blink`.
 - **renode:** `EmbrPinProbe.cs` logs each edge of a pin with its time.
 - **build:** `EMBR_MODULES` lists the modules to build, and Embr adds what they
-  need. `embr.py --run module-builds` proves that each builds alone.
+  need. Of the HAL it compiles the peripherals in use. `embr.py --run
+  module-builds` proves that each builds alone.
 
 ### Changed
 

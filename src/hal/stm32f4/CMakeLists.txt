@@ -12,28 +12,41 @@ set(EMBR_STM32_HAL_CONF_DIR "${CMAKE_CURRENT_SOURCE_DIR}/config"
 
 # ==== Sources =================================================================
 
-# Embr's own sources: the only ones given strict warnings (ST's sources,
-# compiled in through the HAL:: targets, keep their own).
-set(embr_hal_stm32f4_sources
+# Always there: GPIO, the clocks, DMA and the tick. stm32_common is shared by the
+# STM32 backends; stm32_family.h has what differs.
+set(_embr_hal_sources
   stm32_dma.c
   stm32_system.c
-  stm32_usb_pcd.c
   stm32_family.h
-  # Shared by the STM32 backends; stm32_family.h has what differs.
-  ../stm32_common/stm32_gpio.c
-  ../stm32_common/stm32_pwm.c
   ../stm32_common/stm32_dma.h
+  ../stm32_common/stm32_gpio.c
   ../stm32_common/stm32_pin.h
-  ../stm32_common/stm32_quad_timer.c
-  ../stm32_common/stm32_spi.c
-  ../stm32_common/include/embr/hal/stm32/dma.h
-  ../stm32_common/include/embr/hal/stm32/pin.h
   ../stm32_common/stm32_timebase.c
   ../stm32_common/stm32_timer.c
   ../stm32_common/stm32_timer.h
-  ../stm32_common/stm32_uart.c
+  ../stm32_common/include/embr/hal/stm32/dma.h
+  ../stm32_common/include/embr/hal/stm32/pin.h
   include/embr/hal/stm32f4/clock.h
 )
+set(_embr_hal_libraries
+  HAL::STM32::F4::CORTEX
+  HAL::STM32::F4::DMA
+  HAL::STM32::F4::EXTI
+  HAL::STM32::F4::FLASH
+  HAL::STM32::F4::GPIO
+  HAL::STM32::F4::PWR
+  HAL::STM32::F4::RCC
+  HAL::STM32::F4::TIM
+  HAL::STM32::F4::TIMEx
+)
+embr_hal_peripheral(pwm SOURCES ../stm32_common/stm32_pwm.c)
+embr_hal_peripheral(quad_timer SOURCES ../stm32_common/stm32_quad_timer.c)
+embr_hal_peripheral(spi SOURCES ../stm32_common/stm32_spi.c LIBRARIES HAL::STM32::F4::SPI)
+embr_hal_peripheral(uart SOURCES ../stm32_common/stm32_uart.c LIBRARIES HAL::STM32::F4::UART)
+embr_hal_peripheral(usb_pcd SOURCES stm32_usb_pcd.c
+  LIBRARIES HAL::STM32::F4::LL_USB HAL::STM32::F4::PCD HAL::STM32::F4::PCDEx)
+# ST's sources, compiled in through the HAL:: targets, keep their own warnings.
+set(embr_hal_stm32f4_sources ${_embr_hal_sources})
 
 # ==== Target Definition =======================================================
 
@@ -55,20 +68,7 @@ target_link_libraries(embr_hal_stm32f4
     embr::hal
   PRIVATE
     HAL::STM32::F4
-    HAL::STM32::F4::CORTEX
-    HAL::STM32::F4::DMA
-    HAL::STM32::F4::EXTI
-    HAL::STM32::F4::FLASH
-    HAL::STM32::F4::GPIO
-    HAL::STM32::F4::LL_USB
-    HAL::STM32::F4::PCD
-    HAL::STM32::F4::PCDEx
-    HAL::STM32::F4::PWR
-    HAL::STM32::F4::RCC
-    HAL::STM32::F4::SPI
-    HAL::STM32::F4::TIM
-    HAL::STM32::F4::TIMEx
-    HAL::STM32::F4::UART
+    ${_embr_hal_libraries}
     CMSIS::STM32::F4
     STM32::${EMBR_STM32_DEVICE}
 )

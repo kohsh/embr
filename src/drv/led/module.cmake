@@ -5,3 +5,4 @@ embr_module(drv_led
   REQUIRES
     hal 3.0
 )
+embr_module_uses(drv_led gpio)

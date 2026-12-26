@@ -46,11 +46,12 @@ main
     embrExampleRequire(embrHalI2cCreate(&s_i2c, &i2cCfg), "i2c create");
 
     const embrDrvBme280Config_t bmeCfg = {
-        .i2c       = s_i2c.iface,
-        .address7  = EMBR_DRV_BME280_ADDR_LOW,
-        .osrsTemp  = EMBR_DRV_BME280_OSRS_2X,
-        .osrsPress = EMBR_DRV_BME280_OSRS_4X,
-        .osrsHum   = EMBR_DRV_BME280_OSRS_1X,
+        .i2c      = s_i2c.iface,
+        .address7 = EMBR_DRV_BME280_ADDR_LOW,
+        // The slowest: a measurement takes up to 113 ms.
+        .osrsTemp  = EMBR_DRV_BME280_OSRS_16X,
+        .osrsPress = EMBR_DRV_BME280_OSRS_16X,
+        .osrsHum   = EMBR_DRV_BME280_OSRS_16X,
         .timeoutMs = 50U,
     };
     embrExampleRequire(

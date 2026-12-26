@@ -5,10 +5,11 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/i2c_fsm.h"
 #include "pin_route.h"
 
 #include <embr/hal/i2c.h>
-#include <embr/hal/i2c_fsm.h>
 
 /* ==== System Includes ===================================================== */
 #include <driver/gpio.h>
@@ -47,7 +48,6 @@ typedef struct espIdfI2c
     int               port;
     i2c_hal_context_t hal;
     intr_handle_t     intr;
-    portMUX_TYPE      mux;
     embrHalI2cFsm_t   fsm;
     bool              bAddrSent;
     uint16_t          rxPending;
@@ -133,7 +133,6 @@ embrHalI2cCreate
     espIdfI2c_t *pHw = (espIdfI2c_t *)(void *)pObj->storage;
     memset(pHw, 0, sizeof(*pHw));
     pHw->port = port;
-    pHw->mux  = (portMUX_TYPE)portMUX_INITIALIZER_UNLOCKED;
     embrHalI2cFsmInit(&pHw->fsm, pCfg->doneCb, pCfg->pDoneCtx);
 
     PERIPH_RCC_ATOMIC()
@@ -184,8 +183,7 @@ embrHalI2cIrqHandler
     embrHalI2cCompletion_t done    = {0};
     bool                   bInvoke = false;
 
-    portENTER_CRITICAL_SAFE(&pHw->mux);
-    embrHalI2cFsmLock(&pHw->fsm);
+    (void)embrHalChipLock();
     uint32_t status = 0U;
     i2c_ll_get_intr_mask(pDev, &status);
     i2c_ll_clear_intr_mask(pDev, status);
@@ -219,17 +217,14 @@ embrHalI2cIrqHandler
         s_drainRxChunkLocked(pHw);
         s_queueChunkLocked(pHw);
     }
-    embrHalI2cFsmUnlock(&pHw->fsm);
-    portEXIT_CRITICAL_SAFE(&pHw->mux);
+    embrHalChipUnlock(0U);
 
     if (bInvoke && done.cb != NULL)
     {
         done.cb(done.pCtx, done.status);
-        portENTER_CRITICAL_SAFE(&pHw->mux);
-        embrHalI2cFsmLock(&pHw->fsm);
+        (void)embrHalChipLock();
         embrHalI2cFsmIsrAfterCbLocked(&pHw->fsm);
-        embrHalI2cFsmUnlock(&pHw->fsm);
-        portEXIT_CRITICAL_SAFE(&pHw->mux);
+        embrHalChipUnlock(0U);
     }
 }
 
@@ -541,8 +536,7 @@ s_i2cTransfer
         return EMBR_HAL_INVALID;
     }
 
-    portENTER_CRITICAL_SAFE(&pHw->mux);
-    embrHalI2cFsmLock(&pHw->fsm);
+    (void)embrHalChipLock();
     embrHalStatus_t status = embrHalI2cFsmBeginBlockingLocked(&pHw->fsm);
     if (status == EMBR_HAL_OK)
     {
@@ -561,8 +555,7 @@ s_i2cTransfer
         i2c_ll_disable_intr_mask(pHw->hal.dev, UINT32_MAX);
         i2c_ll_clear_intr_mask(pHw->hal.dev, UINT32_MAX);
     }
-    embrHalI2cFsmUnlock(&pHw->fsm);
-    portEXIT_CRITICAL_SAFE(&pHw->mux);
+    embrHalChipUnlock(0U);
     if (status != EMBR_HAL_OK)
     {
         return status;
@@ -616,11 +609,9 @@ s_i2cTransfer
         }
     }
 
-    portENTER_CRITICAL_SAFE(&pHw->mux);
-    embrHalI2cFsmLock(&pHw->fsm);
+    (void)embrHalChipLock();
     embrHalI2cFsmEndBlockingLocked(&pHw->fsm);
-    embrHalI2cFsmUnlock(&pHw->fsm);
-    portEXIT_CRITICAL_SAFE(&pHw->mux);
+    embrHalChipUnlock(0U);
     return status;
 }
 
@@ -641,8 +632,7 @@ s_i2cStart
         return EMBR_HAL_INVALID;
     }
 
-    portENTER_CRITICAL_SAFE(&pHw->mux);
-    embrHalI2cFsmLock(&pHw->fsm);
+    (void)embrHalChipLock();
     const embrHalStatus_t status = embrHalI2cFsmBeginAsyncLocked(
         &pHw->fsm, address7, pTx, txLen, pRx, rxLen
     );
@@ -654,8 +644,7 @@ s_i2cStart
         i2c_ll_enable_intr_mask(pHw->hal.dev, ESPIDF_I2C_IRQ_MASK);
         s_queueChunkLocked(pHw);
     }
-    embrHalI2cFsmUnlock(&pHw->fsm);
-    portEXIT_CRITICAL_SAFE(&pHw->mux);
+    embrHalChipUnlock(0U);
     return status;
 }
 
@@ -671,19 +660,15 @@ s_i2cCancel
         return;
     }
 
-    portENTER_CRITICAL_SAFE(&pHw->mux);
-    embrHalI2cFsmLock(&pHw->fsm);
+    (void)embrHalChipLock();
     embrHalI2cFsmBeginCancelLocked(&pHw->fsm);
     i2c_ll_disable_intr_mask(pHw->hal.dev, UINT32_MAX);
     s_resetFsm(pHw->hal.dev);
     while (embrHalI2cFsmIsCallbackActiveLocked(&pHw->fsm))
     {
-        embrHalI2cFsmUnlock(&pHw->fsm);
-        portEXIT_CRITICAL_SAFE(&pHw->mux);
-        portENTER_CRITICAL_SAFE(&pHw->mux);
-        embrHalI2cFsmLock(&pHw->fsm);
+        embrHalChipUnlock(0U);
+        (void)embrHalChipLock();
     }
     embrHalI2cFsmEndCancelLocked(&pHw->fsm);
-    embrHalI2cFsmUnlock(&pHw->fsm);
-    portEXIT_CRITICAL_SAFE(&pHw->mux);
+    embrHalChipUnlock(0U);
 }

@@ -61,8 +61,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private byte activeCtrlHum;
         private byte ctrlMeas;
         private byte configReg;
-        private int imUpdatePolls;
-        private int measuringPolls;
+        private readonly IMachine machine;
+        private double startedUntilMs;
+        private double measuredAtMs;
+        private bool measuring;
 
         private int targetTempCentiC = 2508;
         private uint targetPressPa = 100653;
@@ -72,8 +74,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private int pendingAdcPress = 0x80000;
         private int pendingAdcHum = 0x8000;
 
-        public EmbrBme280()
+        public EmbrBme280(IMachine machine)
         {
+            this.machine = machine;
             Reset();
         }
 
@@ -110,8 +113,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             activeCtrlHum = 0;
             ctrlMeas = 0;
             configReg = 0;
-            imUpdatePolls = 0;
-            measuringPolls = 0;
+            startedUntilMs = 0;
+            measuring = false;
             LoadCalibration();
             regs[RegId] = ChipId;
             StoreAdcRegisters(0x80000, 0x80000, 0x8000);
@@ -167,8 +170,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     activeCtrlHum = 0;
                     ctrlMeas = 0;
                     configReg = 0;
-                    measuringPolls = 0;
-                    imUpdatePolls = 1;
+                    measuring = false;
+                    startedUntilMs = NowMs + StartupMs;
                     StoreAdcRegisters(0x80000, 0x80000, 0x8000);
                 }
                 break;
@@ -197,8 +200,22 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        private double NowMs => machine.ElapsedVirtualTime.TimeElapsed.TotalMilliseconds;
+
+        // The measurement is over: the results are there, and the chip sleeps again.
+        private void FinishMeasurement()
+        {
+            if(measuring && NowMs >= measuredAtMs)
+            {
+                measuring = false;
+                StoreAdcRegisters(pendingAdcTemp, pendingAdcPress, pendingAdcHum);
+                ctrlMeas = (byte)(ctrlMeas & ~0x03);
+            }
+        }
+
         private byte ReadRegister(byte reg)
         {
+            FinishMeasurement();
             switch(reg)
             {
             case RegId:
@@ -212,21 +229,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case RegStatus:
                 {
                     byte st = 0;
-                    if(imUpdatePolls > 0)
+                    if(NowMs < startedUntilMs)
                     {
-                        imUpdatePolls--;
                         st |= 0x01;
                     }
-                    if(measuringPolls > 0)
+                    if(measuring)
                     {
-                        measuringPolls--;
                         st |= 0x08;
-                        if(measuringPolls == 0)
-                        {
-                            // Measurement complete: latch ADC registers and return to sleep.
-                            StoreAdcRegisters(pendingAdcTemp, pendingAdcPress, pendingAdcHum);
-                            ctrlMeas = (byte)(ctrlMeas & ~0x03);
-                        }
                     }
                     return st;
                 }
@@ -249,9 +258,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             pendingAdcTemp = adcT;
             pendingAdcPress = adcP;
             pendingAdcHum = adcH;
-            // Require at least one status poll before measurement completes.
-            measuringPolls = 1;
+            // Appendix 9.1, the longest it may take: 1.25 ms, 2.3 ms for each sample, and
+            // 0.575 ms more for pressure and for humidity.
+            measuredAtMs = NowMs + 1.25 + 2.3 * (Samples(osrsT) + Samples(osrsP) + Samples(osrsH))
+                + (osrsP != 0 ? 0.575 : 0) + (osrsH != 0 ? 0.575 : 0);
+            measuring = true;
         }
+
+        private static int Samples(int oversampling) => oversampling == 0 ? 0 : 1 << (Math.Min(oversampling, 5) - 1);
+
+        // Table 1: the time from reset to the first communication.
+        private const double StartupMs = 2;
 
         private void StoreAdcRegisters(int adcT, int adcP, int adcH)
         {

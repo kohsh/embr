@@ -17,7 +17,8 @@ INPUT                  = docs/index.md \
                          src \
                          renode/README.md \
                          python/README.md \
-                         reference
+                         reference \
+                         examples
 FILE_PATTERNS          = *.h *.hpp *.c *.cpp *.md *.dox
 # Markdown pages are written for GitHub; the filter adapts their image paths
 # and outside links for the site.

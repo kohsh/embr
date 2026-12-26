@@ -1,0 +1,74 @@
+# The examples: one folder and one main.c per peripheral, for every reference
+# board. `embr.py --run examples` runs the same programs in Renode. Firmware
+# only; a program starts at the beginning of flash, without Embr Boot.
+
+# ==== Support =================================================================
+
+string(TOUPPER "EMBR_EXAMPLE_BOARD_${EMBR_REF_BOARD}" _embr_example_board_define)
+set(_embr_example_sources support/example.c support/boards/console.c)
+if(EMBR_HAL_BACKEND MATCHES "^stm32")
+  list(APPEND _embr_example_sources support/boards/stm32.c)
+  set(_embr_example_board embr::board_${EMBR_REF_BOARD})
+elseif(EMBR_HAL_BACKEND STREQUAL "rp2350")
+  list(APPEND _embr_example_sources support/boards/rp2350.c)
+  set(_embr_example_board embr::board_rp2350_pico2)
+else()
+  list(APPEND _embr_example_sources support/boards/esp32.c)
+  set(_embr_example_board idf::hal)
+endif()
+
+list(TRANSFORM _embr_example_sources PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+embr_enable_strict_c_warnings_on_sources(${_embr_example_sources})
+
+function(_embr_example_flash_image target)
+  set(_image "${CMAKE_CURRENT_BINARY_DIR}/${target}-full.bin")
+  idf_build_get_property(_python PYTHON)
+  add_custom_command(
+    OUTPUT "${_image}"
+    COMMAND ${_python} "${IDF_PATH}/components/esptool_py/esptool/esptool.py"
+            --chip ${IDF_TARGET} merge_bin --fill-flash-size ${EMBR_REF_ESP_FLASH_SIZE} -o "${_image}"
+            ${EMBR_REF_ESP_BOOTLOADER_OFFSET} "${CMAKE_BINARY_DIR}/bootloader/bootloader.bin"
+            0x10000 "${CMAKE_BINARY_DIR}/partition_table/partition-table.bin"
+            0x20000 "$<TARGET_FILE_DIR:${target}>/${target}.bin"
+    DEPENDS ${target}
+            bootloader "${CMAKE_BINARY_DIR}/bootloader/bootloader.bin"
+            partition_table_bin "${CMAKE_BINARY_DIR}/partition_table/partition-table.bin"
+    COMMENT "Generating ${target}-full.bin"
+    VERBATIM
+  )
+  add_custom_target(${target}_full ALL DEPENDS "${_image}")
+endfunction()
+
+# embr_add_example(<name> [<extra library>...])
+#   Defines embr_example_<name> from <name>/main.c, with its .bin (and, for the
+#   Pico 2, .uf2) beside the .elf. On the ESP32s, embr_example_<name>-full.bin
+#   is a whole flash: the bootloader starts the app in the factory partition, as
+#   no update is installed.
+function(embr_add_example name)
+  set(target embr_example_${name})
+  add_executable(${target} ${name}/main.c ${_embr_example_sources})
+  target_include_directories(${target}
+    PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/support/include
+      ${CMAKE_CURRENT_SOURCE_DIR}/support/boards
+  )
+  target_link_libraries(${target} PRIVATE embr::hal_backend ${_embr_example_board} ${ARGN})
+  target_compile_definitions(${target} PRIVATE ${_embr_example_board_define})
+  target_compile_features(${target} PRIVATE c_std_11)
+  set_target_properties(${target} PROPERTIES SUFFIX ".elf")
+  if(EMBR_HAL_BACKEND STREQUAL "espidf")
+    embr_espidf_add_app(${target})
+    # ESP-IDF's own linker scripts put IRAM's code and data in one segment.
+    target_link_options(${target} PRIVATE -Wl,--no-warn-rwx-segments)
+    _embr_example_flash_image(${target})
+  elseif(EMBR_HAL_BACKEND STREQUAL "rp2350")
+    pico_add_extra_outputs(${target})
+  else()
+    stm32_print_size_of_target(${target})
+    stm32_generate_binary_file(${target})
+  endif()
+endfunction()
+
+# ==== Examples ================================================================
+
+embr_add_example(blink)

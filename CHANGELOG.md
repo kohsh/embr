@@ -8,8 +8,19 @@ first; the source archives are on
 
 The plan is in `docs/future_work/hal_and_modules_plan.md`.
 
+### Fixed
+
+- **hal_rp2350 1.0.1:** The millisecond tick keeps time. Each tick was timed from
+  when the last one ran and not from when it was due, so every delay of an
+  interrupt added up and the clock fell behind.
+- **hal_espidf 1.0.1:** `embrHalSystemDelayMs()` waits on the clock the tick uses.
+  It counted CPU cycles, which differ when the CPU's frequency changes.
+
 ### Added
 
+- **examples:** `examples/`, one program per peripheral for all six boards, which
+  `embr.py --run examples` also runs in Renode. The first is `blink`.
+- **renode:** `EmbrPinProbe.cs` logs each edge of a pin with its time.
 - **build:** `EMBR_MODULES` lists the modules to build, and Embr adds what they
   need. `embr.py --run module-builds` proves that each builds alone.
 

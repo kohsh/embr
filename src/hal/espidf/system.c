@@ -15,7 +15,7 @@
 /* ==== System Includes ===================================================== */
 #include <esp_cpu.h>
 #include <esp_private/esp_clk.h>
-#include <esp_rom_sys.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -70,9 +70,11 @@ embrHalSystemDelayMs
     uint32_t ms
 )
 {
-    for (uint32_t i = 0U; i < ms; ++i)
+    // The clock the tick runs on. esp_rom_delay_us() counts CPU cycles, and
+    // drifts from it when the CPU's frequency isn't what it was at start-up.
+    const int64_t end = esp_timer_get_time() + ((int64_t)ms * 1000);
+    while (esp_timer_get_time() < end)
     {
-        esp_rom_delay_us(1000U);
     }
 }
 

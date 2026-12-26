@@ -91,8 +91,8 @@ CONFIG = WorkbenchConfig(
         for b in REFERENCE_BOARDS
     ),
     default_board=DEFAULT_BOARD,
-    format_roots=("src", "reference"),
-    lint_roots=("src", "reference"),
+    format_roots=("src", "reference", "examples"),
+    lint_roots=("src", "reference", "examples"),
     lint_shard_env="EMBR_LINT_SHARD",
 )
 
@@ -139,6 +139,23 @@ def recipe_versioning(step: str = "all") -> int:
             cwd=REPO_ROOT,
             env=build_child_env(),
         )
+        if rc != 0:
+            return rc
+    return 0
+
+
+def recipe_examples(board: str | None, example: str | None) -> int:
+    """Builds a board's firmware and runs the examples on its Renode twin."""
+    specs = CONFIG.boards if board == "all" else [CONFIG.find_board(board or str(CONFIG.default_board))]
+    for spec in specs:
+        if spec is None:
+            print(c_red(f"No board {board!r}."))
+            return 2
+        rc = build_preset(CONFIG, str(spec.firmware_release_preset))
+        if rc != 0:
+            return rc
+        cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/renode/examples.py"), "--board", spec.name]
+        rc = run_cmd_live(cmd + (["--example", example] if example else []), cwd=REPO_ROOT, env=build_child_env())
         if rc != 0:
             return rc
     return 0
@@ -318,6 +335,11 @@ def recipe_book() -> RecipeBook:
         "versioning",
         "@since, the API diff against the last release, the minimum builds",
         lambda _a: recipe_versioning("all"),
+    )
+    book.add(
+        "examples",
+        "The example apps in Renode (--board BOARD or all, --example NAME)",
+        lambda a: recipe_examples(getattr(a, "board", None), a.example),
     )
     book.add(
         "module-builds",
@@ -502,6 +524,7 @@ def workbench_app() -> WorkbenchApp:
 
     def configure_parser(parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--target", default=None, help="Fuzz target name for --run fuzz / fuzz-min")
+        parser.add_argument("--example", default=None, help="Only this example for --run examples")
         parser.add_argument("--seconds", type=int, default=30, help="Seconds per target for --run fuzz (default: 30)")
         parser.add_argument("--crash", default=None, help="Crash input file to minimize with --run fuzz-min")
 

@@ -128,40 +128,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         // Analog register `reg` of block `slave` reads with `mask` set.
-        public void ForceAnalogBits(uint slave, uint reg, uint mask)
-        {
-            forced[Key(slave, reg)] = (byte)mask;
-        }
+        public void ForceAnalogBits(uint slave, uint reg, uint mask) => analog.Force(slave, reg, mask);
 
         public override void Reset()
         {
             base.Reset();
-            analog.Clear();
+            analog.Reset();
         }
 
         protected override void OnWrite(long offset, uint value)
         {
-            if(offset != Ctrl0 && offset != Ctrl1)
+            if(offset == Ctrl0 || offset == Ctrl1)
             {
-                return;
+                Poke(offset, analog.Access(value));
             }
-            var key = Key(value & 0xFF, (value >> 8) & 0xFF);
-            if((value & Wr) != 0)
-            {
-                analog[key] = (byte)(value >> 16);
-            }
-            analog.TryGetValue(key, out var data);
-            forced.TryGetValue(key, out var force);
-            Poke(offset, (value & 0xFFFF) | (uint)(data | force) << 16);   // done: BUSY clear
         }
 
-        private static uint Key(uint slave, uint reg) => (slave & 0xFF) << 8 | (reg & 0xFF);
-
         private const long Ctrl0 = 0x00, Ctrl1 = 0x04;
-        private const uint Wr = 1U << 24;
 
-        private readonly Dictionary<uint, byte> analog = new Dictionary<uint, byte>();
-        private readonly Dictionary<uint, byte> forced = new Dictionary<uint, byte>();
+        private readonly EmbrEspAnalogBus analog = new EmbrEspAnalogBus();
     }
 
     public class EmbrEspS3System : EmbrEspRegs, INumberedGPIOOutput

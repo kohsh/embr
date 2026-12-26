@@ -4,7 +4,8 @@
 // storage that survives system resets (the LP domain only resets on a chip
 // reset), a dynamic LP_CLKRST_RESET_CAUSE, HP core software reset
 // (LP_CLKRST_HPCPU_RESET_CTRL0), PMU core stall with
-// HP_SYSTEM_CPU_CORESTALLED_ST, and the RTC watchdog (RWDT, LP_WDT).
+// HP_SYSTEM_CPU_CORESTALLED_ST, the RTC watchdog (RWDT, LP_WDT), and the analog
+// blocks' registers (EmbrEspAnalogBus), which hold the PLLs' multipliers.
 //
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.CPU;
@@ -74,7 +75,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 SetStall(0, ((value >> 24) & 0xFF) == StallCode);
                 SetStall(1, ((value >> 16) & 0xFF) == StallCode);
                 return;
+            case AnalogCtrl0:
+            case AnalogCtrl1:
+                Poke(offset, analog.Access(value));
+                return;
             }
+        }
+
+        protected override void OnChipReset()
+        {
+            analog.Reset();
         }
 
         protected override void OnStallChanged(int core, bool stall)
@@ -87,6 +97,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint Core0SwReset = 1U << 13, Core1SwReset = 1U << 29;
         private const long PmuCpuSwStall = 0x5200;       // PMU_CPU_SW_STALL
         private const uint StallCode = 0x86;
+        private const long AnalogCtrl0 = 0x14000, AnalogCtrl1 = 0x14004;   // I2C_ANA_MST_I2C0/1_CTRL
+        private readonly EmbrEspAnalogBus analog = new EmbrEspAnalogBus();
         private const long LpWdtConfig0 = 0x6000, LpWdtFeed = 0x6014, LpWdtWprotect = 0x6018;
         private const long LpWdtIntRaw = 0x6024, LpWdtIntEna = 0x602C, LpWdtIntClr = 0x6030;
         private const uint LpWdtInt = 1U << 31;

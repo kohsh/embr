@@ -22,15 +22,15 @@
 
 /* ==== Constants =========================================================== */
 
-#define CAN_IRQ_PRIO     (5U)
-#define CAN_TIMEOUT_MS   (1000U)
-#define CAN_LOAD_FRAMES  (1000U)
-#define CAN_BURST_SIZE   (3U) /**< Fits STM32G4's 3-slot hardware RX FIFO 0. */
-#define CAN_ID_ECHO_REQ  (0x100U)
-#define CAN_ID_REPLY     (0x101U)
-#define CAN_ID_FILTER    (0x102U)
-#define CAN_ID_LOAD      (0x103U)
-#define CAN_ID_BUS_ERR   (0x104U)
+#define CAN_IRQ_PRIO    (5U)
+#define CAN_TIMEOUT_MS  (1000U)
+#define CAN_LOAD_FRAMES (1000U)
+#define CAN_BURST_SIZE  (3U) /**< Fits STM32G4's 3-slot hardware RX FIFO 0. */
+#define CAN_ID_ECHO_REQ (0x100U)
+#define CAN_ID_REPLY    (0x101U)
+#define CAN_ID_FILTER   (0x102U)
+#define CAN_ID_LOAD     (0x103U)
+#define CAN_ID_BUS_ERR  (0x104U)
 
 /* ==== Static Variables ==================================================== */
 
@@ -342,10 +342,9 @@ s_testLoad1000
                 embrHalCanReceive(pCan, &rx, CAN_TIMEOUT_MS) == EMBR_HAL_OK,
                 "load receive"
             );
-            const uint32_t seq = (uint32_t)rx.data[0] |
-                                 ((uint32_t)rx.data[1] << 8U) |
-                                 ((uint32_t)rx.data[2] << 16U) |
-                                 ((uint32_t)rx.data[3] << 24U);
+            const uint32_t seq =
+                (uint32_t)rx.data[0] | ((uint32_t)rx.data[1] << 8U) |
+                ((uint32_t)rx.data[2] << 16U) | ((uint32_t)rx.data[3] << 24U);
             embrExampleRequire(
                 rx.id == CAN_ID_REPLY && rx.len == 8U && seq == recd &&
                     rx.data[4] == (uint8_t)((recd ^ 0x55U) ^ 0x33U),
@@ -355,7 +354,9 @@ s_testLoad1000
         }
     }
 
-    embrExampleRequire(embrHalCanTakeLost(pCan) == 0U, "frames lost under load");
+    embrExampleRequire(
+        embrHalCanTakeLost(pCan) == 0U, "frames lost under load"
+    );
     embrExamplePrintValue("load frames ok", recd);
 }
 

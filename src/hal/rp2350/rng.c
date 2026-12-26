@@ -66,15 +66,12 @@ static volatile uint32_t s_lockReady = 0U;
 
 /* ==== Forward Declarations ================================================ */
 
-static uint32_t        s_regRead(uint32_t offset);
-static void            s_regWrite(uint32_t offset, uint32_t value);
-static uint32_t        s_nowMs(void);
-static void            s_trngStart(void);
-static embrHalStatus_t s_trngNextWord(
-    void     *pCtx,
-    uint32_t *pWord,
-    uint32_t  remainingMs
-);
+static uint32_t s_regRead(uint32_t offset);
+static void     s_regWrite(uint32_t offset, uint32_t value);
+static uint32_t s_nowMs(void);
+static void     s_trngStart(void);
+static embrHalStatus_t
+s_trngNextWord(void *pCtx, uint32_t *pWord, uint32_t remainingMs);
 
 /* ==== Public Function Implementations ===================================== */
 

@@ -84,6 +84,20 @@ embrHalAsyncFinish(
     return true;
 }
 
+/** @brief embrHalAsyncFinish() for a transfer that goes on after the callback. */
+static inline bool
+embrHalAsyncPass(
+    embrHalAsyncGate_t *pGate
+)
+{
+    if (pGate->mode != EMBR_HAL_ASYNC_RUNNING)
+    {
+        return false;
+    }
+    pGate->callbacks++;
+    return true;
+}
+
 /** @brief For the interrupt: the callback has returned. */
 static inline void
 embrHalAsyncCalledBack(

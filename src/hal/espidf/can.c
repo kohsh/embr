@@ -10,6 +10,7 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/can_irq.h"
 #include "pin_route.h"
 
 #include <embr/hal/atomic.h>
@@ -87,24 +88,16 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static int               s_intrFlags(uint32_t irqPrio);
-static twai_mode_t       s_mapMode(embrHalCanMode_t mode);
-static void              s_buildFilter(
-    const embrHalCanFilter_t *pFilter,
-    twai_filter_config_t     *pOut
-);
+static int         s_intrFlags(uint32_t irqPrio);
+static twai_mode_t s_mapMode(embrHalCanMode_t mode);
+static void
+s_buildFilter(const embrHalCanFilter_t *pFilter, twai_filter_config_t *pOut);
 static embrHalCanState_t s_computeState(twai_hal_context_t *pHal);
 static void              s_canIsr(void *pArg);
-static embrHalStatus_t   s_canSend(
-    void                    *pCtx,
-    const embrHalCanFrame_t *pFrame,
-    uint32_t                 timeoutMs
-);
-static embrHalStatus_t   s_canReceive(
-    void              *pCtx,
-    embrHalCanFrame_t *pFrame,
-    uint32_t           timeoutMs
-);
+static embrHalStatus_t
+s_canSend(void *pCtx, const embrHalCanFrame_t *pFrame, uint32_t timeoutMs);
+static embrHalStatus_t
+s_canReceive(void *pCtx, embrHalCanFrame_t *pFrame, uint32_t timeoutMs);
 static uint32_t          s_canTakeLost(void *pCtx);
 static embrHalCanState_t s_canGetState(void *pCtx);
 static embrHalStatus_t   s_canRecover(void *pCtx);
@@ -156,8 +149,10 @@ embrHalCanCreate
     {
         return false;
     }
-    const int txSig = twai_controller_periph_signals.controllers[pCfg->unit].tx_sig;
-    const int rxSig = twai_controller_periph_signals.controllers[pCfg->unit].rx_sig;
+    const int txSig =
+        twai_controller_periph_signals.controllers[pCfg->unit].tx_sig;
+    const int rxSig =
+        twai_controller_periph_signals.controllers[pCfg->unit].rx_sig;
     esp_rom_gpio_connect_out_signal(txPin, txSig, false, false);
     esp_rom_gpio_connect_in_signal(rxPin, rxSig, false);
 
@@ -278,12 +273,11 @@ embrHalCanIrqHandler
                 continue;
             }
             embrHalCanFrame_t frame = {0};
-            frame.id        = msg.identifier;
-            frame.bExtended = bExt;
-            frame.bRemote   = ((msg.flags & TWAI_MSG_FLAG_RTR) != 0U);
-            frame.len       = (msg.data_length_code <= 8U)
-                                  ? msg.data_length_code
-                                  : 8U;
+            frame.id                = msg.identifier;
+            frame.bExtended         = bExt;
+            frame.bRemote           = ((msg.flags & TWAI_MSG_FLAG_RTR) != 0U);
+            frame.len =
+                (msg.data_length_code <= 8U) ? msg.data_length_code : 8U;
             if (!frame.bRemote && frame.len > 0U)
             {
                 memcpy(frame.data, msg.data, frame.len);
@@ -371,17 +365,17 @@ s_buildFilter
     pOut->single_filter = true;
     if (!pFilter->bExtended)
     {
-        const uint32_t id   = (pFilter->id & EMBR_HAL_CAN_STD_ID_MAX) << 21U;
-        const uint32_t mask = (~(pFilter->mask & EMBR_HAL_CAN_STD_ID_MAX) << 21U) |
-                              0x001FFFFFU;
+        const uint32_t id = (pFilter->id & EMBR_HAL_CAN_STD_ID_MAX) << 21U;
+        const uint32_t mask =
+            (~(pFilter->mask & EMBR_HAL_CAN_STD_ID_MAX) << 21U) | 0x001FFFFFU;
         pOut->acceptance_code = id;
         pOut->acceptance_mask = mask;
     }
     else
     {
-        const uint32_t id   = (pFilter->id & EMBR_HAL_CAN_EXT_ID_MAX) << 3U;
-        const uint32_t mask = (~(pFilter->mask & EMBR_HAL_CAN_EXT_ID_MAX) << 3U) |
-                              0x00000007U;
+        const uint32_t id = (pFilter->id & EMBR_HAL_CAN_EXT_ID_MAX) << 3U;
+        const uint32_t mask =
+            (~(pFilter->mask & EMBR_HAL_CAN_EXT_ID_MAX) << 3U) | 0x00000007U;
         pOut->acceptance_code = id;
         pOut->acceptance_mask = mask;
     }
@@ -470,7 +464,9 @@ s_canSend
     {
         portENTER_CRITICAL(&pHw->hwLock);
         const bool bBusOff =
-            twai_hal_check_state_flags(&pHw->hal, TWAI_HAL_STATE_FLAG_BUS_OFF) ||
+            twai_hal_check_state_flags(
+                &pHw->hal, TWAI_HAL_STATE_FLAG_BUS_OFF
+            ) ||
             ((twai_ll_get_status(pHw->hal.dev) & TWAI_LL_STATUS_BS) != 0U);
         if (bBusOff)
         {

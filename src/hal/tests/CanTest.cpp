@@ -4,6 +4,12 @@
  *        concurrency tests for `embr/hal/can.h`.
  */
 
+/* ==== Application Includes ================================================ */
+extern "C"
+{
+#include "../irq/can_irq.h"
+}
+
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/can.h>
 #include <gtest/gtest.h>
@@ -56,7 +62,8 @@ constexpr embrHalCanTimingLimits_t kEspTwai = {
 /* ==== Helper Functions ==================================================== */
 
 void
-verifyTiming(
+verifyTiming
+(
     uint32_t                        clockHz,
     uint32_t                        bitrate,
     const embrHalCanTimingLimits_t &limits
@@ -79,33 +86,35 @@ verifyTiming(
     EXPECT_LE(t.sjw, limits.sjwMax);
     EXPECT_LE(t.sjw, t.tseg2);
 
-    const double sp = (100.0 * static_cast<double>(1U + t.tseg1)) /
-                      static_cast<double>(tq);
+    const double sp =
+        (100.0 * static_cast<double>(1U + t.tseg1)) / static_cast<double>(tq);
     EXPECT_GE(sp, 75.0) << "sample point too early: " << sp;
     EXPECT_LE(sp, 92.0) << "sample point too late: " << sp;
 }
 
 embrHalCanFrame_t
-makeSeqFrame(
+makeSeqFrame
+(
     uint32_t seq
 )
 {
     embrHalCanFrame_t f{};
-    f.id       = 0x100U + (seq & 0xFFU);
-    f.len      = 8U;
-    f.data[0]  = static_cast<uint8_t>(seq & 0xFFU);
-    f.data[1]  = static_cast<uint8_t>((seq >> 8U) & 0xFFU);
-    f.data[2]  = static_cast<uint8_t>((seq >> 16U) & 0xFFU);
-    f.data[3]  = static_cast<uint8_t>((seq >> 24U) & 0xFFU);
-    f.data[4]  = static_cast<uint8_t>(~f.data[0]);
-    f.data[5]  = static_cast<uint8_t>(~f.data[1]);
-    f.data[6]  = static_cast<uint8_t>(~f.data[2]);
-    f.data[7]  = static_cast<uint8_t>(~f.data[3]);
+    f.id      = 0x100U + (seq & 0xFFU);
+    f.len     = 8U;
+    f.data[0] = static_cast<uint8_t>(seq & 0xFFU);
+    f.data[1] = static_cast<uint8_t>((seq >> 8U) & 0xFFU);
+    f.data[2] = static_cast<uint8_t>((seq >> 16U) & 0xFFU);
+    f.data[3] = static_cast<uint8_t>((seq >> 24U) & 0xFFU);
+    f.data[4] = static_cast<uint8_t>(~f.data[0]);
+    f.data[5] = static_cast<uint8_t>(~f.data[1]);
+    f.data[6] = static_cast<uint8_t>(~f.data[2]);
+    f.data[7] = static_cast<uint8_t>(~f.data[3]);
     return f;
 }
 
 uint32_t
-readSeqFrame(
+readSeqFrame
+(
     const embrHalCanFrame_t &f
 )
 {
@@ -125,14 +134,14 @@ class FakeCan
     {
         embrHalCanRxRingInit(&rxRing);
         embrHalCanIrqGateInit(&gate);
-        state                  = EMBR_HAL_CAN_STATE_ACTIVE;
-        sentCount              = 0U;
-        recoverCalls           = 0U;
-        stopped                = false;
-        obj.iface.pOps         = &kOps;
-        obj.iface.pCtx         = this;
-        obj.iface.bSupportsFd  = bSupportsFd;
-        obj.iface.bFdEnabled   = bFdEnabled;
+        state                 = EMBR_HAL_CAN_STATE_ACTIVE;
+        sentCount             = 0U;
+        recoverCalls          = 0U;
+        stopped               = false;
+        obj.iface.pOps        = &kOps;
+        obj.iface.pCtx        = this;
+        obj.iface.bSupportsFd = bSupportsFd;
+        obj.iface.bFdEnabled  = bFdEnabled;
         EMBR_HAL_LOCK_BIND(&obj);
     }
 
@@ -280,12 +289,10 @@ TEST(
     BitTimingExactForAllChipsAndRefusesImpossibleRates
 )
 {
-    const std::array<uint32_t, 4> kNominalRates{
-        125000U, 250000U, 500000U, 1000000U
-    };
-    const std::array<uint32_t, 4> kDataRates{
-        2000000U, 4000000U, 5000000U, 8000000U
-    };
+    const std::array<uint32_t, 4> kNominalRates{125000U, 250000U, 500000U,
+                                                1000000U};
+    const std::array<uint32_t, 4> kDataRates{2000000U, 4000000U, 5000000U,
+                                             8000000U};
 
     // STM32G474 FDCAN at 80 MHz and 160 MHz: all nominal and data rates exact.
     for (uint32_t clk : {80000000U, 160000000U})

@@ -20,18 +20,18 @@
 
 /* ==== Constants =========================================================== */
 
-#define DAC_IRQ_PRIO     (5U)
-#define SINE_SAMPLES     (32U)
-#define SINE_RATE_HZ     (32000U) /**< 32 samples * 1000 Hz = 1 kHz sine. */
-#define SINE_CYCLES      (5U)
-#define WAIT_TIMEOUT_MS  (500U)
+#define DAC_IRQ_PRIO    (5U)
+#define SINE_SAMPLES    (32U)
+#define SINE_RATE_HZ    (32000U) /**< 32 samples * 1000 Hz = 1 kHz sine. */
+#define SINE_CYCLES     (5U)
+#define WAIT_TIMEOUT_MS (500U)
 
 /** @brief 32-point full-scale (0..65535) 1 kHz sine wave lookup table. */
 static const uint16_t kSine32[SINE_SAMPLES] = {
     32768U, 39160U, 45307U, 50972U, 55938U, 60013U, 63041U, 64905U,
     65535U, 64905U, 63041U, 60013U, 55938U, 50972U, 45307U, 39160U,
-    32768U, 26375U, 20228U, 14563U,  9597U,  5522U,  2494U,   630U,
-        0U,   630U,  2494U,  5522U,  9597U, 14563U, 20228U, 26375U,
+    32768U, 26375U, 20228U, 14563U, 9597U,  5522U,  2494U,  630U,
+    0U,     630U,   2494U,  5522U,  9597U,  14563U, 20228U, 26375U,
 };
 
 static const uint16_t kChainA[4] = {16384U, 32768U, 49152U, 65535U};
@@ -70,7 +70,9 @@ main
     const embrHalDac_t *pDac = &s_dac.iface;
 
     // Immediate full-scale writes: 0, mid-scale, full-scale.
-    embrExampleRequire(embrHalDacWrite(pDac, 0x0000U) == EMBR_HAL_OK, "write 0");
+    embrExampleRequire(
+        embrHalDacWrite(pDac, 0x0000U) == EMBR_HAL_OK, "write 0"
+    );
     embrExampleRequire(
         embrHalDacWrite(pDac, 0x8000U) == EMBR_HAL_OK, "write mid"
     );

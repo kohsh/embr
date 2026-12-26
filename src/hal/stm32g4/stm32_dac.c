@@ -9,6 +9,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/async_gate.h"
+#include "../irq/chip.h"
 #include "stm32_dma.h"
 #include "stm32_pin.h"
 #include "stm32_timer.h"
@@ -40,11 +42,10 @@ typedef struct stm32Dac
     uint32_t           dmaRequest;
     embrHalStm32Dma_t  dmaSel;
     uint32_t           irqPrio;
-    IRQn_Type          dmaIrqn;
     bool               bLoop;
     embrHalDacDoneFn_t doneCb;
     void              *pDoneCtx;
-    embrHalDacState_t  state;
+    embrHalAsyncGate_t gate;
 } stm32Dac_t;
 
 _Static_assert(
@@ -64,31 +65,39 @@ _Static_assert(
     "embrHalDacObj_t.storage must be 8-byte aligned"
 );
 
+/* ==== Static Variables ==================================================== */
+
+/** @brief The channel that TIM7 paces, or NULL. */
+static const stm32Dac_t *s_pPacing = NULL;
+
 /* ==== Forward Declarations ================================================ */
 
-static bool      s_mapPin(embrHalPin_t pin, uint8_t *pChannel);
-static IRQn_Type s_dmaIrqn(const embrHalStm32Dma_t *pDma);
-static uint32_t  s_chShift(uint8_t ch);
+static bool               s_mapPin(embrHalPin_t pin, uint8_t *pChannel);
+static uint32_t           s_chShift(uint8_t ch);
 static volatile uint32_t *s_dhr12l(uint8_t ch);
-static void s_stopHw(stm32Dac_t *pHw);
-static void s_dmaXferCpltCb(DMA_HandleTypeDef *pHdma);
-static embrHalStatus_t s_dacWrite(void *pCtx, uint16_t value);
-static embrHalStatus_t s_dacStart(
+static void               s_stopHw(stm32Dac_t *pHw);
+static void               s_dmaXferCpltCb(DMA_HandleTypeDef *pHdma);
+static embrHalStatus_t    s_dacWrite(void *pCtx, uint16_t value);
+static embrHalStatus_t    s_dacStart(
     void           *pCtx,
     const uint16_t *pValues,
     uint32_t        count,
     uint32_t        rateHz,
-    bool            bLoop,
-    bool            bFromIsr
+    bool            bLoop
+);
+static embrHalStatus_t s_startHw(
+    stm32Dac_t                *pHw,
+    const uint16_t            *pValues,
+    uint32_t                   count,
+    const embrHalTimerSplit_t *pSplit,
+    bool                       bLoop
 );
 static void s_dacCancel(void *pCtx);
-static bool s_dacInIsr(void *pCtx);
 
 static const embrHalDacOps_t kStm32DacOps = {
     .write  = s_dacWrite,
     .start  = s_dacStart,
     .cancel = s_dacCancel,
-    .inIsr  = s_dacInIsr,
 };
 
 /* ==== Public Function Implementations ===================================== */
@@ -130,12 +139,12 @@ embrHalDacCreate
 
     stm32Dac_t *pHw = (stm32Dac_t *)(void *)pObj->storage;
     memset(pHw, 0, sizeof(*pHw));
-    pHw->channel    = ch;
-    pHw->dmaRequest = (ch == 0U) ? DMA_REQUEST_DAC1_CHANNEL1
-                                 : DMA_REQUEST_DAC1_CHANNEL2;
-    pHw->irqPrio    = pCfg->irqPrio;
-    pHw->doneCb     = pCfg->doneCb;
-    pHw->pDoneCtx   = pCfg->pDoneCtx;
+    pHw->channel = ch;
+    pHw->dmaRequest =
+        (ch == 0U) ? DMA_REQUEST_DAC1_CHANNEL1 : DMA_REQUEST_DAC1_CHANNEL2;
+    pHw->irqPrio  = pCfg->irqPrio;
+    pHw->doneCb   = pCfg->doneCb;
+    pHw->pDoneCtx = pCfg->pDoneCtx;
     if (pCfg->pBackend != NULL)
     {
         pHw->dmaSel = *(const embrHalStm32Dma_t *)pCfg->pBackend;
@@ -154,7 +163,6 @@ embrHalDacCreate
     {
         return false;
     }
-    pHw->dmaIrqn = s_dmaIrqn(&pHw->dmaSel);
 
     // Enable channel in normal buffered pin mode, immediate software output.
     const uint32_t shift = s_chShift(ch);
@@ -162,8 +170,6 @@ embrHalDacCreate
     MODIFY_REG(DAC1->MCR, (0x7U << shift), 0U);
     SET_BIT(DAC1->CR, (DAC_CR_EN1 << shift));
     *s_dhr12l(ch) = 0U;
-
-    embrHalDacStateInit(&pHw->state);
 
     pObj->iface.pOps = &kStm32DacOps;
     pObj->iface.pCtx = pHw;
@@ -215,23 +221,6 @@ s_mapPin
     return false;
 }
 
-static IRQn_Type
-s_dmaIrqn
-(
-    const embrHalStm32Dma_t *pDma
-)
-{
-    static const IRQn_Type kIrqs[2][8] = {
-        {DMA1_Channel1_IRQn, DMA1_Channel2_IRQn, DMA1_Channel3_IRQn,
-         DMA1_Channel4_IRQn, DMA1_Channel5_IRQn, DMA1_Channel6_IRQn,
-         DMA1_Channel7_IRQn, DMA1_Channel8_IRQn},
-        {DMA2_Channel1_IRQn, DMA2_Channel2_IRQn, DMA2_Channel3_IRQn,
-         DMA2_Channel4_IRQn, DMA2_Channel5_IRQn, DMA2_Channel6_IRQn,
-         DMA2_Channel7_IRQn, DMA2_Channel8_IRQn},
-    };
-    return kIrqs[pDma->controller - 1U][pDma->stream];
-}
-
 static uint32_t
 s_chShift
 (
@@ -256,7 +245,11 @@ s_stopHw
     stm32Dac_t *pHw
 )
 {
-    CLEAR_BIT(TIM7->CR1, TIM_CR1_CEN);
+    if (s_pPacing == pHw)
+    {
+        CLEAR_BIT(TIM7->CR1, TIM_CR1_CEN);
+        s_pPacing = NULL;
+    }
     (void)HAL_DMA_Abort(&pHw->hdma);
     const uint32_t shift = s_chShift(pHw->channel);
     // Keep EN on so the output pin holds its last voltage; turn off DMA/trigger.
@@ -273,16 +266,22 @@ s_dmaXferCpltCb
     {
         return;
     }
-    stm32Dac_t *pHw = (stm32Dac_t *)pHdma;
-    if (!embrHalDacStateIsrEnter(&pHw->state))
+    stm32Dac_t *pHw   = (stm32Dac_t *)pHdma;
+    uint32_t    state = embrHalChipLock();
+    bool        bCall = false;
+    if (pHw->bLoop)
     {
-        return;
+        bCall = embrHalAsyncPass(&pHw->gate);
     }
-
-    const bool bLoop = pHw->bLoop;
-    if (!bLoop)
+    else if (embrHalAsyncFinish(&pHw->gate))
     {
         s_stopHw(pHw);
+        bCall = true;
+    }
+    embrHalChipUnlock(state);
+    if (!bCall)
+    {
+        return;
     }
 
     if (pHw->doneCb != NULL)
@@ -290,7 +289,9 @@ s_dmaXferCpltCb
         pHw->doneCb(pHw->pDoneCtx);
     }
 
-    (void)embrHalDacStateIsrExit(&pHw->state, bLoop);
+    state = embrHalChipLock();
+    embrHalAsyncCalledBack(&pHw->gate);
+    embrHalChipUnlock(state);
 }
 
 static embrHalStatus_t
@@ -305,17 +306,25 @@ s_dacWrite
     {
         return EMBR_HAL_INVALID;
     }
-    if (!embrHalDacStateIsIdle(&pHw->state))
+    uint32_t   state  = embrHalChipLock();
+    const bool bTaken = embrHalAsyncBegin(&pHw->gate, EMBR_HAL_ASYNC_BLOCKING);
+    embrHalChipUnlock(state);
+    if (!bTaken)
     {
         return EMBR_HAL_BUSY;
     }
     const uint32_t shift = s_chShift(pHw->channel);
     if ((DAC1->CR & ((DAC_CR_TEN1 | DAC_CR_DMAEN1) << shift)) != 0U)
     {
-        CLEAR_BIT(DAC1->CR, (DAC_CR_EN1 | DAC_CR_TEN1 | DAC_CR_DMAEN1) << shift);
+        CLEAR_BIT(
+            DAC1->CR, (DAC_CR_EN1 | DAC_CR_TEN1 | DAC_CR_DMAEN1) << shift
+        );
         SET_BIT(DAC1->CR, DAC_CR_EN1 << shift);
     }
     *s_dhr12l(pHw->channel) = value;
+    state                   = embrHalChipLock();
+    embrHalAsyncEnd(&pHw->gate);
+    embrHalChipUnlock(state);
     return EMBR_HAL_OK;
 }
 
@@ -326,8 +335,7 @@ s_dacStart
     const uint16_t *pValues,
     uint32_t        count,
     uint32_t        rateHz,
-    bool            bLoop,
-    bool            bFromIsr
+    bool            bLoop
 )
 {
     stm32Dac_t *pHw = (stm32Dac_t *)pCtx;
@@ -348,11 +356,35 @@ s_dacStart
         return EMBR_HAL_INVALID;
     }
 
-    const embrHalStatus_t st = embrHalDacStateBeginStart(&pHw->state, bFromIsr);
-    if (st != EMBR_HAL_OK)
+    const uint32_t  state  = embrHalChipLock();
+    embrHalStatus_t status = EMBR_HAL_BUSY;
+    // Both channels go by TIM7: it can't have two rates.
+    if (s_pPacing == NULL &&
+        embrHalAsyncBegin(&pHw->gate, EMBR_HAL_ASYNC_RUNNING))
     {
-        return st;
+        status = s_startHw(pHw, pValues, count, &split, bLoop);
+        if (status != EMBR_HAL_OK)
+        {
+            s_stopHw(pHw);
+            embrHalAsyncEnd(&pHw->gate);
+        }
     }
+    embrHalChipUnlock(state);
+    return status;
+}
+
+/** @brief Starts the DMA and the timer that paces it. */
+static embrHalStatus_t
+s_startHw
+(
+    stm32Dac_t                *pHw,
+    const uint16_t            *pValues,
+    uint32_t                   count,
+    const embrHalTimerSplit_t *pSplit,
+    bool                       bLoop
+)
+{
+    s_pPacing = pHw;
 
     // Configure DMA channel for 16-bit halfword M2P transfer to DHR12L.
     CLEAR_BIT(TIM7->CR1, TIM_CR1_CEN);
@@ -370,7 +402,6 @@ s_dacStart
             &pHw->hdma, HAL_DMA_XFER_CPLT_CB_ID, s_dmaXferCpltCb
         ) != HAL_OK)
     {
-        embrHalDacStateAbortStart(&pHw->state, bFromIsr);
         return EMBR_HAL_ERROR;
     }
 
@@ -380,29 +411,26 @@ s_dacStart
     const uint32_t shift = s_chShift(pHw->channel);
     CLEAR_BIT(DAC1->CR, (0xFFFFU << shift));
     SET_BIT(
-        DAC1->CR,
-        ((STM32G4_DAC_TSEL_TIM7_TRGO << DAC_CR_TSEL1_Pos) | DAC_CR_TEN1 |
-         DAC_CR_DMAEN1)
-            << shift
+        DAC1->CR, (
+                      (STM32G4_DAC_TSEL_TIM7_TRGO << DAC_CR_TSEL1_Pos) |
+                      DAC_CR_TEN1 | DAC_CR_DMAEN1
+                  ) << shift
     );
     SET_BIT(DAC1->CR, DAC_CR_EN1 << shift);
 
-    HAL_NVIC_EnableIRQ(pHw->dmaIrqn);
     if (HAL_DMA_Start_IT(
             &pHw->hdma, (uint32_t)(uintptr_t)pValues,
             (uint32_t)(uintptr_t)s_dhr12l(pHw->channel), count
         ) != HAL_OK)
     {
-        s_stopHw(pHw);
-        embrHalDacStateAbortStart(&pHw->state, bFromIsr);
         return EMBR_HAL_ERROR;
     }
 
     // Configure TIM7 TRGO on Update (MMS = 010) and start pacing.
     TIM7->CR1 = 0U;
     TIM7->CR2 = TIM_CR2_MMS_1;
-    TIM7->PSC = split.prescaler - 1U;
-    TIM7->ARR = split.counts - 1U;
+    TIM7->PSC = pSplit->prescaler - 1U;
+    TIM7->ARR = pSplit->counts - 1U;
     TIM7->EGR = TIM_EGR_UG;
     TIM7->SR  = 0U;
     TIM7->CR1 = TIM_CR1_ARPE | TIM_CR1_CEN;
@@ -420,23 +448,16 @@ s_dacCancel
     {
         return;
     }
-    HAL_NVIC_DisableIRQ(pHw->dmaIrqn);
-    const bool bWait = embrHalDacStateCancelBegin(&pHw->state);
-    s_stopHw(pHw);
-    if (bWait)
+    uint32_t state = embrHalChipLock();
+    if (embrHalAsyncCancelBegin(&pHw->gate))
     {
-        embrHalDacStateCancelWait(&pHw->state);
         s_stopHw(pHw);
+        while (embrHalAsyncIsCallingBack(&pHw->gate))
+        {
+            embrHalChipUnlock(state);
+            state = embrHalChipLock();
+        }
+        embrHalAsyncCancelEnd(&pHw->gate);
     }
-    embrHalDacStateCancelEnd(&pHw->state);
-}
-
-static bool
-s_dacInIsr
-(
-    void *pCtx
-)
-{
-    (void)pCtx;
-    return __get_IPSR() != 0U;
+    embrHalChipUnlock(state);
 }

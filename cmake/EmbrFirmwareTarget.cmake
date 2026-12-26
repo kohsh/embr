@@ -53,6 +53,15 @@ macro(embr_configure_firmware_toolchain)
       GIT_TAG        8cafff4e6fc97bbdee786129fcd79180d757014e
       GIT_PROGRESS   TRUE
     )
+    # The version stm32-cmake uses, without the 330 MB of it nobody here needs.
+    # Declared before its toolchain file does, as the first declaration wins.
+    include("${_EMBR_FIRMWARE_CMAKE_DIR}/EmbrGitDownload.cmake")
+    embr_declare_git(
+      STM32-CMSIS
+      GIT_REPOSITORY https://github.com/STMicroelectronics/cmsis_core.git
+      GIT_TAG        96d6da4e252b06dcfdc041e7df23e86161c33007 # v5.6.0
+      EXCLUDE        DSP NN docs
+    )
     FetchContent_MakeAvailable(stm32-cmake)
 
     if(POLICY CMP0218)

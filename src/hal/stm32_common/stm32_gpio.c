@@ -1,14 +1,13 @@
 /**
  * @file stm32_gpio.c
- * @brief STM32G4 GPIO pin HAL adapter implementation (opaque handle, zero
+ * @brief STM32 GPIO pin HAL adapter implementation (opaque handle, zero
  *        globals).
  */
 
 /* ==== Application Includes ================================================ */
-#include <embr/hal/gpio.h>
+#include "stm32_family.h"
 
-/* ==== System Includes ===================================================== */
-#include <stm32g4xx_hal.h>
+#include <embr/hal/gpio.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
@@ -36,16 +35,21 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static GPIO_TypeDef *s_mapGpioPort(embrHalGpioPort_t port);
+static GPIO_TypeDef *s_openPort(embrHalGpioPort_t port);
 static uint16_t      s_mapGpioPin(uint8_t pin);
 static uint32_t      s_mapGpioMode(embrHalGpioMode_t mode);
 static uint32_t      s_mapGpioPull(embrHalGpioPull_t pull);
 static uint32_t      s_mapGpioSpeed(embrHalGpioSpeed_t speed);
-static void          s_enableGpioClk(embrHalGpioPort_t port);
 static bool          s_gpioRead(void *pCtx);
 static void          s_gpioWrite(void *pCtx, bool bHigh);
 
 /* ==== Static Constants ==================================================== */
+
+static const struct
+{
+    embrHalGpioPort_t port;
+    GPIO_TypeDef     *pRegisters;
+} kPorts[] = {EMBR_HAL_STM32_GPIO_PORTS};
 
 static const embrHalGpioOps_t stm32GpioOps = {
     .read  = s_gpioRead,
@@ -66,7 +70,7 @@ embrHalGpioCreate
         return false;
     }
 
-    GPIO_TypeDef *pPort = s_mapGpioPort(pCfg->port);
+    GPIO_TypeDef *pPort = s_openPort(pCfg->port);
     uint16_t      pin   = s_mapGpioPin(pCfg->pin);
     if (pPort == NULL || pin == 0U)
     {
@@ -76,8 +80,6 @@ embrHalGpioCreate
     stm32Gpio_t *pHw = (stm32Gpio_t *)(void *)pObj->storage;
     pHw->pPort       = pPort;
     pHw->pin         = pin;
-
-    s_enableGpioClk(pCfg->port);
 
     if (pCfg->mode == EMBR_HAL_GPIO_MODE_OUTPUT_PP ||
         pCfg->mode == EMBR_HAL_GPIO_MODE_OUTPUT_OD)
@@ -110,14 +112,12 @@ embrHalGpioConfigureAf
         return false;
     }
 
-    GPIO_TypeDef *pPort = s_mapGpioPort(pAf->port);
+    GPIO_TypeDef *pPort = s_openPort(pAf->port);
     uint16_t      pin   = s_mapGpioPin(pAf->pin);
     if (pPort == NULL || pin == 0U)
     {
         return false;
     }
-
-    s_enableGpioClk(pAf->port);
 
     GPIO_InitTypeDef gpio = {0};
     gpio.Pin              = pin;
@@ -131,21 +131,27 @@ embrHalGpioConfigureAf
 
 /* ==== Static Function Implementations ===================================== */
 
+/** @brief The port's registers, with its clock on; NULL if there is no such port. */
 static GPIO_TypeDef *
-s_mapGpioPort
+s_openPort
 (
     embrHalGpioPort_t port
 )
 {
-    switch (port)
+    for (size_t i = 0U; i < (sizeof kPorts / sizeof kPorts[0]); ++i)
     {
-        case EMBR_HAL_GPIO_PORT_A: return GPIOA;
-        case EMBR_HAL_GPIO_PORT_B: return GPIOB;
-        case EMBR_HAL_GPIO_PORT_C: return GPIOC;
-        case EMBR_HAL_GPIO_PORT_D: return GPIOD;
-        case EMBR_HAL_GPIO_PORT_E: return GPIOE;
-        default: return NULL;
+        if (kPorts[i].port == port)
+        {
+            // The ports' clocks are bits in the order of their registers.
+            const uint32_t index =
+                ((uint32_t)kPorts[i].pRegisters - GPIOA_BASE) /
+                (GPIOB_BASE - GPIOA_BASE);
+            SET_BIT(EMBR_HAL_STM32_GPIO_CLOCKS, 1UL << index);
+            (void)READ_BIT(EMBR_HAL_STM32_GPIO_CLOCKS, 1UL << index);
+            return kPorts[i].pRegisters;
+        }
     }
+    return NULL;
 }
 
 static uint16_t
@@ -200,23 +206,6 @@ s_mapGpioSpeed
         case EMBR_HAL_GPIO_SPEED_HIGH: return GPIO_SPEED_FREQ_HIGH;
         case EMBR_HAL_GPIO_SPEED_VERY_HIGH: return GPIO_SPEED_FREQ_VERY_HIGH;
         default: return GPIO_SPEED_FREQ_LOW;
-    }
-}
-
-static void
-s_enableGpioClk
-(
-    embrHalGpioPort_t port
-)
-{
-    switch (port)
-    {
-        case EMBR_HAL_GPIO_PORT_A: __HAL_RCC_GPIOA_CLK_ENABLE(); break;
-        case EMBR_HAL_GPIO_PORT_B: __HAL_RCC_GPIOB_CLK_ENABLE(); break;
-        case EMBR_HAL_GPIO_PORT_C: __HAL_RCC_GPIOC_CLK_ENABLE(); break;
-        case EMBR_HAL_GPIO_PORT_D: __HAL_RCC_GPIOD_CLK_ENABLE(); break;
-        case EMBR_HAL_GPIO_PORT_E: __HAL_RCC_GPIOE_CLK_ENABLE(); break;
-        default: break;
     }
 }
 

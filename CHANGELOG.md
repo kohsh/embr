@@ -10,11 +10,9 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 
 ### Fixed
 
-- **hal_rp2350 1.0.1:** The millisecond tick keeps time. Each tick was timed from
-  when the last one ran and not from when it was due, so every delay of an
-  interrupt added up and the clock fell behind.
-- **hal_espidf 1.0.1:** `embrHalSystemDelayMs()` waits on the clock the tick uses.
-  It counted CPU cycles, which differ when the CPU's frequency changes.
+- **hal_stm32f4 2.0.2:** The tick may run on TIM2 to TIM5 when APB1 and APB2 run
+  at different speeds: those timers hang on APB1.
+- The two clock fixes of 2.6.8.
 
 ### Added
 
@@ -28,10 +26,23 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 
 - **build:** FreeRTOS, CMSIS and the Pico SDK are fetched as one commit, without
   the folders Embr doesn't use: 5 MB instead of 340 MB for CMSIS.
+- **hal_stm32f4 2.0.2, hal_stm32g4 1.0.2:** One implementation of GPIO, PWM,
+  quadrature timers, UART and the tick for both families, with a table of what
+  each has (`stm32_family.h`).
 - **build (RP2350):** Embr's libraries compile the Pico SDK once, into a shared
   archive, and not once each. A build of the reference firmware compiles a third
   fewer files. Affects hal_rp2350 1.0.1, os_freertos, boot_port_rp2350,
   boot_port_rp2350_display, boot_app_rp2350 and board_rp2350_pico2.
+
+## 2.6.8 - 2026-12-26
+
+### Fixed
+
+- **hal_rp2350 1.0.1:** The millisecond tick keeps time. Each tick was timed from
+  when the last one ran and not from when it was due, so every delay of an
+  interrupt added up and the clock fell behind.
+- **hal_espidf 1.0.1:** `embrHalSystemDelayMs()` waits on the clock the tick uses.
+  It counted CPU cycles, which differ when the CPU's frequency changes.
 
 ## 2.6.7 - 2026-12-26
 

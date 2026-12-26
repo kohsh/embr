@@ -1,14 +1,13 @@
 /**
  * @file stm32_quad_timer.c
- * @brief STM32G4 hardware quadrature timer HAL implementation (opaque handle,
+ * @brief STM32 hardware quadrature timer HAL implementation (opaque handle,
  *        zero globals).
  */
 
 /* ==== Application Includes ================================================ */
-#include <embr/hal/quad_timer.h>
+#include "stm32_timer.h"
 
-/* ==== System Includes ===================================================== */
-#include <stm32g4xx_hal.h>
+#include <embr/hal/quad_timer.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
@@ -36,11 +35,9 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static TIM_TypeDef *s_mapQuadTimer(uint8_t timerId);
-static void         s_enableQuadTimerClk(uint8_t timerId);
-static bool         s_quadStart(void *pCtx);
-static uint16_t     s_quadGetCount(void *pCtx);
-static void         s_quadSetCount(void *pCtx, uint16_t count);
+static bool     s_quadStart(void *pCtx);
+static uint16_t s_quadGetCount(void *pCtx);
+static void     s_quadSetCount(void *pCtx, uint16_t count);
 
 /* ==== Static Constants ==================================================== */
 
@@ -64,8 +61,8 @@ embrHalQuadTimerCreate
         return false;
     }
 
-    TIM_TypeDef *pTimInst = s_mapQuadTimer(pCfg->timerId);
-    if (pTimInst == NULL)
+    const stm32Timer_t *pTimer = embrHalStm32TimerFind(pCfg->timerId);
+    if (pTimer == NULL || !pTimer->bEncoder)
     {
         return false;
     }
@@ -73,14 +70,14 @@ embrHalQuadTimerCreate
     stm32QuadTimer_t *pHw = (stm32QuadTimer_t *)(void *)pObj->storage;
     memset(pHw, 0, sizeof(*pHw));
 
-    s_enableQuadTimerClk(pCfg->timerId);
+    embrHalStm32TimerEnableClock(pTimer);
     if (!embrHalGpioConfigureAf(&pCfg->pinA) ||
         !embrHalGpioConfigureAf(&pCfg->pinB))
     {
         return false;
     }
 
-    pHw->htim.Instance               = pTimInst;
+    pHw->htim.Instance               = pTimer->pInstance;
     pHw->htim.Init.Prescaler         = 0U;
     pHw->htim.Init.CounterMode       = TIM_COUNTERMODE_UP;
     pHw->htim.Init.Period            = 0xFFFFU;
@@ -109,42 +106,6 @@ embrHalQuadTimerCreate
 }
 
 /* ==== Static Function Implementations ===================================== */
-
-static TIM_TypeDef *
-s_mapQuadTimer
-(
-    uint8_t timerId
-)
-{
-    switch (timerId)
-    {
-        case 1U: return TIM1;
-        case 2U: return TIM2;
-        case 3U: return TIM3;
-        case 4U: return TIM4;
-        case 5U: return TIM5;
-        case 8U: return TIM8;
-        default: return NULL;
-    }
-}
-
-static void
-s_enableQuadTimerClk
-(
-    uint8_t timerId
-)
-{
-    switch (timerId)
-    {
-        case 1U: __HAL_RCC_TIM1_CLK_ENABLE(); break;
-        case 2U: __HAL_RCC_TIM2_CLK_ENABLE(); break;
-        case 3U: __HAL_RCC_TIM3_CLK_ENABLE(); break;
-        case 4U: __HAL_RCC_TIM4_CLK_ENABLE(); break;
-        case 5U: __HAL_RCC_TIM5_CLK_ENABLE(); break;
-        case 8U: __HAL_RCC_TIM8_CLK_ENABLE(); break;
-        default: break;
-    }
-}
 
 static bool
 s_quadStart

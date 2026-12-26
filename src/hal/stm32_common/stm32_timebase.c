@@ -1,14 +1,13 @@
 /**
  * @file stm32_timebase.c
- * @brief STM32F4 dedicated timer HAL timebase implementation (caller-owned
+ * @brief STM32 dedicated timer HAL timebase implementation (caller-owned
  *        opaque storage).
  */
 
 /* ==== Application Includes ================================================ */
-#include <embr/hal/timebase.h>
+#include "stm32_timer.h"
 
-/* ==== System Includes ===================================================== */
-#include <stm32f4xx_hal.h>
+#include <embr/hal/timebase.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
@@ -30,16 +29,13 @@ _Static_assert(
     "stm32Timebase_t alignment exceeds storage alignment"
 );
 
-/* ==== Private Variables ================================================== */
+/* ==== Private Variables =================================================== */
 
 static embrHalTimebaseObj_t   *s_pTimebaseObj = NULL;
 static embrHalTimebaseConfig_t s_timebaseCfg  = {0};
 
 /* ==== Forward Declarations ================================================ */
 
-static TIM_TypeDef     *s_mapTimebaseTimer(uint8_t timerId);
-static void             s_enableTimebaseTimerClk(uint8_t timerId);
-static IRQn_Type        s_mapTimebaseTimerIrqn(uint8_t timerId);
 static stm32Timebase_t *s_fromObj(embrHalTimebaseObj_t *pObj);
 static void             s_timebasePeriodElapsedCb(TIM_HandleTypeDef *pHtim);
 
@@ -75,32 +71,22 @@ HAL_InitTick
         return HAL_ERROR;
     }
 
-    TIM_TypeDef *pTimInst = s_mapTimebaseTimer(s_timebaseCfg.timerId);
-    if (pTimInst == NULL)
+    const stm32Timer_t *pTimer = embrHalStm32TimerFind(s_timebaseCfg.timerId);
+    if (pTimer == NULL)
     {
         return HAL_ERROR;
     }
+    embrHalStm32TimerEnableClock(pTimer);
 
-    stm32Timebase_t   *pTb          = s_fromObj(s_pTimebaseObj);
-    RCC_ClkInitTypeDef clkConfig    = {0};
-    uint32_t           flashLatency = 0U;
-
-    s_enableTimebaseTimerClk(s_timebaseCfg.timerId);
-
-    /* Compute APB2 timer clock (doubles when APB2 prescaler != 1). */
-    HAL_RCC_GetClockConfig(&clkConfig, &flashLatency);
-    uint32_t timClock = HAL_RCC_GetPCLK2Freq();
-    if (clkConfig.APB2CLKDivider != RCC_HCLK_DIV1)
-    {
-        timClock *= 2U;
-    }
+    stm32Timebase_t *pTb      = s_fromObj(s_pTimebaseObj);
+    const uint32_t   timClock = embrHalStm32TimerClockHz(pTimer);
 
     const uint32_t prescaler = (timClock / 1000000U) - 1U;
 
-    pTb->irqn                = s_mapTimebaseTimerIrqn(s_timebaseCfg.timerId);
-    pTb->htim.Instance       = pTimInst;
-    pTb->htim.Init.Period    = (1000000U / s_timebaseCfg.tickHz) - 1U;
-    pTb->htim.Init.Prescaler = prescaler;
+    pTb->irqn                        = pTimer->updateIrqn;
+    pTb->htim.Instance               = pTimer->pInstance;
+    pTb->htim.Init.Period            = (1000000U / s_timebaseCfg.tickHz) - 1U;
+    pTb->htim.Init.Prescaler         = prescaler;
     pTb->htim.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
     pTb->htim.Init.CounterMode       = TIM_COUNTERMODE_UP;
     pTb->htim.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -195,61 +181,6 @@ s_timebasePeriodElapsedCb
 {
     (void)pHtim;
     HAL_IncTick();
-}
-
-static TIM_TypeDef *
-s_mapTimebaseTimer
-(
-    uint8_t timerId
-)
-{
-    switch (timerId)
-    {
-        case 2U: return TIM2;
-        case 3U: return TIM3;
-        case 4U: return TIM4;
-        case 5U: return TIM5;
-        case 9U: return TIM9;
-        case 10U: return TIM10;
-        case 11U: return TIM11;
-        default: return NULL;
-    }
-}
-
-static void
-s_enableTimebaseTimerClk
-(
-    uint8_t timerId
-)
-{
-    switch (timerId)
-    {
-        case 2U: __HAL_RCC_TIM2_CLK_ENABLE(); break;
-        case 3U: __HAL_RCC_TIM3_CLK_ENABLE(); break;
-        case 4U: __HAL_RCC_TIM4_CLK_ENABLE(); break;
-        case 5U: __HAL_RCC_TIM5_CLK_ENABLE(); break;
-        case 9U: __HAL_RCC_TIM9_CLK_ENABLE(); break;
-        case 10U: __HAL_RCC_TIM10_CLK_ENABLE(); break;
-        case 11U: __HAL_RCC_TIM11_CLK_ENABLE(); break;
-        default: break;
-    }
-}
-
-static IRQn_Type
-s_mapTimebaseTimerIrqn
-(
-    uint8_t timerId
-)
-{
-    switch (timerId)
-    {
-        case 2U: return TIM2_IRQn;
-        case 3U: return TIM3_IRQn;
-        case 4U: return TIM4_IRQn;
-        case 5U: return TIM5_IRQn;
-        case 11U: return TIM1_TRG_COM_TIM11_IRQn;
-        default: return TIM1_TRG_COM_TIM11_IRQn;
-    }
 }
 
 static stm32Timebase_t *

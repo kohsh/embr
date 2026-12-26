@@ -1,13 +1,12 @@
 /**
  * @file stm32_uart.c
- * @brief STM32F4 USART HAL implementation (opaque handle, zero globals).
+ * @brief STM32 USART HAL implementation (opaque handle, zero globals).
  */
 
 /* ==== Application Includes ================================================ */
-#include <embr/hal/uart.h>
+#include "stm32_family.h"
 
-/* ==== System Includes ===================================================== */
-#include <stm32f4xx_hal.h>
+#include <embr/hal/uart.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
@@ -22,6 +21,16 @@ typedef struct stm32Uart
     embrHalUartTxEmptyFn_t txEmptyCb;
     void                  *pCbCtx;
 } stm32Uart_t;
+
+/** @brief One of the chip's UARTs, and what it hangs on. */
+typedef struct stm32UartPort
+{
+    embrHalUartId_t    id;
+    USART_TypeDef     *pInstance;
+    volatile uint32_t *pClockEnable; /**< The RCC register that turns it on. */
+    uint32_t           clockMask;    /**< Its bit there. */
+    IRQn_Type          irqn;
+} stm32UartPort_t;
 
 _Static_assert(
     sizeof(stm32Uart_t) <= EMBR_HAL_UART_STORAGE_SIZE,
@@ -38,9 +47,7 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static USART_TypeDef *s_mapUart(embrHalUartId_t id);
-static void           s_enableUartClk(embrHalUartId_t id);
-static IRQn_Type      s_mapUartIrqn(embrHalUartId_t id);
+static const stm32UartPort_t *s_findUart(embrHalUartId_t id);
 static void s_uartSetItMasked(stm32Uart_t *pHw, uint32_t it, bool bEnable);
 static bool s_uartEnableRxIrq(void *pCtx);
 static void s_uartSetTxIrq(void *pCtx, bool bEnable);
@@ -53,6 +60,8 @@ static bool s_uartTransmitBlocking(
 static void s_uartWriteByteIsr(void *pCtx, uint8_t byte);
 
 /* ==== Static Constants ==================================================== */
+
+static const stm32UartPort_t kUarts[] = {EMBR_HAL_STM32_UARTS};
 
 static const embrHalUartOps_t stm32UartOps = {
     .enableRxIrq      = s_uartEnableRxIrq,
@@ -75,8 +84,8 @@ embrHalUartCreate
         return false;
     }
 
-    USART_TypeDef *pUartInst = s_mapUart(pCfg->uart);
-    if (pUartInst == NULL)
+    const stm32UartPort_t *pPort = s_findUart(pCfg->uart);
+    if (pPort == NULL)
     {
         return false;
     }
@@ -87,18 +96,18 @@ embrHalUartCreate
     pHw->txEmptyCb = pCfg->txEmptyCb;
     pHw->pCbCtx    = pCfg->pCbCtx;
 
-    s_enableUartClk(pCfg->uart);
+    SET_BIT(*pPort->pClockEnable, pPort->clockMask);
+    (void)READ_BIT(*pPort->pClockEnable, pPort->clockMask);
     if (!embrHalGpioConfigureAf(&pCfg->pinTx) ||
         !embrHalGpioConfigureAf(&pCfg->pinRx))
     {
         return false;
     }
 
-    IRQn_Type irqn = s_mapUartIrqn(pCfg->uart);
-    HAL_NVIC_SetPriority(irqn, pCfg->irqPrio, 0U);
-    HAL_NVIC_EnableIRQ(irqn);
+    HAL_NVIC_SetPriority(pPort->irqn, pCfg->irqPrio, 0U);
+    HAL_NVIC_EnableIRQ(pPort->irqn);
 
-    pHw->huart.Instance          = pUartInst;
+    pHw->huart.Instance          = pPort->pInstance;
     pHw->huart.Init.BaudRate     = pCfg->baudrate;
     pHw->huart.Init.WordLength   = UART_WORDLENGTH_8B;
     pHw->huart.Init.StopBits     = UART_STOPBITS_1;
@@ -133,26 +142,23 @@ embrHalUartIrqHandler
         return;
     }
 
-    USART_TypeDef *pUart = pHw->huart.Instance;
-    uint32_t       sr    = pUart->SR;
-    uint32_t       cr1   = pUart->CR1;
+    USART_TypeDef *pUart  = pHw->huart.Instance;
+    const uint32_t status = embrHalStm32UartStatus(pUart);
+    const uint32_t cr1    = pUart->CR1;
 
-    /*
-     * Handle RXNE and clear any overrun/framing/noise/parity error flags by
-     * reading DR.
-     */
-    if ((sr & (USART_SR_RXNE | USART_SR_ORE | USART_SR_FE | USART_SR_NE |
-               USART_SR_PE)) != 0U)
+    if ((status &
+         (EMBR_HAL_STM32_UART_RX_READY | EMBR_HAL_STM32_UART_ERRORS)) != 0U)
     {
-        uint8_t byte = (uint8_t)(pUart->DR & 0xFFU);
-        if ((sr & USART_SR_RXNE) != 0U && pHw->rxByteCb != NULL)
+        const uint8_t byte = embrHalStm32UartTake(pUart);
+        if ((status & EMBR_HAL_STM32_UART_RX_READY) != 0U &&
+            pHw->rxByteCb != NULL)
         {
             pHw->rxByteCb(pHw->pCbCtx, byte);
         }
     }
 
-    /* Handle TXE interrupt for non-blocking frame transmission. */
-    if (((sr & USART_SR_TXE) != 0U) && ((cr1 & USART_CR1_TXEIE) != 0U))
+    if (((status & EMBR_HAL_STM32_UART_TX_READY) != 0U) &&
+        ((cr1 & USART_CR1_TXEIE) != 0U))
     {
         if (pHw->txEmptyCb != NULL)
         {
@@ -167,49 +173,20 @@ embrHalUartIrqHandler
 
 /* ==== Static Function Implementations ===================================== */
 
-static USART_TypeDef *
-s_mapUart
+static const stm32UartPort_t *
+s_findUart
 (
     embrHalUartId_t id
 )
 {
-    switch (id)
+    for (size_t i = 0U; i < (sizeof kUarts / sizeof kUarts[0]); ++i)
     {
-        case EMBR_HAL_UART_1: return USART1;
-        case EMBR_HAL_UART_2: return USART2;
-        case EMBR_HAL_UART_6: return USART6;
-        default: return NULL;
+        if (kUarts[i].id == id)
+        {
+            return &kUarts[i];
+        }
     }
-}
-
-static void
-s_enableUartClk
-(
-    embrHalUartId_t id
-)
-{
-    switch (id)
-    {
-        case EMBR_HAL_UART_1: __HAL_RCC_USART1_CLK_ENABLE(); break;
-        case EMBR_HAL_UART_2: __HAL_RCC_USART2_CLK_ENABLE(); break;
-        case EMBR_HAL_UART_6: __HAL_RCC_USART6_CLK_ENABLE(); break;
-        default: break;
-    }
-}
-
-static IRQn_Type
-s_mapUartIrqn
-(
-    embrHalUartId_t id
-)
-{
-    switch (id)
-    {
-        case EMBR_HAL_UART_1: return USART1_IRQn;
-        case EMBR_HAL_UART_2: return USART2_IRQn;
-        case EMBR_HAL_UART_6: return USART6_IRQn;
-        default: return USART1_IRQn;
-    }
+    return NULL;
 }
 
 static void
@@ -278,7 +255,9 @@ s_uartTransmitBlocking
     {
         return false;
     }
-    return HAL_UART_Transmit(&pHw->huart, pData, len, timeoutMs) == HAL_OK;
+    return HAL_UART_Transmit(
+               &pHw->huart, (uint8_t *)(uintptr_t)pData, len, timeoutMs
+           ) == HAL_OK;
 }
 
 static void
@@ -291,6 +270,6 @@ s_uartWriteByteIsr
     stm32Uart_t *pHw = (stm32Uart_t *)pCtx;
     if (pHw != NULL && pHw->huart.Instance != NULL)
     {
-        pHw->huart.Instance->DR = byte;
+        embrHalStm32UartPut(pHw->huart.Instance, byte);
     }
 }

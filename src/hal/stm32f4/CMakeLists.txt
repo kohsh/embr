@@ -15,14 +15,18 @@ set(EMBR_STM32_HAL_CONF_DIR "${CMAKE_CURRENT_SOURCE_DIR}/config"
 # Embr's own sources: the only ones given strict warnings (ST's sources,
 # compiled in through the HAL:: targets, keep their own).
 set(embr_hal_stm32f4_sources
-  stm32_gpio.c
-  stm32_pwm.c
-  stm32_quad_timer.c
   stm32_spi.c
   stm32_system.c
-  stm32_timebase.c
-  stm32_uart.c
   stm32_usb_pcd.c
+  stm32_family.h
+  # Shared by the STM32 backends; stm32_family.h has what differs.
+  ../stm32_common/stm32_gpio.c
+  ../stm32_common/stm32_pwm.c
+  ../stm32_common/stm32_quad_timer.c
+  ../stm32_common/stm32_timebase.c
+  ../stm32_common/stm32_timer.c
+  ../stm32_common/stm32_timer.h
+  ../stm32_common/stm32_uart.c
   include/embr/hal/stm32f4/clock.h
 )
 
@@ -35,6 +39,8 @@ target_include_directories(embr_hal_stm32f4
   PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
   PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../stm32_common
     ${EMBR_STM32_HAL_CONF_DIR}
 )
 

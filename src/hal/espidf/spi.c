@@ -23,6 +23,7 @@
 #include <esp_clk_tree.h>
 #include <esp_intr_alloc.h>
 #include <esp_private/gdma.h>
+#include <esp_private/periph_ctrl.h>
 #include <esp_private/spi_common_internal.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
@@ -31,6 +32,10 @@
 #include <soc/soc_caps.h>
 #if SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE
 #include <esp_cache.h>
+_Static_assert(
+    CONFIG_CACHE_L1_CACHE_LINE_SIZE <= EMBR_HAL_DMA_ALIGN,
+    "EMBR_HAL_DMA_ALIGN is shorter than a cache line"
+);
 #endif
 
 /* ==== Standard Library Includes =========================================== */
@@ -40,14 +45,14 @@
 
 /* ==== Internal Macros ===================================================== */
 
-/** @brief Number of DMA descriptors pre-allocated per direction (64 KB). */
-#define ESPIDF_SPI_DMA_DESC_BYTES (65536)
-/** @brief Max chunk when pTx != NULL (16 * 4092 = 65472 bytes). */
-#define ESPIDF_SPI_MAX_DMA_CHUNK (65472U)
+/** @brief The most the SPI does in one go: it counts bits, up to 2^18. */
+#define ESPIDF_SPI_MAX_DMA_CHUNK (32768U)
+/** @brief What the DMA's descriptors are made for, in each direction. */
+#define ESPIDF_SPI_DMA_DESC_BYTES ((int)ESPIDF_SPI_MAX_DMA_CHUNK)
 /** @brief Size of constant 0xFF buffer used when pTx == NULL in DMA mode. */
 #define ESPIDF_SPI_DUMMY_TX_BYTES (256U)
-/** @brief Max chunk when pTx == NULL (16 descriptors * 256 bytes = 4096). */
-#define ESPIDF_SPI_MAX_NULL_TX_CHUNK (4096U)
+/** @brief Without data to send, a descriptor sends s_dummyTxBuf once; there are 9. */
+#define ESPIDF_SPI_MAX_NULL_TX_CHUNK (8U * ESPIDF_SPI_DUMMY_TX_BYTES)
 
 /* ==== Internal Types ====================================================== */
 
@@ -103,6 +108,7 @@ static bool s_armDmaChunk(void *pCtx, const embrHalSpiChunk_t *pChunk);
 static void s_hwStop(void *pCtx);
 static bool s_takeDone(void *pCtx, embrHalStatus_t *pStatus);
 static void s_syncRxCache(uint8_t *pRx, uint32_t len);
+static bool s_isCacheAligned(const uint8_t *pRx, uint32_t len);
 static bool s_spiTransmit(
     void          *pCtx,
     const uint8_t *pData,
@@ -251,7 +257,10 @@ embrHalSpiCreate
     pHw->bHasDma  = pCfg->bDma;
     pHw->maxChunk = ESPIDF_SPI_MAX_DMA_CHUNK;
 
-    spi_ll_enable_clock(host, true);
+    PERIPH_RCC_ATOMIC()
+    {
+        spi_ll_enable_clock(host, true);
+    }
     spi_hal_init(&pHw->hal, (uint32_t)host);
     pHw->hal.dma_enabled = pCfg->bDma;
 
@@ -259,7 +268,7 @@ embrHalSpiCreate
     const spi_clock_source_t clkSrc = SPI_CLK_SRC_DEFAULT;
     uint32_t                 srcDiv = 1U;
     (void)esp_clk_tree_src_get_freq_hz(
-        clkSrc, ESP_CLK_TREE_SRC_FREQ_PRECISION_CACHED, &srcHz
+        (soc_module_clk_t)clkSrc, ESP_CLK_TREE_SRC_FREQ_PRECISION_CACHED, &srcHz
     );
     if (srcHz == 0U)
     {
@@ -271,10 +280,16 @@ embrHalSpiCreate
     {
         srcDiv *= 2U;
     }
-    spi_ll_clk_source_pre_div(pHw->hal.hw, srcDiv, 1U);
+    PERIPH_RCC_ATOMIC()
+    {
+        spi_ll_clk_source_pre_div(pHw->hal.hw, srcDiv, 1U);
+    }
     srcHz /= srcDiv;
 #endif
-    spi_ll_set_clk_source(pHw->hal.hw, clkSrc);
+    PERIPH_RCC_ATOMIC()
+    {
+        spi_ll_set_clk_source(pHw->hal.hw, clkSrc);
+    }
 
     const spi_hal_timing_param_t timingParam = {
         .clk_src_hz     = srcHz,
@@ -407,6 +422,10 @@ s_spiIsr
     embrHalSpiIrqHandler((embrHalSpiObj_t *)pArg);
 }
 
+/**
+ * @brief Drops what the cache has of the buffer, before the DMA writes to it and after.
+ *        Only whole lines: s_isCacheAligned().
+ */
 static void
 s_syncRxCache
 (
@@ -415,16 +434,30 @@ s_syncRxCache
 )
 {
 #if SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE
-    size_t align = 64U;
-    (void)esp_cache_get_alignment(MALLOC_CAP_DMA, &align);
-    const uintptr_t addr = (uintptr_t)pRx;
-    if (align > 0U && (addr % align) == 0U && (len % align) == 0U)
-    {
-        (void)esp_cache_msync(pRx, (size_t)len, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
-    }
+    (void)esp_cache_msync(pRx, (size_t)len, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
 #else
     (void)pRx;
     (void)len;
+#endif
+}
+
+/**
+ * @brief True if the DMA may write there: with a cache in front of the RAM, the buffer
+ *        must not share a line with anything else.
+ */
+static bool
+s_isCacheAligned
+(
+    const uint8_t *pRx,
+    uint32_t       len
+)
+{
+#if SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE
+    return (((uintptr_t)pRx | len) % EMBR_HAL_DMA_ALIGN) == 0U;
+#else
+    (void)pRx;
+    (void)len;
+    return true;
 #endif
 }
 
@@ -508,6 +541,7 @@ s_armDmaChunk
 
     if (pChunk->pRx != NULL)
     {
+        s_syncRxCache(pChunk->pRx, pChunk->len);
         pHw->pActiveRx   = pChunk->pRx;
         pHw->activeRxLen = pChunk->len;
         spicommon_dma_desc_setup_link(
@@ -702,6 +736,10 @@ s_spiStart
     if (!pHw->bHasDma || pHw->pDmaCtx == NULL)
     {
         return EMBR_HAL_UNSUPPORTED;
+    }
+    if (pRx != NULL && !s_isCacheAligned(pRx, len))
+    {
+        return EMBR_HAL_INVALID;
     }
 
     const uint32_t maxChunk =

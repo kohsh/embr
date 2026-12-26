@@ -13,6 +13,10 @@
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
 
+/* ==== Forward Declarations ================================================ */
+
+static void s_drain(embrOsHalWaiter_t *pWaiter);
+
 /* ==== Public Function Implementations ===================================== */
 
 bool
@@ -99,15 +103,58 @@ embrOsHalSpiTransfer
         return startSt;
     }
 
-    const embrHalStatus_t waitSt = embrOsHalWaiterWait(pWaiter, timeoutMs);
-    if (waitSt == EMBR_HAL_TIMEOUT)
+    const embrHalStatus_t status = embrOsHalWaiterWait(pWaiter, timeoutMs);
+    if (status == EMBR_HAL_TIMEOUT)
     {
-        // Cancel guarantees embrOsHalWaiterDone() has exited and will not run
-        // again for this transfer. Drain any signal that raced with timeout
-        // before cancel stopped the ISR so it cannot wake the next wait.
         embrHalSpiCancel(pSpi);
-        (void)embrOsSemTake(&pWaiter->os, pWaiter->pSem, 0U);
-        return EMBR_HAL_TIMEOUT;
+        s_drain(pWaiter);
     }
-    return waitSt;
+    return status;
+}
+
+embrHalStatus_t
+embrOsHalI2cTransfer
+(
+    embrOsHalWaiter_t  *pWaiter,
+    const embrHalI2c_t *pI2c,
+    uint8_t             address7,
+    const uint8_t      *pTx,
+    uint16_t            txLen,
+    uint8_t            *pRx,
+    uint16_t            rxLen,
+    uint32_t            timeoutMs
+)
+{
+    if (pWaiter == NULL || pWaiter->pSem == NULL)
+    {
+        return EMBR_HAL_INVALID;
+    }
+    const embrHalStatus_t startSt =
+        embrHalI2cStart(pI2c, address7, pTx, txLen, pRx, rxLen);
+    if (startSt != EMBR_HAL_OK)
+    {
+        return startSt;
+    }
+    const embrHalStatus_t status = embrOsHalWaiterWait(pWaiter, timeoutMs);
+    if (status == EMBR_HAL_TIMEOUT)
+    {
+        embrHalI2cCancel(pI2c);
+        s_drain(pWaiter);
+    }
+    return status;
+}
+
+/* ==== Static Function Implementations ===================================== */
+
+/**
+ * @brief After a cancel: takes the signal of a transfer that ended between the timeout
+ *        and the cancel, so that it doesn't wake the next wait. No other can come.
+ */
+static void
+s_drain
+(
+    embrOsHalWaiter_t *pWaiter
+)
+{
+    (void)embrOsSemTake(&pWaiter->os, pWaiter->pSem, 0U);
 }

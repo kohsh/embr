@@ -34,10 +34,10 @@ def commands(_board: str, _twin: Twin) -> list[str]:
 
 
 def check(result: Result, _twin: Twin) -> Optional[str]:
-    """Verifies the long 12500-byte transfer and post-timeout 64-byte transfer crossed the wire."""
+    """Verifies the long 12480-byte transfer and post-timeout 64-byte transfer crossed the wire."""
     frames = [int(b) for b in re.findall(r"echo: frame bytes=(\d+)", result.log)]
-    if 12500 not in frames:
-        return f"outside twin never saw the 12500-byte transfer (saw {frames})"
+    if 12480 not in frames:
+        return f"outside twin never saw the 12480-byte transfer (saw {frames})"
     if 64 not in frames:
         return f"outside twin never saw the post-timeout 64-byte transfer (saw {frames})"
     return None

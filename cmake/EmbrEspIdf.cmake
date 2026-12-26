@@ -234,7 +234,7 @@ function(_embr_espidf_components out)
   # Not in the cache: a build folder must not keep an older Embr's list.
   set(_list
     freertos esp_system esp_hw_support esp_timer esp_common log newlib
-    esp_driver_gpio esp_driver_gptimer esp_driver_ledc esp_driver_pcnt esp_driver_spi esp_driver_uart usb
+    esp_driver_gpio esp_driver_gptimer esp_driver_ledc esp_driver_pcnt esp_driver_spi esp_driver_uart esp_mm usb
     spi_flash esp_partition app_update efuse bootloader_support
     bootloader partition_table esptool_py
   )

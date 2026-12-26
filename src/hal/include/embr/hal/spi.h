@@ -9,6 +9,7 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
+#include <embr/hal/dma.h>
 #include <embr/hal/lock.h>
 #include <embr/hal/pin.h>
 #include <embr/hal/status.h>
@@ -283,6 +284,8 @@ embrHalSpiTransfer(
  * are discarded. Lengths exceeding one hardware DMA transfer are split in the
  * interrupt. `doneCb` fires from the interrupt once the last bit has left the
  * wire (chip select may go high in it). Buffers must remain valid until then.
+ * With @p pRx, it and @p len must be multiples of #EMBR_HAL_DMA_ALIGN on a chip whose
+ * RAM has a cache in front (the ESP32-P4): see #EMBR_HAL_DMA_BUFFER.
  *
  * @return #EMBR_HAL_OK, #EMBR_HAL_INVALID, #EMBR_HAL_BUSY,
  *         #EMBR_HAL_UNSUPPORTED (without DMA), or #EMBR_HAL_ERROR.

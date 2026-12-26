@@ -15,6 +15,7 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
+#include <embr/hal/i2c.h>
 #include <embr/hal/spi.h>
 #include <embr/hal/status.h>
 #include <embr/os/os.h>
@@ -59,7 +60,7 @@ typedef struct embrOsHalWaiter
 bool embrOsHalWaiterInit(embrOsHalWaiter_t *pWaiter, embrOs_t os);
 
 /**
- * @brief Completion callback matching #embrHalSpiDoneFn_t: stores @p status and
+ * @brief Completion callback matching #embrHalSpiDoneFn_t and #embrHalI2cDoneFn_t: stores @p status and
  *        gives the waiter's semaphore from the interrupt. ISR context.
  * @since os_hal 1.0.0
  */
@@ -94,6 +95,26 @@ embrHalStatus_t embrOsHalSpiTransfer(
     const uint8_t      *pTx,
     uint8_t            *pRx,
     uint32_t            len,
+    uint32_t            timeoutMs
+);
+
+/**
+ * @brief embrHalI2cTransfer() that sleeps on @p pWaiter meanwhile. From a task only.
+ *
+ * @p pI2c must have been created with `doneCb = embrOsHalWaiterDone` and
+ * `pDoneCtx = pWaiter`. On timeout the transfer is cancelled.
+ *
+ * @return What embrHalI2cTransfer() returns.
+ * @since os_hal 1.0.0
+ */
+embrHalStatus_t embrOsHalI2cTransfer(
+    embrOsHalWaiter_t  *pWaiter,
+    const embrHalI2c_t *pI2c,
+    uint8_t             address7,
+    const uint8_t      *pTx,
+    uint16_t            txLen,
+    uint8_t            *pRx,
+    uint16_t            rxLen,
     uint32_t            timeoutMs
 );
 

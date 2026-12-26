@@ -22,8 +22,8 @@
 
 /* ==== Constants =========================================================== */
 
-/** @brief 12500 bytes at <= 1 MHz takes ~100..150 ms across all six boards. */
-#define XFER_BYTES  (12500U)
+/** @brief 12480 bytes at <= 1 MHz takes ~100..150 ms across all six boards. */
+#define XFER_BYTES  (12480U)
 #define SHORT_BYTES (64U)
 #define SPI_MAX_HZ  (1000000U)
 #define SPI_IRQ_PRIO                                                           \
@@ -40,7 +40,7 @@ static embrOsHalWaiter_t s_waiter;
 static embrHalSpiObj_t   s_spi;
 static embrHalGpioObj_t  s_cs;
 static uint8_t           s_tx[XFER_BYTES];
-static uint8_t           s_rx[XFER_BYTES];
+static EMBR_HAL_DMA_BUFFER(s_rx, XFER_BYTES);
 static volatile uint32_t s_counting = 0U;
 static volatile uint32_t s_count    = 0U;
 

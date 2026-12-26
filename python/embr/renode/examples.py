@@ -12,6 +12,7 @@ then checks what the program can't know: what the outside of the chip saw
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import re
 import socket
@@ -117,6 +118,30 @@ def edges(result: Result, pin: int) -> list[Edge]:
     """Every edge the probe saw on its input @p pin."""
     found = re.findall(rf"probe: pin {pin} (high|low) at (\d+) us", result.log)
     return [Edge(level == "high", int(at)) for level, at in found]
+
+
+#: The interrupt that comes at every instruction (examples/support/include/embr/example/sweep.h).
+SWEEP_MODEL = "renode/models/EmbrIrqSweep.cs"
+
+
+def sweep_parts(board: str) -> str:
+    """Platform text: the sweep between the two loop pins."""
+    (window_port, window_pin), (port, pin) = LOOP_PINS[board]
+    return (f"\nsweep: Miscellaneous.EmbrIrqSweep @ sysbus 0x70001000\n    Stimulus -> {port}@{pin}\n"
+            f"\n{window_port}:\n    {window_pin} -> sweep@0\n")
+
+
+def check_sweeps(result: Result, windows: int) -> Optional[str]:
+    """What is wrong unless @p windows pieces of code were swept to their end."""
+    ended = [int(rounds) for rounds in re.findall(r"sweep: window \d+ round (\d+): closed before", result.log)]
+    if len(ended) != windows:
+        return f"{len(ended)} sweeps got past the code, not {windows}"
+    for window, rounds in enumerate(ended):
+        places = re.findall(rf"sweep: window {window} round \d+: at (0x[0-9A-F]+)", result.log)
+        if len(places) != rounds - 1:
+            return f"sweep {window} has {len(places)} interrupts in {rounds - 1} rounds"
+        print(f"       sweep {window}: {len(places)} rounds at {len(set(places))} different instructions")
+    return None
 
 
 def twin_file(name: str) -> Optional[ModuleType]:
@@ -228,6 +253,12 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
                 while said is None and not failed() and time.monotonic() < deadline:
                     console.read()
                     said = verdict(console.text)
+            if said is not None:
+                # Renode logs from a thread of its own: let it write what it still has.
+                proc.stdin.write("quit\n")
+                proc.stdin.flush()
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    proc.wait(timeout=20)
         finally:
             console.close()
             proc.kill()

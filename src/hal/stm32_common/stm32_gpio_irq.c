@@ -91,6 +91,9 @@ embrHalGpioIrqDisable
     if (bOurs)
     {
         CLEAR_BIT(EMBR_HAL_STM32_EXTI_MASK, 1UL << line);
+        // A change just before leaves the handler with nothing to do and nobody to
+        // clear this.
+        EMBR_HAL_STM32_EXTI_PENDING = 1UL << line;
     }
     embrHalChipUnlock(state);
     if (bOurs)

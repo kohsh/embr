@@ -343,7 +343,11 @@ TEST(
     ASSERT_TRUE(serial.start());
     ASSERT_TRUE(rec.waitConnects(1));
     EXPECT_EQ(touchSerialPort(pty.slavePath()), SerialTouchResult::Busy);
+    EXPECT_EQ(touchSerialPort(pty.slavePath()), SerialTouchResult::Busy)
+        << "being refused doesn't take the holder's claim away";
     serial.stop();
+    EXPECT_EQ(touchSerialPort(pty.slavePath()), SerialTouchResult::Touched)
+        << "free again, although the test still has it open";
 
     EXPECT_EQ(
         touchSerialPort(pty.slavePath() + "-missing"), SerialTouchResult::Failed

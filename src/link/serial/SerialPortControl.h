@@ -31,6 +31,12 @@ std::string normalizeSerialPortPath(const std::string &port);
 bool isIgnorableSerialOptionError(const asio::error_code &ec);
 
 /**
+ * @brief True when opening a port failed because another program claimed it.
+ *        Linux says so (`EBUSY`); elsewhere claimSerialPort() finds out.
+ */
+bool isSerialPortBusyError(const asio::error_code &ec);
+
+/**
  * @brief Keeps the open port to this process: on POSIX an advisory `flock`
  *        (which every Embr host tool takes, so two can't share a device)
  *        and `TIOCEXCL` (which the OS enforces for real serial devices); on
@@ -38,6 +44,15 @@ bool isIgnorableSerialOptionError(const asio::error_code &ec);
  * @return False if another process holds it.
  */
 bool claimSerialPort(asio::serial_port &serial);
+
+/**
+ * @brief Undoes claimSerialPort(), and closes the port.
+ *
+ * Closing alone isn't enough on Linux: `TIOCEXCL` belongs to the device, not to
+ * the descriptor, and stays while any other program has the port open.
+ * @param serial The port; nothing happens if it isn't open.
+ */
+void releaseSerialPort(asio::serial_port &serial);
 
 /**
  * @brief Applies platform line settings after the portable Asio options:

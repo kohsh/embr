@@ -30,7 +30,8 @@ touchSerialPort
     serial.open(normalizeSerialPortPath(port), ec);
     if (ec)
     {
-        return SerialTouchResult::Failed;
+        return isSerialPortBusyError(ec) ? SerialTouchResult::Busy
+                                         : SerialTouchResult::Failed;
     }
     if (!claimSerialPort(serial))
     {
@@ -40,11 +41,11 @@ touchSerialPort
     serial.set_option(asio::serial_port_base::baud_rate(kTouchBaud), ec);
     if (!isIgnorableSerialOptionError(ec))
     {
-        serial.close(ec);
+        releaseSerialPort(serial);
         return SerialTouchResult::Failed;
     }
     deassertModemLines(serial);
-    serial.close(ec);
+    releaseSerialPort(serial);
     return SerialTouchResult::Touched;
 }
 

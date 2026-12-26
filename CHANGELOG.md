@@ -4,6 +4,21 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 2.6.6 - Unreleased
+
+### Fixed
+
+- **link_serial 1.0.1:** On Linux, closing a serial port also gives up the claim
+  that keeps other programs out. It could stay when another program had the port
+  open as well, and nobody could open it again.
+- **link_serial 1.0.1:** The 1200-baud touch reports a port in use as busy on
+  Linux, too. It said that it failed.
+
+### Changed
+
+- **sim_test_support 1.0.1:** `PseudoTerminal` works on Linux, so tests of serial
+  code run there and aren't skipped.
+
 ## 2.6.5 - 2026-12-25
 
 ### Added

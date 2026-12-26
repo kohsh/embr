@@ -7,10 +7,10 @@ set(embr_sim_test_support_sources
   include/embr/sim/test_support/PseudoTerminal.h
   include/embr/sim/test_support/TestSocket.h
 )
-if(APPLE)
-  list(APPEND embr_sim_test_support_sources PseudoTerminal_macos.cpp)
-else()
+if(WIN32)
   list(APPEND embr_sim_test_support_sources PseudoTerminal_unsupported.cpp)
+else()
+  list(APPEND embr_sim_test_support_sources PseudoTerminal_posix.cpp)
 endif()
 if(WIN32)
   list(APPEND embr_sim_test_support_sources TestSocket_windows.cpp)

@@ -4,8 +4,8 @@
  * @brief Test utility: a raw pseudo-terminal pair standing in for a serial
  *        device.
  *
- * CMake compiles `PseudoTerminal_macos.cpp` on macOS and
- * `PseudoTerminal_unsupported.cpp` elsewhere. Tests check `isSupported()` and
+ * CMake compiles `PseudoTerminal_posix.cpp` on Linux and macOS and
+ * `PseudoTerminal_unsupported.cpp` on Windows. Tests check `isSupported()` and
  * `GTEST_SKIP()` when it is false.
  */
 #pragma once

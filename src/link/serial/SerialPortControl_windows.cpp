@@ -49,6 +49,15 @@ isIgnorableSerialOptionError
 }
 
 bool
+isSerialPortBusyError
+(
+    const asio::error_code & /*ec*/
+)
+{
+    return false;
+}
+
+bool
 claimSerialPort
 (
     asio::serial_port &serial
@@ -56,6 +65,16 @@ claimSerialPort
 {
     (void)serial; // CreateFile already opened it for this process alone
     return true;
+}
+
+void
+releaseSerialPort
+(
+    asio::serial_port &serial
+)
+{
+    asio::error_code ec;
+    serial.close(ec);
 }
 
 void

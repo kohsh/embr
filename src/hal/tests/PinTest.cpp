@@ -36,18 +36,16 @@ TEST(
     KeepsPortNumberAndFunctionApart
 )
 {
-    for (uint32_t port = 0U; port < 256U; port += 51U)
+    // Every value of each field, the others changing at other speeds.
+    for (uint32_t i = 0U; i < 4096U; ++i)
     {
-        for (uint32_t number = 0U; number < 256U; number += 51U)
-        {
-            for (uint32_t function = 0U; function < 256U; function += 51U)
-            {
-                const auto pin = EMBR_HAL_PIN_MAKE(port, number, function);
-                EXPECT_TRUE(embrHalPinIsWired(pin));
-                EXPECT_EQ(embrHalPinPort(pin), port);
-                EXPECT_EQ(embrHalPinNumber(pin), number);
-                EXPECT_EQ(embrHalPinFunction(pin), function);
-            }
-        }
+        const uint32_t port     = i & 0xFFU;
+        const uint32_t number   = (i * 7U) & 0xFFU;
+        const uint32_t function = (i >> 4U) & 0xFFU;
+        const auto     pin      = EMBR_HAL_PIN_MAKE(port, number, function);
+        ASSERT_TRUE(embrHalPinIsWired(pin));
+        ASSERT_EQ(embrHalPinPort(pin), port);
+        ASSERT_EQ(embrHalPinNumber(pin), number);
+        ASSERT_EQ(embrHalPinFunction(pin), function);
     }
 }

@@ -165,7 +165,7 @@ Each stage is its own pull request or more, and leaves `main` passing.
 | 1 | Pico libraries link SDK headers only | One copy of each SDK file per program; both Pico 2 boards pass the Renode suite | done |
 | 2 | `EMBR_MODULES`; smaller downloads | Any single module builds alone on each backend, checked by CI | done |
 | 3 | `examples/`, the Renode runner; blink | Blink passes on six boards | done |
-| 4 | HAL 3.0: the API rules, thread safety, OS-aware waiting, targets per peripheral | VMX Deck builds and passes on it, with the option off and on | in progress |
+| 4 | HAL 3.0: the API rules, thread safety, OS-aware waiting, targets per peripheral | VMX Deck builds and passes on it, with the option off and on | API rules and shared STM32 code done; thread safety, OS-aware waiting and per-peripheral targets next |
 | 5 | Flash, watchdog, reset cause, chip ID; Embr Boot uses them | Embr Boot's suite passes unchanged | |
 | 6 | Microsecond clock, timers; GPIO interrupts; the interrupt-sweep harness | The sweep passes on six boards, and finds a planted race | |
 | 7 | I2C and BME280; SPI in both directions and SPI NOR flash | Both drivers pass against their twins | |

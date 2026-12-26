@@ -10,7 +10,6 @@
 #include <gtest/gtest.h>
 
 /* ==== Standard Library Includes =========================================== */
-#include <cmath>
 #include <cstdint>
 
 namespace
@@ -20,6 +19,40 @@ namespace
 
 /** @brief Timer clocks: STM32F411, RP2350, STM32G474, and the ESP32s' LEDC. */
 constexpr uint32_t kClocks[] = {96000000U, 150000000U, 170000000U, 80000000U};
+
+/* ==== Helpers ============================================================= */
+
+/** @brief The divider keeps to the limit, and a smaller one wouldn't. */
+void
+expectSmallestDivider
+(
+    uint32_t clock,
+    uint32_t maxHz
+)
+{
+    const uint64_t limit   = maxHz;
+    const uint32_t divider = embrHalDividerFor(clock, maxHz);
+    ASSERT_GE(divider, 1U);
+    EXPECT_LE(clock, limit * divider);
+    EXPECT_TRUE(divider == 1U || clock > limit * (divider - 1U));
+}
+
+/** @brief A 16-bit timer comes within a percent of @p hz. */
+void
+expectTimerNear
+(
+    uint32_t clock,
+    uint32_t hz
+)
+{
+    embrHalTimerSplit_t split{};
+    ASSERT_TRUE(embrHalTimerSplitFor(clock, hz, 0x10000U, 0xFFFFU, &split));
+    EXPECT_TRUE(split.prescaler >= 1U && split.prescaler <= 0x10000U);
+    EXPECT_TRUE(split.counts >= 2U && split.counts <= 0xFFFFU);
+    const double real = static_cast<double>(clock) /
+                        (static_cast<double>(split.prescaler) * split.counts);
+    EXPECT_NEAR(real, hz, hz * 0.01);
+}
 
 } // namespace
 
@@ -34,14 +67,8 @@ TEST(
     {
         for (uint32_t maxHz = 1000U; maxHz < 200000000U; maxHz += maxHz / 7U)
         {
-            const uint32_t divider = embrHalDividerFor(clock, maxHz);
-            ASSERT_GE(divider, 1U);
-            EXPECT_LE(clock, static_cast<uint64_t>(maxHz) * divider);
-            if (divider > 1U)
-            {
-                EXPECT_GT(clock, static_cast<uint64_t>(maxHz) * (divider - 1U))
-                    << "a smaller one would do";
-            }
+            SCOPED_TRACE(maxHz);
+            expectSmallestDivider(clock, maxHz);
         }
     }
     EXPECT_EQ(embrHalDividerFor(96000000U, 96000000U), 1U);
@@ -58,19 +85,8 @@ TEST(
     {
         for (uint32_t hz = 10U; hz <= clock / 200U; hz += (hz / 9U) + 1U)
         {
-            embrHalTimerSplit_t split{};
-            ASSERT_TRUE(
-                embrHalTimerSplitFor(clock, hz, 0x10000U, 0xFFFFU, &split)
-            ) << clock
-              << " / " << hz;
-            ASSERT_GE(split.prescaler, 1U);
-            ASSERT_LE(split.prescaler, 0x10000U);
-            ASSERT_GE(split.counts, 2U);
-            ASSERT_LE(split.counts, 0xFFFFU);
-            const double real =
-                static_cast<double>(clock) /
-                (static_cast<double>(split.prescaler) * split.counts);
-            EXPECT_NEAR(real, hz, hz * 0.01);
+            SCOPED_TRACE(hz);
+            expectTimerNear(clock, hz);
         }
     }
 }

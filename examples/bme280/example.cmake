@@ -1,0 +1,1 @@
+set(EMBR_EXAMPLE_LIBRARIES embr::drv_bme280)

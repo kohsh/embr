@@ -40,3 +40,9 @@ uart0:
 
 uart1:
     IRQ -> nvic@34
+
+i2c0:
+    IRQ -> nvic@36
+
+i2c1:
+    IRQ -> nvic@37

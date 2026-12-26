@@ -15,6 +15,7 @@ extern "C"
 #include <gtest/gtest.h>
 
 /* ==== Standard Library Includes =========================================== */
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <functional>

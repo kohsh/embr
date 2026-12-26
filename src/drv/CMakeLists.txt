@@ -29,7 +29,7 @@ function(embr_add_driver name)
   embr_enable_strict_c_warnings(${target})
 endfunction()
 
-foreach(_embr_drv backlight bme280 encoder led serial_uart serial_usb st7789)
+foreach(_embr_drv backlight bme280 encoder led serial_uart serial_usb spi_nor st7789)
   embr_add_module(drv_${_embr_drv} ${_embr_drv})
 endforeach()
 
@@ -43,7 +43,7 @@ endif()
 # embr::drv: every driver in the build.
 add_library(embr_drv INTERFACE)
 add_library(embr::drv ALIAS embr_drv)
-foreach(_embr_drv backlight bme280 encoder led serial_uart serial_usb st7789)
+foreach(_embr_drv backlight bme280 encoder led serial_uart serial_usb spi_nor st7789)
   if(TARGET embr_drv_${_embr_drv})
     target_link_libraries(embr_drv INTERFACE embr::drv_${_embr_drv})
   endif()

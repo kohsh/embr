@@ -1,0 +1,52 @@
+/**
+ * @file pins.h
+ * @brief SPI + CS pins for the `spi_nor` example on each reference board.
+ */
+#pragma once
+
+/* ==== Library Includes ==================================================== */
+#include <embr/hal/gpio.h>
+#include <embr/hal/spi.h>
+
+#if defined(EMBR_EXAMPLE_BOARD_STM32F411CE_BLACKPILL) ||                       \
+    defined(EMBR_EXAMPLE_BOARD_STM32G474CE_WEACT)
+#include <embr/hal/stm32/pin.h>
+#endif
+
+#if defined(EMBR_EXAMPLE_BOARD_STM32F411CE_BLACKPILL) ||                       \
+    defined(EMBR_EXAMPLE_BOARD_STM32G474CE_WEACT)
+
+#define EXAMPLE_NOR_SPI      EMBR_HAL_SPI_1
+#define EXAMPLE_NOR_PIN_SCK  EMBR_HAL_STM32_PIN_AF(A, 5, 5)
+#define EXAMPLE_NOR_PIN_MISO EMBR_HAL_STM32_PIN_AF(A, 6, 5)
+#define EXAMPLE_NOR_PIN_MOSI EMBR_HAL_STM32_PIN_AF(A, 7, 5)
+#define EXAMPLE_NOR_PIN_CS   EMBR_HAL_STM32_PIN(A, 4)
+
+#elif defined(EMBR_EXAMPLE_BOARD_RP2350_PICO2_ARM) ||                          \
+    defined(EMBR_EXAMPLE_BOARD_RP2350_PICO2_RISCV)
+
+#define EXAMPLE_NOR_SPI      EMBR_HAL_SPI_0
+#define EXAMPLE_NOR_PIN_MISO EMBR_HAL_PIN(4U)
+#define EXAMPLE_NOR_PIN_CS   EMBR_HAL_PIN(5U)
+#define EXAMPLE_NOR_PIN_SCK  EMBR_HAL_PIN(6U)
+#define EXAMPLE_NOR_PIN_MOSI EMBR_HAL_PIN(7U)
+
+#elif defined(EMBR_EXAMPLE_BOARD_ESP32P4_PICO)
+
+#define EXAMPLE_NOR_SPI      EMBR_HAL_SPI_2
+#define EXAMPLE_NOR_PIN_MISO EMBR_HAL_PIN(27U)
+#define EXAMPLE_NOR_PIN_SCK  EMBR_HAL_PIN(28U)
+#define EXAMPLE_NOR_PIN_MOSI EMBR_HAL_PIN(29U)
+#define EXAMPLE_NOR_PIN_CS   EMBR_HAL_PIN(30U)
+
+#elif defined(EMBR_EXAMPLE_BOARD_ESP32S3_FEATHER)
+
+#define EXAMPLE_NOR_SPI      EMBR_HAL_SPI_2
+#define EXAMPLE_NOR_PIN_CS   EMBR_HAL_PIN(10U)
+#define EXAMPLE_NOR_PIN_MOSI EMBR_HAL_PIN(11U)
+#define EXAMPLE_NOR_PIN_SCK  EMBR_HAL_PIN(12U)
+#define EXAMPLE_NOR_PIN_MISO EMBR_HAL_PIN(14U)
+
+#else
+#error "unsupported board for spi_nor example"
+#endif

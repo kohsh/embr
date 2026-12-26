@@ -1,50 +1,75 @@
 /**
  * @file spi.c
- * @brief ESP-IDF SPI master + DMA TX HAL implementation (opaque handle).
+ * @brief ESP-IDF full-duplex SPI master + GDMA HAL implementation (opaque
+ *        handle, ISR-safe chaining, direct `spi_hal`/`spi_ll` + GDMA).
  *
- * `EMBR_HAL_SPI_2` / `EMBR_HAL_SPI_3` are `SPI2_HOST` / `SPI3_HOST`
- * (general-purpose SPI; SPI0/1 drive the flash). The bus is TX-only, mode 0,
- * MSB first, with no hardware chip select (the display driver drives CS/DC
- * as GPIOs). The clock is the SPI source clock divided by the prescaler.
- * With `dmaTx.bEnabled` the bus gets a GDMA channel (the driver picks it;
- * `controller`/`stream`/`channel` are ignored) and transmitDma() queues one
- * transaction whose completion runs `txCpltCb` in ISR context. Without DMA,
- * blocking transmits go out in FIFO-sized chunks.
+ * Uses `spicommon` for peripheral claiming, GPIO routing and GDMA allocation,
+ * then drives `spi_hal`/`spi_ll` and the SPI `TRANS_DONE` interrupt directly
+ * (mirroring `espidf/uart.c`). That gives zero heap allocations during
+ * transfers, ISR-safe chaining from `doneCb`, chunk splitting in the interrupt,
+ * and cross-core safe cancellation on both ESP32-P4 and ESP32-S3.
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/spi_async.h"
 #include "pin_route.h"
 
 #include <embr/hal/atomic.h>
 #include <embr/hal/spi.h>
 
 /* ==== System Includes ===================================================== */
-#include <driver/spi_master.h>
+#include <driver/spi_common.h>
+#include <esp_clk_tree.h>
+#include <esp_intr_alloc.h>
+#include <esp_private/gdma.h>
+#include <esp_private/spi_common_internal.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
+#include <hal/spi_hal.h>
+#include <hal/spi_ll.h>
 #include <soc/soc_caps.h>
+#if SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE
+#include <esp_cache.h>
+#endif
 
 /* ==== Standard Library Includes =========================================== */
+#include <stdalign.h>
 #include <stddef.h>
 #include <string.h>
 
 /* ==== Internal Macros ===================================================== */
 
-/** @brief Largest single transfer (the interface's length is 16-bit). */
-#define ESPIDF_SPI_MAX_TRANSFER (65536)
+/** @brief Number of DMA descriptors pre-allocated per direction (64 KB). */
+#define ESPIDF_SPI_DMA_DESC_BYTES (65536)
+/** @brief Max chunk when pTx != NULL (16 * 4092 = 65472 bytes). */
+#define ESPIDF_SPI_MAX_DMA_CHUNK (65472U)
+/** @brief Size of constant 0xFF buffer used when pTx == NULL in DMA mode. */
+#define ESPIDF_SPI_DUMMY_TX_BYTES (256U)
+/** @brief Max chunk when pTx == NULL (16 descriptors * 256 bytes = 4096). */
+#define ESPIDF_SPI_MAX_NULL_TX_CHUNK (4096U)
 
 /* ==== Internal Types ====================================================== */
+
+typedef struct espIdfSpiHostSlot
+{
+    bool           bClaimed;
+    spi_dma_ctx_t *pDmaCtx;
+    intr_handle_t  intr;
+} espIdfSpiHostSlot_t;
 
 typedef struct espIdfSpi
 {
     spi_host_device_t    host;
-    spi_device_handle_t  dev;
-    spi_transaction_t    dmaTrans;
-    embrHalSpiObj_t     *pOwner;
-    embrHalSpiTxCpltFn_t txCpltCb;
-    void                *pTxCpltCtx;
-    volatile bool        bDmaInFlight;
-    bool                 bResultPending;
+    spi_hal_context_t    hal;
+    spi_hal_dev_config_t devCfg;
+    spi_dma_ctx_t       *pDmaCtx;
+    intr_handle_t        intr;
+    embrHalSpiAsync_t    async;
     bool                 bHasDma;
+    uint32_t             maxChunk;
+    uint8_t             *pActiveRx;
+    uint32_t             activeRxLen;
 } espIdfSpi_t;
 
 _Static_assert(
@@ -60,12 +85,24 @@ _Static_assert(
     "embrHalSpiObj_t.storage must be 8-byte aligned"
 );
 
+/* ==== Static Variables ==================================================== */
+
+static espIdfSpiHostSlot_t s_hosts[SOC_SPI_PERIPH_NUM];
+
+/** @brief Cache-line-aligned 0xFF source buffer for DMA transfers with pTx=NULL. */
+static alignas(64) uint8_t s_dummyTxBuf[ESPIDF_SPI_DUMMY_TX_BYTES];
+static bool s_bDummyTxInit = false;
+
 /* ==== Forward Declarations ================================================ */
 
 static bool s_mapHost(embrHalSpiId_t id, spi_host_device_t *pHost);
 static int  s_intrFlags(uint32_t irqPrio);
-static void s_postCb(spi_transaction_t *pTrans);
-static bool s_reapDma(espIdfSpi_t *pHw, uint32_t timeoutMs);
+static void s_spiIsr(void *pArg);
+static void s_setupDummyTxLink(spi_dma_desc_t *pDesc, uint32_t len);
+static bool s_armDmaChunk(void *pCtx, const embrHalSpiChunk_t *pChunk);
+static void s_hwStop(void *pCtx);
+static bool s_takeDone(void *pCtx, embrHalStatus_t *pStatus);
+static void s_syncRxCache(uint8_t *pRx, uint32_t len);
 static bool s_spiTransmit(
     void          *pCtx,
     const uint8_t *pData,
@@ -73,12 +110,32 @@ static bool s_spiTransmit(
     uint32_t       timeoutMs
 );
 static bool s_spiTransmitDma(void *pCtx, const uint8_t *pData, uint16_t len);
+static embrHalStatus_t s_spiTransfer(
+    void          *pCtx,
+    const uint8_t *pTx,
+    uint8_t       *pRx,
+    uint32_t       len,
+    uint32_t       timeoutMs
+);
+static embrHalStatus_t
+s_spiStart(void *pCtx, const uint8_t *pTx, uint8_t *pRx, uint32_t len);
+static void s_spiCancel(void *pCtx);
 
 /* ==== Static Constants ==================================================== */
+
+static const embrHalSpiAsyncPort_t kAsyncPort = {
+    .pIrq     = &embrHalChipIrqPort,
+    .arm      = s_armDmaChunk,
+    .takeDone = s_takeDone,
+    .stop     = s_hwStop,
+};
 
 static const embrHalSpiOps_t espIdfSpiOps = {
     .transmit    = s_spiTransmit,
     .transmitDma = s_spiTransmitDma,
+    .transfer    = s_spiTransfer,
+    .start       = s_spiStart,
+    .cancel      = s_spiCancel,
 };
 
 /* ==== Public Function Implementations ===================================== */
@@ -92,52 +149,64 @@ embrHalSpiCreate
 {
     spi_host_device_t host = SPI2_HOST;
     if (pObj == NULL || pCfg == NULL || !s_mapHost(pCfg->spi, &host) ||
-        pCfg->maxHz == 0U || !embrHalEspIdfPinIsValid(pCfg->pinSck) ||
+        pCfg->maxHz == 0U || pCfg->mode > EMBR_HAL_SPI_MODE_3 ||
+        !embrHalEspIdfPinIsValid(pCfg->pinSck) ||
         !embrHalEspIdfPinIsValid(pCfg->pinMosi))
     {
         return false;
     }
+    const bool bHasMiso = embrHalPinIsWired(pCfg->pinMiso);
+    if (bHasMiso && !embrHalEspIdfPinIsValid(pCfg->pinMiso))
+    {
+        return false;
+    }
 
-    espIdfSpi_t *pHw = (espIdfSpi_t *)(void *)pObj->storage;
-    memset(pHw, 0, sizeof(*pHw));
-    pHw->host       = host;
-    pHw->pOwner     = pObj;
-    pHw->txCpltCb   = pCfg->txCpltCb;
-    pHw->pTxCpltCtx = pCfg->pTxCpltCtx;
-    pHw->bHasDma    = pCfg->bDma;
+    if (!s_bDummyTxInit)
+    {
+        memset(s_dummyTxBuf, 0xFF, sizeof(s_dummyTxBuf));
+#if SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE
+        (void)esp_cache_msync(
+            s_dummyTxBuf, sizeof(s_dummyTxBuf), ESP_CACHE_MSYNC_FLAG_DIR_C2M
+        );
+#endif
+        s_bDummyTxInit = true;
+    }
+
+    espIdfSpiHostSlot_t *pSlot = &s_hosts[host];
+    if (pSlot->intr != NULL)
+    {
+        (void)esp_intr_disable(pSlot->intr);
+        (void)esp_intr_free(pSlot->intr);
+        pSlot->intr = NULL;
+    }
+
+    if (!pSlot->bClaimed)
+    {
+        if (!spicommon_periph_claim(host, "embr_hal_spi"))
+        {
+            return false;
+        }
+        pSlot->bClaimed = true;
+    }
 
     const spi_bus_config_t busCfg = {
         .mosi_io_num     = (int)embrHalPinNumber(pCfg->pinMosi),
-        .miso_io_num     = -1,
+        .miso_io_num     = bHasMiso ? (int)embrHalPinNumber(pCfg->pinMiso) : -1,
         .sclk_io_num     = (int)embrHalPinNumber(pCfg->pinSck),
         .quadwp_io_num   = -1,
         .quadhd_io_num   = -1,
-        .max_transfer_sz = pHw->bHasDma ? ESPIDF_SPI_MAX_TRANSFER : 0,
+        .max_transfer_sz = ESPIDF_SPI_DMA_DESC_BYTES,
         .flags           = SPICOMMON_BUSFLAG_MASTER,
         .intr_flags      = s_intrFlags(pCfg->irqPrio),
     };
-    if (spi_bus_initialize(
-            host, &busCfg, pHw->bHasDma ? SPI_DMA_CH_AUTO : SPI_DMA_DISABLED
+    uint32_t busFlags = 0U;
+    if (spicommon_bus_initialize_io(
+            host, &busCfg, SPICOMMON_BUSFLAG_MASTER, &busFlags
         ) != ESP_OK)
     {
         return false;
     }
 
-    const spi_device_interface_config_t devCfg = {
-        .mode           = (uint8_t)pCfg->mode,
-        .clock_speed_hz = (int)pCfg->maxHz, // Or the next slower one
-        .spics_io_num   = -1,
-        .flags          = SPI_DEVICE_HALFDUPLEX,
-        .queue_size     = 1,
-        .post_cb        = s_postCb,
-    };
-    if (spi_bus_add_device(host, &devCfg, &pHw->dev) != ESP_OK)
-    {
-        (void)spi_bus_free(host);
-        return false;
-    }
-
-    /* The bus driver routes SCK/MOSI through the GPIO matrix. */
     if (!embrHalEspIdfPinTune(
             pCfg->pinSck, EMBR_HAL_GPIO_PULL_NONE, EMBR_HAL_GPIO_SPEED_VERY_HIGH
         ) ||
@@ -147,6 +216,107 @@ embrHalSpiCreate
         ))
     {
         return false;
+    }
+    if (bHasMiso && !embrHalEspIdfPinTune(
+                        pCfg->pinMiso, EMBR_HAL_GPIO_PULL_NONE,
+                        EMBR_HAL_GPIO_SPEED_VERY_HIGH
+                    ))
+    {
+        return false;
+    }
+
+    if (pCfg->bDma && pSlot->pDmaCtx == NULL)
+    {
+        spi_dma_ctx_t *pDmaCtx = NULL;
+        if (spicommon_dma_chan_alloc(host, SPI_DMA_CH_AUTO, &pDmaCtx) != ESP_OK)
+        {
+            return false;
+        }
+        int actualMax = 0;
+        if (spicommon_dma_desc_alloc(
+                pDmaCtx, ESPIDF_SPI_DMA_DESC_BYTES, &actualMax
+            ) != ESP_OK)
+        {
+            (void)spicommon_dma_chan_free(pDmaCtx);
+            return false;
+        }
+        pSlot->pDmaCtx = pDmaCtx;
+    }
+
+    espIdfSpi_t *pHw = (espIdfSpi_t *)(void *)pObj->storage;
+    memset(pHw, 0, sizeof(*pHw));
+    embrHalSpiAsyncInit(&pHw->async, &kAsyncPort, pHw, pCfg);
+    pHw->host     = host;
+    pHw->pDmaCtx  = pCfg->bDma ? pSlot->pDmaCtx : NULL;
+    pHw->bHasDma  = pCfg->bDma;
+    pHw->maxChunk = ESPIDF_SPI_MAX_DMA_CHUNK;
+
+    spi_ll_enable_clock(host, true);
+    spi_hal_init(&pHw->hal, (uint32_t)host);
+    pHw->hal.dma_enabled = pCfg->bDma;
+
+    uint32_t                 srcHz  = 0U;
+    const spi_clock_source_t clkSrc = SPI_CLK_SRC_DEFAULT;
+    uint32_t                 srcDiv = 1U;
+    (void)esp_clk_tree_src_get_freq_hz(
+        clkSrc, ESP_CLK_TREE_SRC_FREQ_PRECISION_CACHED, &srcHz
+    );
+    if (srcHz == 0U)
+    {
+        srcHz = 80000000U;
+    }
+#if SPI_LL_SUPPORT_CLK_SRC_PRE_DIV
+    // Bring source clock into range when maxHz is low (e.g. < 200 kHz).
+    while ((srcHz / srcDiv) > (pCfg->maxHz * 512U) && srcDiv < 16U)
+    {
+        srcDiv *= 2U;
+    }
+    spi_ll_clk_source_pre_div(pHw->hal.hw, srcDiv, 1U);
+    srcHz /= srcDiv;
+#endif
+    spi_ll_set_clk_source(pHw->hal.hw, clkSrc);
+
+    const spi_hal_timing_param_t timingParam = {
+        .clk_src_hz     = srcHz,
+        .half_duplex    = 0U,
+        .no_compensate  = 1U,
+        .expected_freq  = pCfg->maxHz,
+        .duty_cycle     = 128U,
+        .input_delay_ns = 0U,
+        .use_gpio       = (busFlags & SPICOMMON_BUSFLAG_IOMUX_PINS) == 0U,
+    };
+    spi_hal_timing_conf_t timingConf;
+    memset(&timingConf, 0, sizeof(timingConf));
+    if (spi_hal_cal_clock_conf(&timingParam, &timingConf) != ESP_OK)
+    {
+        return false;
+    }
+    timingConf.clock_source    = clkSrc;
+    timingConf.source_pre_div  = srcDiv;
+    timingConf.rx_sample_point = SPI_SAMPLING_POINT_PHASE_0;
+
+    pHw->devCfg.mode          = (int)pCfg->mode;
+    pHw->devCfg.cs_setup      = 0;
+    pHw->devCfg.cs_hold       = 0;
+    pHw->devCfg.cs_pin_id     = 3; // No hardware CS; caller drives GPIO CS
+    pHw->devCfg.timing_conf   = timingConf;
+    pHw->devCfg.half_duplex   = 0U;
+    pHw->devCfg.no_compensate = 1U;
+
+    spi_hal_setup_device(&pHw->hal, &pHw->devCfg);
+    spi_ll_disable_int(pHw->hal.hw);
+    spi_ll_clear_int_stat(pHw->hal.hw);
+
+    if (pCfg->bDma)
+    {
+        if (esp_intr_alloc(
+                spicommon_irqsource_for_host(host), s_intrFlags(pCfg->irqPrio),
+                s_spiIsr, pObj, &pSlot->intr
+            ) != ESP_OK)
+        {
+            return false;
+        }
+        pHw->intr = pSlot->intr;
     }
 
     pObj->iface.pOps = &espIdfSpiOps;
@@ -161,20 +331,16 @@ embrHalSpiDmaTxIrqHandler
     embrHalSpiObj_t *pObj
 )
 {
-    if (pObj == NULL || pObj->iface.pCtx == NULL)
-    {
-        return;
-    }
-    espIdfSpi_t *pHw = (espIdfSpi_t *)pObj->iface.pCtx;
-    if (!pHw->bHasDma || !embrHalAtomicLoadBoolAcq(&pHw->bDmaInFlight))
-    {
-        return;
-    }
-    embrHalAtomicStoreBoolRel(&pHw->bDmaInFlight, false);
-    if (pHw->txCpltCb != NULL)
-    {
-        pHw->txCpltCb(pHw->pTxCpltCtx);
-    }
+    embrHalSpiIrqHandler(pObj);
+}
+
+void
+embrHalSpiDmaRxIrqHandler
+(
+    embrHalSpiObj_t *pObj
+)
+{
+    embrHalSpiIrqHandler(pObj);
 }
 
 void
@@ -183,8 +349,17 @@ embrHalSpiIrqHandler
     embrHalSpiObj_t *pObj
 )
 {
-    /* The SPI master driver owns the peripheral interrupt. */
-    (void)pObj;
+    if (pObj == NULL || pObj->iface.pCtx == NULL)
+    {
+        return;
+    }
+    espIdfSpi_t *pHw = (espIdfSpi_t *)pObj->iface.pCtx;
+    if (pHw->hal.hw == NULL)
+    {
+        return;
+    }
+
+    embrHalSpiAsyncInterrupt(&pHw->async);
 }
 
 /* ==== Static Function Implementations ===================================== */
@@ -212,7 +387,6 @@ s_intrFlags
     uint32_t irqPrio
 )
 {
-    /* NVIC-style priority (lower is more urgent) to an ESP interrupt level. */
     if (irqPrio <= 5U)
     {
         return ESP_INTR_FLAG_LEVEL3;
@@ -225,38 +399,273 @@ s_intrFlags
 }
 
 static void
-s_postCb
+s_spiIsr
 (
-    spi_transaction_t *pTrans
+    void *pArg
 )
 {
-    if (pTrans != NULL && pTrans->user != NULL)
+    embrHalSpiIrqHandler((embrHalSpiObj_t *)pArg);
+}
+
+static void
+s_syncRxCache
+(
+    uint8_t *pRx,
+    uint32_t len
+)
+{
+#if SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE
+    size_t align = 64U;
+    (void)esp_cache_get_alignment(MALLOC_CAP_DMA, &align);
+    const uintptr_t addr = (uintptr_t)pRx;
+    if (align > 0U && (addr % align) == 0U && (len % align) == 0U)
     {
-        embrHalSpiDmaTxIrqHandler((embrHalSpiObj_t *)pTrans->user);
+        (void)esp_cache_msync(pRx, (size_t)len, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+    }
+#else
+    (void)pRx;
+    (void)len;
+#endif
+}
+
+/** @brief Chains TX DMA descriptors repeatedly reading `s_dummyTxBuf` (0xFF). */
+static void
+s_setupDummyTxLink
+(
+    spi_dma_desc_t *pDesc,
+    uint32_t        len
+)
+{
+    pDesc        = ADDR_DMA_2_CPU(pDesc);
+    uint32_t rem = len;
+    uint32_t idx = 0U;
+    while (rem > 0U)
+    {
+        const uint32_t chunk =
+            (rem > ESPIDF_SPI_DUMMY_TX_BYTES) ? ESPIDF_SPI_DUMMY_TX_BYTES : rem;
+        rem                    -= chunk;
+        pDesc[idx].dw0.size     = chunk;
+        pDesc[idx].dw0.length   = chunk;
+        pDesc[idx].dw0.err_eof  = 0U;
+        pDesc[idx].dw0.suc_eof  = (rem == 0U) ? 1U : 0U;
+        pDesc[idx].dw0.owner    = DMA_DESCRIPTOR_BUFFER_OWNER_DMA;
+        pDesc[idx].buffer       = s_dummyTxBuf;
+        pDesc[idx].next = (rem == 0U) ? NULL : ADDR_CPU_2_DMA(&pDesc[idx + 1U]);
+        ++idx;
     }
 }
 
 static bool
-s_reapDma
+s_armDmaChunk
 (
-    espIdfSpi_t *pHw,
-    uint32_t     timeoutMs
+    void                    *pCtx,
+    const embrHalSpiChunk_t *pChunk
 )
 {
-    if (!pHw->bResultPending)
+    espIdfSpi_t   *pHw  = (espIdfSpi_t *)pCtx;
+    spi_dev_t     *pDev = pHw->hal.hw;
+    spi_dma_ctx_t *pDma = pHw->pDmaCtx;
+
+    spi_ll_disable_int(pDev);
+    spi_ll_clear_int_stat(pDev);
+    spi_ll_dma_tx_enable(pDev, false);
+    spi_ll_dma_rx_enable(pDev, false);
+
+    spi_hal_trans_config_t trans;
+    memset(&trans, 0, sizeof(trans));
+    trans.tx_bitlen = (int)(pChunk->len * 8U);
+    trans.rx_bitlen = (pChunk->pRx != NULL) ? (int)(pChunk->len * 8U) : 0;
+    trans.line_mode.data_lines = 1U;
+    trans.line_mode.addr_lines = 1U;
+    trans.line_mode.cmd_lines  = 1U;
+    trans.cs_keep_active       = 0;
+
+    pHw->devCfg.half_duplex = (pChunk->pRx == NULL) ? 1U : 0U;
+    spi_hal_setup_device(&pHw->hal, &pHw->devCfg);
+    spi_hal_setup_trans(&pHw->hal, &pHw->devCfg, &trans);
+    spi_hal_enable_data_line(pDev, true, pChunk->pRx != NULL);
+
+    if (pChunk->pTx != NULL)
     {
-        return true;
+#if SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE
+        (void)esp_cache_msync(
+            (void *)(uintptr_t)pChunk->pTx, (size_t)pChunk->len,
+            ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED
+        );
+#endif
+        spicommon_dma_desc_setup_link(
+            pDma->dmadesc_tx, pChunk->pTx, (int)pChunk->len, false
+        );
     }
-    spi_transaction_t *pDone = NULL;
-    const TickType_t   ticks =
-        (timeoutMs == UINT32_MAX) ? portMAX_DELAY : pdMS_TO_TICKS(timeoutMs);
-    if (spi_device_get_trans_result(pHw->dev, &pDone, ticks) != ESP_OK)
+    else
+    {
+        s_setupDummyTxLink(pDma->dmadesc_tx, pChunk->len);
+    }
+
+    (void)gdma_reset(pDma->tx_dma_chan);
+    spi_hal_hw_prepare_tx(pDev);
+    (void)gdma_start(pDma->tx_dma_chan, (intptr_t)pDma->dmadesc_tx);
+
+    if (pChunk->pRx != NULL)
+    {
+        pHw->pActiveRx   = pChunk->pRx;
+        pHw->activeRxLen = pChunk->len;
+        spicommon_dma_desc_setup_link(
+            pDma->dmadesc_rx, pChunk->pRx, (int)pChunk->len, true
+        );
+        (void)gdma_reset(pDma->rx_dma_chan);
+        spi_hal_hw_prepare_rx(pDev);
+        (void)gdma_start(pDma->rx_dma_chan, (intptr_t)pDma->dmadesc_rx);
+    }
+    else
+    {
+        pHw->pActiveRx   = NULL;
+        pHw->activeRxLen = 0U;
+    }
+
+    spi_ll_enable_int(pDev);
+    spi_hal_user_start(&pHw->hal);
+    return true;
+}
+
+static void
+s_hwStop
+(
+    void *pCtx
+)
+{
+    espIdfSpi_t *pHw = (espIdfSpi_t *)pCtx;
+    if (!pHw->bHasDma || pHw->pDmaCtx == NULL)
+    {
+        return;
+    }
+    spi_dev_t *pDev = pHw->hal.hw;
+    spi_ll_disable_int(pDev);
+    spi_ll_dma_tx_enable(pDev, false);
+    spi_ll_dma_rx_enable(pDev, false);
+    (void)gdma_stop(pHw->pDmaCtx->tx_dma_chan);
+    (void)gdma_stop(pHw->pDmaCtx->rx_dma_chan);
+    (void)gdma_reset(pHw->pDmaCtx->tx_dma_chan);
+    (void)gdma_reset(pHw->pDmaCtx->rx_dma_chan);
+    spi_ll_dma_tx_fifo_reset(pDev);
+    spi_ll_dma_rx_fifo_reset(pDev);
+    spi_ll_clear_int_stat(pDev);
+    pHw->pActiveRx   = NULL;
+    pHw->activeRxLen = 0U;
+}
+
+static bool
+s_takeDone
+(
+    void            *pCtx,
+    embrHalStatus_t *pStatus
+)
+{
+    espIdfSpi_t *pHw = (espIdfSpi_t *)pCtx;
+    if (!spi_ll_usr_is_done(pHw->hal.hw))
     {
         return false;
     }
-    pHw->bResultPending = false;
-    embrHalAtomicStoreBoolRel(&pHw->bDmaInFlight, false);
+    spi_ll_clear_int_stat(pHw->hal.hw);
+    spi_ll_disable_int(pHw->hal.hw);
+    if (pHw->pActiveRx != NULL)
+    {
+        s_syncRxCache(pHw->pActiveRx, pHw->activeRxLen);
+        pHw->pActiveRx   = NULL;
+        pHw->activeRxLen = 0U;
+    }
+    *pStatus = EMBR_HAL_OK;
     return true;
+}
+
+static embrHalStatus_t
+s_spiTransfer
+(
+    void          *pCtx,
+    const uint8_t *pTx,
+    uint8_t       *pRx,
+    uint32_t       len,
+    uint32_t       timeoutMs
+)
+{
+    espIdfSpi_t *pHw = (espIdfSpi_t *)pCtx;
+    if (pHw == NULL || pHw->hal.hw == NULL)
+    {
+        return EMBR_HAL_INVALID;
+    }
+    if (!embrHalSpiAsyncBeginBlocking(&pHw->async))
+    {
+        return EMBR_HAL_BUSY;
+    }
+
+    spi_dev_t    *pDev    = pHw->hal.hw;
+    const int64_t startUs = esp_timer_get_time();
+    spi_ll_disable_int(pDev);
+    spi_ll_dma_tx_enable(pDev, false);
+    spi_ll_dma_rx_enable(pDev, false);
+    spi_hal_setup_device(&pHw->hal, &pHw->devCfg);
+
+    embrHalStatus_t status = EMBR_HAL_OK;
+    uint32_t        sent   = 0U;
+    while (sent < len)
+    {
+        uint32_t chunk = len - sent;
+        if (chunk > (uint32_t)SOC_SPI_MAXIMUM_BUFFER_SIZE)
+        {
+            chunk = (uint32_t)SOC_SPI_MAXIMUM_BUFFER_SIZE;
+        }
+
+        uint8_t txTmp[SOC_SPI_MAXIMUM_BUFFER_SIZE];
+        if (pTx != NULL)
+        {
+            memcpy(txTmp, &pTx[sent], chunk);
+        }
+        else
+        {
+            memset(txTmp, 0xFF, chunk);
+        }
+
+        spi_hal_trans_config_t trans;
+        memset(&trans, 0, sizeof(trans));
+        trans.tx_bitlen            = (int)(chunk * 8U);
+        trans.rx_bitlen            = (pRx != NULL) ? (int)(chunk * 8U) : 0;
+        trans.send_buffer          = txTmp;
+        trans.rcv_buffer           = (pRx != NULL) ? &pRx[sent] : NULL;
+        trans.line_mode.data_lines = 1U;
+        trans.line_mode.addr_lines = 1U;
+        trans.line_mode.cmd_lines  = 1U;
+
+        pHw->devCfg.half_duplex = (pRx == NULL) ? 1U : 0U;
+        spi_hal_setup_device(&pHw->hal, &pHw->devCfg);
+        spi_hal_setup_trans(&pHw->hal, &pHw->devCfg, &trans);
+        spi_hal_enable_data_line(pDev, true, pRx != NULL);
+        spi_hal_push_tx_buffer(&pHw->hal, &trans);
+        spi_hal_user_start(&pHw->hal);
+
+        while (!spi_hal_usr_is_done(&pHw->hal))
+        {
+            if (timeoutMs != EMBR_HAL_WAIT_FOREVER &&
+                (esp_timer_get_time() - startUs) >=
+                    ((int64_t)timeoutMs * 1000LL))
+            {
+                status = EMBR_HAL_TIMEOUT;
+                break;
+            }
+        }
+        if (status != EMBR_HAL_OK)
+        {
+            break;
+        }
+        if (pRx != NULL)
+        {
+            spi_hal_fetch_result(&pHw->hal);
+        }
+        spi_ll_clear_int_stat(pDev);
+        sent += chunk;
+    }
+
+    embrHalSpiAsyncEndBlocking(&pHw->async);
+    return status;
 }
 
 static bool
@@ -268,38 +677,37 @@ s_spiTransmit
     uint32_t       timeoutMs
 )
 {
-    espIdfSpi_t *pHw = (espIdfSpi_t *)pCtx;
-    if (pHw == NULL || pHw->dev == NULL || pData == NULL || len == 0U)
+    if (pData == NULL || len == 0U)
     {
         return false;
     }
-    /* A queued DMA transfer must finish before a polling one may start. */
-    if (!s_reapDma(pHw, timeoutMs))
+    return s_spiTransfer(pCtx, pData, NULL, (uint32_t)len, timeoutMs) ==
+           EMBR_HAL_OK;
+}
+
+static embrHalStatus_t
+s_spiStart
+(
+    void          *pCtx,
+    const uint8_t *pTx,
+    uint8_t       *pRx,
+    uint32_t       len
+)
+{
+    espIdfSpi_t *pHw = (espIdfSpi_t *)pCtx;
+    if (pHw == NULL || pHw->hal.hw == NULL || len == 0U)
     {
-        return false;
+        return EMBR_HAL_INVALID;
+    }
+    if (!pHw->bHasDma || pHw->pDmaCtx == NULL)
+    {
+        return EMBR_HAL_UNSUPPORTED;
     }
 
-    const size_t chunkMax =
-        pHw->bHasDma ? (size_t)len : (size_t)SOC_SPI_MAXIMUM_BUFFER_SIZE;
-    size_t sent = 0U;
-    while (sent < (size_t)len)
-    {
-        size_t chunk = (size_t)len - sent;
-        if (chunk > chunkMax)
-        {
-            chunk = chunkMax;
-        }
-        spi_transaction_t trans;
-        memset(&trans, 0, sizeof(trans));
-        trans.length    = chunk * 8U;
-        trans.tx_buffer = &pData[sent];
-        if (spi_device_polling_transmit(pHw->dev, &trans) != ESP_OK)
-        {
-            return false;
-        }
-        sent += chunk;
-    }
-    return true;
+    const uint32_t maxChunk =
+        (pTx != NULL) ? pHw->maxChunk : ESPIDF_SPI_MAX_NULL_TX_CHUNK;
+    const embrHalSpiChunk_t all = {.pTx = pTx, .pRx = pRx, .len = len};
+    return embrHalSpiAsyncStart(&pHw->async, &all, maxChunk, false);
 }
 
 static bool
@@ -311,27 +719,26 @@ s_spiTransmitDma
 )
 {
     espIdfSpi_t *pHw = (espIdfSpi_t *)pCtx;
-    if (pHw == NULL || !pHw->bHasDma || pHw->dev == NULL || pData == NULL ||
-        len == 0U || embrHalAtomicLoadBoolAcq(&pHw->bDmaInFlight))
+    if (pHw == NULL || !pHw->bHasDma || pHw->pDmaCtx == NULL ||
+        pHw->hal.hw == NULL || pData == NULL || len == 0U)
     {
         return false;
     }
-    /* The previous transfer completed: collect its result without waiting. */
-    if (!s_reapDma(pHw, 0U))
-    {
-        return false;
-    }
+    const embrHalSpiChunk_t all = {.pTx = pData, .pRx = NULL, .len = len};
+    return embrHalSpiAsyncStart(&pHw->async, &all, pHw->maxChunk, true) ==
+           EMBR_HAL_OK;
+}
 
-    memset(&pHw->dmaTrans, 0, sizeof(pHw->dmaTrans));
-    pHw->dmaTrans.length    = (size_t)len * 8U;
-    pHw->dmaTrans.tx_buffer = pData;
-    pHw->dmaTrans.user      = pHw->pOwner;
-    embrHalAtomicStoreBoolRel(&pHw->bDmaInFlight, true);
-    if (spi_device_queue_trans(pHw->dev, &pHw->dmaTrans, 0U) != ESP_OK)
+static void
+s_spiCancel
+(
+    void *pCtx
+)
+{
+    espIdfSpi_t *pHw = (espIdfSpi_t *)pCtx;
+    if (pHw == NULL || pHw->hal.hw == NULL)
     {
-        embrHalAtomicStoreBoolRel(&pHw->bDmaInFlight, false);
-        return false;
+        return;
     }
-    pHw->bResultPending = true;
-    return true;
+    embrHalSpiAsyncCancel(&pHw->async);
 }

@@ -38,6 +38,9 @@ class Bus
         static const embrHalSpiOps_t kOps = {
             .transmit    = &Bus::transmit,
             .transmitDma = &Bus::transmitDma,
+            .transfer    = nullptr,
+            .start       = nullptr,
+            .cancel      = nullptr,
         };
         obj.iface.pOps = &kOps;
         obj.iface.pCtx = this;

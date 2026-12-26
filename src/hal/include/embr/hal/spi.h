@@ -1,7 +1,7 @@
 /**
  * @file spi.h
- * @brief Portable SPI master TX (polling + optional DMA) HAL interface and
- *        factory.
+ * @brief Portable SPI master (full-duplex polling + optional DMA) HAL
+ *        interface and factory.
  *
  * @addtogroup embr_hal
  * @{
@@ -11,6 +11,7 @@
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/lock.h>
 #include <embr/hal/pin.h>
+#include <embr/hal/status.h>
 
 /* ==== Standard Library Includes =========================================== */
 #ifndef __cplusplus
@@ -28,11 +29,11 @@ extern "C"
 /* ==== Defines ============================================================= */
 
 /**
- * @brief Opaque byte storage size for one concrete platform SPI + TX DMA
+ * @brief Opaque byte storage size for one concrete platform SPI + DMA
  *        instance.
  * @since hal 2.0.0
  */
-#define EMBR_HAL_SPI_STORAGE_SIZE (384U)
+#define EMBR_HAL_SPI_STORAGE_SIZE (512U)
 
 /* ==== Types =============================================================== */
 
@@ -43,7 +44,21 @@ extern "C"
 typedef void (*embrHalSpiTxCpltFn_t)(void *pCtx);
 
 /**
- * @brief Operations table for an 8-bit SPI master transmitter.
+ * @brief Callback invoked in ISR context when an SPI DMA transfer started by
+ *        embrHalSpiStart() completes, after the last bit has left the wire.
+ *
+ * Runs in an interrupt. May raise chip select via embrHalGpioWrite(), start
+ * the next transfer via embrHalSpiStart(), and wake a task via ISR-safe OS
+ * calls (e.g. embrOsSemGiveFromIsr() / embrOsHalWaiterDone()). Must not call
+ * blocking HAL functions (embrHalSpiTransfer(), embrHalSpiCancel()) or take a
+ * mutex.
+ *
+ * @since hal 3.0.0
+ */
+typedef void (*embrHalSpiDoneFn_t)(void *pCtx, embrHalStatus_t status);
+
+/**
+ * @brief Operations table for an 8-bit SPI master.
  * @since hal 1.0.0
  */
 typedef struct embrHalSpiOps
@@ -55,6 +70,23 @@ typedef struct embrHalSpiOps
         uint32_t       timeoutMs
     );
     bool (*transmitDma)(void *pCtx, const uint8_t *pData, uint16_t len);
+    /** Full-duplex blocking transfer. @since hal 3.0.0 */
+    embrHalStatus_t (*transfer)(
+        void          *pCtx,
+        const uint8_t *pTx,
+        uint8_t       *pRx,
+        uint32_t       len,
+        uint32_t       timeoutMs
+    );
+    /** Full-duplex DMA transfer (task or completion callback). @since hal 3.0.0 */
+    embrHalStatus_t (*start)(
+        void          *pCtx,
+        const uint8_t *pTx,
+        uint8_t       *pRx,
+        uint32_t       len
+    );
+    /** Cancels an in-flight async transfer. @since hal 3.0.0 */
+    void (*cancel)(void *pCtx);
 } embrHalSpiOps_t;
 
 /**
@@ -116,7 +148,9 @@ typedef struct embrHalSpiConfig
     embrHalSpiMode_t mode;
     embrHalPin_t     pinSck;
     embrHalPin_t     pinMosi;
-    /** Use DMA, which embrHalSpiTransmitDma() needs. */
+    /** MISO pin, or #EMBR_HAL_PIN_NONE for send-only buses. @since hal 3.0.0 */
+    embrHalPin_t pinMiso;
+    /** Use DMA, which embrHalSpiTransmitDma() and embrHalSpiStart() need. */
     bool bDma;
     /** Its interrupt's priority, 0 (most urgent) to 15. */
     uint32_t irqPrio;
@@ -124,6 +158,10 @@ typedef struct embrHalSpiConfig
     const void          *pBackend;
     embrHalSpiTxCpltFn_t txCpltCb;
     void                *pTxCpltCtx;
+    /** Completion callback for embrHalSpiStart(), called in ISR context. @since hal 3.0.0 */
+    embrHalSpiDoneFn_t doneCb;
+    /** Context passed to #doneCb. @since hal 3.0.0 */
+    void *pDoneCtx;
 } embrHalSpiConfig_t;
 
 /* ==== Public Function Declarations ======================================== */
@@ -140,6 +178,12 @@ bool embrHalSpiCreate(embrHalSpiObj_t *pObj, const embrHalSpiConfig_t *pCfg);
  * @since hal 1.0.0
  */
 void embrHalSpiDmaTxIrqHandler(embrHalSpiObj_t *pObj);
+
+/**
+ * @brief Dispatches the RX DMA stream interrupt for @p pObj.
+ * @since hal 3.0.0
+ */
+void embrHalSpiDmaRxIrqHandler(embrHalSpiObj_t *pObj);
 
 /**
  * @brief Dispatches the SPI peripheral interrupt for @p pObj.
@@ -192,6 +236,99 @@ embrHalSpiTransmitDma(
     const bool bOk = pSpi->pOps->transmitDma(pSpi->pCtx, pData, len);
     EMBR_HAL_LOCK_GIVE(pSpi);
     return bOk;
+}
+
+/**
+ * @brief Full-duplex blocking transfer of @p len bytes. From a task only.
+ *
+ * If @p pTx is NULL, `0xFF` bytes are sent; if @p pRx is NULL, received bytes
+ * are discarded. Chip select stays the caller's responsibility.
+ *
+ * @return #EMBR_HAL_OK, #EMBR_HAL_INVALID, #EMBR_HAL_BUSY, #EMBR_HAL_TIMEOUT,
+ *         or #EMBR_HAL_ERROR.
+ * @since hal 3.0.0
+ */
+static inline embrHalStatus_t
+embrHalSpiTransfer(
+    const embrHalSpi_t *pSpi,
+    const uint8_t      *pTx,
+    uint8_t            *pRx,
+    uint32_t            len,
+    uint32_t            timeoutMs
+)
+{
+    if (pSpi == NULL || pSpi->pOps == NULL || pSpi->pOps->transfer == NULL)
+    {
+        return EMBR_HAL_INVALID;
+    }
+    if (len == 0U)
+    {
+        return EMBR_HAL_OK;
+    }
+    if (!EMBR_HAL_LOCK_TAKE(pSpi, timeoutMs))
+    {
+        return EMBR_HAL_BUSY;
+    }
+    const embrHalStatus_t status =
+        pSpi->pOps->transfer(pSpi->pCtx, pTx, pRx, len, timeoutMs);
+    EMBR_HAL_LOCK_GIVE(pSpi);
+    return status;
+}
+
+/**
+ * @brief Starts a full-duplex DMA transfer of @p len bytes. May be called from
+ *        a task or from inside the completion callback (`doneCb`).
+ *
+ * If @p pTx is NULL, `0xFF` bytes are sent; if @p pRx is NULL, received bytes
+ * are discarded. Lengths exceeding one hardware DMA transfer are split in the
+ * interrupt. `doneCb` fires from the interrupt once the last bit has left the
+ * wire (chip select may go high in it). Buffers must remain valid until then.
+ *
+ * @return #EMBR_HAL_OK, #EMBR_HAL_INVALID, #EMBR_HAL_BUSY,
+ *         #EMBR_HAL_UNSUPPORTED (without DMA), or #EMBR_HAL_ERROR.
+ * @since hal 3.0.0
+ */
+static inline embrHalStatus_t
+embrHalSpiStart(
+    const embrHalSpi_t *pSpi,
+    const uint8_t      *pTx,
+    uint8_t            *pRx,
+    uint32_t            len
+)
+{
+    if (pSpi == NULL || pSpi->pOps == NULL || pSpi->pOps->start == NULL ||
+        len == 0U)
+    {
+        return EMBR_HAL_INVALID;
+    }
+    return pSpi->pOps->start(pSpi->pCtx, pTx, pRx, len);
+}
+
+/**
+ * @brief Cancels an in-flight async transfer started by embrHalSpiStart() or
+ *        embrHalSpiTransmitDma(). From a task only.
+ *
+ * Safe when idle or when the completion interrupt runs concurrently on another
+ * core. After this returns, `doneCb` / `txCpltCb` will not run again for the
+ * cancelled transfer.
+ *
+ * @since hal 3.0.0
+ */
+static inline void
+embrHalSpiCancel(
+    const embrHalSpi_t *pSpi
+)
+{
+    if (pSpi == NULL || pSpi->pOps == NULL || pSpi->pOps->cancel == NULL)
+    {
+        return;
+    }
+    if (!EMBR_HAL_LOCK_TAKE(pSpi, EMBR_HAL_WAIT_FOREVER))
+    {
+        return;
+    }
+    pSpi->pOps->cancel(pSpi->pCtx);
+    EMBR_HAL_LOCK_GIVE(pSpi);
 }
 
 #ifdef __cplusplus

@@ -232,6 +232,14 @@ runs:
         chip=$(echo "${{ inputs.board }}" | cut -d_ -f1)
         (cd python && $PY -B -m embr.renode.esp_rom --chip "$chip")
 
+    - name: Run the examples
+      if: inputs.run_renode == 'true'
+      shell: bash
+      run: |
+        fw="build/${FW_RELEASE}/examples"
+        if [[ -d "build/${FW_RELEASE}/ninja/examples" ]]; then fw="build/${FW_RELEASE}/ninja/examples"; fi
+        $PY -B python/embr/renode/examples.py --board "${{ inputs.board }}" --firmware-dir "$fw"
+
     - name: Run Embr Boot's end-to-end suite
       if: inputs.run_renode == 'true'
       shell: bash

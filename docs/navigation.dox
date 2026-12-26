@@ -73,6 +73,7 @@ Every module, with its page and API. Embr Link's modules build only with
 @section modules_reference Reference boards and tooling
 
 - @subpage target_reference
+- @subpage target_examples
 - @subpage target_renode
 - @subpage target_python
 */

@@ -96,16 +96,17 @@ using embr::os::host::storageOf;
 
 /* ==== Function Implementations: Start and End ============================= */
 
-// NOLINTNEXTLINE(misc-const-correctness): the stack is the kernel's to write to
+// Kernels write to the stack, though this one doesn't.
+// NOLINTBEGIN(misc-const-correctness,readability-non-const-parameter)
 embrOsStatus_t
 embrOsTaskStart
 (
     embrOsTaskObj_t          *pTask,
     const embrOsTaskConfig_t *pCfg,
-    void
-        *pStack, // NOLINT(readability-non-const-parameter): kernels write to it
-    std::size_t stackBytes
+    void                     *pStack,
+    std::size_t               stackBytes
 )
+// NOLINTEND(misc-const-correctness,readability-non-const-parameter)
 {
     if (pTask == nullptr || pCfg == nullptr || pCfg->entry == nullptr ||
         pStack == nullptr || pCfg->priority >= kPriorities)

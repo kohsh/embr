@@ -10,6 +10,7 @@ nvic: IRQControllers.NVIC @ sysbus 0xE000E000
     priorityMask: 0xF0
     systickFrequency: 170000000
     IRQ -> cpu@0
+    InDeepSleep -> power@0
 
 flash: Memory.MappedMemory @ sysbus 0x08000000
     size: 0x00080000
@@ -57,20 +58,15 @@ elif request.IsWrite:
         regs[request.Offset] = request.Value
 '''
 
-pwr: Python.PythonPeripheral @ sysbus 0x40007000
-    size: 0x400
-    initable: true
-    script: '''
-if request.IsInit:
-    regs = {0x00: 0x00000200, 0x80: 0x00000100}
-elif request.IsRead:
-    if request.Offset == 0x14:
-        request.Value = 0
-    else:
-        request.Value = regs.get(request.Offset, 0)
-elif request.IsWrite:
-    regs[request.Offset] = request.Value
-'''
+power: Miscellaneous.EmbrStm32Pwr @ sysbus 0x40007000
+    g4: true
+
+slow_clock: Miscellaneous.EmbrStm32Rtc @ sysbus 0x40002800
+    g4: true
+    WakeupIRQ -> exti@20
+
+dwt: Miscellaneous.DWT @ sysbus 0xE0001000
+    frequency: 170000000
 
 crs: Python.PythonPeripheral @ sysbus 0x40002000
     size: 0x400
@@ -100,6 +96,7 @@ exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40010400
     [0-4] -> nvic@[6-10]
     [5-9] -> exti9_5@[0-4]
     [10-15] -> exti15_10@[0-5]
+    20 -> nvic@3
 
 exti9_5: Miscellaneous.CombinedInput @ none
     numberOfInputs: 5
@@ -255,6 +252,5 @@ key: Miscellaneous.Button @ gpioPortC 13
 
 sysbus:
     init:
-        Tag <0x40002800, 0x40002BFF> "RTC"
         Tag <0x40002C00, 0x40002FFF> "WWDG"
         Tag <0x40015800, 0x40015BFF> "DBGMCU"

@@ -8,6 +8,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include "../irq/can_irq.h"
 #include "stm32_can_table.h"
 #include "stm32_pin.h"
@@ -50,6 +52,7 @@ typedef struct stm32Can
     void                *pCbCtx;
     volatile uint32_t    state;
     embrHalCanIrqGate_t  gate;
+    bool                 bHoldsClocks; /**< Its node is on the bus. */
     embrHalCanRxRing_t   rxRing;
 } stm32Can_t;
 
@@ -116,6 +119,7 @@ static uint32_t          s_canTakeLost(void *pCtx);
 static embrHalCanState_t s_canGetState(void *pCtx);
 static embrHalStatus_t   s_canRecover(void *pCtx);
 static void              s_canStop(void *pCtx);
+static void              s_setHold(stm32Can_t *pHw, bool bHold);
 
 static const embrHalCanOps_t kStm32CanOps = {
     .send     = s_canSend,
@@ -262,6 +266,7 @@ embrHalCanCreate
     pCan->IE  = FDCAN_IE_MASK;
     pCan->ILE = FDCAN_ILE_EINT0;
 
+    s_setHold(pHw, true);
     pObj->iface.pOps        = &kStm32CanOps;
     pObj->iface.pCtx        = pHw;
     pObj->iface.bSupportsFd = true;
@@ -644,4 +649,17 @@ s_canStop
     pHw->pCan->IE  = 0U;
     SET_BIT(pHw->pCan->CCCR, FDCAN_CCCR_INIT);
     embrHalCanIrqGateStop(&pHw->gate);
+    s_setHold(pHw, false);
+}
+
+static void
+s_setHold
+(
+    stm32Can_t *pHw,
+    bool        bHold
+)
+{
+    const uint32_t state = embrHalChipLock();
+    embrHalSleepSetHold(&pHw->bHoldsClocks, bHold);
+    embrHalChipUnlock(state);
 }

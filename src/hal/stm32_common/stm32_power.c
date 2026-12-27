@@ -1,6 +1,6 @@
 /**
  * @file stm32_power.c
- * @brief embrHalSleep() on the STM32F4: `CLOCKS` is its Stop mode, with the regulator in
+ * @brief embrHalSleep() on the STM32s: `CLOCKS` is Stop mode, with the regulator in
  *        low-power mode. The page numbers are those of RM0383 Rev 4.
  */
 
@@ -10,6 +10,7 @@
 #include "../irq/sleep_hold.h"
 #include "stm32_family.h"
 #include "stm32_pin.h"
+#include "stm32_power_family.h"
 #include "stm32_rtc.h"
 #include "stm32_timer.h"
 
@@ -129,7 +130,6 @@ s_limits
     return true;
 }
 
-/** @brief The watchdog goes on in Stop mode (p. 80). */
 static uint64_t
 s_mostUs
 (
@@ -138,7 +138,8 @@ s_mostUs
 {
     const uint64_t most =
         (level == EMBR_HAL_SLEEP_CLOCKS) ? MOST_US : UINT64_MAX;
-    if (!embrHalSleepWatchdogOn)
+    if (!embrHalSleepWatchdogOn || (level == EMBR_HAL_SLEEP_CLOCKS &&
+                                    !embrHalStm32WatchdogRunsInStop()))
     {
         return most;
     }
@@ -218,7 +219,7 @@ s_stopClocks
         !s_isAnyActive(pCfg))
     {
         __DSB();
-        HAL_PWR_EnterSTOPMode(PWR_LOWPOWERREGULATOR_ON, PWR_STOPENTRY_WFI);
+        embrHalStm32Stop();
         s_restoreClocks(control, config);
     }
     *pTimeUp = embrHalStm32RtcDisarm();
@@ -413,7 +414,7 @@ s_restoreClocks
         SET_BIT(RCC->CR, RCC_CR_PLLON);
         s_waitFor(&RCC->CR, RCC_CR_PLLRDY, RCC_CR_PLLRDY);
     }
-    MODIFY_REG(RCC->CFGR, RCC_CFGR_SW, config & RCC_CFGR_SW);
+    embrHalStm32SelectClock(config);
     s_waitFor(&RCC->CFGR, RCC_CFGR_SWS, config & RCC_CFGR_SWS);
 }
 
@@ -457,7 +458,12 @@ s_awaitLastBits
             (kUarts[i].pUart->CR1 & (USART_CR1_UE | USART_CR1_TE)) ==
                 (USART_CR1_UE | USART_CR1_TE))
         {
-            s_waitFor(&kUarts[i].pUart->SR, USART_SR_TC, USART_SR_TC);
+            uint32_t loops = MAX_LOOPS;
+            while ((embrHalStm32UartStatus(kUarts[i].pUart) &
+                    EMBR_HAL_STM32_UART_SENT) == 0U &&
+                   --loops != 0U)
+            {
+            }
         }
     }
 }

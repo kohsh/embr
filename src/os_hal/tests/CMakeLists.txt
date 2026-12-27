@@ -8,6 +8,7 @@ find_package(Threads REQUIRED)
 add_executable(embr_os_hal_tests
   SharedObjectTest.cpp
   WaiterTest.cpp
+  ../../hal/irq/async_op.c
   ../../hal/irq/spi_async.c
 )
 target_include_directories(embr_os_hal_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/hal)

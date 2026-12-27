@@ -15,9 +15,11 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
+#include <embr/hal/adc.h>
 #include <embr/hal/i2c.h>
 #include <embr/hal/spi.h>
 #include <embr/hal/status.h>
+#include <embr/hal/uart.h>
 #include <embr/os/os.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -48,6 +50,18 @@ typedef struct embrOsHalWaiter
     /** Completion status stored atomically by embrOsHalWaiterDone(). */
     volatile uint32_t status;
 } embrOsHalWaiter_t;
+
+/**
+ * @brief The same for a UART, where one task may send while another receives.
+ * Bind `txDoneCb = embrOsHalUartSent`, `rxReadyCb = embrOsHalUartReady` and
+ * `pCbCtx = &waiter` in the UART's config.
+ * @since os_hal 1.0.0
+ */
+typedef struct embrOsHalUartWaiter
+{
+    embrOsHalWaiter_t tx; /**< Whoever waits until its bytes are sent. */
+    embrOsHalWaiter_t rx; /**< Whoever waits for bytes. */
+} embrOsHalUartWaiter_t;
 
 /* ==== Public Function Declarations ======================================== */
 
@@ -116,6 +130,63 @@ embrHalStatus_t embrOsHalI2cTransfer(
     uint8_t            *pRx,
     uint16_t            rxLen,
     uint32_t            timeoutMs
+);
+
+/**
+ * @brief embrHalAdcStart() and a sleep on @p pWaiter until its values are there. From a
+ *        task only.
+ * @p pAdc must have been created with `doneCb = embrOsHalWaiterDone` and
+ * `pDoneCtx = pWaiter`. On timeout the batch is cancelled.
+ * @return What embrHalAdcStart() returns, or how the batch ended.
+ * @since os_hal 1.0.0
+ */
+embrHalStatus_t embrOsHalAdcScans(
+    embrOsHalWaiter_t  *pWaiter,
+    const embrHalAdc_t *pAdc,
+    uint16_t           *pValues,
+    uint32_t            scans,
+    uint32_t            timeoutMs
+);
+
+/**
+ * @brief Readies @p pWaiter with two binary semaphores from @p os. From a task only.
+ * @return False if @p pWaiter is NULL or there is no memory for them.
+ * @since os_hal 1.0.0
+ */
+bool embrOsHalUartWaiterInit(embrOsHalUartWaiter_t *pWaiter, embrOs_t os);
+
+/** @brief The UART's `txDoneCb`. ISR context. @since os_hal 1.0.0 */
+void embrOsHalUartSent(void *pCtx, embrHalStatus_t status);
+
+/** @brief The UART's `rxReadyCb`. ISR context. @since os_hal 1.0.0 */
+void embrOsHalUartReady(void *pCtx);
+
+/**
+ * @brief embrHalUartStartTransmit() and a sleep until the last byte has left @p pData.
+ *        From one task at a time. On timeout the rest isn't sent.
+ * @return What embrHalUartStartTransmit() returns, or how it ended.
+ * @since os_hal 1.0.0
+ */
+embrHalStatus_t embrOsHalUartTransmit(
+    embrOsHalUartWaiter_t *pWaiter,
+    const embrHalUart_t   *pUart,
+    const uint8_t         *pData,
+    uint16_t               len,
+    uint32_t               timeoutMs
+);
+
+/**
+ * @brief Sleeps until bytes have come, after embrHalUartStartReceive(). From one task
+ *        at a time.
+ * @return How many of at most @p max are in @p pOut: 0 only after @p timeoutMs.
+ * @since os_hal 1.0.0
+ */
+uint16_t embrOsHalUartReceive(
+    embrOsHalUartWaiter_t *pWaiter,
+    const embrHalUart_t   *pUart,
+    uint8_t               *pOut,
+    uint16_t               max,
+    uint32_t               timeoutMs
 );
 
 #ifdef __cplusplus

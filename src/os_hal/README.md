@@ -44,8 +44,10 @@ embrOsHalSpiTransfer(&s_waiter, &spi.iface, tx, rx, sizeof rx, 100U);
 ```
 
 After a timeout the transfer is cancelled, and its interrupt can't wake the next wait.
-`embrOsHalI2cTransfer()` does the same for I2C, and `embrOsHalWaiterWait()` for whatever
-else calls back with a status. [`os_wait`](../../examples/os_wait/main.c) shows a second
+`embrOsHalI2cTransfer()` and `embrOsHalAdcScans()` do the same for I2C and the ADC, and
+`embrOsHalWaiterWait()` for whatever else calls back with a status. A UART has a waiter of
+its own, `embrOsHalUartWaiter_t`, as one task may send with `embrOsHalUartTransmit()` while
+another sleeps in `embrOsHalUartReceive()`. [`os_wait`](../../examples/os_wait/main.c) shows a second
 task getting the CPU meanwhile.
 
 API: [`embr_os_hal`](https://kohsh.github.io/embr/group__embr__os__hal.html), and

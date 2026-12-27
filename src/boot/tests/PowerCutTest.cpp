@@ -626,6 +626,50 @@ TEST_P(
     EXPECT_GT(unstable, 0U) << "no cut left an unstable bit";
 }
 
+/** A flash that refuses, fails or lies, once, at any point: the host hears of it or it doesn't matter. */
+TEST_P(
+    PowerCut,
+    X15_AFaultyFlashNeverRunsABrokenImage
+)
+{
+    const Scenario scenario = smallUpdate(GetParam());
+    const uint64_t ops      = cleanRunOps(scenario);
+    uint32_t       noticed  = 0U;
+    for (const auto fault : {FakeFlash::Fault::Refuses, FakeFlash::Fault::Lies,
+                             FakeFlash::Fault::Fails})
+    {
+        for (uint64_t op = 0U; op <= ops; ++op)
+        {
+            auto options = scenario.options;
+            options.seed = 15000U + static_cast<uint32_t>(op);
+            SimDevice device(options);
+            begin(device, scenario);
+            device.flash().armFault(device.flash().ops() + op, fault);
+            noticed += runUpdate(device, scenario.v2).ok() ? 0U : 1U;
+            device.run(1000);
+            for (int boot = 0; boot < 3; ++boot)
+            {
+                expectSafe(device, scenario, op);
+                if (::testing::Test::HasFatalFailure())
+                {
+                    return;
+                }
+                device.powerOn();
+                device.run(200);
+            }
+            // The next one doesn't go wrong.
+            enterBootloader(device);
+            const auto result = runUpdate(device, scenario.v2);
+            ASSERT_TRUE(result.ok())
+                << "fault at " << op << ": " << result.message;
+            device.run(1000);
+            ASSERT_EQ(device.mode(), SimDevice::Mode::App) << "fault at " << op;
+            ASSERT_EQ(device.appVersion(), kV2) << "fault at " << op;
+        }
+    }
+    EXPECT_GT(noticed, ops / 8U) << "the faults hit nothing that is checked";
+}
+
 INSTANTIATE_TEST_SUITE_P(
     FlashGeometries,
     PowerCut,
@@ -669,4 +713,45 @@ TEST(
         flash.program(kG4Layout.slotAddress, second.data(), second.size())
     );
     EXPECT_EQ(flash.violations(), 1);
+}
+
+/** What each kind of processor starts, and what it refuses to. */
+TEST(
+    BootDecisionByArchitecture,
+    TheImageHasToFitTheProcessor
+)
+{
+    struct Case
+    {
+        embrBootArch_t arch;
+        uint8_t        firstByte;
+        bool           bStarts;
+    };
+    for (const Case &one : {
+             Case{EMBR_BOOT_ARCH_RISCV, 0x6FU, true},
+             Case{EMBR_BOOT_ARCH_XTENSA, 0xE9U, true},
+             Case{EMBR_BOOT_ARCH_XTENSA, 0xE8U, false},
+             Case{EMBR_BOOT_ARCH_ARM_CORTEX_M, 0x01U,
+                  false}, // The stack isn't aligned
+         })
+    {
+        embrBootLayout_t layout = kQspiLayout;
+        layout.arch             = one.arch;
+        fu::PackageInfo info;
+        info.boardId     = EMBR_REF_BOARD_ID;
+        info.loadAddress = layout.slotAddress + EMBR_BOOT_SLOT_OFF_BODY;
+        info.version     = kV1;
+        auto body        = makeAppBody(
+            4096U, AppKind::Good, 0, info.loadAddress, layout.ramStart
+        );
+        body[0] = one.firstByte;
+        SimDevice device(deviceOptions(1, &layout));
+        device.install(
+            fu::PackageBuilder::build(body, info, testKey(), 0).bytes()
+        );
+        device.powerOn();
+        EXPECT_EQ(device.mode() == SimDevice::Mode::App, one.bStarts)
+            << "arch " << static_cast<int>(one.arch) << ", first byte "
+            << int{one.firstByte};
+    }
 }

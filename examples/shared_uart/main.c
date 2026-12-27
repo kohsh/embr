@@ -9,7 +9,7 @@
 #include <embr/example/example.h>
 #include <embr/hal/atomic.h>
 #include <embr/hal/system.h>
-#include <embr/os/os.h>
+#include <embr/os/legacy.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>

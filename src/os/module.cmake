@@ -1,5 +1,5 @@
 # The module's version and what it needs (cmake/EmbrModule.cmake).
 
 embr_module(os
-  VERSION 1.0.1
+  VERSION 2.0.0
 )

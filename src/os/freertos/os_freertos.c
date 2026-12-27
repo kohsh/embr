@@ -5,13 +5,13 @@
  *        (zero globals).
  *
  * Encapsulates all FreeRTOS headers, handle types, and kernel syscalls behind
- * `<embr/os/os.h>`.
+ * `<embr/os/legacy.h>`.
  */
 
 /* ==== Application Includes ================================================ */
 #include "../common/ticks.h"
 
-#include <embr/os/os.h>
+#include <embr/os/legacy.h>
 
 /* ==== System Includes ===================================================== */
 #include <FreeRTOS.h>

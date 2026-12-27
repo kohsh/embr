@@ -14,7 +14,7 @@
 #include <embr/hal/gpio.h>
 #include <embr/hal/spi.h>
 #include <embr/hal/system.h>
-#include <embr/os/os.h>
+#include <embr/os/legacy.h>
 #include <embr/os_hal/waiter.h>
 
 /* ==== Standard Library Includes =========================================== */

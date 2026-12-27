@@ -61,7 +61,7 @@ that others can run. Name the waiter in the peripheral's config:
 ```c
 static embrOsHalWaiter_t s_waiter;
 
-embrOsHalWaiterInit(&s_waiter, os);
+embrOsHalWaiterInit(&s_waiter);
 config.doneCb   = embrOsHalWaiterDone;
 config.pDoneCtx = &s_waiter;
 ...

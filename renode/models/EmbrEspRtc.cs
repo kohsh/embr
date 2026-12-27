@@ -169,7 +169,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var action = actions[stage];
             if(action == 1)
             {
-                machine.Log(LogLevel.Info, "{0}: stage {1} timeout: interrupt", name, stage);
+                machine.Log(LogLevel.Info, "{0}: stage {1} timeout: interrupt at {2}", name, stage,
+                    string.Join(", ", System.Linq.Enumerable.Select(machine.SystemBus.GetCPUs(), cpu => cpu.GetName() + " " + cpu.PC)));
                 onInterrupt(true);
                 StartStage(FirstStage(stage + 1));
             }

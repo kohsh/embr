@@ -7,7 +7,12 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 find_package(Threads REQUIRED)
 
 add_library(embr_os_host STATIC
+  ../common/event.c
+  ../common/queue.c
+  ../common/semaphore.c
   ../common/status.c
+  ../common/wait_list.c
+  wait.cpp
   HostKernel.cpp
   kernel.cpp
   mutex.cpp

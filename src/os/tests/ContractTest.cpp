@@ -68,8 +68,9 @@ std::vector<embrOsContractCase_t>
 allCases()
 {
     std::vector<embrOsContractCase_t> all;
-    for (const auto part : {&embrOsContractTimeCases, &embrOsContractTaskCases,
-                            &embrOsContractMutexCases})
+    for (const auto part :
+         {&embrOsContractTimeCases, &embrOsContractTaskCases,
+          &embrOsContractMutexCases, &embrOsContractObjectCases})
     {
         std::size_t                 count  = 0U;
         const embrOsContractCase_t *pCases = part(&count);

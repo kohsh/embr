@@ -96,10 +96,12 @@ embrHalSleep
         pPort->kick();
         const uint32_t state = pPort->pIrq->lock();
         result.pins          = s_activePins(pCfg);
-        if (result.pins != 0U || sleptUs >= wantUs)
+        const bool bOver     = pCfg->isOver != NULL && pCfg->isOver(pCfg->pCtx);
+        if (result.pins != 0U || sleptUs >= wantUs || bOver)
         {
             pPort->pIrq->unlock(state);
-            result.wokenBy = s_reasons(result.pins, sleptUs, wantUs);
+            result.wokenBy = s_reasons(result.pins, sleptUs, wantUs) |
+                             (bOver ? EMBR_HAL_WAKE_OVER : 0U);
             break;
         }
 

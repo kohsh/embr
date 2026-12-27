@@ -216,7 +216,7 @@ s_stopClocks
     const armedPins_t armed = s_armPins(pCfg);
     // The edges are looked for from here on; a level from before has none.
     if (embrHalStm32RtcArm((uint32_t)((us * hz) / 1000000U)) &&
-        !s_isAnyActive(pCfg))
+        !s_isAnyActive(pCfg) && s_nextTimerUs() != 0U)
     {
         __DSB();
         embrHalStm32Stop();

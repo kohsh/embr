@@ -11,6 +11,8 @@
 
 /* ==== Application Includes ================================================ */
 #include "../irq/can_irq.h"
+#include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include "intr.h"
 #include "pin_route.h"
 
@@ -70,6 +72,7 @@ typedef struct espIdfCan
     void               *pCbCtx;
     volatile uint32_t   state;
     embrHalCanIrqGate_t gate;
+    bool                bHoldsClocks; /**< Its node is on the bus. */
     embrHalCanRxRing_t  rxRing;
 } espIdfCan_t;
 
@@ -88,6 +91,7 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
+static void        s_setHold(espIdfCan_t *pHw, bool bHold);
 static twai_mode_t s_mapMode(embrHalCanMode_t mode);
 static void
 s_buildFilter(const embrHalCanFilter_t *pFilter, twai_filter_config_t *pOut);
@@ -219,6 +223,7 @@ embrHalCanCreate
     portENTER_CRITICAL(&pHw->hwLock);
     twai_hal_start(&pHw->hal, pHw->twaiMode);
     portEXIT_CRITICAL(&pHw->hwLock);
+    s_setHold(pHw, true);
     return true;
 }
 
@@ -322,6 +327,18 @@ embrHalCanIrqHandler
 }
 
 /* ==== Static Function Implementations ===================================== */
+
+static void
+s_setHold
+(
+    espIdfCan_t *pHw,
+    bool         bHold
+)
+{
+    const uint32_t state = embrHalChipLock();
+    embrHalSleepSetHold(&pHw->bHoldsClocks, bHold);
+    embrHalChipUnlock(state);
+}
 
 static twai_mode_t
 s_mapMode
@@ -569,5 +586,6 @@ s_canStop
     portEXIT_CRITICAL(&pHw->hwLock);
     // Wait for any ISR already executing on the other core to finish callbacks.
     embrHalCanIrqGateStop(&pHw->gate);
+    s_setHold(pHw, false);
     embrHalEspIdfIntrClose(&pHw->intr);
 }

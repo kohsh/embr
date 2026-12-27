@@ -162,7 +162,17 @@ s_pause
     void
 )
 {
-    CLEAR_BIT(s_pTimer->pInstance->CR1, TIM_CR1_CEN);
+    TIM_TypeDef *pTim = s_pTimer->pInstance;
+    CLEAR_BIT(pTim->CR1, TIM_CR1_CEN);
+    if ((pTim->SR & TIM_SR_UIF) != 0U)
+    {
+        pTim->SR = ~TIM_SR_UIF;
+        ++s_high;
+    }
+    // An alarm of a timer that has been stopped would end the sleep for nothing. If one is
+    // due, the caller sees it, and s_resume() sets it again.
+    pTim->SR = ~TIM_SR_CC1IF;
+    NVIC_ClearPendingIRQ(s_pTimer->updateIrqn);
 }
 
 static void

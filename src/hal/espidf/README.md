@@ -28,6 +28,11 @@ ESP-IDF (`v5.4`) drivers for the ESP32-P4 (dual-core RISC-V) and ESP32-S3
 - `timebase.c`: a periodic `esp_timer` tick (ESP-IDF owns the hardware
   timers).
 - `clock.c`: the microsecond clock on a `gptimer` that counts the crystal.
+- `power.c`: `embrHalSleep()`. `EMBR_HAL_SLEEP_CLOCKS` is ESP-IDF's light sleep, which stops
+  the other core, too, and measures the slow clock and its own overhead each time. It refuses
+  what is shorter than that, some 5 to 8 ms, and the HAL stays at the core then. `esp_timer`,
+  the tick and `embrHalClockUs()` count the sleep; FreeRTOS's own tick doesn't, so a task
+  that waits meanwhile waits longer. A running RTC watchdog stands still.
 - `gpio_irq.c`: pin interrupts through ESP-IDF's per-pin handlers, which the program
   may use too.
 - `system.c`: tick, busy-wait delay and halt. ESP-IDF configures clocks

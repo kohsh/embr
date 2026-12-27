@@ -21,6 +21,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public EmbrEspTimgCounter(IMachine machine, uint xtalHz, uint apbHz, Action onAlarm)
         {
             this.machine = machine;
+            clock = new EmbrEspPausableClock(machine);
             this.xtalHz = xtalHz;
             this.apbHz = apbHz;
             this.onAlarm = onAlarm;
@@ -92,6 +93,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        public void Freeze()
+        {
+            lock(sync)
+            {
+                clock.Freeze();
+                generation++;
+            }
+        }
+
+        public void Thaw()
+        {
+            lock(sync)
+            {
+                clock.Thaw();
+                Schedule();
+            }
+        }
+
         private void Schedule()
         {
             var mine = ++generation;
@@ -139,7 +158,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return ((config & Increase) != 0 ? anchorCount + ticks : anchorCount - ticks) & Mask;
         }
 
-        private ulong NowNs() => (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalNanoseconds;
+        private ulong NowNs() => clock.Ns;
 
         // The divider's 0 means 65536; 1 counts as 2.
         private uint Divider
@@ -163,6 +182,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const ulong NsPerSecond = 1000000000UL;
 
         private readonly IMachine machine;
+        private readonly EmbrEspPausableClock clock;
         private readonly uint xtalHz;
         private readonly uint apbHz;
         private readonly Action onAlarm;

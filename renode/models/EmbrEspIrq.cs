@@ -138,11 +138,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // SYSTIMER: two 52-bit units counting at 16 MHz (XTAL / 2.5), three
     // comparators (one-shot or periodic), level interrupts on Target0..2.
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
-    public class EmbrEspSystimer : IDoubleWordPeripheral, IKnownSize
+    public class EmbrEspSystimer : IDoubleWordPeripheral, IKnownSize, IEmbrEspStandsStill
     {
         public EmbrEspSystimer(IMachine machine, long frequency = 16000000)
         {
             this.machine = machine;
+            clock = new EmbrEspPausableClock(machine);
             this.frequency = frequency;
             Target0 = new GPIO();
             Target1 = new GPIO();
@@ -300,7 +301,32 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        private double NowSeconds() => machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds;
+        // Light sleep: nothing counts, and no alarm comes.
+        public void Freeze()
+        {
+            lock(sync)
+            {
+                clock.Freeze();
+                for(var t = 0; t < 3; t++)
+                {
+                    gen[t]++;
+                }
+            }
+        }
+
+        public void Thaw()
+        {
+            lock(sync)
+            {
+                clock.Thaw();
+                for(var t = 0; t < 3; t++)
+                {
+                    Schedule(t);
+                }
+            }
+        }
+
+        private double NowSeconds() => clock.Seconds;
 
         private bool UnitRunning(int unit) => (conf & (1U << (30 - unit))) != 0;
 
@@ -406,6 +432,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const long RealTarget0Lo = 0x74, RealTarget2Hi = 0x88, Date = 0xFC;
 
         private readonly IMachine machine;
+        private readonly EmbrEspPausableClock clock;
         private readonly long frequency;
         private readonly GPIO[] targets;
         private readonly object sync = new object();

@@ -219,6 +219,8 @@ class HalPowerTest : public ::testing::Test
             .pinCount     = static_cast<uint8_t>(bPin ? 1U : 0U),
             .maxLatencyUs = m_maxLatencyUs,
             .pBackend     = nullptr,
+            .isOver       = nullptr,
+            .pCtx         = nullptr,
         };
         embrHalSleepResult_t result{};
         m_status = embrHalSleep(&config, &result);
@@ -339,6 +341,45 @@ TEST_F(
     EXPECT_EQ(sleep(250U).level, EMBR_HAL_SLEEP_CLOCKS);
 }
 
+/** For the bug where an interrupt between the program's look and the sleep is slept through. */
+TEST_F(
+    HalPowerTest,
+    ItAsksTheProgramRightBeforeItStops
+)
+{
+    struct Program
+    {
+        bool bHappened     = true;
+        int  asked         = 0;
+        int  askedUnlocked = 0;
+    } program;
+    const auto isOver = [](void *pCtx)
+    {
+        auto &asked = *static_cast<Program *>(pCtx);
+        asked.asked++;
+        asked.askedUnlocked += chip.bLocked ? 0 : 1;
+        return asked.bHappened;
+    };
+    embrHalSleepConfig_t config = {};
+    config.deepest              = EMBR_HAL_SLEEP_CLOCKS;
+    config.wakeAfterMs          = 250U;
+    config.isOver               = isOver;
+    config.pCtx                 = &program;
+
+    embrHalSleepResult_t result = {};
+    ASSERT_EQ(embrHalSleep(&config, &result), EMBR_HAL_OK);
+    EXPECT_EQ(result.wokenBy, EMBR_HAL_WAKE_OVER);
+    EXPECT_TRUE(chip.clockStops.empty());
+    EXPECT_EQ(chip.coreStops, 0);
+
+    program.bHappened = false;
+    ASSERT_EQ(embrHalSleep(&config, &result), EMBR_HAL_OK);
+    EXPECT_EQ(result.wokenBy, EMBR_HAL_WAKE_TIME);
+    EXPECT_GE(result.sleptMs, 250U);
+    EXPECT_GE(program.asked, 2);
+    EXPECT_EQ(program.askedUnlocked, 0);
+}
+
 /** For the bug where a chip turns itself off although its button is still pressed. */
 TEST_F(
     HalPowerTest,
@@ -401,6 +442,8 @@ TEST_F(
         .pinCount     = 0U,
         .maxLatencyUs = 0U,
         .pBackend     = nullptr,
+        .isOver       = nullptr,
+        .pCtx         = nullptr,
     };
     embrHalSleepResult_t result{};
     ASSERT_EQ(embrHalSleep(&config, &result), EMBR_HAL_OK);

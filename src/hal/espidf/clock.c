@@ -6,6 +6,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include "intr.h"
 
 /* ==== System Includes ===================================================== */
@@ -20,7 +21,8 @@
 
 /* ==== Static Variables ==================================================== */
 
-static gptimer_handle_t s_timer = NULL;
+static gptimer_handle_t s_timer    = NULL;
+static uint64_t         s_pausedAt = 0U;
 
 /* ==== Forward Declarations ================================================ */
 
@@ -31,6 +33,8 @@ static bool     s_onAlarm(
     const gptimer_alarm_event_data_t *pEvent,
     void                             *pCtx
 );
+static void s_pause(void);
+static void s_resume(uint64_t us);
 
 /* ==== Constants the Shared Code Uses ====================================== */
 
@@ -43,6 +47,14 @@ const embrHalTimerPort_t embrHalChipTimerPort = {
         },
     .nowUs    = s_nowUs,
     .setAlarm = s_setAlarm,
+};
+
+/* ==== Static Constants ==================================================== */
+
+static const embrHalSleepClock_t kSleepClock = {
+    .nextTimerUs = embrHalChipTimersNextUs,
+    .pause       = s_pause,
+    .resume      = s_resume,
 };
 
 /* ==== Function Implementations ============================================ */
@@ -82,7 +94,8 @@ embrHalClockStart
         (void)gptimer_del_timer(timer);
         return false;
     }
-    s_timer = timer;
+    s_timer           = timer;
+    embrHalSleepClock = &kSleepClock;
     return true;
 }
 
@@ -139,4 +152,23 @@ s_onAlarm
     (void)pCtx;
     embrHalChipTimersDue();
     return false;
+}
+
+static void
+s_pause
+(
+    void
+)
+{
+    s_pausedAt = s_nowUs(); // It goes on for a while, until the chip sleeps
+}
+
+static void
+s_resume
+(
+    uint64_t us
+)
+{
+    (void)gptimer_set_raw_count(s_timer, s_pausedAt + us);
+    embrHalChipTimersRearm();
 }

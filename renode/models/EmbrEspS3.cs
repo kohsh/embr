@@ -30,7 +30,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     public class EmbrEspS3RtcCntl : EmbrEspRtcDomain
     {
         public EmbrEspS3RtcCntl(IMachine machine, Xtensa cpu0, Xtensa cpu1, uint slowClockHz = 136000)
-            : base(machine, cpu0, cpu1, slowClockHz, 0x400, new EmbrEspRwdtRegisters
+            : base(machine, cpu0, cpu1, slowClockHz, 0x400, 1U << 3, 1U << 2, new EmbrEspRwdtRegisters
             {
                 Config0 = WdtConfig0, Feed = WdtFeed, Wprotect = WdtWprotect, ProtectEnd = WdtFeed + 1,
                 IntEna = IntEna, IntRaw = IntRaw, IntClr = IntClr, IntSt = IntSt, WdtInt = WdtInt,
@@ -66,6 +66,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Poke(ResetState, (value >> 12) == 0 && value != 0 ? value : (value & ~0xFFFU) | (cur & 0xFFFU));
         }
 
+        public override void WriteDoubleWord(long offset, uint value)
+        {
+            // Before the bit clears itself (ClearOnWrite).
+            if(offset == TimeUpdate && (value & (1U << 31)) != 0)
+            {
+                var ticks = Sleep.Ticks;
+                Poke(TimeLow0, (uint)ticks);
+                Poke(TimeHigh0, (uint)(ticks >> 32) & 0xFFFF);
+            }
+            base.WriteDoubleWord(offset, value);
+        }
+
         protected override void OnDomainWrite(long offset, uint value)
         {
             switch(offset)
@@ -93,15 +105,36 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case SwCpuStall:
                 UpdateStall();
                 return;
-            case TimeUpdate:
-                if((value & (1U << 31)) != 0)
+            case SleepTimer0:
+            case SleepTimer1:
+                var high = Peek(SleepTimer1);
+                Sleep.SetAlarm((high & (1U << 16)) != 0 ? ((ulong)(high & 0xFFFF) << 32) | Peek(SleepTimer0) : (ulong?)null);
+                return;
+            case State0:
+                Poke(State0, value & ~(SleepEnable | RejectCauseClear));
+                if((value & RejectCauseClear) != 0)
                 {
-                    var ticks = (ulong)(machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds * slowClockHz);
-                    Poke(TimeLow0, (uint)ticks);
-                    Poke(TimeHigh0, (uint)(ticks >> 32) & 0xFFFF);
+                    Poke(RejectCause, 0);
+                }
+                if((value & SleepEnable) != 0)
+                {
+                    var reject = Peek(RejectConfig);
+                    Sleep.Request(Peek(WakeState) >> 15, (reject & (1U << 30)) != 0 ? (reject >> 12) & 0x3FFFF : 0U);
                 }
                 return;
             }
+        }
+
+        protected override void OnWake(uint cause)
+        {
+            Poke(WakeCause, cause);
+            Poke(IntRaw, Peek(IntRaw) | SleepWakeInt);
+        }
+
+        protected override void OnReject(uint cause)
+        {
+            Poke(RejectCause, cause);
+            Poke(IntRaw, Peek(IntRaw) | SleepRejectInt);
         }
 
         // A core stalls while OPTIONS0's C0 field holds 2 and SW_CPU_STALL's
@@ -119,6 +152,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const long WdtConfig0 = 0x98, WdtFeed = 0xAC, WdtWprotect = 0xB0, SwCpuStall = 0xBC;
         private const uint SwSysRst = 1U << 31, SwProcpuRst = 1U << 5, SwAppcpuRst = 1U << 4;
         private const uint WdtInt = 1U << 3;
+        private const long SleepTimer0 = 0x04, SleepTimer1 = 0x08, State0 = 0x18, WakeState = 0x3C, RejectConfig = 0x68;
+        private const long RejectCause = 0x128, WakeCause = 0x130;
+        private const uint SleepEnable = 1U << 31, RejectCauseClear = 1U << 1, SleepWakeInt = 1U << 0, SleepRejectInt = 1U << 1;
     }
 
     public class EmbrEspS3Regi2c : EmbrEspRegs

@@ -26,10 +26,13 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
 
 ### Added
 
-- **hal_stm32g4, hal_rp2350 3.2.0:** `embrHalSleep()` stops the clocks on the STM32G474 (Stop
-  mode, also with a CAN node, which keeps them) and the RP2350 (its DORMANT state, timed by
-  the always-on timer on the low-power oscillator, which is measured first). In Renode only,
-  as on the STM32F411: neither the current nor the time to wake has been measured.
+- **hal_stm32g4, hal_rp2350, hal_espidf 3.2.0:** `embrHalSleep()` stops the clocks on every
+  board: the STM32G474's Stop mode, the RP2350's DORMANT state, ESP-IDF's light sleep. In
+  Renode only, as on the STM32F411: neither the current nor the time to wake has been
+  measured.
+- **hal 3.2.0:** `embrHalSleepConfig_t` has `isOver`, a question that `embrHalSleep()` asks
+  with interrupts off right before it stops. Without it, an interrupt between the program's
+  own look and the call was only noticed at the end of the sleep.
 - **os_freertos 2.0.0:** `EMBR_FREERTOS_HEAP=OFF` builds the kernel without a heap, which
   nothing in `<embr/os/os.h>` needs.
 - **os 2.0.0:** Tasks that can be joined and asked to stop, signals, priorities that change;
@@ -44,13 +47,15 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
 
 ### Fixed
 
+- **hal_stm32f4 3.2.0:** A tick that fell due just before `embrHalSleep()` stopped the clocks
+  ended the sleep at once.
 - **ESP-IDF builds:** A build directory notices when Embr's sdkconfig defaults change.
 
 ### Modules
 
 `os`, `os_freertos`, `os_hal`, `drv_serial_uart`, `drv_serial_usb` and `drv_st7789` 2.0.0,
-`os_espidf` 3.0.0, `os_host` 1.0.0, `hal_stm32g4` and `hal_rp2350` 3.2.0. All others are as
-in 3.1.0.
+`os_espidf` 3.0.0, `os_host` 1.0.0, `hal`, `hal_stm32f4`, `hal_stm32g4`, `hal_rp2350` and
+`hal_espidf` 3.2.0. All others are as in 3.1.0.
 
 ## 3.1.0 - 2026-12-27
 

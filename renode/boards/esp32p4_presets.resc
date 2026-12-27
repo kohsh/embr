@@ -10,3 +10,6 @@ lpaon Preset 0x1D048 0x6055
 lpaon Preset 0x1D04C 0x31
 # LP_SYS WDEV_RND: hardware random numbers
 lpaon RandomRegister 0x1A4
+
+# The eFuse controller is idle (EFUSE_STATUS_REG): the way back from light sleep waits for it.
+lpaon Preset 0x1D1D0 0x1

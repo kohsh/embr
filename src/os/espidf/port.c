@@ -80,6 +80,24 @@ embrOsPortRun
 {
 }
 
+uint32_t
+embrOsPortBeforeCall
+(
+    void
+)
+{
+    return 0U; // The scheduler runs before the program does
+}
+
+void
+embrOsPortAfterCall
+(
+    uint32_t before
+)
+{
+    (void)before;
+}
+
 TaskHandle_t
 embrOsPortCreateTask
 (

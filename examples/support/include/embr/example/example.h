@@ -10,6 +10,9 @@
 #pragma once
 
 /* ==== Library Includes ==================================================== */
+#include <embr/hal/system.h>
+
+/* ==== Library Includes ==================================================== */
 #include <embr/hal/gpio.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -48,7 +51,7 @@ void embrExampleRequire(bool bOk, const char *pReason);
 void embrExampleFatal(void);
 
 /** @brief Ends the example with `PASS`. Doesn't return. */
-_Noreturn void embrExamplePass(void);
+EMBR_HAL_NORETURN void embrExamplePass(void);
 
 /** @brief The board's LED, off; true level means lit, whatever the wiring. */
 void embrExampleLedInit(void);

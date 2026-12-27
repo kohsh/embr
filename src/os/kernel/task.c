@@ -82,14 +82,16 @@ embrOsTaskStart
     {
         return EMBR_OS_INVALID;
     }
-    pHw->entry = pCfg->entry;
-    pHw->pArg  = pCfg->pArg;
-    pHw->ended = xSemaphoreCreateBinaryStatic(&pHw->endedMemory);
+    pHw->entry            = pCfg->entry;
+    pHw->pArg             = pCfg->pArg;
+    const uint32_t before = embrOsPortBeforeCall();
+    pHw->ended            = xSemaphoreCreateBinaryStatic(&pHw->endedMemory);
     // The task may run, and end, before the call that makes it has returned.
     const TaskHandle_t handle = embrOsPortCreateTask(
         s_run, pCfg->pName != NULL ? pCfg->pName : "", stackBytes, pHw,
         pCfg->priority, pStack, &pHw->tcb, pCfg->core
     );
+    embrOsPortAfterCall(before);
     pHw->handle = handle;
     return handle != NULL ? EMBR_OS_OK : EMBR_OS_INVALID;
 }
@@ -270,7 +272,9 @@ embrOsTaskSetPriority
     {
         return EMBR_OS_CONTEXT;
     }
+    const uint32_t before = embrOsPortBeforeCall();
     vTaskPrioritySet((TaskHandle_t)task, priority);
+    embrOsPortAfterCall(before);
     return EMBR_OS_OK;
 }
 
@@ -280,7 +284,14 @@ embrOsTaskPriority
     embrOsTaskRef_t task
 )
 {
-    return task == NULL ? 0U : (uint8_t)uxTaskPriorityGet((TaskHandle_t)task);
+    if (task == NULL)
+    {
+        return 0U;
+    }
+    const uint32_t before   = embrOsPortBeforeCall();
+    const uint8_t  priority = (uint8_t)uxTaskPriorityGet((TaskHandle_t)task);
+    embrOsPortAfterCall(before);
+    return priority;
 }
 
 /* ==== Static Function Implementations ===================================== */

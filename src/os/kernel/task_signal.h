@@ -58,7 +58,9 @@ embrOsPortNotify(
         embrOsPortSwitch(woken);
         return;
     }
+    const uint32_t before = embrOsPortBeforeCall();
     (void)xTaskNotifyIndexed(task, EMBR_OS_SIGNAL_SLOT, bits, eSetBits);
+    embrOsPortAfterCall(before);
 }
 
 /** @brief The signals of the task that asks, before @p clear is cleared in them. */

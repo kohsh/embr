@@ -46,6 +46,19 @@ TaskHandle_t embrOsPortCreateTask(
     uint8_t        core
 );
 
+/**
+ * @brief Before a call of the kernel from a task or the program's start: what
+ *        embrOsPortAfterCall() needs.
+ */
+uint32_t embrOsPortBeforeCall(void);
+
+/**
+ * @brief Before its scheduler runs, FreeRTOS leaves interrupts off after each call, until it
+ *        does. This puts them back, or the tick would stand still between the first task that
+ *        a program makes and embrOsKernelRun().
+ */
+void embrOsPortAfterCall(uint32_t before);
+
 /* ==== Inline Functions ==================================================== */
 
 /** @brief In an interrupt: switches to the woken task when it is over. Before the kernel runs

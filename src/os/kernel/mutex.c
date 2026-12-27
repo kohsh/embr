@@ -56,11 +56,13 @@ embrOsMutexInit
     {
         return EMBR_OS_CONTEXT;
     }
-    mutexStorage_t *pHw = (mutexStorage_t *)(void *)pMutex->storage;
-    pHw->kind           = kind;
+    mutexStorage_t *pHw   = (mutexStorage_t *)(void *)pMutex->storage;
+    pHw->kind             = kind;
+    const uint32_t before = embrOsPortBeforeCall();
     pHw->handle = (kind == EMBR_OS_MUTEX_RECURSIVE)
                       ? xSemaphoreCreateRecursiveMutexStatic(&pHw->memory)
                       : xSemaphoreCreateMutexStatic(&pHw->memory);
+    embrOsPortAfterCall(before);
     return EMBR_OS_OK;
 }
 

@@ -26,7 +26,7 @@
     256U /**< 5 to 15 ms; an edge is found within some cycles. */
 #define MEASURE_AGAIN                                                          \
     300000U /**< In ms: the LSI drifts with the temperature. */
-#define MAX_LOOPS 1000000U
+#define MAX_LOOPS   1000000U
 #define WAKEUP_PRIO 0U
 
 /* ==== Static Variables ==================================================== */
@@ -128,7 +128,8 @@ embrHalStm32RtcArm
 
     s_unlock();
     CLEAR_BIT(RTC->CR, RTC_CR_WUTE);
-    const bool bReady = s_waitFor(&EMBR_HAL_STM32_RTC_STATE, EMBR_HAL_STM32_RTC_WUTWF);
+    const bool bReady =
+        s_waitFor(&EMBR_HAL_STM32_RTC_STATE, EMBR_HAL_STM32_RTC_WUTWF);
     if (bReady)
     {
         RTC->WUTR = (counts == 0U) ? 0U : counts - 1U;

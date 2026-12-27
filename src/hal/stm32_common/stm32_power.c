@@ -138,8 +138,8 @@ s_mostUs
 {
     const uint64_t most =
         (level == EMBR_HAL_SLEEP_CLOCKS) ? MOST_US : UINT64_MAX;
-    if (!embrHalSleepWatchdogOn || (level == EMBR_HAL_SLEEP_CLOCKS &&
-                                    !embrHalStm32WatchdogRunsInStop()))
+    if (!embrHalSleepWatchdogOn ||
+        (level == EMBR_HAL_SLEEP_CLOCKS && !embrHalStm32WatchdogRunsInStop()))
     {
         return most;
     }

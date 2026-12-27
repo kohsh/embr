@@ -5,8 +5,8 @@
  */
 
 /* ==== Application Includes ================================================ */
-#include "../irq/chip.h"
 #include "../irq/power.h"
+#include "../irq/chip.h"
 #include "../irq/sleep_hold.h"
 #include "dormant.h"
 #include "slow_clock.h"
@@ -47,8 +47,9 @@
 extern void embrRp2350TimebasePause(void);
 extern void embrRp2350TimebaseResume(uint64_t us);
 
-static bool     s_pinCanWake(const embrHalWakePin_t *pPin, embrHalSleepLevel_t level);
-static bool     s_limits(embrHalSleepLevel_t level, embrHalSleepLimits_t *pLimits);
+static bool
+s_pinCanWake(const embrHalWakePin_t *pPin, embrHalSleepLevel_t level);
+static bool s_limits(embrHalSleepLevel_t level, embrHalSleepLimits_t *pLimits);
 static uint64_t s_mostUs(embrHalSleepLevel_t level);
 static bool     s_prepare(const embrHalSleepConfig_t *pCfg);
 static bool     s_isPinActive(const embrHalWakePin_t *pPin);
@@ -182,7 +183,9 @@ s_stopClocks
     {
         if (uart_is_enabled(uart_get_instance(i)))
         {
-            uart_tx_wait_blocking(uart_get_instance(i)); // A cut byte is a wrong one
+            uart_tx_wait_blocking(
+                uart_get_instance(i)
+            ); // A cut byte is a wrong one
         }
     }
 
@@ -199,13 +202,15 @@ s_stopClocks
     const uint64_t spentUs = startUs - enterUs;
     if (us != EMBR_HAL_POWER_NO_TIME)
     {
-        const uint64_t ticks = embrHalRp2350SlowFromUs(us > spentUs ? us - spentUs : 0U);
+        const uint64_t ticks =
+            embrHalRp2350SlowFromUs(us > spentUs ? us - spentUs : 0U);
         powman_timer_enable_alarm_at_ms(start + (ticks != 0U ? ticks : 1U));
     }
     s_armPins(pCfg, true);
     // The state ends for a pin or the timer, but not for an interrupt that waits already. And
     // an alarm that has gone off doesn't go off again.
-    if (s_nextTimerUs() != 0U && !s_isInterruptPending() && !s_isAnyActive(pCfg) &&
+    if (s_nextTimerUs() != 0U && !s_isInterruptPending() &&
+        !s_isAnyActive(pCfg) &&
         (powman_hw->timer & POWMAN_TIMER_ALARM_BITS) == 0U)
     {
         embrHalRp2350Dormant();
@@ -216,11 +221,12 @@ s_stopClocks
     powman_timer_disable_alarm();
     powman_clear_bits(&powman_hw->timer, POWMAN_TIMER_ALARM_BITS);
 
-    uint64_t       endUs   = 0U;
-    const uint64_t end     = embrHalRp2350SlowEdge(&endUs);
-    const uint64_t slowUs  = embrHalRp2350SlowToUs(end - start);
-    const uint64_t awakeUs = endUs - startUs; // The chip's own timer stood still
-    const uint64_t missed  = slowUs > awakeUs ? slowUs - awakeUs : 0U;
+    uint64_t       endUs  = 0U;
+    const uint64_t end    = embrHalRp2350SlowEdge(&endUs);
+    const uint64_t slowUs = embrHalRp2350SlowToUs(end - start);
+    const uint64_t awakeUs =
+        endUs - startUs; // The chip's own timer stood still
+    const uint64_t missed = slowUs > awakeUs ? slowUs - awakeUs : 0U;
     if (embrHalSleepClock != NULL)
     {
         embrHalSleepClock->resume(missed);
@@ -277,7 +283,8 @@ s_armPins
     {
         gpio_set_dormant_irq_enabled(
             embrHalPinNumber(pCfg->pPins[i].pin),
-            pCfg->pPins[i].bHigh ? GPIO_IRQ_LEVEL_HIGH : GPIO_IRQ_LEVEL_LOW, bArmed
+            pCfg->pPins[i].bHigh ? GPIO_IRQ_LEVEL_HIGH : GPIO_IRQ_LEVEL_LOW,
+            bArmed
         );
     }
 }

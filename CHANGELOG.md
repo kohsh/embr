@@ -26,6 +26,10 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
 
 ### Added
 
+- **hal_stm32g4, hal_rp2350 3.2.0:** `embrHalSleep()` stops the clocks on the STM32G474 (Stop
+  mode, also with a CAN node, which keeps them) and the RP2350 (its DORMANT state, timed by
+  the always-on timer on the low-power oscillator, which is measured first). In Renode only,
+  as on the STM32F411: neither the current nor the time to wake has been measured.
 - **os_freertos 2.0.0:** `EMBR_FREERTOS_HEAP=OFF` builds the kernel without a heap, which
   nothing in `<embr/os/os.h>` needs.
 - **os 2.0.0:** Tasks that can be joined and asked to stop, signals, priorities that change;
@@ -45,7 +49,8 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
 ### Modules
 
 `os`, `os_freertos`, `os_hal`, `drv_serial_uart`, `drv_serial_usb` and `drv_st7789` 2.0.0,
-`os_espidf` 3.0.0, `os_host` 1.0.0. All others are as in 3.1.0.
+`os_espidf` 3.0.0, `os_host` 1.0.0, `hal_stm32g4` and `hal_rp2350` 3.2.0. All others are as
+in 3.1.0.
 
 ## 3.1.0 - 2026-12-27
 

@@ -8,9 +8,9 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/can_irq.h"
 #include "../irq/chip.h"
 #include "../irq/sleep_hold.h"
-#include "../irq/can_irq.h"
 #include "stm32_can_table.h"
 #include "stm32_pin.h"
 

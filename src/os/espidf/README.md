@@ -14,6 +14,5 @@ What differs from [`embr::os_freertos`](../freertos/README.md):
 - `taskCreate` takes its stack in words, like everywhere else; ESP-IDF is
   given bytes. `getTaskStackHwm` answers in words too.
 - Heap figures come from `heap_caps` (`MALLOC_CAP_DEFAULT`).
-- ESP-IDF owns the stack-overflow and allocation-failure hooks. They panic
-  and restart, so the `onFatal` hook passed to `embrOsCreate()` is not called
-  for them.
+- After a stack overflow the `onFatal` hook passed to `embrOsCreate()` is called, then
+  ESP-IDF restarts the chip. A failed allocation isn't fatal here.

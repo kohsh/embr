@@ -47,7 +47,8 @@ timers, counting and recursive locks turned on. The gap is the interface.
 
 ## What is wrong with what exists
 
-To fix first, whatever else is decided:
+To fix first, whatever else is decided. **Done in Embr 3.0.1,** apart from 6 and 8, which
+need the new functions:
 
 1. **Waits can be shorter than asked.** `pdMS_TO_TICKS()` rounds down. With a 100 Hz
    kernel, a common setting, a wait of 5 ms becomes no wait at all. Embr's own configs run
@@ -64,6 +65,8 @@ To fix first, whatever else is decided:
    `embr::os` at all, although the kernel config allows static objects.
 7. **`onFatal` isn't called on ESP-IDF.** Documented, but a surprise all the same.
 8. **Interrupt variants exist for two calls only,** and using the wrong one isn't caught.
+9. **The clock is slow at odd tick rates.** `embrOsNowMs()` counted whole milliseconds per
+   tick: 7 at 128 Hz, instead of 7.8. Found while fixing 2.
 
 ## Decisions
 
@@ -333,7 +336,7 @@ seemed to be protected may now stop, and the changelog says so.
 
 | # | Stage | Done when |
 | :-- | :-- | :-- |
-| 1 | Fix the eight faults; the contract suite for what exists. Release `os` 1.0.x | it passes on six twins at 100 and 1000 Hz |
+| 1 | Fix the faults; the contract suite for what exists. Release `os` 1.0.x | it passes on six twins at 100 and 1000 Hz (done, `examples/os_contract`) |
 | 2 | Status, context check, storage, deadlines; the host backend | the suite passes on the host under ThreadSanitizer |
 | 3 | Tasks and locks, static, with join and spinlocks | contract and sweep; both cores of the ESP32s |
 | 4 | Semaphores, events, queues, streams | the same, and the typed queue |

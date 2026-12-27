@@ -4,6 +4,33 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 3.0.1 - Unreleased
+
+### Fixed
+
+**os 1.0.1, os_freertos 1.0.2, os_espidf 2.0.1:**
+
+- A wait is never shorter than asked. Milliseconds were rounded down to ticks: at 100 Hz,
+  a wait of 1 ms was over after 3 µs, and at 1000 Hz it could be a little short. A wait
+  may now last up to two ticks longer than asked.
+- `embrOsNowMs()` is right at tick rates that don't divide 1000. At 128 Hz it was 10 %
+  slow. `embrOsDelayUntilMs()` no longer drifts there.
+- `embrOsMutexLock()` returns false for a mutex that was never created. It said that it had
+  locked it. **A program that didn't check `embrOsMutexCreate()` may notice.** Without an
+  OS it still returns true.
+- A task ends when its function returns. It crashed.
+- `embrOsGetTaskStackHwm()` gives 65535 for more than that, not the lowest 16 bits.
+- ESP32: `onFatal` hears of a stack overflow, before ESP-IDF restarts the chip.
+
+### Added
+
+- **examples:** `os_contract` checks what `embr/os/os.h` promises on the real kernel.
+  `embr.py --run examples --tick-hz 100` runs it at another tick rate.
+
+### Modules
+
+`os` 1.0.1, `os_freertos` 1.0.2 and `os_espidf` 2.0.1. All others are as in 3.0.0.
+
 ## 3.0.0 - 2026-12-26
 
 The HAL covers what a board usually needs, the same way on five chips: timers, pin

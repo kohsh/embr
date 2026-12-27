@@ -13,6 +13,9 @@ elseif(EMBR_OS_BACKEND STREQUAL "none")
   set(embr_os_hal_sources lock_none.c waiter.c)
 else()
   set(embr_os_hal_sources lock_freertos.c waiter.c)
+  if(EMBR_OS_BACKEND STREQUAL "freertos")
+    list(APPEND embr_os_hal_sources power_freertos.c)
+  endif()
 endif()
 
 # ==== Target Definition =======================================================

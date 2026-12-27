@@ -47,6 +47,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.name = name;
             this.onAction = onAction;
             this.onInterrupt = onInterrupt;
+            clock = new EmbrEspPausableClock(machine);
+        }
+
+        public void Freeze()
+        {
+            clock.Freeze();
+            generation++;
+            scheduled = false;
+        }
+
+        public void Thaw()
+        {
+            clock.Thaw();
+            if(enabled && stage <= 3)
+            {
+                Schedule();
+            }
         }
 
         public const uint Key = 0x50D83AA1;
@@ -122,7 +139,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void Schedule()
         {
-            if(scheduled)
+            if(scheduled || clock.IsFrozen)
             {
                 return;
             }
@@ -165,9 +182,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        private double Now() => machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds;
+        private double Now() => clock.Seconds;
 
         private readonly IMachine machine;
+        private readonly EmbrEspPausableClock clock;
         private readonly string name;
         private readonly Action<int> onAction;
         private readonly Action<bool> onInterrupt;
@@ -196,15 +214,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public uint WdtInt;       // the RWDT's interrupt bit
     }
 
-    public abstract class EmbrEspRtcDomain : EmbrEspRegs, IEmbrEspResetController
+    public abstract class EmbrEspRtcDomain : EmbrEspRegs, IEmbrEspResetController, IEmbrEspStandsStill
     {
         protected EmbrEspRtcDomain(IMachine machine, ICPU cpu0, ICPU cpu1, uint slowClockHz, long size,
-                                   EmbrEspRwdtRegisters rwdtRegisters) : base(machine, size)
+                                   uint timerWakeBit, uint pinWakeBit, EmbrEspRwdtRegisters rwdtRegisters) : base(machine, size)
         {
             this.machine = machine;
             this.cpu0 = cpu0;
             this.cpu1 = cpu1;
-            this.slowClockHz = slowClockHz;
+            Sleep = new EmbrEspSleep(machine, this, timerWakeBit, pinWakeBit, OnWake, OnReject) { SlowHz = slowClockHz };
             regs = rwdtRegisters;
             Interrupt = new GPIO();
             rwdt = new EmbrEspWdt(machine, "rwdt", RwdtAction, level =>
@@ -218,6 +236,29 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         public GPIO Interrupt { get; }
+
+        // What the slow clock really runs at, and how long the chip takes to wake.
+        public uint SlowHz { get => Sleep.SlowHz; set => Sleep.SlowHz = value; }
+        public uint WakeUs { get => Sleep.WakeUs; set => Sleep.WakeUs = value; }
+
+        // The RTC watchdog goes on in sleep, unless the program has said that it shouldn't.
+        public void Freeze()
+        {
+            if((Peek(regs.Config0) & PauseInSleep) != 0)
+            {
+                rwdt.Freeze();
+            }
+        }
+
+        public void Thaw()
+        {
+            rwdt.Thaw();
+        }
+
+        protected EmbrEspSleep Sleep { get; }
+
+        protected abstract void OnWake(uint cause);
+        protected abstract void OnReject(uint cause);
 
         public void SystemReset(uint reason, string why)
         {
@@ -235,6 +276,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 OnChipReset();
             }
             rwdt.Stop();
+            Sleep.Reset();
             Poke(regs.Wprotect, 0);
             rwdt.Unlocked = false;
             stalled[0] = stalled[1] = false;
@@ -343,7 +385,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 actions[s] = (int)((cfg >> (28 - 3 * s)) & 0x7);
                 holds[s] = Peek(regs.Config0 + 4 + 4 * s);
             }
-            rwdt.Configure((cfg & (1U << 31)) != 0, actions, holds, 1.0 / slowClockHz);
+            rwdt.Configure((cfg & (1U << 31)) != 0, actions, holds, 1.0 / SlowHz);
         }
 
         private void RwdtAction(int action)
@@ -366,7 +408,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         protected readonly IMachine machine;
-        protected readonly uint slowClockHz;
+        private const uint PauseInSleep = 1U << 9;
         private readonly ICPU cpu0;
         private readonly ICPU cpu1;
         private readonly EmbrEspRwdtRegisters regs;

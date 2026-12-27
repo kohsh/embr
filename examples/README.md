@@ -23,7 +23,7 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 | [`shared_uart`](shared_uart/main.c) | FreeRTOS tasks sharing a UART, with `EMBR_HAL_THREAD_SAFE` | All 40 lines of four tasks arrive whole |
 | [`rng`](rng/main.c) | Random bytes, and what a failing generator leaves: nothing | The generator is made to fail; on the ESP32s, that there was noise for every buffer |
 | [`sleep`](sleep/main.c) | The core stops until a timer, a pin or the time wakes it | How many instructions it ran meanwhile; the pin's interrupt comes at every instruction on the way to sleep |
-| [`sleep_clocks`](sleep_clocks/main.c) | The clocks stop too (STM32 and RP2350) | How long it really slept, with the slow clock as slow and as fast as the datasheet allows, and with a late wake-up; that the clocks came back; a pin at every instruction on the way down |
+| [`sleep_clocks`](sleep_clocks/main.c) | The clocks stop too | How long it really slept, with the slow clock as slow and as fast as the datasheet allows, and with a late wake-up; that the clocks came back; a pin at every instruction on the way down |
 | [`spi`](spi/main.c) | All four modes, 70 KB both ways by DMA, cancelling, a chain of transfers from the callback | Modes and lengths on the wire |
 | [`spi_nor`](spi_nor/main.c) | The NOR flash driver: pages, sectors, blocks, protection | The flash refuses what a real one refuses |
 | [`timer`](timer/main.c) | The microsecond clock, a periodic timer and one-shots | The LED turns over 100 times, 1 ms apart, without drifting |

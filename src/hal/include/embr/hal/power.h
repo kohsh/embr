@@ -14,6 +14,7 @@
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/gpio.h>
 #include <embr/hal/pin.h>
+#include <embr/hal/sleep.h>
 #include <embr/hal/status.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -33,6 +34,8 @@ extern "C"
 #define EMBR_HAL_WAKE_PIN (1UL << 1U)
 /** @brief Any other interrupt, also a timer of `timer.h` that was due. @since hal 3.1.0 */
 #define EMBR_HAL_WAKE_IRQ (1UL << 2U)
+/** @brief `embrHalSleepConfig_t::isOver` said true. @since hal 3.2.0 */
+#define EMBR_HAL_WAKE_OVER (1UL << 3U)
 
 /** @brief Most pins that may wake one sleep. @since hal 3.1.0 */
 #define EMBR_HAL_SLEEP_MAX_PINS (16U)
@@ -76,6 +79,15 @@ typedef struct embrHalSleepConfig
     uint32_t maxLatencyUs;
     /** Backend-specific settings, or NULL. */
     const void *pBackend;
+    /**
+     * Whether what the program waits for has happened, or NULL. Asked with this core's
+     * interrupts off, right before anything stops. Without it, an interrupt between the
+     * program's own look and embrHalSleep() is only noticed when something else ends the
+     * sleep. @since hal 3.2.0
+     */
+    embrHalSleepIsOverFn_t isOver;
+    /** Handed to `isOver`. @since hal 3.2.0 */
+    void *pCtx;
 } embrHalSleepConfig_t;
 
 /** @brief How a sleep went. @since hal 3.1.0 */
@@ -108,7 +120,8 @@ typedef struct embrHalSleepLimits
  * @brief Sleeps once. From the program without an OS, with interrupts on.
  *
  * Transfers, and whatever else needs a clock, keep the chip at #EMBR_HAL_SLEEP_CORE; there it
- * returns after the first interrupt. So call it in a loop. A running embrHalTimer_t wakes it
+ * returns after the first interrupt. So call it in a loop until what the program waits for has
+ * happened, and give it that question as `isOver`, too. A running embrHalTimer_t wakes it
  * in time, and `embrHalClockUs()` and the tick count the sleep.
  *
  * @param pCfg    How deep, how long, and what wakes it.

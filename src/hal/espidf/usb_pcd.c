@@ -14,6 +14,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include "intr.h"
 #include <embr/hal/usb_pcd.h>
 #include <embr/lite/dwc2/dwc2.h>
@@ -64,6 +66,7 @@ typedef struct espIdfUsbPlatform
     embrHalUsbPcdObj_t *pOwner;
     intr_handle_t       intr;
     usb_phy_handle_t    phy;
+    bool                bHoldsClocks; /**< The host expects it to answer. */
 } espIdfUsbPlatform_t;
 
 /* ==== Private Variables =================================================== */
@@ -212,11 +215,14 @@ s_irqEnable
     bool  bEnable
 )
 {
-    const espIdfUsbPlatform_t *pUsb = (const espIdfUsbPlatform_t *)pCtx;
+    espIdfUsbPlatform_t *pUsb = (espIdfUsbPlatform_t *)pCtx;
     if (pUsb == NULL || pUsb->intr == NULL)
     {
         return;
     }
+    const uint32_t state = embrHalChipLock();
+    embrHalSleepSetHold(&pUsb->bHoldsClocks, bEnable);
+    embrHalChipUnlock(state);
     if (bEnable)
     {
         (void)esp_intr_enable(pUsb->intr);

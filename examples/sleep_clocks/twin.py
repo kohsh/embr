@@ -13,11 +13,13 @@ INCLUDES = (SWEEP_MODEL,)
 VARIANTS = ("slow", "usual", "fast", "late")
 #: Its rates in Hz.
 STM32_RATES = {"slow": 17000, "fast": 47000, "usual": 32000}
+ESP32_RATES = {"slow": 100000, "fast": 180000, "usual": 136000}
 RP2350_RATES = {"slow": 26215, "fast": 39321, "usual": 32768}
 #: How many instructions later the pin rises each round. In steps of 1 it comes everywhere on
 #: the way down, but the last 50 rounds are over before the clocks have stopped. The RP2350
 #: first waits up to 200000 for its slow clock.
 STM32_STEPS = {"slow": 997, "usual": 1, "fast": 1499, "late": 1}
+ESP32_STEPS = {"slow": 9973, "usual": 10007, "fast": 7919, "late": 10007}
 RP2350_STEPS = {"slow": 11987, "usual": 12007, "fast": 7919, "late": 12007}
 #: Milliseconds with the LED on: one sleep, 25 periods of a timer, a sleep with a watchdog.
 PHASES = (250.0, 1000.0, 3000.0)
@@ -34,6 +36,11 @@ def variant(board: str, name: str) -> list[str]:
         rate = RP2350_RATES.get(name, RP2350_RATES["usual"])
         step = RP2350_STEPS[name]
         return [f"sysbus.sweep Step {step}", f"sysbus.powman LposcHz {rate}", f"sysbus.xosc LateUs {2000 if name == 'late' else 0}"]
+    if board.startswith("esp32"):
+        rate = ESP32_RATES.get(name, ESP32_RATES["usual"])
+        domain = "lpaon" if "p4" in board else "rtccntl"
+        return [f"sysbus.sweep Step {ESP32_STEPS[name]}", f"sysbus.{domain} SlowHz {rate}", f"sysbus.timg0 SlowHz {rate}",
+                f"sysbus.timg1 SlowHz {rate}", f"sysbus.{domain} WakeUs {2000 if name == 'late' else 200}"]
     rate = STM32_RATES.get(name, STM32_RATES["usual"])
     watchdog = ("lsi_watchdog: Timers.STM32_IndependentWatchdog @ sysbus 0x40003000 "
                 f"{{ frequency: {rate}; windowOption: false; defaultPrescaler: 0x4 }}")
@@ -59,8 +66,8 @@ def check(result: Result, _twin: Twin) -> Optional[str]:
                             result.log, re.DOTALL))
     if asleep < 10 and "sweep Step 1;" not in result.log:
         return f"the pin rose only {asleep} times while the clocks stood still"
-    stops = [int(at) for at in re.findall(r"(?:power|xosc): stopped at (\d+) us", result.log)]
-    wakes = [int(at) for at in re.findall(r"(?:power|xosc): woke at (\d+) us", result.log)]
+    stops = [int(at) for at in re.findall(r"(?:power|xosc|lpaon|rtccntl): stopped at (\d+) us", result.log)]
+    wakes = [int(at) for at in re.findall(r"(?:power|xosc|lpaon|rtccntl): woke at (\d+) us", result.log)]
     stopped = sum(wake - stop for stop, wake in zip(stops, wakes)
                   if seen[-2].at <= stop < seen[-1].at) / (10 * PHASES[-1])
     print(f"       the pin rose {asleep} times in it; it slept " + ", ".join(f"{ms:.1f}" for ms in slept)

@@ -11,6 +11,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include "pin_route.h"
 
 #include <embr/hal/quad_timer.h>
@@ -37,6 +39,7 @@ typedef struct espIdfQuadTimer
     pcnt_channel_handle_t chanB;
     int32_t               countOffset;
     bool                  bStarted;
+    bool bHoldsClocks; /**< It misses what turns while they stop. */
 } espIdfQuadTimer_t;
 
 _Static_assert(
@@ -211,7 +214,10 @@ s_quadStart
         {
             return false;
         }
-        pHw->bStarted = true;
+        pHw->bStarted        = true;
+        const uint32_t state = embrHalChipLock();
+        embrHalSleepSetHold(&pHw->bHoldsClocks, true);
+        embrHalChipUnlock(state);
     }
     return true;
 }

@@ -160,9 +160,18 @@ embrHalStm32TickPause
     void
 )
 {
-    if (s_pTimebaseObj != NULL)
+    if (s_pTimebaseObj == NULL)
     {
-        CLEAR_BIT(s_fromObj(s_pTimebaseObj)->htim.Instance->CR1, TIM_CR1_CEN);
+        return;
+    }
+    stm32Timebase_t *pTb = s_fromObj(s_pTimebaseObj);
+    CLEAR_BIT(pTb->htim.Instance->CR1, TIM_CR1_CEN);
+    if (__HAL_TIM_GET_FLAG(&pTb->htim, TIM_FLAG_UPDATE) != 0U)
+    {
+        // Due since the lock was taken. Its interrupt would end the sleep at once.
+        __HAL_TIM_CLEAR_FLAG(&pTb->htim, TIM_FLAG_UPDATE);
+        NVIC_ClearPendingIRQ(pTb->irqn);
+        uwTick += (uint32_t)uwTickFreq;
     }
 }
 

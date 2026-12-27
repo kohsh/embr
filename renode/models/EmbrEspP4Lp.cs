@@ -16,7 +16,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         public EmbrEspP4Lp(IMachine machine, RiscV32 cpu0, RiscV32 cpu1, EmbrEspP4HpSystem hpSystem,
                            uint slowClockHz = 136000)
-            : base(machine, cpu0, cpu1, slowClockHz, 0x20000, new EmbrEspRwdtRegisters
+            : base(machine, cpu0, cpu1, slowClockHz, 0x20000, 1U << 13, 1U << 2, new EmbrEspRwdtRegisters
             {
                 Config0 = LpWdtConfig0, Feed = LpWdtFeed, Wprotect = LpWdtWprotect, ProtectEnd = LpWdtConfig0 + 0x20,
                 IntEna = LpWdtIntEna, IntRaw = LpWdtIntRaw, IntClr = LpWdtIntClr, IntSt = -1, WdtInt = LpWdtInt,
@@ -55,6 +55,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Poke(ResetCause, cur & 0x01FFFFFF);
         }
 
+        public override void WriteDoubleWord(long offset, uint value)
+        {
+            // Before the bit clears itself (ClearOnWrite).
+            if(offset == TimerUpdate && (value & (1U << 28)) != 0)
+            {
+                var ticks = Sleep.Ticks;
+                Poke(TimerBuffer + 8, Peek(TimerBuffer));
+                Poke(TimerBuffer + 12, Peek(TimerBuffer + 4));
+                Poke(TimerBuffer, (uint)ticks);
+                Poke(TimerBuffer + 4, (uint)(ticks >> 32) & 0xFFFF);
+            }
+            base.WriteDoubleWord(offset, value);
+        }
+
         protected override void OnDomainWrite(long offset, uint value)
         {
             switch(offset)
@@ -75,11 +89,46 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 SetStall(0, ((value >> 24) & 0xFF) == StallCode);
                 SetStall(1, ((value >> 16) & 0xFF) == StallCode);
                 return;
+            case TimerTarget:
+            case TimerTarget + 4:
+                var high = Peek(TimerTarget + 4);
+                Sleep.SetAlarm((high & (1U << 31)) != 0 ? ((ulong)(high & 0xFFFF) << 32) | Peek(TimerTarget) : (ulong?)null);
+                return;
+            case PmuSleepRequest:
+                Poke(PmuSleepRequest, value & ~(1U << 31));
+                if((value & (1U << 31)) != 0)
+                {
+                    Sleep.Request(Peek(PmuWakeEnable) & 0x7FFFFFFF, (Peek(PmuRejectEnable) >> 31) != 0 ? Peek(PmuRejectEnable) & 0x7FFFFFFF : 0U);
+                }
+                return;
+            case PmuRejectClear:
+                Poke(PmuRejectClear, value & ~(1U << 31));
+                if((value & (1U << 31)) != 0)
+                {
+                    Poke(PmuRejectCause, 0);
+                }
+                return;
+            case PmuIntClr:
+                Poke(PmuIntRaw, Peek(PmuIntRaw) & ~value);
+                Poke(PmuIntClr, 0);
+                return;
             case AnalogCtrl0:
             case AnalogCtrl1:
                 Poke(offset, analog.Access(value));
                 return;
             }
+        }
+
+        protected override void OnWake(uint cause)
+        {
+            Poke(PmuWakeCause, cause);
+            Poke(PmuIntRaw, Peek(PmuIntRaw) | (1U << 31));
+        }
+
+        protected override void OnReject(uint cause)
+        {
+            Poke(PmuRejectCause, cause);
+            Poke(PmuIntRaw, Peek(PmuIntRaw) | (1U << 30));
         }
 
         protected override void OnChipReset()
@@ -97,6 +146,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint Core0SwReset = 1U << 13, Core1SwReset = 1U << 29;
         private const long PmuCpuSwStall = 0x5200;       // PMU_CPU_SW_STALL
         private const uint StallCode = 0x86;
+        private const long TimerTarget = 0x2000, TimerUpdate = 0x2010, TimerBuffer = 0x2014;
+        private const long PmuSleepRequest = 0x5120, PmuRejectEnable = 0x5124, PmuWakeEnable = 0x5128, PmuRejectClear = 0x5130;
+        private const long PmuWakeCause = 0x5144, PmuRejectCause = 0x5148, PmuIntRaw = 0x5164, PmuIntClr = 0x5170;
         private const long AnalogCtrl0 = 0x14000, AnalogCtrl1 = 0x14004;   // I2C_ANA_MST_I2C0/1_CTRL
         private readonly EmbrEspAnalogBus analog = new EmbrEspAnalogBus();
         private const long LpWdtConfig0 = 0x6000, LpWdtFeed = 0x6014, LpWdtWprotect = 0x6018;

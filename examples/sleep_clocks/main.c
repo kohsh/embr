@@ -55,7 +55,10 @@ static void                 s_isHeld(void);
 static void                 s_pinWakes(void);
 static void                 s_watchdogLives(void);
 static void                 s_onTimer(void *pCtx);
+static bool                 s_hasTicked(void *pCtx);
 static embrHalSleepResult_t s_sleep(uint32_t ms, bool bPin);
+static embrHalSleepResult_t
+s_sleepUntil(uint32_t ms, bool bPin, embrHalSleepIsOverFn_t isOver);
 
 /* ==== Function Implementations ============================================ */
 
@@ -123,9 +126,13 @@ s_timersWake
         "no timer"
     );
     uint32_t deep = 0U;
-    while (embrHalAtomicLoadU32Acq(&s_ticks) < PERIODS)
+    while (!s_hasTicked(NULL))
     {
-        deep += s_sleep(1000U, false).level == EMBR_HAL_SLEEP_CLOCKS ? 1U : 0U;
+        // Asked again with interrupts off: the last tick may come right here.
+        deep += s_sleepUntil(1000U, false, s_hasTicked).level ==
+                        EMBR_HAL_SLEEP_CLOCKS
+                    ? 1U
+                    : 0U;
     }
     embrHalTimerStop(&s_timer);
     embrExampleLedSet(false);
@@ -230,6 +237,16 @@ s_onTimer
     embrHalAtomicStoreU32Rel(&s_ticks, embrHalAtomicLoadU32Acq(&s_ticks) + 1U);
 }
 
+static bool
+s_hasTicked
+(
+    void *pCtx
+)
+{
+    (void)pCtx;
+    return embrHalAtomicLoadU32Acq(&s_ticks) >= PERIODS;
+}
+
 static embrHalSleepResult_t
 s_sleep
 (
@@ -237,11 +254,23 @@ s_sleep
     bool     bPin
 )
 {
+    return s_sleepUntil(ms, bPin, NULL);
+}
+
+static embrHalSleepResult_t
+s_sleepUntil
+(
+    uint32_t               ms,
+    bool                   bPin,
+    embrHalSleepIsOverFn_t isOver
+)
+{
     const embrHalSleepConfig_t config = {
         .deepest     = EMBR_HAL_SLEEP_CLOCKS,
         .wakeAfterMs = ms,
         .pPins       = &kPin,
         .pinCount    = bPin ? 1U : 0U,
+        .isOver      = isOver,
     };
     embrHalSleepResult_t result = {0};
     embrExampleRequire(

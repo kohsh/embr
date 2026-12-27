@@ -14,14 +14,14 @@ using Antmicro.Renode.Core;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    public class EmbrEspTimg : EmbrEspRegs
+    public class EmbrEspTimg : EmbrEspRegs, IEmbrEspStandsStill
     {
         public EmbrEspTimg(IMachine machine, IEmbrEspResetController resetController = null,
                            uint xtalHz = 40000000, uint slowHz = 136000,
                            uint apbHz = 0) : base(machine, 0x1000)
         {
             this.xtalHz = xtalHz;
-            this.slowHz = slowHz;
+            SlowHz = slowHz;
             this.resetController = resetController;
             IRQ = new GPIO();
             Timer0 = new GPIO();
@@ -47,6 +47,27 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public GPIO IRQ { get; }
         public GPIO Timer0 { get; }
         public GPIO Timer1 { get; }
+
+        // What the slow clock really runs at: the calibration finds out.
+        public uint SlowHz { get; set; }
+
+        public void Freeze()
+        {
+            foreach(var counter in counters)
+            {
+                counter.Freeze();
+            }
+            wdt.Freeze();
+        }
+
+        public void Thaw()
+        {
+            foreach(var counter in counters)
+            {
+                counter.Thaw();
+            }
+            wdt.Thaw();
+        }
 
         public override void Reset()
         {
@@ -88,7 +109,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if((value & CaliStart) != 0)
                 {
                     var max = (value >> 16) & 0x7FFF;
-                    var cycles = (ulong)max * xtalHz / slowHz;
+                    var cycles = (ulong)max * xtalHz / SlowHz;
                     Poke(RtcCaliCfg1, (uint)((cycles & 0x1FFFFFF) << 7));
                 }
                 return;
@@ -171,7 +192,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint WdtEn = 1U << 31, ConfUpdate = 1U << 22, WdtInt = 1U << 2;
 
         private readonly uint xtalHz;
-        private readonly uint slowHz;
         private readonly IEmbrEspResetController resetController;
         private readonly EmbrEspWdt wdt;
         private readonly EmbrEspTimgCounter[] counters;

@@ -29,6 +29,7 @@
 //
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
@@ -62,7 +63,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly EmbrEspP4Gpio gpio;
     }
 
-    public class EmbrEspP4Gpio : EmbrEspRegs, INumberedGPIOOutput, IGPIOReceiver
+    public class EmbrEspP4Gpio : EmbrEspRegs, INumberedGPIOOutput, IGPIOReceiver, IEmbrEspWakePins
     {
         public EmbrEspP4Gpio(IMachine machine, uint strapping = 0x30F, bool s3 = false, ulong pullUps = 0)
             : base(machine, 0x2000)
@@ -90,6 +91,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public IReadOnlyDictionary<int, IGPIO> Connections { get; }
 
         public GPIO IRQ { get; }
+
+        // Light sleep: PINn's WAKEUP_ENABLE, which only works by level.
+        public event Action PadChanged;
+        public bool HasWakePin => Enumerable.Range(0, Pins).Any(CanWake);
+        public bool IsWakePinActive => Enumerable.Range(0, Pins).Any(p => CanWake(p) && pad[p] == (((Peek(PinReg + 4 * p) >> 7) & 7) == 5));
+
+        private bool CanWake(int p)
+        {
+            var type = (Peek(PinReg + 4 * p) >> 7) & 7;
+            return (Peek(PinReg + 4 * p) & (1U << 10)) != 0 && (type == 4 || type == 5);
+        }
 
         public void RegisterSignalSink(IEmbrEspSignalSink sink, int firstSignal, int count)
         {
@@ -287,6 +299,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 initialised[p] = true;
                 PadInterrupt(p, old, newPad);
+                PadChanged?.Invoke();
                 for(var s = 0; s < InSignals; s++)
                 {
                     if(sinks[s] != null && (Peek(FuncInSel + 4 * s) & 0x3F) == (uint)p)

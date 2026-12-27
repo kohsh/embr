@@ -3,5 +3,5 @@
 embr_module(hal_stm32g4
   VERSION 3.2.0
   REQUIRES
-    hal 3.1
+    hal 3.2
 )

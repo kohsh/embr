@@ -9,6 +9,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include "pin_route.h"
 
 #include <embr/hal/pwm.h>
@@ -35,6 +37,8 @@ typedef struct espIdfPwm
     ledc_channel_t channel;
     uint32_t       resolutionBits;
     bool           bConfigured;
+    bool           bStarted;
+    bool           bHoldsClocks; /**< Unless its output stands still anyway. */
 } espIdfPwm_t;
 
 _Static_assert(
@@ -56,6 +60,7 @@ static uint32_t s_resolutionBits(uint32_t clockHz, uint32_t frequencyHz);
 static bool     s_pwmStart(void *pCtx);
 static void     s_pwmSetDuty(void *pCtx, uint16_t duty);
 static uint32_t s_pwmGetFrequencyHz(void *pCtx);
+static void     s_updateHold(espIdfPwm_t *pHw, bool bPulses);
 
 /* ==== Static Constants ==================================================== */
 
@@ -167,12 +172,15 @@ s_pwmStart
     void *pCtx
 )
 {
-    const espIdfPwm_t *pHw = (const espIdfPwm_t *)pCtx;
+    espIdfPwm_t *pHw = (espIdfPwm_t *)pCtx;
     if (pHw == NULL || !pHw->bConfigured)
     {
         return false;
     }
-    return ledc_timer_resume(LEDC_LOW_SPEED_MODE, pHw->timer) == ESP_OK;
+    pHw->bStarted =
+        ledc_timer_resume(LEDC_LOW_SPEED_MODE, pHw->timer) == ESP_OK;
+    s_updateHold(pHw, ledc_get_duty(LEDC_LOW_SPEED_MODE, pHw->channel) != 0U);
+    return pHw->bStarted;
 }
 
 static void
@@ -182,7 +190,7 @@ s_pwmSetDuty
     uint16_t duty
 )
 {
-    const espIdfPwm_t *pHw = (const espIdfPwm_t *)pCtx;
+    espIdfPwm_t *pHw = (espIdfPwm_t *)pCtx;
     if (pHw == NULL || !pHw->bConfigured)
     {
         return;
@@ -194,6 +202,7 @@ s_pwmSetDuty
     {
         (void)ledc_update_duty(LEDC_LOW_SPEED_MODE, pHw->channel);
     }
+    s_updateHold(pHw, level != 0U);
 }
 
 static uint32_t
@@ -206,4 +215,17 @@ s_pwmGetFrequencyHz
     return (pHw != NULL && pHw->bConfigured)
                ? ledc_get_freq(LEDC_LOW_SPEED_MODE, pHw->timer)
                : 0U;
+}
+
+/** @brief Without a pulse, the pin keeps its level when the clocks stop. */
+static void
+s_updateHold
+(
+    espIdfPwm_t *pHw,
+    bool         bPulses
+)
+{
+    const uint32_t state = embrHalChipLock();
+    embrHalSleepSetHold(&pHw->bHoldsClocks, pHw->bStarted && bPulses);
+    embrHalChipUnlock(state);
 }

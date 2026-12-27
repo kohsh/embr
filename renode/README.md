@@ -66,6 +66,7 @@ firmware that writes flash, survives resets or talks USB.
 | `models/EmbrEspP4Core.cs` | ESP32-P4 | — | HP core vendor CSRs (cycle counter `0x7E2`, MHCR/MHINT, PMA) |
 | `models/EmbrEspSha.cs` | ESP32 twins | — | SHA-1/224/256 accelerator (typical mode), used by the ROM to verify the bootloader |
 | `models/EmbrEspP4HpClkrst.cs` | ESP32-P4 | — | HP_SYS_CLKRST: releases HP core 1 into the ROM |
+| `models/EmbrEspSleep.cs` | `embr/hal/power.h` | — | ESP32 light sleep: the RTC timer at any rate the slow clock may have (`SlowHz` of `lpaon` or `rtccntl`, and of the timer groups, which measure it), the wake-up by it or a pin, refusals, and what stands still: the cores, the systimer, the timer groups, the watchdogs |
 | `models/EmbrEspRtc.cs` | ESP32 twins | — | what the two chips' always-on domains share: the four-stage watchdog engine (`EmbrEspWdt`, also the timer groups'), ESP-IDF reset reasons, and `EmbrEspRtcDomain` (reset cause, chip vs. system reset, core stall, RTC watchdog and its interrupt) |
 | `models/EmbrEspP4Lp.cs` | ESP32-P4 | — | the LP domain on `EmbrEspRtcDomain`: `LP_CLKRST_RESET_CAUSE`, HP core software reset, PMU core stall with `HP_SYSTEM_CPU_CORESTALLED_ST`, LP_WDT |
 | `models/EmbrEspTimg.cs` | ESP32 twins | — | timer group RTC slow-clock calibration |

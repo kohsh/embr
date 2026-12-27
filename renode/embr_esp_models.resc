@@ -7,6 +7,7 @@ include @renode/models/EmbrEspRegs.cs
 include @renode/models/EmbrEspAnalogBus.cs
 include @renode/models/EmbrEspSpiFlash.cs
 include @renode/models/EmbrEspSha.cs
+include @renode/models/EmbrEspSleep.cs
 include @renode/models/EmbrEspIrq.cs
 include @renode/models/EmbrEspRtc.cs
 include @renode/models/EmbrEspTimgCounter.cs

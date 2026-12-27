@@ -11,6 +11,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "../irq/can_irq.h"
+#include "intr.h"
 #include "pin_route.h"
 
 #include <embr/hal/atomic.h>
@@ -18,7 +19,6 @@
 
 /* ==== System Includes ===================================================== */
 #include <driver/gpio.h>
-#include <esp_intr_alloc.h>
 #include <esp_private/esp_clk.h>
 #include <esp_private/periph_ctrl.h>
 #include <esp_rom_gpio.h>
@@ -88,7 +88,6 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static int         s_intrFlags(uint32_t irqPrio);
 static twai_mode_t s_mapMode(embrHalCanMode_t mode);
 static void
 s_buildFilter(const embrHalCanFilter_t *pFilter, twai_filter_config_t *pOut);
@@ -208,9 +207,10 @@ embrHalCanCreate
 
     const int irqId =
         twai_controller_periph_signals.controllers[pCfg->unit].irq_id;
-    if (esp_intr_alloc(
-            irqId, s_intrFlags(pCfg->irqPrio), s_canIsr, pObj, &pHw->intr
-        ) != ESP_OK)
+    if (!embrHalEspIdfIntrOpen(
+            &pHw->intr, irqId, embrHalEspIdfIntrFlags(pCfg->irqPrio), s_canIsr,
+            pObj
+        ))
     {
         twai_hal_deinit(&pHw->hal);
         return false;
@@ -322,23 +322,6 @@ embrHalCanIrqHandler
 }
 
 /* ==== Static Function Implementations ===================================== */
-
-static int
-s_intrFlags
-(
-    uint32_t irqPrio
-)
-{
-    if (irqPrio <= 5U)
-    {
-        return ESP_INTR_FLAG_LEVEL3;
-    }
-    if (irqPrio <= 10U)
-    {
-        return ESP_INTR_FLAG_LEVEL2;
-    }
-    return ESP_INTR_FLAG_LEVEL1;
-}
 
 static twai_mode_t
 s_mapMode
@@ -586,9 +569,5 @@ s_canStop
     portEXIT_CRITICAL(&pHw->hwLock);
     // Wait for any ISR already executing on the other core to finish callbacks.
     embrHalCanIrqGateStop(&pHw->gate);
-    if (pHw->intr != NULL)
-    {
-        (void)esp_intr_free(pHw->intr);
-        pHw->intr = NULL;
-    }
+    embrHalEspIdfIntrClose(&pHw->intr);
 }

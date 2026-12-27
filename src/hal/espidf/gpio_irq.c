@@ -8,7 +8,7 @@
 #include "../irq/chip.h"
 #include "../irq/gpio_irq_check.h"
 #include "../irq/irq_slot.h"
-#include "intr_level.h"
+#include "intr.h"
 #include "pin_route.h"
 
 /* ==== Library Includes ==================================================== */
@@ -16,7 +16,6 @@
 
 /* ==== System Includes ===================================================== */
 #include <driver/gpio.h>
-#include <esp_intr_alloc.h>
 
 /* ==== Static Variables ==================================================== */
 

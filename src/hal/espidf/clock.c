@@ -6,7 +6,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "../irq/chip.h"
-#include "intr_level.h"
+#include "intr.h"
 
 /* ==== System Includes ===================================================== */
 #include <driver/gptimer.h>

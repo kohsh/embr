@@ -153,6 +153,29 @@ embrOsPortCreateTask
     );
 }
 
+uint32_t
+embrOsPortBeforeCall
+(
+    void
+)
+{
+    const UBaseType_t before = MASK_INTERRUPTS();
+    UNMASK_INTERRUPTS(before);
+    return (uint32_t)before;
+}
+
+void
+embrOsPortAfterCall
+(
+    uint32_t before
+)
+{
+    if (xTaskGetSchedulerState() == taskSCHEDULER_NOT_STARTED)
+    {
+        UNMASK_INTERRUPTS((UBaseType_t)before);
+    }
+}
+
 /* ==== Function Implementations: Spin Locks ================================ */
 
 void

@@ -1,6 +1,10 @@
-# The examples: one folder and one main.c per peripheral, for every reference
+# The examples: one folder and one main.c (or main.cpp) per peripheral, for every reference
 # board. `embr.py --run examples` runs the same programs in Renode. Firmware
 # only; a program starts at the beginning of flash, without Embr Boot.
+
+# ==== Languages ================================================================
+
+enable_language(CXX) # For the examples in C++; the firmware itself is C
 
 # ==== Support =================================================================
 
@@ -46,9 +50,15 @@ endfunction()
 #   no update is installed.
 function(embr_add_example name)
   set(target embr_example_${name})
-  embr_enable_strict_c_warnings_on_sources("${CMAKE_CURRENT_SOURCE_DIR}/${name}/main.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/support/sweep.c")
-  add_executable(${target} ${name}/main.c ${_embr_example_sources})
+  set(_main "${CMAKE_CURRENT_SOURCE_DIR}/${name}/main.c")
+  embr_enable_strict_c_warnings_on_sources("${_main}" "${CMAKE_CURRENT_SOURCE_DIR}/support/sweep.c")
+  if(NOT EXISTS "${_main}")
+    set(_main "${CMAKE_CURRENT_SOURCE_DIR}/${name}/main.cpp")
+    set_source_files_properties("${_main}" PROPERTIES
+      COMPILE_OPTIONS "${EMBR_STRICT_CXX_WARNING_FLAGS};-fno-exceptions;-fno-rtti;-fno-threadsafe-statics"
+    )
+  endif()
+  add_executable(${target} "${_main}" ${_embr_example_sources})
   target_include_directories(${target}
     PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/support/include
@@ -57,7 +67,7 @@ function(embr_add_example name)
   )
   target_link_libraries(${target} PRIVATE embr::hal_backend ${_embr_example_board} ${ARGN})
   target_compile_definitions(${target} PRIVATE ${_embr_example_board_define})
-  target_compile_features(${target} PRIVATE c_std_11)
+  target_compile_features(${target} PRIVATE c_std_11 cxx_std_20)
   set_target_properties(${target} PROPERTIES SUFFIX ".elf")
   if(EMBR_HAL_BACKEND STREQUAL "espidf")
     embr_espidf_add_app(${target})
@@ -74,10 +84,12 @@ endfunction()
 
 # ==== Examples ================================================================
 
-# Every folder with a main.c. Its example.cmake, if there is one, may set
+# Every folder with a main.c or main.cpp. Its example.cmake, if there is one, may set
 # EMBR_EXAMPLE_LIBRARIES, EMBR_EXAMPLE_SOURCES (beside main.c), or
 # EMBR_EXAMPLE_SKIP on a board or in a build that can't run it.
-file(GLOB _embr_examples CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/*/main.c")
+file(GLOB _embr_examples CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/*/main.c" "${CMAKE_CURRENT_SOURCE_DIR}/*/main.cpp"
+)
 foreach(_embr_main IN LISTS _embr_examples)
   get_filename_component(_embr_name "${_embr_main}" DIRECTORY)
   set(EMBR_EXAMPLE_LIBRARIES "")

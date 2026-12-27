@@ -10,7 +10,6 @@
 #include <embr/hal/atomic.h>
 #include <embr/hal/power.h>
 #include <embr/hal/pwm.h>
-#include <embr/hal/stm32/pin.h>
 #include <embr/hal/system.h>
 #include <embr/hal/timer.h>
 #include <embr/hal/watchdog.h>
@@ -41,11 +40,10 @@ static const embrHalWakePin_t kPin = {.pin   = EMBR_EXAMPLE_PIN_IN,
                                       .pull  = EMBR_HAL_GPIO_PULL_DOWN,
                                       .bHigh = true};
 
-/** @brief PB4, a pin that nothing is on, on TIM3. */
 static const embrHalPwmConfig_t kPwm = {
     .unit        = 3U,
     .channel     = EMBR_HAL_PWM_CH_1,
-    .pin         = EMBR_HAL_STM32_PIN_AF(B, 4, 2),
+    .pin         = EMBR_EXAMPLE_PIN_PWM,
     .frequencyHz = 1000U,
 };
 

@@ -6,6 +6,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 
 /* ==== Library Includes ==================================================== */
 #include <hardware/irq.h>
@@ -25,6 +26,8 @@ static uint64_t s_startUs = 0U;
 static uint64_t s_nowUs(void);
 static void     s_setAlarm(uint64_t dueUs);
 static void     s_alarmIrq(void);
+static void     s_pause(void);
+static void     s_resume(uint64_t us);
 
 /* ==== Constants the Shared Code Uses ====================================== */
 
@@ -37,6 +40,14 @@ const embrHalTimerPort_t embrHalChipTimerPort = {
         },
     .nowUs    = s_nowUs,
     .setAlarm = s_setAlarm,
+};
+
+/* ==== Static Constants ==================================================== */
+
+static const embrHalSleepClock_t kSleepClock = {
+    .nextTimerUs = embrHalChipTimersNextUs,
+    .pause       = s_pause,
+    .resume      = s_resume,
 };
 
 /* ==== Function Implementations ============================================ */
@@ -57,6 +68,7 @@ embrHalClockStart
     irq_set_priority(TIMER0_IRQ_1, (uint8_t)(pSource->irqPrio << 4U));
     hw_set_bits(&timer0_hw->inte, ALARM_MASK);
     irq_set_enabled(TIMER0_IRQ_1, true);
+    embrHalSleepClock = &kSleepClock;
     return true;
 }
 
@@ -104,4 +116,27 @@ s_alarmIrq
     hw_clear_bits(&timer0_hw->intf, ALARM_MASK);
     timer0_hw->intr = ALARM_MASK;
     embrHalChipTimersDue();
+}
+
+static void
+s_pause
+(
+    void
+)
+{
+    // TIMER0 stops with the chip's clocks. An alarm that is still set, of a timer that has
+    // been stopped, would wake the chip for nothing; s_resume() sets it if one runs.
+    timer0_hw->armed = ALARM_MASK;
+    timer0_hw->intr  = ALARM_MASK;
+    irq_clear(TIMER0_IRQ_1);
+}
+
+static void
+s_resume
+(
+    uint64_t us
+)
+{
+    s_startUs -= us; // May well pass 0: the sums are right all the same
+    embrHalChipTimersRearm();
 }

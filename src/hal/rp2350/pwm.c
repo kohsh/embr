@@ -4,6 +4,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include "pin_route.h"
 
 #include <embr/hal/pwm.h>
@@ -26,6 +28,8 @@ typedef struct rp2350Pwm
     uint32_t counts;      /**< Clock ticks per period. */
     uint32_t frequencyHz; /**< What the slice really makes. */
     bool     bConfigured;
+    bool     bStarted;
+    bool     bHoldsClocks; /**< Unless its output stands still anyway. */
 } rp2350Pwm_t;
 
 _Static_assert(
@@ -46,6 +50,7 @@ _Static_assert(
 static bool     s_pwmStart(void *pCtx);
 static void     s_pwmSetDuty(void *pCtx, uint16_t duty);
 static uint32_t s_pwmGetFrequencyHz(void *pCtx);
+static void     s_updateHold(rp2350Pwm_t *pHw);
 
 /* ==== Static Constants ==================================================== */
 
@@ -111,12 +116,14 @@ s_pwmStart
     void *pCtx
 )
 {
-    const rp2350Pwm_t *pHw = (const rp2350Pwm_t *)pCtx;
+    rp2350Pwm_t *pHw = (rp2350Pwm_t *)pCtx;
     if (pHw == NULL || !pHw->bConfigured)
     {
         return false;
     }
     pwm_set_enabled(pHw->slice, true);
+    pHw->bStarted = true;
+    s_updateHold(pHw);
     return true;
 }
 
@@ -127,7 +134,7 @@ s_pwmSetDuty
     uint16_t duty
 )
 {
-    const rp2350Pwm_t *pHw = (const rp2350Pwm_t *)pCtx;
+    rp2350Pwm_t *pHw = (rp2350Pwm_t *)pCtx;
     if (pHw == NULL || !pHw->bConfigured)
     {
         return;
@@ -136,6 +143,7 @@ s_pwmSetDuty
         pHw->slice, pHw->channel,
         (uint16_t)embrHalDutyToCounts(duty, pHw->counts)
     );
+    s_updateHold(pHw);
 }
 
 static uint32_t
@@ -146,4 +154,18 @@ s_pwmGetFrequencyHz
 {
     const rp2350Pwm_t *pHw = (const rp2350Pwm_t *)pCtx;
     return (pHw != NULL) ? pHw->frequencyHz : 0U;
+}
+
+/** @brief Without a pulse, the pin keeps its level when the clocks stop. */
+static void
+s_updateHold
+(
+    rp2350Pwm_t *pHw
+)
+{
+    const uint32_t compare = pwm_hw->slice[pHw->slice].cc;
+    const uint32_t level   = pHw->channel == PWM_CHAN_A ? compare & 0xFFFFU : compare >> 16U;
+    const uint32_t state   = embrHalChipLock();
+    embrHalSleepSetHold(&pHw->bHoldsClocks, pHw->bStarted && level != 0U);
+    embrHalChipUnlock(state);
 }

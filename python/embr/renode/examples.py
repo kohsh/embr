@@ -154,7 +154,7 @@ def twin_file(name: str) -> Optional[ModuleType]:
     - parts(board, twin) -> str: platform text for what is wired to the chip;
     - INCLUDES: the models that needs, as paths from Embr's root;
     - commands(board, twin) -> list[str]: more monitor commands before the start;
-    - VARIANTS and variant(name) -> list[str]: runs once for each, with these commands too;
+    - VARIANTS and variant(board, name) -> list[str]: runs once for each, with these commands too;
     - check(result, twin) -> Optional[str]: what is wrong after `PASS`, or None.
     """
     path = ROOT / "examples" / name / "twin.py"
@@ -297,7 +297,7 @@ def main() -> int:
         for variant in getattr(outside, "VARIANTS", ("",)):
             started = time.monotonic()
             title = f"{name} {variant}".rstrip()
-            more = outside.variant(variant) if variant and outside else []
+            more = outside.variant(args.board, variant) if variant and outside else []
             with tempfile.TemporaryDirectory(prefix="embr-example-") as tmp:
                 said, result = run_example(renode, args.board, twin, outside, twin.image(folder, name).resolve(),
                                            Path(tmp).resolve(), more)

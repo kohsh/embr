@@ -4,6 +4,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include "pin_route.h"
 
 #include <embr/hal/quad_timer.h>
@@ -28,6 +30,7 @@ typedef struct rp2350QuadTimer
     uint32_t rawCount;
     int32_t  countOffset;
     bool     bStarted;
+    bool     bHoldsClocks; /**< It misses what turns while they stop. */
 } rp2350QuadTimer_t;
 
 _Static_assert(
@@ -146,6 +149,9 @@ s_quadStart
     }
     pio_sm_set_enabled(pHw->pio, pHw->sm, true);
     pHw->bStarted = true;
+    const uint32_t state = embrHalChipLock();
+    embrHalSleepSetHold(&pHw->bHoldsClocks, true);
+    embrHalChipUnlock(state);
     return true;
 }
 

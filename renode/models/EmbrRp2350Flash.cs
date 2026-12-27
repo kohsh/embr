@@ -675,6 +675,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly ulong[] alarmGen = new ulong[4];
 
         private ulong baseOffsetUs;
+        private ulong frozenAt;
+        private bool frozen;
         private uint latchedTimeH;
         private uint writeLowStaging;
         private uint armed;
@@ -792,7 +794,32 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        private ulong NowUs() => (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds + baseOffsetUs;
+        private ulong NowUs() =>
+            (frozen ? frozenAt : (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds) + baseOffsetUs;
+
+        // The chip is dormant: the count stands still, and no alarm comes.
+        public void Freeze()
+        {
+            lock (sync)
+            {
+                frozenAt = (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds;
+                frozen = true;
+                for (int i = 0; i < 4; i++) alarmGen[i]++;
+            }
+        }
+
+        public void Thaw()
+        {
+            lock (sync)
+            {
+                baseOffsetUs -= (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds - frozenAt;
+                frozen = false;
+                for (int i = 0; i < 4; i++)
+                {
+                    if ((armed & (1U << i)) != 0) ScheduleAlarm(i);
+                }
+            }
+        }
 
         private void ScheduleAlarm(int idx)
         {
@@ -837,6 +864,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint HadBor = 1U << 17;
         private const uint HadRunLow = 1U << 18;
         private const uint HadWatchdogSwcore = 1U << 24;
+
+        // The registers of the always-on timer are a model of their own.
+        public EmbrRp2350Powman(EmbrRp2350AonTimer aonTimer = null)
+        {
+            this.aonTimer = aonTimer;
+        }
+
+        private readonly EmbrRp2350AonTimer aonTimer;
+
+        // What the low-power oscillator really runs at. Set it before the start.
+        public uint LposcHz
+        {
+            get => aonTimer.LposcHz;
+            set => aonTimer.LposcHz = value;
+        }
 
         private readonly object sync = new object();
         private uint chipReset = HadPor | HadBor;
@@ -892,6 +934,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public uint ReadDoubleWord(long offset)
         {
             long regOff = offset & 0xFFFL;
+            if (aonTimer != null && regOff >= EmbrRp2350AonTimer.First && regOff <= EmbrRp2350AonTimer.Control)
+            {
+                return aonTimer.Read(regOff);
+            }
             lock (sync)
             {
                 switch (regOff)
@@ -908,6 +954,26 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void WriteDoubleWord(long offset, uint value)
         {
             long regOff = offset & 0xFFFL;
+            if (aonTimer != null && regOff >= EmbrRp2350AonTimer.First && regOff <= EmbrRp2350AonTimer.Control)
+            {
+                // A write needs the password in its upper half, also through an alias.
+                if ((value >> 16) != 0x5AFE)
+                {
+                    this.Log(LogLevel.Error, "WRONG, a write to 0x{0:X} without the password", regOff);
+                    return;
+                }
+                long alias = (offset >> 12) & 0x3L;
+                uint before = aonTimer.Read(regOff) & 0xFFFFU;
+                uint low = value & 0xFFFFU;
+                uint next = alias == 0 ? low : alias == 1 ? before ^ low : alias == 2 ? before | low : before & ~low;
+                // Writing 1 clears the alarm, whatever the alias; one that is only read back doesn't.
+                if (regOff == EmbrRp2350AonTimer.Control)
+                {
+                    next = (next & ~0x40U) | (low & 0x40U);
+                }
+                aonTimer.Write(regOff, next);
+                return;
+            }
             lock (sync)
             {
                 switch (regOff)
@@ -955,6 +1021,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint reason;
         private uint pendingReason;
         private ulong deadlineUs;
+        private ulong leftUs;
         private ulong timerGen;
         private bool timerArmed;
 
@@ -1068,6 +1135,32 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private ulong NowUs() => (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds;
+
+        // The chip is dormant, and its reference clock stands still.
+        public void Freeze()
+        {
+            lock (sync)
+            {
+                ulong now = NowUs();
+                leftUs = deadlineUs > now ? deadlineUs - now : 1U;
+                timerGen++;
+                timerArmed = false;
+            }
+        }
+
+        public void Thaw()
+        {
+            lock (sync)
+            {
+                if ((ctrl & CtrlEnable) == 0)
+                {
+                    return;
+                }
+                deadlineUs = NowUs() + leftUs;
+                timerArmed = true;
+                ScheduleDeadlineCheck(leftUs, ++timerGen);
+            }
+        }
 
         private void ArmTimer()
         {

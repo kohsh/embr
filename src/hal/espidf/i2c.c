@@ -7,13 +7,13 @@
 /* ==== Application Includes ================================================ */
 #include "../irq/chip.h"
 #include "../irq/i2c_fsm.h"
+#include "intr.h"
 #include "pin_route.h"
 
 #include <embr/hal/i2c.h>
 
 /* ==== System Includes ===================================================== */
 #include <driver/gpio.h>
-#include <esp_intr_alloc.h>
 #include <esp_private/periph_ctrl.h>
 #include <esp_rom_gpio.h>
 #include <esp_rom_sys.h>
@@ -47,7 +47,6 @@ typedef struct espIdfI2c
 {
     int               port;
     i2c_hal_context_t hal;
-    intr_handle_t     intr;
     embrHalI2cFsm_t   fsm;
     bool              bAddrSent;
     uint16_t          rxPending;
@@ -68,7 +67,6 @@ _Static_assert(
 
 /* ==== Forward Declarations ================================================ */
 
-static int  s_intrFlags(uint32_t irqPrio);
 static void s_recoverAndRoutePins(
     int        port,
     gpio_num_t sclPin,
@@ -107,6 +105,10 @@ static const embrHalI2cOps_t espIdfI2cOps = {
     .cancel   = s_i2cCancel,
 };
 
+/* ==== Static Variables ==================================================== */
+
+static intr_handle_t s_intr[2];
+
 /* ==== Public Function Implementations ===================================== */
 
 bool
@@ -128,6 +130,7 @@ embrHalI2cCreate
     const gpio_num_t sclPin = (gpio_num_t)embrHalPinNumber(pCfg->pinScl);
     const gpio_num_t sdaPin = (gpio_num_t)embrHalPinNumber(pCfg->pinSda);
 
+    embrHalEspIdfIntrClose(&s_intr[port]);
     s_recoverAndRoutePins(port, sclPin, sdaPin, pCfg->bPullUps);
 
     espIdfI2c_t *pHw = (espIdfI2c_t *)(void *)pObj->storage;
@@ -149,10 +152,10 @@ embrHalI2cCreate
     i2c_ll_clear_intr_mask(pHw->hal.dev, UINT32_MAX);
     i2c_ll_update(pHw->hal.dev);
 
-    if (esp_intr_alloc(
-            i2c_periph_signal[port].irq, s_intrFlags(pCfg->irqPrio), s_i2cIsr,
-            pObj, &pHw->intr
-        ) != ESP_OK)
+    if (!embrHalEspIdfIntrOpen(
+            &s_intr[port], i2c_periph_signal[port].irq,
+            embrHalEspIdfIntrFlags(pCfg->irqPrio), s_i2cIsr, pObj
+        ))
     {
         return false;
     }
@@ -229,23 +232,6 @@ embrHalI2cIrqHandler
 }
 
 /* ==== Static Function Implementations ===================================== */
-
-static int
-s_intrFlags
-(
-    uint32_t irqPrio
-)
-{
-    if (irqPrio <= 5U)
-    {
-        return ESP_INTR_FLAG_LEVEL3;
-    }
-    if (irqPrio <= 10U)
-    {
-        return ESP_INTR_FLAG_LEVEL2;
-    }
-    return ESP_INTR_FLAG_LEVEL1;
-}
 
 static void
 s_recoverAndRoutePins

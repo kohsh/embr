@@ -13,6 +13,7 @@
 /* ==== Application Includes ================================================ */
 #include "../irq/chip.h"
 #include "../irq/spi_async.h"
+#include "intr.h"
 #include "pin_route.h"
 
 #include <embr/hal/atomic.h>
@@ -21,7 +22,6 @@
 /* ==== System Includes ===================================================== */
 #include <driver/spi_common.h>
 #include <esp_clk_tree.h>
-#include <esp_intr_alloc.h>
 #include <esp_private/gdma.h>
 #include <esp_private/periph_ctrl.h>
 #include <esp_private/spi_common_internal.h>
@@ -101,7 +101,6 @@ static bool s_bDummyTxInit = false;
 /* ==== Forward Declarations ================================================ */
 
 static bool s_mapHost(embrHalSpiId_t id, spi_host_device_t *pHost);
-static int  s_intrFlags(uint32_t irqPrio);
 static void s_spiIsr(void *pArg);
 static void s_setupDummyTxLink(spi_dma_desc_t *pDesc, uint32_t len);
 static bool s_armDmaChunk(void *pCtx, const embrHalSpiChunk_t *pChunk);
@@ -179,12 +178,7 @@ embrHalSpiCreate
     }
 
     espIdfSpiHostSlot_t *pSlot = &s_hosts[host];
-    if (pSlot->intr != NULL)
-    {
-        (void)esp_intr_disable(pSlot->intr);
-        (void)esp_intr_free(pSlot->intr);
-        pSlot->intr = NULL;
-    }
+    embrHalEspIdfIntrClose(&pSlot->intr);
 
     if (!pSlot->bClaimed)
     {
@@ -203,7 +197,7 @@ embrHalSpiCreate
         .quadhd_io_num   = -1,
         .max_transfer_sz = ESPIDF_SPI_DMA_DESC_BYTES,
         .flags           = SPICOMMON_BUSFLAG_MASTER,
-        .intr_flags      = s_intrFlags(pCfg->irqPrio),
+        .intr_flags      = embrHalEspIdfIntrFlags(pCfg->irqPrio),
     };
     uint32_t busFlags = 0U;
     if (spicommon_bus_initialize_io(
@@ -324,10 +318,10 @@ embrHalSpiCreate
 
     if (pCfg->bDma)
     {
-        if (esp_intr_alloc(
-                spicommon_irqsource_for_host(host), s_intrFlags(pCfg->irqPrio),
-                s_spiIsr, pObj, &pSlot->intr
-            ) != ESP_OK)
+        if (!embrHalEspIdfIntrOpen(
+                &pSlot->intr, spicommon_irqsource_for_host(host),
+                embrHalEspIdfIntrFlags(pCfg->irqPrio), s_spiIsr, pObj
+            ))
         {
             return false;
         }
@@ -394,23 +388,6 @@ s_mapHost
 #endif
         default: return false;
     }
-}
-
-static int
-s_intrFlags
-(
-    uint32_t irqPrio
-)
-{
-    if (irqPrio <= 5U)
-    {
-        return ESP_INTR_FLAG_LEVEL3;
-    }
-    if (irqPrio <= 10U)
-    {
-        return ESP_INTR_FLAG_LEVEL2;
-    }
-    return ESP_INTR_FLAG_LEVEL1;
 }
 
 static void

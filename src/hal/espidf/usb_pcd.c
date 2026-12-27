@@ -14,11 +14,11 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "intr.h"
 #include <embr/hal/usb_pcd.h>
 #include <embr/lite/dwc2/dwc2.h>
 
 /* ==== System Includes ===================================================== */
-#include <esp_intr_alloc.h>
 #include <esp_mac.h>
 #include <esp_private/usb_phy.h>
 #include <esp_rom_sys.h>
@@ -78,7 +78,6 @@ static uint32_t s_nowMs(void *pCtx);
 static void     s_delayMs(void *pCtx, uint32_t ms);
 static void     s_irqEnable(void *pCtx, bool bEnable);
 static void     s_getUid(void *pCtx, uint32_t uidOut[3]);
-static int      s_intrFlags(uint32_t irqPrio);
 
 /* ==== Public Function Implementations ===================================== */
 
@@ -134,11 +133,11 @@ embrHalUsbPcdCreate
     }
 
     /* Allocated masked: the driver's start() enables it. */
-    if (esp_intr_alloc(
-            ESPIDF_USB_IRQ_SOURCE,
-            s_intrFlags(pCfg->irqPrio) | ESP_INTR_FLAG_INTRDISABLED, s_usbIsr,
-            pObj, &s_usb.intr
-        ) != ESP_OK)
+    if (!embrHalEspIdfIntrOpen(
+            &s_usb.intr, ESPIDF_USB_IRQ_SOURCE,
+            embrHalEspIdfIntrFlags(pCfg->irqPrio) | ESP_INTR_FLAG_INTRDISABLED,
+            s_usbIsr, pObj
+        ))
     {
         (void)usb_del_phy(s_usb.phy);
         s_usb.phy = NULL;
@@ -242,21 +241,4 @@ s_getUid
                 ((uint32_t)mac[2] << 8U) | (uint32_t)mac[3];
     uidOut[1] = ((uint32_t)mac[4] << 8U) | (uint32_t)mac[5];
     uidOut[2] = 0U;
-}
-
-static int
-s_intrFlags
-(
-    uint32_t irqPrio
-)
-{
-    if (irqPrio <= 5U)
-    {
-        return ESP_INTR_FLAG_LEVEL3;
-    }
-    if (irqPrio <= 10U)
-    {
-        return ESP_INTR_FLAG_LEVEL2;
-    }
-    return ESP_INTR_FLAG_LEVEL1;
 }

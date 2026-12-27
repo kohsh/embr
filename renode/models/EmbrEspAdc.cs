@@ -20,6 +20,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         private const int MaxUnits = 2;
         private const int MaxChannels = 10;
+        private const ulong MaxPattern = 16UL; // The pattern tables' length
         private const double VrefMv = 3300.0;
 
         private readonly IMachine machine;
@@ -42,6 +43,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint intRaw;
         private int pattIdx;
         private ulong timerGen;
+        private ulong convertedUs; // When the last conversion was over
 
         public EmbrEspAdc(
             IMachine machine,
@@ -101,6 +103,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 intRaw = 0U;
                 pattIdx = 0;
                 timerGen++;
+                convertedUs = 0UL;
                 IRQ.Set(false);
             }
         }
@@ -111,6 +114,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if (offset < 0 || offset >= Size) return 0U;
             lock (sync)
             {
+                CatchUpLocked();
                 if (offset == intRawOff) return intRaw;
                 if (offset == intStOff) return intRaw & digiRegs[intEnaOff / 4];
                 return digiRegs[offset / 4];
@@ -123,6 +127,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if (offset < 0 || offset >= Size) return;
             lock (sync)
             {
+                CatchUpLocked();
                 if (offset == intClrOff)
                 {
                     intRaw &= ~value;
@@ -151,6 +156,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     bool nowEn = (value & (1U << 24)) != 0U;
                     if (!wasEn && nowEn)
                     {
+                        convertedUs = NowUs();
                         ScheduleDigiLocked();
                     }
                     else if (wasEn && !nowEn)
@@ -160,6 +166,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 else if (offset == intEnaOff)
                 {
+                    ScheduleDigiLocked();
                     UpdateIrqLocked();
                 }
             }
@@ -227,51 +234,89 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return (uint)Math.Round(Math.Max(0.0, Math.Min(1.0, mv / VrefMv)) * 4095.0);
         }
 
+        // Conversions follow each other from CTRL2's TIMER_EN on. Each is an event only while
+        // the program has their interrupt on. Else they are made up for when somebody looks:
+        // ESP-IDF's bootloader leaves them running on the ESP32-P4, after it has used their
+        // noise, and an event every 10 us makes the whole twin five times slower.
+        private bool IsConverting => (digiRegs[0x04 / 4] & (1U << 24)) != 0U;
+
+        private ulong IntervalUs => Math.Max(10UL, (ulong)(((digiRegs[0x04 / 4] >> 12) & 0xFFFU) / 4U));
+
+        private ulong NowUs() => (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds;
+
         private void ScheduleDigiLocked()
         {
             timerGen++;
+            if (!IsConverting || (digiRegs[intEnaOff / 4] & (3U << 30)) == 0U)
+            {
+                return;
+            }
             ulong gen = timerGen;
-            uint target = (digiRegs[0x04 / 4] >> 12) & 0xFFFU;
-            ulong delayUs = Math.Max(10UL, (ulong)(target / 4U));
+            ulong passed = NowUs() - convertedUs;
+            ulong delayUs = passed < IntervalUs ? IntervalUs - passed : 1UL;
             machine.ScheduleAction(TimeInterval.FromMicroseconds(delayUs), _ =>
             {
                 lock (sync)
                 {
-                    if (gen != timerGen || (digiRegs[0x04 / 4] & (1U << 24)) == 0U)
+                    if (gen != timerGen)
                     {
                         return;
                     }
-                    uint ctrl = digiRegs[0x00 / 4];
-                    bool sar2 = ((ctrl >> (s3 ? 5 : 4)) & 1U) != 0U;
-                    int u = sar2 ? 1 : 0;
-                    int lenShift = sar2 ? (s3 ? 19 : 18) : (s3 ? 15 : 14);
-                    int pattLen = (int)(((ctrl >> lenShift) & 0xFU) + 1U);
-                    if (pattIdx >= pattLen) pattIdx = 0;
-
-                    long tabBase = sar2 ? 0x28 : 0x18;
-                    uint tab = digiRegs[(tabBase + (pattIdx / 4) * 4) / 4];
-                    int shift = 18 - ((pattIdx % 4) * 6);
-                    uint entry = (tab >> shift) & 0x3FU;
-                    int ch = (int)((entry >> 2) & 0xFU);
-                    if (!s3 && sar2 && ch >= 2) ch -= 2;
-
-                    uint code = SampleCodeLocked(u, ch);
-                    if (sar2)
-                    {
-                        digiRegs[sar2DataOff / 4] = code & 0xFFFU;
-                        intRaw |= 1U << 30;
-                    }
-                    else
-                    {
-                        digiRegs[0x40 / 4] = code & 0xFFFU;
-                        intRaw |= 1U << 31;
-                    }
-
-                    pattIdx = (pattIdx + 1) % pattLen;
-                    UpdateIrqLocked();
+                    CatchUpLocked();
                     ScheduleDigiLocked();
                 }
             });
+        }
+
+        // The conversions since the last time, as far as one can still see them.
+        private void CatchUpLocked()
+        {
+            if (!IsConverting)
+            {
+                return;
+            }
+            ulong count = (NowUs() - convertedUs) / IntervalUs;
+            if (count == 0UL)
+            {
+                return;
+            }
+            convertedUs += count * IntervalUs;
+            for (ulong seen = Math.Min(count, 2UL * MaxPattern); seen > 0UL; seen--)
+            {
+                ConvertLocked();
+            }
+            UpdateIrqLocked();
+        }
+
+        private void ConvertLocked()
+        {
+            uint ctrl = digiRegs[0x00 / 4];
+            bool sar2 = ((ctrl >> (s3 ? 5 : 4)) & 1U) != 0U;
+            int u = sar2 ? 1 : 0;
+            int lenShift = sar2 ? (s3 ? 19 : 18) : (s3 ? 15 : 14);
+            int pattLen = (int)(((ctrl >> lenShift) & 0xFU) + 1U);
+            if (pattIdx >= pattLen) pattIdx = 0;
+
+            long tabBase = sar2 ? 0x28 : 0x18;
+            uint tab = digiRegs[(tabBase + (pattIdx / 4) * 4) / 4];
+            int shift = 18 - ((pattIdx % 4) * 6);
+            uint entry = (tab >> shift) & 0x3FU;
+            int ch = (int)((entry >> 2) & 0xFU);
+            if (!s3 && sar2 && ch >= 2) ch -= 2;
+
+            uint code = SampleCodeLocked(u, ch);
+            if (sar2)
+            {
+                digiRegs[sar2DataOff / 4] = code & 0xFFFU;
+                intRaw |= 1U << 30;
+            }
+            else
+            {
+                digiRegs[0x40 / 4] = code & 0xFFFU;
+                intRaw |= 1U << 31;
+            }
+
+            pattIdx = (pattIdx + 1) % pattLen;
         }
 
         private void UpdateIrqLocked()

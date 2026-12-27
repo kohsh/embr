@@ -20,6 +20,7 @@ set(embr_os_espidf_sources
   ../common/wait_list.c
   ../common/work.c
   ../kernel/wait.c
+  ../kernel/info.c
   ../kernel/kernel.c
   ../kernel/mutex.c
   ../kernel/task.c

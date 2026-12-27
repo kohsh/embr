@@ -9,28 +9,37 @@
 #include <embr/example/example.h>
 #include <embr/hal/atomic.h>
 #include <embr/hal/system.h>
-#include <embr/os/legacy.h>
+#include <embr/os/os.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>
 
 /* ==== Constants =========================================================== */
 
+#define TASKS       (TASK_COUNT + 1U)
 #define TASK_COUNT  4U
 #define LINE_COUNT  10U
 #define LINE_LENGTH 1000U // Long enough to be interrupted on every board
-#define STACK_WORDS 512U
+#define STACK_BYTES 2048U
 #define PRIORITY    2U
 #define ALL_TASKS   ((1UL << TASK_COUNT) - 1U)
 
 /* ==== Static Variables ==================================================== */
 
-static embrOs_t          s_os;
+static embrOsTaskObj_t         s_tasks[TASKS];
+static EMBR_OS_ALIGNED uint8_t s_stacks[TASKS][STACK_BYTES];
 static volatile uint32_t s_ready = 0U; /**< A bit per task that has started. */
 static volatile uint32_t s_done  = 0U; /**< A bit per task that has finished. */
 
 /* ==== Forward Declarations ================================================ */
 
+static bool s_start(
+    uint32_t          index,
+    const char       *pName,
+    embrOsTaskEntry_t entry,
+    void             *pArg,
+    uint8_t           priority
+);
 static void s_printTask(void *pArg);
 static void s_watchTask(void *pArg);
 
@@ -42,30 +51,17 @@ main
     void
 )
 {
-    static const embrOsConfig_t kOs = {
-        .preSchedNowMs   = embrHalSystemGetTickMs,
-        .preSchedDelayMs = embrHalSystemDelayMs,
-    };
-
     embrExampleInit("shared_uart");
-    s_os     = embrOsCreate(&kOs);
     bool bOk = true;
     for (uintptr_t id = 0U; id < TASK_COUNT; ++id)
     {
         bOk = bOk &&
-              embrOsTaskCreate(
-                  &s_os, s_printTask, "print", STACK_WORDS, (void *)id, PRIORITY
-              ) != NULL;
+              s_start((uint32_t)id, "print", s_printTask, (void *)id, PRIORITY);
     }
-    bOk = bOk && embrOsTaskCreate(
-                     &s_os, s_watchTask, "watch", STACK_WORDS, NULL, PRIORITY
-                 ) != NULL;
-    embrExampleRequire(bOk, "no memory for the tasks");
-    embrOsStartScheduler(&s_os);
-    for (;;) // ESP-IDF's scheduler runs already, and this is one of its tasks
-    {
-        embrOsDelayMs(&s_os, 1000U);
-    }
+    bOk = bOk && s_start(TASK_COUNT, "watch", s_watchTask, NULL, PRIORITY);
+    embrExampleRequire(bOk, "no tasks");
+    embrExampleRequire(embrOsKernelRun() == EMBR_OS_OK, "no kernel");
+    return 0; // Where it ran already, on ESP-IDF
 }
 
 /* ==== Static Function Implementations ===================================== */
@@ -87,7 +83,7 @@ s_printTask
     (void)embrHalAtomicFetchOrU32(&s_ready, 1UL << id);
     while (embrHalAtomicLoadU32Acq(&s_ready) != ALL_TASKS)
     {
-        embrOsDelayMs(&s_os, 1U);
+        (void)embrOsSleepMs(1U);
     }
     for (uint32_t i = 0U; i < LINE_COUNT; ++i)
     {
@@ -96,7 +92,7 @@ s_printTask
     (void)embrHalAtomicFetchOrU32(&s_done, 1UL << id);
     for (;;)
     {
-        embrOsDelayMs(&s_os, 1000U);
+        (void)embrOsSleepMs(1000U);
     }
 }
 
@@ -110,7 +106,25 @@ s_watchTask
     (void)pArg;
     while (embrHalAtomicLoadU32Acq(&s_done) != ALL_TASKS)
     {
-        embrOsDelayMs(&s_os, 10U);
+        (void)embrOsSleepMs(10U);
     }
     embrExamplePass();
+}
+
+/** @brief Starts one of the tasks above. */
+static bool
+s_start
+(
+    uint32_t          index,
+    const char       *pName,
+    embrOsTaskEntry_t entry,
+    void             *pArg,
+    uint8_t           priority
+)
+{
+    const embrOsTaskConfig_t config = {
+        .pName = pName, .entry = entry, .pArg = pArg, .priority = priority};
+    return embrOsTaskStart(
+               &s_tasks[index], &config, s_stacks[index], STACK_BYTES
+           ) == EMBR_OS_OK;
 }

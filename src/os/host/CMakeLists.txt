@@ -18,6 +18,7 @@ add_library(embr_os_host STATIC
   ../common/work.c
   wait.cpp
   HostKernel.cpp
+  info.cpp
   kernel.cpp
   mutex.cpp
   task.cpp

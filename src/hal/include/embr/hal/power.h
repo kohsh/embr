@@ -145,6 +145,14 @@ bool
 embrHalSleepGetLimits(embrHalSleepLevel_t level, embrHalSleepLimits_t *pLimits);
 
 /**
+ * @brief How deep a sleep could be right now: what nobody has a reason against.
+ * @return #EMBR_HAL_SLEEP_CORE while something needs its clock, else #EMBR_HAL_SLEEP_CLOCKS
+ *         or, if the program hasn't objected to that, #EMBR_HAL_SLEEP_OFF.
+ * @since hal 3.2.0
+ */
+embrHalSleepLevel_t embrHalSleepDeepest(void);
+
+/**
  * @brief One more reason not to sleep deeper than @p level, for what the HAL can't know.
  *        Counted. From anywhere.
  * @since hal 3.1.0

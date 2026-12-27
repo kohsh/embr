@@ -175,6 +175,20 @@ embrHalSleepGetLimits
     return pLimits != NULL && embrHalChipPowerPort.limits(level, pLimits);
 }
 
+embrHalSleepLevel_t
+embrHalSleepDeepest
+(
+    void
+)
+{
+    if (embrHalSleepClockHolds != 0U)
+    {
+        return EMBR_HAL_SLEEP_CORE;
+    }
+    return embrHalSleepPowerHolds != 0U ? EMBR_HAL_SLEEP_CLOCKS
+                                        : EMBR_HAL_SLEEP_OFF;
+}
+
 void
 embrHalSleepAllowAtMost
 (

@@ -20,7 +20,7 @@ USB device controller (PCD), I2C, CAN, flash, the watchdog, random numbers and t
 | :-- | :-- | :-- |
 | `gpio.h`, `pwm.h`, `quad_timer.h` | Pins, PWM outputs, encoders | |
 | `gpio_irq.h` | A callback when a pin changes | On STM32, pins with the same number share a line: one of them at a time |
-| `timer.h` | A microsecond clock, and any number of timers that call back, once or periodically | One hardware timer for all: TIM2 or TIM5 on STM32, alarm 1 of TIMER0 on the RP2350, a `gptimer` on the ESP32s |
+| `timer.h` | A microsecond clock, and any number of timers that call back, once or periodically | One hardware timer for all: TIM2 or TIM5 on STM32, alarm 1 of TIMER0 on the RP2350, `esp_timer` on the ESP32s |
 | `i2c.h` | I2C controller, 7-bit addresses | 400 kHz on the STM32F4, 1 MHz on the others |
 | `spi.h` | SPI master, both directions, polled or by DMA | Declare receive buffers with `EMBR_HAL_DMA_BUFFER()` (`dma.h`) |
 | `uart.h` | Serial ports: byte by byte, or in the background into a ring and from memory | On STM32 the background needs DMA streams in `pBackend`. Read the ring before it is full, or the oldest bytes go |

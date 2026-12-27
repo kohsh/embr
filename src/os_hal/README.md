@@ -4,6 +4,31 @@
 and the [OS interface](../os/README.md) don't know about each other. What needs
 both is here.
 
+
+## Sleeping while nobody works
+
+An idle core stops until the next interrupt, which the kernel's tick is, a thousand times a
+second. `embrOsHalPowerStart()` (`embr/os_hal/power.h`) stops the tick and the chip's clocks,
+too, until the next task is due:
+
+```c
+static const embrHalWakePin_t kButton = {.pin = BUTTON, .pull = EMBR_HAL_GPIO_PULL_UP, .bHigh = false};
+const embrOsHalPowerPolicy_t policy = {
+    .deepest = EMBR_HAL_SLEEP_CLOCKS, .minIdleMs = 5U, .pPins = &kButton, .pinCount = 1U,
+    .onPin = buttonPressed,
+};
+embrOsHalPowerStart(&policy);
+```
+
+- What needs a clock keeps it: a transfer, PWM, an encoder, USB, CAN. **A UART that waits for
+  bytes doesn't count**: hold the clocks with `embrHalSleepAllowAtMost()` while you expect some.
+- The kernel's ticks are worked out from the HAL's clock, always from the same origin, so
+  they don't drift, however often it sleeps.
+- FreeRTOS needs two lines in its config, as in `src/os/freertos/config/FreeRTOSConfig.h`.
+  On the ESP32s ESP-IDF does the sleeping; it needs `EMBR_ESPIDF_AUTO_SLEEP=ON`, and
+  measures its own overhead at first, so that the first tasks may come some 8 ms late.
+- Tried in Renode only. What it saves in current hasn't been measured.
+
 ## Sharing HAL objects between tasks
 
 Off by default: a HAL object belongs to one task at a time, and different objects

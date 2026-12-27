@@ -174,6 +174,7 @@ TEST(
 {
     static os::Task<kStack>           task;
     static os::Semaphore              started;
+    static os::Semaphore              signalled;
     static std::atomic<std::uint32_t> got{0U};
     ASSERT_EQ(
         task.start(
@@ -182,6 +183,7 @@ TEST(
             {
                 (void)started.give();
                 got = os::this_task::waitSignal(0x3U).value_or(0U);
+                (void)signalled.give();
                 while (!os::this_task::shouldStop())
                 {
                     (void)os::this_task::waitSignal();
@@ -192,6 +194,8 @@ TEST(
     );
     ASSERT_EQ(started.take(5s), EMBR_OS_OK);
     EXPECT_EQ(task.signal(0x2U), EMBR_OS_OK);
+    // Or the request to stop may come first, and ends the wait without a signal.
+    ASSERT_EQ(signalled.take(5s), EMBR_OS_OK);
     EXPECT_EQ(task.join(1ms), EMBR_OS_TIMEOUT);
     EXPECT_EQ(task.requestStop(), EMBR_OS_OK);
     ASSERT_EQ(task.join(5s), EMBR_OS_OK);

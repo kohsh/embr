@@ -635,8 +635,11 @@ TEST_P(
     const Scenario scenario = smallUpdate(GetParam());
     const uint64_t ops      = cleanRunOps(scenario);
     uint32_t       noticed  = 0U;
-    for (const auto fault : {FakeFlash::Fault::Refuses, FakeFlash::Fault::Lies,
-                             FakeFlash::Fault::Fails})
+    for (const auto fault : {
+             FakeFlash::Fault::Refuses,
+             FakeFlash::Fault::Lies,
+             FakeFlash::Fault::Fails,
+         })
     {
         for (uint64_t op = 0U; op <= ops; ++op)
         {
@@ -728,11 +731,27 @@ TEST(
         bool           bStarts;
     };
     for (const Case &one : {
-             Case{EMBR_BOOT_ARCH_RISCV, 0x6FU, true},
-             Case{EMBR_BOOT_ARCH_XTENSA, 0xE9U, true},
-             Case{EMBR_BOOT_ARCH_XTENSA, 0xE8U, false},
-             Case{EMBR_BOOT_ARCH_ARM_CORTEX_M, 0x01U,
-                  false}, // The stack isn't aligned
+             Case{
+                 .arch      = EMBR_BOOT_ARCH_RISCV,
+                 .firstByte = 0x6FU,
+                 .bStarts   = true,
+             },
+             Case{
+                 .arch      = EMBR_BOOT_ARCH_XTENSA,
+                 .firstByte = 0xE9U,
+                 .bStarts   = true,
+             },
+             Case{
+                 .arch      = EMBR_BOOT_ARCH_XTENSA,
+                 .firstByte = 0xE8U,
+                 .bStarts   = false,
+             },
+             // The stack isn't aligned
+             Case{
+                 .arch      = EMBR_BOOT_ARCH_ARM_CORTEX_M,
+                 .firstByte = 0x01U,
+                 .bStarts   = false,
+             },
          })
     {
         embrBootLayout_t layout = kQspiLayout;

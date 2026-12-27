@@ -4,6 +4,21 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 3.1.0 - Unreleased
+
+### Added
+
+- **os_freertos 1.1.0:** The core stops while no task has anything to do, until the next
+  interrupt. With a `FreeRTOSConfig.h` of your own, set `configUSE_IDLE_HOOK` to 1 for it.
+  A program that defines `vApplicationIdleHook()` keeps its own. What this saves in
+  current hasn't been measured.
+- **examples:** `os_idle`, two tasks that mostly wait. The core runs 0.2 to 0.5 % of the
+  time on STM32 and RP2350, where it ran all the time, and 5 % on the ESP32s.
+
+### Modules
+
+`os_freertos` 1.1.0. All others are as in 3.0.1.
+
 ## 3.0.1 - 2026-12-27
 
 ### Fixed

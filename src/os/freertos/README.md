@@ -11,6 +11,9 @@ firmware target (`EMBR_FREERTOS_PORT`, e.g. `GCC_ARM_CM4F`,
 and allocation failure are reported through the hook the app passes to
 `embrOsCreate()`, then halt.
 
+While no task is ready, the core stops until the next interrupt, if the config has
+`configUSE_IDLE_HOOK` 1. Define `vApplicationIdleHook()` to do something else there.
+
 On RP2350 Hazard3 (`RP2350_RISC-V`) this module also supplies the tick
 (`rp2350_riscv_tick.c`): the community port's single-core tick handler never
 switches context, so its weak `vPortSetupTimerInterrupt()` is replaced by one

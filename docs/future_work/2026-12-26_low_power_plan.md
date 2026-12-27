@@ -35,8 +35,8 @@ there in phase 0. The others were read from the vendor headers that Embr pins.
 Clocks and peripherals go on, and the 1 kHz tick wakes it every millisecond. That saves
 the core's share and nothing else.
 
-- FreeRTOS builds don't sleep at all: `configUSE_TICKLESS_IDLE` is 0 and the idle task
-  spins. ESP-IDF's idle task waits for interrupts, with `CONFIG_PM_ENABLE` off.
+- On FreeRTOS the idle task stops the core until the next interrupt (`os_freertos` 1.1.0).
+  `configUSE_TICKLESS_IDLE` is 0, so that is at most a millisecond. ESP-IDF's idle task waits for interrupts, with `CONFIG_PM_ENABLE` off.
 - The twins model almost none of it: on the G474, PWR is a stub and the RTC only a tag;
   the RP2350's XOSC and POWMAN and the P4's PMU have no sleep.
 
@@ -384,7 +384,7 @@ with the page in a comment.
 | # | Stage | Done when |
 | :-- | :-- | :-- |
 | 0 | Confirm every **(check)** in the manuals; note page numbers here | no open marks |
-| 1 | WFI in FreeRTOS's idle task | the twin's core runs under 1 % when tasks wait; VMX Deck passes |
+| 1 | WFI in FreeRTOS's idle task | the twin's core runs under 1 % when tasks wait; VMX Deck passes; VMX Deck still has to turn it on (Embr's part is done, `examples/os_idle`) |
 | 2 | `power.h`, the shared order, vetoes in the transfer engine, the host fake | host tests, plants caught |
 | 3 | `CLOCKS` on the STM32F411, with PWR, RTC and RCC in the twin | twin tests, and a second reading of the manual against the code |
 | 4 | `CLOCKS` on the STM32G474 and RP2350 | twin tests |

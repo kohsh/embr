@@ -69,6 +69,12 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
   ended the sleep at once.
 - **ESP-IDF builds:** A build directory notices when Embr's sdkconfig defaults change.
 
+### Tested
+
+- **boot_core:** Power cuts while the app confirms itself, several in a row, resets that keep
+  the RAM, a flash that refuses, fails or lies at any point, and random sequences of them:
+  10,000 in each run, a million in the weekly one. Embr Boot needed no change.
+
 ### Modules
 
 `os`, `os_freertos`, `os_hal`, `drv_serial_uart`, `drv_serial_usb` and `drv_st7789` 2.0.0,

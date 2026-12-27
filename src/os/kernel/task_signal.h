@@ -55,7 +55,7 @@ embrOsPortNotify(
         (void)xTaskNotifyIndexedFromISR(
             task, EMBR_OS_SIGNAL_SLOT, bits, eSetBits, &woken
         );
-        portYIELD_FROM_ISR(woken);
+        embrOsPortSwitch(woken);
         return;
     }
     (void)xTaskNotifyIndexed(task, EMBR_OS_SIGNAL_SLOT, bits, eSetBits);

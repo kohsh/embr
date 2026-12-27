@@ -214,11 +214,8 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
         .bDmaOk    = fdp.ConsumeBool(),
         .transfers = {},
     };
-    FakeOs os;
-    os.bSchedulerRunning = fdp.ConsumeBool();
-    int   semTok         = 1;
-    auto *pSem =
-        fdp.ConsumeBool() ? reinterpret_cast<embrOsSem_t *>(&semTok) : nullptr;
+    FakeOs os(fdp.ConsumeBool());
+    (void)fdp.ConsumeBool(); // Keeps the corpus as it was
 
     embrDrvSt7789Dev_t          lcd{};
     const embrDrvSt7789Config_t cfg = {
@@ -230,8 +227,6 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
         .cs          = cs.asHal(),
         .dc          = dc.asHal(),
         .rst         = rst.asHal(),
-        .os          = os.asOs(),
-        .pDmaDoneSem = pSem,
         .orientation = orientation,
         .pixelFormat = pixelFormat,
     };
@@ -252,9 +247,9 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     for (size_t r = 0U; (r < rects) && (fdp.remaining_bytes() > 0U); ++r)
     {
         spi.transfers.clear();
-        spi.bDmaOk           = fdp.ConsumeBool();
-        os.bSchedulerRunning = fdp.ConsumeBool();
-        os.onSemTake         = [&]
+        spi.bDmaOk = fdp.ConsumeBool();
+        FakeOs::setRunning(fdp.ConsumeBool());
+        os.onWait = [&]
         {
             if (lcd.bDmaBusy)
             {

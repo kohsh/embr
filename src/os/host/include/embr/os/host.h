@@ -8,6 +8,7 @@
 #pragma once
 
 /* ==== Standard Library Includes =========================================== */
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -32,6 +33,20 @@ void embrOsHostClockGiveBack(void);
 
 /** @brief How many threads wait for the kernel right now, to move the clock when all do. @since os_host 1.0.0 */
 uint32_t embrOsHostWaiting(void);
+
+/**
+ * @brief Whether the kernel runs, as embrOsContext() has it. It does unless a test says that
+ *        it doesn't, to try what a program does before.
+ * @since os_host 1.0.0
+ */
+void embrOsHostSetRunning(bool bRunning);
+
+/**
+ * @brief Calls @p fn, as an interrupt, each time a thread is about to wait: the place to end
+ *        what it waits for, without a second thread. NULL for none.
+ * @since os_host 1.0.0
+ */
+void embrOsHostOnWait(void (*fn)(void *pCtx), void *pCtx);
 
 /** @brief This thread plays an interrupt until embrOsHostInterruptEnd(). Nests. @since os_host 1.0.0 */
 void embrOsHostInterruptBegin(void);

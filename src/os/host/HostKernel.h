@@ -12,6 +12,7 @@
 #include <embr/os/kernel.h>
 
 /* ==== Standard Library Includes =========================================== */
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -66,7 +67,14 @@ class HostKernel
     /** @brief With the lock: the threads that are in wait(). */
     [[nodiscard]] std::uint32_t waiting() const;
 
-    /** @brief This thread's context. Every thread counts as a task. */
+    /** @brief With the lock: embrOsHostSetRunning() and embrOsHostOnWait(). */
+    void setRunning(bool bRunning);
+    void setOnWait(std::function<void()> onWait);
+
+    /** @brief Without the lock: calls what setOnWait() was given, as an interrupt. */
+    void aboutToWait();
+
+    /** @brief This thread's context. Every thread counts as a task, once the kernel runs. */
     [[nodiscard]] static embrOsContext_t context();
     static void                          beginInterrupt();
     static void                          endInterrupt();
@@ -80,6 +88,8 @@ class HostKernel
     std::uint64_t                         m_movedMs = 0U;
     std::uint32_t                         m_waiting = 0U;
     bool                                  m_isMoved = false;
+    std::function<void()>                 m_onWait;
+    std::atomic<bool> m_bRunning{true}; /**< Read without the lock. */
 };
 
 } // namespace embr::os::host

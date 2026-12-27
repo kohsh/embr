@@ -20,7 +20,7 @@
 #include <embr/hal/spi.h>
 #include <embr/hal/status.h>
 #include <embr/hal/uart.h>
-#include <embr/os/legacy.h>
+#include <embr/os/semaphore.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>
@@ -43,10 +43,8 @@ extern "C"
  */
 typedef struct embrOsHalWaiter
 {
-    /** Bound OS interface. */
-    embrOs_t os;
-    /** Binary semaphore given from ISR and taken by the waiting task. */
-    embrOsSem_t *pSem;
+    /** Given from the interrupt, taken by the task that waits. */
+    embrOsSemaphore_t done;
     /** Completion status stored atomically by embrOsHalWaiterDone(). */
     volatile uint32_t status;
 } embrOsHalWaiter_t;
@@ -66,12 +64,11 @@ typedef struct embrOsHalUartWaiter
 /* ==== Public Function Declarations ======================================== */
 
 /**
- * @brief Initializes @p pWaiter with a fresh binary semaphore from @p os.
- *        From a task only.
- * @return False if @p pWaiter is NULL or the OS could not allocate a semaphore.
+ * @brief Sets @p pWaiter up. Before the first transfer.
+ * @return False if @p pWaiter is NULL.
  * @since os_hal 1.0.0
  */
-bool embrOsHalWaiterInit(embrOsHalWaiter_t *pWaiter, embrOs_t os);
+bool embrOsHalWaiterInit(embrOsHalWaiter_t *pWaiter);
 
 /**
  * @brief Completion callback matching #embrHalSpiDoneFn_t and #embrHalI2cDoneFn_t: stores @p status and
@@ -84,7 +81,7 @@ void embrOsHalWaiterDone(void *pCtx, embrHalStatus_t status);
  * @brief Sleeps up to @p timeoutMs for embrOsHalWaiterDone() to fire.
  *        From a task only.
  * @return The status reported by embrOsHalWaiterDone(), #EMBR_HAL_TIMEOUT if
- *         the wait expired, or #EMBR_HAL_INVALID if @p pWaiter is invalid.
+ *         the wait expired or the task was asked to stop (embrOsTaskRequestStop()), or #EMBR_HAL_INVALID if @p pWaiter is invalid.
  * @since os_hal 1.0.0
  */
 embrHalStatus_t
@@ -149,11 +146,11 @@ embrHalStatus_t embrOsHalAdcScans(
 );
 
 /**
- * @brief Readies @p pWaiter with two binary semaphores from @p os. From a task only.
+ * @brief Sets @p pWaiter up. Before the first transfer.
  * @return False if @p pWaiter is NULL or there is no memory for them.
  * @since os_hal 1.0.0
  */
-bool embrOsHalUartWaiterInit(embrOsHalUartWaiter_t *pWaiter, embrOs_t os);
+bool embrOsHalUartWaiterInit(embrOsHalUartWaiter_t *pWaiter);
 
 /** @brief The UART's `txDoneCb`. ISR context. @since os_hal 1.0.0 */
 void embrOsHalUartSent(void *pCtx, embrHalStatus_t status);

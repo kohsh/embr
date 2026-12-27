@@ -7,6 +7,7 @@
 /* ==== Application Includes ================================================ */
 #include <embr/drv/serial_usb/serial_usb.h>
 #include <embr/hal/atomic.h>
+#include <embr/os/kernel.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdint.h>
@@ -66,6 +67,7 @@ static void s_ep0Stall(embrDrvSerialUsbDev_t *pDev);
 static void s_releaseTxWaiterFromIsr(embrDrvSerialUsbDev_t *pDev);
 static void
 s_postUsbEventFromIsr(embrDrvSerialUsbDev_t *pDev, uint32_t eventBits);
+static void s_signalRxTask(embrDrvSerialUsbDev_t *pDev);
 static void s_handleGetDescriptor(
     embrDrvSerialUsbDev_t *pDev,
     uint16_t               wValue,
@@ -272,10 +274,9 @@ embrDrvSerialUsbInit
         return false;
     }
 
-    pDev->os            = pCfg->os;
-    pDev->pTxDoneSem    = pCfg->pTxDoneSem;
-    pDev->pTxMutex      = pCfg->pTxMutex;
-    pDev->pRxNotifyTask = pCfg->pRxNotifyTask;
+    pDev->rxTask   = pCfg->rxTask;
+    pDev->rxSignal = pCfg->rxSignal;
+    embrOsSpinLockInit(&pDev->rxLock);
     memcpy(pDev->deviceDesc, deviceDescTemplate, sizeof(pDev->deviceDesc));
     pDev->deviceDesc[8]  = (uint8_t)(pCfg->vid & 0xFFU);
     pDev->deviceDesc[9]  = (uint8_t)(((uint32_t)pCfg->vid >> 8U) & 0xFFU);
@@ -294,23 +295,10 @@ embrDrvSerialUsbInit
     }
     pDev->bUsbPresent = true;
 
-    if (pDev->pTxDoneSem == NULL && pDev->os.pOps != NULL &&
-        pDev->os.pOps->semCreateBinary != NULL)
+    if (embrOsSemaphoreInit(&pDev->txDone, 0U, 1U) != EMBR_OS_OK ||
+        embrOsMutexInit(&pDev->txMutex, EMBR_OS_MUTEX_PLAIN) != EMBR_OS_OK)
     {
-        pDev->pTxDoneSem = embrOsSemCreateBinary(&pDev->os);
-        if (pDev->pTxDoneSem == NULL)
-        {
-            return false;
-        }
-    }
-    if (pDev->pTxMutex == NULL && pDev->os.pOps != NULL &&
-        pDev->os.pOps->mutexCreate != NULL)
-    {
-        pDev->pTxMutex = embrOsMutexCreate(&pDev->os);
-        if (pDev->pTxMutex == NULL)
-        {
-            return false;
-        }
+        return false;
     }
 
     if (pDev->pcd.iface.pOps->start == NULL ||
@@ -326,7 +314,8 @@ void
 embrDrvSerialUsbSetRxTask
 (
     embrDrvSerialUsbDev_t *pDev,
-    embrOsTask_t          *pRxNotifyTask
+    embrOsTaskRef_t        rxTask,
+    uint32_t               rxSignal
 )
 {
     if (pDev == NULL)
@@ -334,9 +323,10 @@ embrDrvSerialUsbSetRxTask
         return;
     }
 
-    embrOsEnterCritical(&pDev->os);
-    pDev->pRxNotifyTask = pRxNotifyTask;
-    embrOsExitCritical(&pDev->os);
+    const embrOsSpinState_t state = embrOsSpinLockTake(&pDev->rxLock);
+    pDev->rxTask                  = rxTask;
+    pDev->rxSignal                = rxSignal;
+    embrOsSpinLockGive(&pDev->rxLock, state);
 }
 
 bool
@@ -439,19 +429,19 @@ embrDrvSerialUsbWrite
         return false;
     }
 
-    if (!embrOsIsSchedulerRunning(&pDev->os))
+    if (!embrOsCanWait())
     {
         return false;
     }
 
-    if (!embrOsMutexLock(&pDev->os, pDev->pTxMutex, 50U))
+    if (embrOsMutexLock(&pDev->txMutex, 50U) != EMBR_OS_OK)
     {
         return false;
     }
 
     if (!embrDrvSerialUsbIsReady(pDev))
     {
-        embrOsMutexUnlock(&pDev->os, pDev->pTxMutex);
+        (void)embrOsMutexUnlock(&pDev->txMutex);
         return false;
     }
 
@@ -460,10 +450,10 @@ embrDrvSerialUsbWrite
      * drain.
      */
     if (embrHalAtomicLoadBoolAcq(&pDev->bTxBusy) &&
-        (!embrOsSemTake(&pDev->os, pDev->pTxDoneSem, 50U) ||
+        (embrOsSemaphoreTake(&pDev->txDone, 50U) != EMBR_OS_OK ||
          embrHalAtomicLoadBoolAcq(&pDev->bTxBusy)))
     {
-        embrOsMutexUnlock(&pDev->os, pDev->pTxMutex);
+        (void)embrOsMutexUnlock(&pDev->txMutex);
         return false;
     }
 
@@ -473,19 +463,19 @@ embrDrvSerialUsbWrite
     );
     embrHalAtomicStoreBoolRel(&pDev->bTxBusy, true);
 
-    (void)embrOsSemTake(&pDev->os, pDev->pTxDoneSem, 0U);
+    embrOsSemaphoreReset(&pDev->txDone);
     if (!pDev->pcd.iface.pOps->epTransmit(
             pDev->pcd.iface.pCtx, USB_EP_CDC_IN, pDev->txBuf, (uint32_t)len
         ))
     {
         embrHalAtomicStoreBoolRel(&pDev->bTxBusy, false);
         embrHalAtomicStoreBoolRel(&pDev->bTxNeedsZlp, false);
-        embrOsMutexUnlock(&pDev->os, pDev->pTxMutex);
+        (void)embrOsMutexUnlock(&pDev->txMutex);
         return false;
     }
 
-    bool bOk = embrOsSemTake(&pDev->os, pDev->pTxDoneSem, 50U);
-    embrOsMutexUnlock(&pDev->os, pDev->pTxMutex);
+    const bool bOk = embrOsSemaphoreTake(&pDev->txDone, 50U) == EMBR_OS_OK;
+    (void)embrOsMutexUnlock(&pDev->txMutex);
     return bOk;
 }
 
@@ -743,9 +733,9 @@ embrDrvSerialUsbOnDataOutIsr
             EMBR_DRV_SERIAL_USB_CDC_DATA_MAX_PKT
         );
 
-        if (pDev->pRxNotifyTask != NULL && rxCount > 0U)
+        if (rxCount > 0U)
         {
-            embrOsTaskNotifyGiveFromIsr(&pDev->os, pDev->pRxNotifyTask);
+            s_signalRxTask(pDev);
         }
     }
 }
@@ -935,10 +925,9 @@ s_releaseTxWaiterFromIsr
     bool bWasBusy = embrHalAtomicLoadBoolAcq(&pDev->bTxBusy);
     embrHalAtomicStoreBoolRel(&pDev->bTxBusy, false);
     embrHalAtomicStoreBoolRel(&pDev->bTxNeedsZlp, false);
-    if (bWasBusy && pDev->pTxDoneSem != NULL &&
-        embrOsIsSchedulerRunning(&pDev->os))
+    if (bWasBusy)
     {
-        embrOsSemGiveFromIsr(&pDev->os, pDev->pTxDoneSem);
+        (void)embrOsSemaphoreGive(&pDev->txDone);
     }
 }
 
@@ -950,9 +939,23 @@ s_postUsbEventFromIsr
 )
 {
     (void)embrHalAtomicFetchOrU32(&pDev->usbEvents, eventBits);
-    if (pDev->pRxNotifyTask != NULL && embrOsIsSchedulerRunning(&pDev->os))
+    s_signalRxTask(pDev);
+}
+
+/** @brief Tells the task that there is something for it, if one has asked for that. */
+static void
+s_signalRxTask
+(
+    embrDrvSerialUsbDev_t *pDev
+)
+{
+    const embrOsSpinState_t state  = embrOsSpinLockTake(&pDev->rxLock);
+    const embrOsTaskRef_t   task   = pDev->rxTask;
+    const uint32_t          signal = pDev->rxSignal;
+    embrOsSpinLockGive(&pDev->rxLock, state);
+    if (task != NULL)
     {
-        embrOsTaskNotifyGiveFromIsr(&pDev->os, pDev->pRxNotifyTask);
+        (void)embrOsTaskSignal(task, signal);
     }
 }
 

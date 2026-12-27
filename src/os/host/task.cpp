@@ -118,7 +118,7 @@ embrOsTaskStart
     {
         return EMBR_OS_UNSUPPORTED; // One core, as far as a program can tell
     }
-    if (!embrOsCanWait())
+    if (embrOsContext() == EMBR_OS_CONTEXT_INTERRUPT)
     {
         return EMBR_OS_CONTEXT;
     }

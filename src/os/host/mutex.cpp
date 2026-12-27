@@ -94,7 +94,7 @@ embrOsMutexInit
     {
         return EMBR_OS_INVALID;
     }
-    if (!embrOsCanWait())
+    if (embrOsContext() == EMBR_OS_CONTEXT_INTERRUPT)
     {
         return EMBR_OS_CONTEXT;
     }
@@ -149,9 +149,11 @@ embrOsMutexLock
     {
         return EMBR_OS_INVALID;
     }
-    if (!embrOsCanWait())
+    if (const embrOsContext_t context = embrOsContext();
+        context != EMBR_OS_CONTEXT_TASK)
     {
-        return EMBR_OS_CONTEXT;
+        return context == EMBR_OS_CONTEXT_STARTUP ? EMBR_OS_OK
+                                                  : EMBR_OS_CONTEXT;
     }
     HostTask &self = HostTask::self();
     if (mutex.pOwner == &self)
@@ -210,9 +212,11 @@ embrOsMutexUnlock
     {
         return EMBR_OS_INVALID;
     }
-    if (!embrOsCanWait())
+    if (const embrOsContext_t context = embrOsContext();
+        context != EMBR_OS_CONTEXT_TASK)
     {
-        return EMBR_OS_CONTEXT;
+        return context == EMBR_OS_CONTEXT_STARTUP ? EMBR_OS_OK
+                                                  : EMBR_OS_CONTEXT;
     }
     HostTask &self = HostTask::self();
     if (mutex.pOwner != &self)

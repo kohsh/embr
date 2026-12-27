@@ -32,8 +32,9 @@ embrOsPortAwait
 )
 {
     HostKernel &kernel = HostKernel::instance();
-    auto        held   = kernel.lock();
-    HostTask   &self   = HostTask::self();
+    kernel.aboutToWait();
+    auto      held = kernel.lock();
+    HostTask &self = HostTask::self();
     if (kernel.nowMs() >= untilMs)
     {
         return false;

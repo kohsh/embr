@@ -93,9 +93,9 @@ embrOsPortYield
     }
     if (embrOsPortIsInInterrupt())
     {
-        portYIELD_FROM_ISR(pdTRUE);
+        embrOsPortSwitch(pdTRUE);
     }
-    else
+    else if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
     {
         taskYIELD();
     }

@@ -17,7 +17,9 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/usb_pcd.h>
-#include <embr/os/legacy.h>
+#include <embr/os/mutex.h>
+#include <embr/os/semaphore.h>
+#include <embr/os/task.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>
@@ -106,18 +108,10 @@ typedef struct embrDrvSerialUsbConfig
     const embrHalUsbPcdConfig_t *pPcdCfg;
     /** @brief Optional pre-bound USB PCD interface (for host mocks). */
     embrHalUsbPcd_t pcd;
-    /** @brief OS sync/critical-section/notification handle. */
-    embrOs_t os;
-    /**
-     * @brief Optional pre-created binary semaphore (NULL -> created via OS).
-     */
-    embrOsSem_t *pTxDoneSem;
-    /** @brief Optional pre-created mutex (NULL -> created via OS). */
-    embrOsMutex_t *pTxMutex;
-    /**
-     * @brief Optional opaque task handle notified on RX and link events.
-     */
-    embrOsTask_t *pRxNotifyTask;
+    /** @brief The task to signal on received data and link events; NULL for none. */
+    embrOsTaskRef_t rxTask;
+    /** @brief The signal it gets, for embrOsTaskWaitSignal(). */
+    uint32_t rxSignal;
     /** @brief USB Vendor ID (`idVendor` in device descriptor). */
     uint16_t vid;
     /** @brief USB Product ID (`idProduct` in device descriptor). */
@@ -144,10 +138,11 @@ typedef struct embrDrvSerialUsbDev
 {
     /** @brief Owned USB PCD HAL object. */
     embrHalUsbPcdObj_t pcd;
-    embrOs_t           os;
-    embrOsSem_t       *pTxDoneSem;
-    embrOsMutex_t     *pTxMutex;
-    embrOsTask_t      *pRxNotifyTask;
+    embrOsSemaphore_t  txDone;
+    embrOsMutexObj_t   txMutex;
+    embrOsSpinLock_t   rxLock; /**< Around the next two. */
+    embrOsTaskRef_t    rxTask;
+    uint32_t           rxSignal;
     uint8_t            deviceDesc[18];
     const char        *pManufacturer;
     const char        *pProduct;
@@ -202,7 +197,8 @@ bool embrDrvSerialUsbInit(
  */
 void embrDrvSerialUsbSetRxTask(
     embrDrvSerialUsbDev_t *pDev,
-    embrOsTask_t          *pRxNotifyTask
+    embrOsTaskRef_t        rxTask,
+    uint32_t               rxSignal
 );
 
 /**

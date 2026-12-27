@@ -12,7 +12,10 @@
 #include <embr/hal/spi.h>
 #include <embr/hal/uart.h>
 #include <embr/hal/usb_pcd.h>
-#include <embr/os/legacy.h>
+#include <embr/os/host.h>
+#include <embr/os/kernel.h>
+#include <embr/os/task.h>
+#include <embr/os/time.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <cstdint>
@@ -23,168 +26,78 @@
 namespace embr::drv::test
 {
 
-struct FakeOs
+/**
+ * @brief The host's kernel, for one test at a time: its clock stands still, and a driver that
+ *        waits gets what onWait does, or else runs into its timeout.
+ */
+class FakeOs
 {
-    bool          bSchedulerRunning = false;
-    uint32_t      totalDelayMs      = 0U;
-    int           criticalDepth     = 0;
-    int           semCount          = 0;
-    int           mutexLocks        = 0;
-    int           mutexUnlocks      = 0;
-    int           taskNotifies      = 0;
-    embrOsTask_t *pLastNotified     = nullptr;
-    int           semsCreated       = 0;
-    int           mutexesCreated    = 0;
-    int           semToken          = 101;
-    int           mutexToken        = 202;
+  public:
+    static constexpr uint32_t kSignal = 0x10U;
 
-    std::function<void()> onSemTake;
+    /** @brief What happens while the driver waits, as an interrupt. */
+    std::function<void()> onWait;
 
-    static embrOsSem_t *semCreateBinary(
+    explicit FakeOs(
+        bool bRunning = false
+    )
+    {
+        embrOsHostClockTakeOver();
+        embrOsHostOnWait(&FakeOs::aboutToWait, this);
+        setRunning(bRunning);
+    }
+
+    ~FakeOs()
+    {
+        embrOsHostSetRunning(true);
+        embrOsHostOnWait(nullptr, nullptr);
+        (void)signals();
+        embrOsHostClockGiveBack();
+    }
+
+    FakeOs(const FakeOs &)            = delete;
+    FakeOs &operator=(const FakeOs &) = delete;
+
+    static void setRunning(
+        bool bRunning
+    )
+    {
+        embrOsHostSetRunning(bRunning);
+    }
+
+    /** @brief The task of this test, for a driver to signal. */
+    static embrOsTaskRef_t task()
+    {
+        const bool bRunning = embrOsCanWait();
+        embrOsHostSetRunning(true);
+        const embrOsTaskRef_t self = embrOsTaskSelf();
+        embrOsHostSetRunning(bRunning);
+        return self;
+    }
+
+    /** @brief The signals that it has got since the last time. */
+    static uint32_t signals()
+    {
+        const bool bRunning = embrOsCanWait();
+        embrOsHostSetRunning(true);
+        uint32_t             bits = 0U;
+        const embrOsStatus_t status =
+            embrOsTaskWaitSignal(EMBR_OS_SIGNALS_ALL, &bits, 0U);
+        embrOsHostSetRunning(bRunning);
+        return status == EMBR_OS_OK ? bits : 0U;
+    }
+
+  private:
+    static void aboutToWait(
         void *pCtx
     )
     {
-        auto *pSelf = static_cast<FakeOs *>(pCtx);
-        pSelf->semsCreated++;
-        return reinterpret_cast<embrOsSem_t *>(&pSelf->semToken);
-    }
-
-    static embrOsMutex_t *mutexCreate(
-        void *pCtx
-    )
-    {
-        auto *pSelf = static_cast<FakeOs *>(pCtx);
-        pSelf->mutexesCreated++;
-        return reinterpret_cast<embrOsMutex_t *>(&pSelf->mutexToken);
-    }
-
-    static void delayMs(
-        void    *pCtx,
-        uint32_t ms
-    )
-    {
-        static_cast<FakeOs *>(pCtx)->totalDelayMs += ms;
-    }
-
-    static bool isSchedulerRunning(
-        void *pCtx
-    )
-    {
-        return static_cast<FakeOs *>(pCtx)->bSchedulerRunning;
-    }
-
-    static void enterCritical(
-        void *pCtx
-    )
-    {
-        static_cast<FakeOs *>(pCtx)->criticalDepth++;
-    }
-
-    static void exitCritical(
-        void *pCtx
-    )
-    {
-        static_cast<FakeOs *>(pCtx)->criticalDepth--;
-    }
-
-    static bool semTake(
-        void        *pCtx,
-        embrOsSem_t *pSem,
-        uint32_t     timeoutMs
-    )
-    {
-        (void)pSem;
-        auto *pSelf = static_cast<FakeOs *>(pCtx);
-        if (pSelf->semCount == 0 && timeoutMs > 0U && pSelf->onSemTake)
+        const auto *pSelf = static_cast<const FakeOs *>(pCtx);
+        if (pSelf->onWait)
         {
-            pSelf->onSemTake();
+            pSelf->onWait();
         }
-        if (pSelf->semCount > 0)
-        {
-            pSelf->semCount--;
-            return true;
-        }
-        return false;
-    }
-
-    static void semGive(
-        void        *pCtx,
-        embrOsSem_t *pSem
-    )
-    {
-        (void)pSem;
-        static_cast<FakeOs *>(pCtx)->semCount++;
-    }
-
-    static void semGiveFromIsr(
-        void        *pCtx,
-        embrOsSem_t *pSem
-    )
-    {
-        (void)pSem;
-        static_cast<FakeOs *>(pCtx)->semCount++;
-    }
-
-    static bool mutexLock(
-        void          *pCtx,
-        embrOsMutex_t *pMutex,
-        uint32_t       timeoutMs
-    )
-    {
-        (void)pMutex;
-        (void)timeoutMs;
-        static_cast<FakeOs *>(pCtx)->mutexLocks++;
-        return true;
-    }
-
-    static void mutexUnlock(
-        void          *pCtx,
-        embrOsMutex_t *pMutex
-    )
-    {
-        (void)pMutex;
-        static_cast<FakeOs *>(pCtx)->mutexUnlocks++;
-    }
-
-    static void notifyTaskFromIsr(
-        void         *pCtx,
-        embrOsTask_t *pTask
-    )
-    {
-        auto *pSelf = static_cast<FakeOs *>(pCtx);
-        pSelf->taskNotifies++;
-        pSelf->pLastNotified = pTask;
-    }
-
-    embrOs_t asOs()
-    {
-        static const embrOsOps_t kOps = {
-            .isSchedulerRunning    = &FakeOs::isSchedulerRunning,
-            .startScheduler        = nullptr,
-            .nowMs                 = nullptr,
-            .delayMs               = &FakeOs::delayMs,
-            .delayUntilMs          = nullptr,
-            .enterCritical         = &FakeOs::enterCritical,
-            .exitCritical          = &FakeOs::exitCritical,
-            .semCreateBinary       = &FakeOs::semCreateBinary,
-            .semTake               = &FakeOs::semTake,
-            .semGive               = &FakeOs::semGive,
-            .semGiveFromIsr        = &FakeOs::semGiveFromIsr,
-            .mutexCreate           = &FakeOs::mutexCreate,
-            .mutexLock             = &FakeOs::mutexLock,
-            .mutexUnlock           = &FakeOs::mutexUnlock,
-            .queueCreate           = nullptr,
-            .queueSend             = nullptr,
-            .queueReceive          = nullptr,
-            .taskCreate            = nullptr,
-            .taskCurrent           = nullptr,
-            .taskNotifyTake        = nullptr,
-            .taskNotifyGive        = nullptr,
-            .taskNotifyGiveFromIsr = &FakeOs::notifyTaskFromIsr,
-            .getHeapStats          = nullptr,
-            .getTaskStackHwm       = nullptr,
-        };
-        return embrOs_t{.pOps = &kOps, .pCtx = this};
+        embrOsHostClockAdvance(1000U); // Past any driver's timeout
     }
 };
 

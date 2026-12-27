@@ -9,6 +9,7 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/atomic.h>
+#include <embr/os/time.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
@@ -16,30 +17,22 @@
 /* ==== Forward Declarations ================================================ */
 
 static void s_drain(embrOsHalWaiter_t *pWaiter);
+static bool s_isReady(const embrOsHalWaiter_t *pWaiter);
 
 /* ==== Public Function Implementations ===================================== */
 
 bool
 embrOsHalWaiterInit
 (
-    embrOsHalWaiter_t *pWaiter,
-    embrOs_t           os
+    embrOsHalWaiter_t *pWaiter
 )
 {
     if (pWaiter == NULL)
     {
         return false;
     }
-    pWaiter->os     = os;
-    pWaiter->pSem   = embrOsSemCreateBinary(&os);
     pWaiter->status = (uint32_t)EMBR_HAL_OK;
-    if (pWaiter->pSem == NULL)
-    {
-        return false;
-    }
-    // Ensure the semaphore starts empty if an OS backend creates it given.
-    (void)embrOsSemTake(&pWaiter->os, pWaiter->pSem, 0U);
-    return true;
+    return embrOsSemaphoreInit(&pWaiter->done, 0U, 1U) == EMBR_OS_OK;
 }
 
 void
@@ -50,12 +43,12 @@ embrOsHalWaiterDone
 )
 {
     embrOsHalWaiter_t *pWaiter = (embrOsHalWaiter_t *)pCtx;
-    if (pWaiter == NULL || pWaiter->pSem == NULL)
+    if (!s_isReady(pWaiter))
     {
         return;
     }
     embrHalAtomicStoreU32Rel(&pWaiter->status, (uint32_t)status);
-    embrOsSemGiveFromIsr(&pWaiter->os, pWaiter->pSem);
+    (void)embrOsSemaphoreGive(&pWaiter->done);
 }
 
 embrHalStatus_t
@@ -65,11 +58,11 @@ embrOsHalWaiterWait
     uint32_t           timeoutMs
 )
 {
-    if (pWaiter == NULL || pWaiter->pSem == NULL)
+    if (!s_isReady(pWaiter))
     {
         return EMBR_HAL_INVALID;
     }
-    if (!embrOsSemTake(&pWaiter->os, pWaiter->pSem, timeoutMs))
+    if (embrOsSemaphoreTake(&pWaiter->done, timeoutMs) != EMBR_OS_OK)
     {
         return EMBR_HAL_TIMEOUT;
     }
@@ -87,8 +80,8 @@ embrOsHalSpiTransfer
     uint32_t            timeoutMs
 )
 {
-    if (pWaiter == NULL || pWaiter->pSem == NULL || pSpi == NULL ||
-        pSpi->pOps == NULL || pSpi->pOps->start == NULL)
+    if (!s_isReady(pWaiter) || pSpi == NULL || pSpi->pOps == NULL ||
+        pSpi->pOps->start == NULL)
     {
         return EMBR_HAL_INVALID;
     }
@@ -125,7 +118,7 @@ embrOsHalI2cTransfer
     uint32_t            timeoutMs
 )
 {
-    if (pWaiter == NULL || pWaiter->pSem == NULL)
+    if (!s_isReady(pWaiter))
     {
         return EMBR_HAL_INVALID;
     }
@@ -154,7 +147,7 @@ embrOsHalAdcScans
     uint32_t            timeoutMs
 )
 {
-    if (pWaiter == NULL || pWaiter->pSem == NULL)
+    if (!s_isReady(pWaiter))
     {
         return EMBR_HAL_INVALID;
     }
@@ -175,12 +168,11 @@ embrOsHalAdcScans
 bool
 embrOsHalUartWaiterInit
 (
-    embrOsHalUartWaiter_t *pWaiter,
-    embrOs_t               os
+    embrOsHalUartWaiter_t *pWaiter
 )
 {
-    return pWaiter != NULL && embrOsHalWaiterInit(&pWaiter->tx, os) &&
-           embrOsHalWaiterInit(&pWaiter->rx, os);
+    return pWaiter != NULL && embrOsHalWaiterInit(&pWaiter->tx) &&
+           embrOsHalWaiterInit(&pWaiter->rx);
 }
 
 void
@@ -212,7 +204,7 @@ embrOsHalUartTransmit
     uint32_t               timeoutMs
 )
 {
-    if (pWaiter == NULL || pWaiter->tx.pSem == NULL)
+    if (pWaiter == NULL || !s_isReady(&pWaiter->tx))
     {
         return EMBR_HAL_INVALID;
     }
@@ -240,11 +232,11 @@ embrOsHalUartReceive
     uint32_t               timeoutMs
 )
 {
-    if (pWaiter == NULL || pWaiter->rx.pSem == NULL || max == 0U)
+    if (pWaiter == NULL || !s_isReady(&pWaiter->rx) || max == 0U)
     {
         return 0U;
     }
-    const uint32_t startMs = embrOsNowMs(&pWaiter->rx.os);
+    const embrOsDeadline_t end = embrOsDeadlineIn(timeoutMs);
     for (;;)
     {
         const uint16_t len = embrHalUartReceive(pUart, pOut, max);
@@ -253,13 +245,8 @@ embrOsHalUartReceive
             return len;
         }
         // The signal may be an old one, for bytes that were taken before it came.
-        uint32_t leftMs = timeoutMs;
-        if (timeoutMs != EMBR_HAL_WAIT_FOREVER)
-        {
-            const uint32_t goneMs = embrOsNowMs(&pWaiter->rx.os) - startMs;
-            leftMs = goneMs < timeoutMs ? timeoutMs - goneMs : 0U;
-        }
-        if (embrOsHalWaiterWait(&pWaiter->rx, leftMs) != EMBR_HAL_OK)
+        if (embrOsHalWaiterWait(&pWaiter->rx, embrOsDeadlineLeft(end)) !=
+            EMBR_HAL_OK)
         {
             return embrHalUartReceive(pUart, pOut, max);
         }
@@ -278,5 +265,14 @@ s_drain
     embrOsHalWaiter_t *pWaiter
 )
 {
-    (void)embrOsSemTake(&pWaiter->os, pWaiter->pSem, 0U);
+    embrOsSemaphoreReset(&pWaiter->done);
+}
+
+static bool
+s_isReady
+(
+    const embrOsHalWaiter_t *pWaiter
+)
+{
+    return pWaiter != NULL && pWaiter->done.most != 0U;
 }

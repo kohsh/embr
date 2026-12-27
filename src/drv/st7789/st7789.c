@@ -6,6 +6,9 @@
 
 /* ==== Application Includes ================================================ */
 #include <embr/drv/st7789/st7789.h>
+#include <embr/hal/system.h>
+#include <embr/os/kernel.h>
+#include <embr/os/time.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>
@@ -37,6 +40,8 @@
 
 /* ==== Forward Declarations ================================================ */
 
+static void s_delay(uint32_t ms);
+static void s_awaitIdle(embrDrvSt7789Dev_t *pDev);
 static bool
 s_orientationToMadctl(embrDrvDisplayOrientation_t orientation, uint8_t *pOut);
 static bool
@@ -113,41 +118,30 @@ embrDrvSt7789Init
         return false;
     }
 
-    pDev->os          = pCfg->os;
-    pDev->pDmaDoneSem = pCfg->pDmaDoneSem;
-    if (pDev->pDmaDoneSem == NULL && pDev->os.pOps != NULL &&
-        pDev->os.pOps->semCreateBinary != NULL)
+    // No strip is on its way.
+    if (embrOsSemaphoreInit(&pDev->idle, 1U, 1U) != EMBR_OS_OK)
     {
-        pDev->pDmaDoneSem = embrOsSemCreateBinary(&pDev->os);
-        if (pDev->pDmaDoneSem == NULL)
-        {
-            return false;
-        }
+        return false;
     }
     pDev->madctl   = madctl;
     pDev->colmod   = colmod;
     pDev->bDmaBusy = false;
-
-    if (pDev->pDmaDoneSem != NULL)
-    {
-        embrOsSemGive(&pDev->os, pDev->pDmaDoneSem);
-    }
 
     s_csHigh(pDev);
     s_dcData(pDev);
 
     /* Hardware reset pulse. */
     embrHalGpioWrite(&pDev->rst.iface, false);
-    embrOsDelayMs(&pDev->os, 20U);
+    s_delay(20U);
     embrHalGpioWrite(&pDev->rst.iface, true);
-    embrOsDelayMs(&pDev->os, 120U);
+    s_delay(120U);
 
     /* ST7789VW initialization sequence. */
     s_writeCmdOnly(pDev, ST7789_CMD_SWRESET);
-    embrOsDelayMs(&pDev->os, 120U);
+    s_delay(120U);
 
     s_writeCmdOnly(pDev, ST7789_CMD_SLPOUT);
-    embrOsDelayMs(&pDev->os, 120U);
+    s_delay(120U);
 
     s_writeCmdData(pDev, ST7789_CMD_COLMOD, &pDev->colmod, 1U);
     s_writeCmdData(pDev, ST7789_CMD_MADCTL, &pDev->madctl, 1U);
@@ -155,7 +149,7 @@ embrDrvSt7789Init
     s_writeCmdOnly(pDev, ST7789_CMD_INVON);
     s_writeCmdOnly(pDev, ST7789_CMD_NORON);
     s_writeCmdOnly(pDev, ST7789_CMD_DISPON);
-    embrOsDelayMs(&pDev->os, 20U);
+    s_delay(20U);
 
     pDev->bInitialized = true;
     return true;
@@ -172,14 +166,11 @@ embrDrvSt7789WaitIdle
         return;
     }
 
-    if (pDev->bDmaBusy && pDev->pDmaDoneSem != NULL &&
-        embrOsIsSchedulerRunning(&pDev->os))
+    if (pDev->bDmaBusy && embrOsCanWait())
     {
-        (void)embrOsSemTake(
-            &pDev->os, pDev->pDmaDoneSem, ST7789_DMA_TIMEOUT_MS
-        );
+        s_awaitIdle(pDev);
         pDev->bDmaBusy = false;
-        embrOsSemGive(&pDev->os, pDev->pDmaDoneSem);
+        (void)embrOsSemaphoreGive(&pDev->idle);
     }
 }
 
@@ -204,11 +195,9 @@ embrDrvSt7789FlushRect
     uint32_t byteCount  = pixelCount * 2U;
 
     /* Wait for previous DMA strip to finish before mutating SPI bus state. */
-    if (pDev->pDmaDoneSem != NULL && embrOsIsSchedulerRunning(&pDev->os))
+    if (embrOsCanWait())
     {
-        (void)embrOsSemTake(
-            &pDev->os, pDev->pDmaDoneSem, ST7789_DMA_TIMEOUT_MS
-        );
+        s_awaitIdle(pDev);
     }
 
     /*
@@ -230,8 +219,7 @@ embrDrvSt7789FlushRect
 
     s_setAddressWindowCsHeld(pDev, x0, y0, x1, y1);
 
-    if (pDev->pDmaDoneSem != NULL && embrOsIsSchedulerRunning(&pDev->os) &&
-        byteCount <= 0xFFFFU)
+    if (embrOsCanWait() && byteCount <= 0xFFFFU)
     {
         pDev->bDmaBusy = true;
         if (!embrHalSpiTransmitDma(
@@ -244,7 +232,7 @@ embrDrvSt7789FlushRect
                 ST7789_DMA_TIMEOUT_MS
             );
             s_csHigh(pDev);
-            embrOsSemGive(&pDev->os, pDev->pDmaDoneSem);
+            (void)embrOsSemaphoreGive(&pDev->idle);
         }
     }
     else
@@ -254,10 +242,7 @@ embrDrvSt7789FlushRect
             ST7789_DMA_TIMEOUT_MS
         );
         s_csHigh(pDev);
-        if (pDev->pDmaDoneSem != NULL)
-        {
-            embrOsSemGive(&pDev->os, pDev->pDmaDoneSem);
-        }
+        (void)embrOsSemaphoreGive(&pDev->idle);
     }
 }
 
@@ -274,10 +259,7 @@ embrDrvSt7789OnTxCpltIsr
 
     s_csHigh(pDev);
     pDev->bDmaBusy = false;
-    if (pDev->pDmaDoneSem != NULL)
-    {
-        embrOsSemGiveFromIsr(&pDev->os, pDev->pDmaDoneSem);
-    }
+    (void)embrOsSemaphoreGive(&pDev->idle);
 }
 
 void
@@ -305,6 +287,32 @@ embrDrvSt7789DmaTxIrqHandler
 }
 
 /* ==== Static Function Implementations ===================================== */
+
+/** @brief Also before the kernel runs. */
+static void
+s_delay
+(
+    uint32_t ms
+)
+{
+    if (embrOsSleepMs(ms) == EMBR_OS_CONTEXT)
+    {
+        embrHalSystemDelayMs(ms);
+    }
+}
+
+/** @brief Waits for the strip on its way. After the timeout the next one goes all the same: a
+ *         transfer that never ends mustn't freeze the program. */
+static void
+s_awaitIdle
+(
+    embrDrvSt7789Dev_t *pDev
+)
+{
+    const embrOsStatus_t status =
+        embrOsSemaphoreTake(&pDev->idle, ST7789_DMA_TIMEOUT_MS);
+    (void)status;
+}
 
 static inline uint32_t
 s_rev16Pair

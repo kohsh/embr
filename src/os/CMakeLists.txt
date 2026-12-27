@@ -1,6 +1,7 @@
 include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 
 # Targets:
+# - embr_os_none (`embr::os_none`): its backend for a chip without an OS; see none/.
 # - embr_os_host (`embr::os_host`): its backend for a computer; see host/.
 # - embr_os (`embr::os`): the OS interface, header-only C11: tasks, delays,
 #   critical sections, semaphores, mutexes, queues and notifications behind
@@ -12,12 +13,20 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 
 # ==== Target Definition =======================================================
 
+# Whose objects the headers describe. On a computer there is only one kernel.
+if(EMBR_TARGET STREQUAL "host")
+  set(_embr_os_kernel host)
+else()
+  set(_embr_os_kernel ${EMBR_OS_BACKEND})
+endif()
+
 add_library(embr_os INTERFACE)
 add_library(embr::os ALIAS embr_os)
 
 target_include_directories(embr_os
   INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/${_embr_os_kernel}/include # The objects' sizes
 )
 target_compile_features(embr_os INTERFACE c_std_11)
 
@@ -34,8 +43,11 @@ elseif(EMBR_OS_BACKEND STREQUAL "espidf")
   target_link_libraries(embr_os_backend INTERFACE embr::os_espidf)
 elseif(EMBR_OS_BACKEND STREQUAL "host")
   target_link_libraries(embr_os_backend INTERFACE embr::os_host)
+elseif(EMBR_OS_BACKEND STREQUAL "none" AND EMBR_TARGET STREQUAL "firmware")
+  add_subdirectory(none)
+  target_link_libraries(embr_os_backend INTERFACE embr::os_none)
 elseif(EMBR_OS_BACKEND STREQUAL "none")
-  target_link_libraries(embr_os_backend INTERFACE embr::os)
+  target_link_libraries(embr_os_backend INTERFACE embr::os_host)
 else()
   message(FATAL_ERROR "Unsupported EMBR_OS_BACKEND '${EMBR_OS_BACKEND}'. Supported: none, host, freertos, espidf")
 endif()

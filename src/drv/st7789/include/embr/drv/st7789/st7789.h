@@ -17,7 +17,7 @@
 #include <embr/drv/st7789/display_types.h>
 #include <embr/hal/gpio.h>
 #include <embr/hal/spi.h>
-#include <embr/os/legacy.h>
+#include <embr/os/semaphore.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>
@@ -52,12 +52,6 @@ typedef struct embrDrvSt7789Config
     embrHalGpio_t dc;
     /** @brief Optional pre-bound RST GPIO interface (for host mocks). */
     embrHalGpio_t rst;
-    /** @brief OS delay and semaphore operations. */
-    embrOs_t os;
-    /**
-     * @brief Optional pre-created binary semaphore (NULL -> created via OS).
-     */
-    embrOsSem_t *pDmaDoneSem;
     /** @brief Required panel orientation (no default; 0 is rejected). */
     embrDrvDisplayOrientation_t orientation;
     /** @brief Required pixel format (no default; 0 is rejected). */
@@ -79,8 +73,8 @@ typedef struct embrDrvSt7789Dev
     embrHalGpioObj_t dc;
     /** @brief Owned reset GPIO HAL object. */
     embrHalGpioObj_t rst;
-    embrOs_t         os;
-    embrOsSem_t     *pDmaDoneSem;
+    /** @brief Raised while no strip is on its way. */
+    embrOsSemaphore_t idle;
     /** @brief MADCTL byte derived from the configured orientation. */
     uint8_t madctl;
     /** @brief COLMOD byte derived from the configured pixel format. */

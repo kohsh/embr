@@ -254,9 +254,8 @@ verifyCleanEnumerationAfterReset
 
     // 6. Bulk IN Write round-trip.
     pcd.txLog.clear();
-    os.bSchedulerRunning = true;
-    os.semCount          = 0;
-    os.onSemTake         = [&]
+    FakeOs::setRunning(true);
+    os.onWait = [&]
     {
         embrDrvSerialUsbOnDataInIsr(&dev, 1U);
         embrDrvSerialUsbOnDataInIsr(&dev, 1U);
@@ -367,9 +366,9 @@ stepWriteOp
     const auto payload        = fdp.ConsumeBytes<uint8_t>(writeLen);
     const bool bAllowComplete = fdp.ConsumeBool();
     const bool bReadyBefore   = embrDrvSerialUsbIsReady(&dev);
-    os.bSchedulerRunning      = fdp.ConsumeBool();
-    os.semCount               = 0;
-    os.onSemTake              = [&dev, bAllowComplete]
+    const bool bRunning       = fdp.ConsumeBool();
+    FakeOs::setRunning(bRunning);
+    os.onWait = [&dev, bAllowComplete]
     {
         if (bAllowComplete)
         {
@@ -384,11 +383,10 @@ stepWriteOp
     const bool   bOk       = embrDrvSerialUsbWrite(
         &dev, payload.empty() ? nullptr : payload.data(), payload.size()
     );
-    os.onSemTake = {};
+    os.onWait = {};
     const bool bValidArgs =
         bReadyBefore && !payload.empty() &&
-        (payload.size() <= EMBR_DRV_SERIAL_USB_TX_BUF_SIZE) &&
-        os.bSchedulerRunning;
+        (payload.size() <= EMBR_DRV_SERIAL_USB_TX_BUF_SIZE) && bRunning;
     if (bOk != (bValidArgs && bAllowComplete))
     {
         std::abort();
@@ -555,17 +553,14 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     FuzzedDataProvider fdp(pData, size);
 
     FakeUsbPcd pcd;
-    FakeOs     os;
-    os.bSchedulerRunning = true;
+    FakeOs     os(true);
 
     embrDrvSerialUsbDev_t          dev{};
     const embrDrvSerialUsbConfig_t cfg = {
         .pPcdCfg       = nullptr,
         .pcd           = pcd.asHal(),
-        .os            = os.asOs(),
-        .pTxDoneSem    = nullptr,
-        .pTxMutex      = nullptr,
-        .pRxNotifyTask = nullptr,
+        .rxTask        = nullptr,
+        .rxSignal      = 0U,
         .vid           = 0x1234U,
         .pid           = 0x5678U,
         .pManufacturer = "Embr",

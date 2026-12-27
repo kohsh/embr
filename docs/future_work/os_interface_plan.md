@@ -1,6 +1,6 @@
 # OS Interface Plan
 
-**Status:** planned.
+**Status:** planned, decisions made (2026-12-26).
 
 `embr::os` was made for VMX Deck, and it shows. This plan turns it into an interface that
 a stranger could pick for a new product: complete enough not to reach past it, the same on
@@ -10,6 +10,7 @@ every kernel, cheap when little of it is used, and tested against what it promis
 
 - [Where it is today](#where-it-is-today)
 - [What is wrong with what exists](#what-is-wrong-with-what-exists)
+- [Decisions](#decisions)
 - [Goals](#goals)
 - [The shape](#the-shape)
 - [Conventions](#conventions)
@@ -21,7 +22,6 @@ every kernel, cheap when little of it is used, and tested against what it promis
 - [Stages](#stages)
 - [Left out on purpose](#left-out-on-purpose)
 - [Risks](#risks)
-- [Decisions for the maintainer](#decisions-for-the-maintainer)
 
 ## Where it is today
 
@@ -65,6 +65,16 @@ To fix first, whatever else is decided:
 7. **`onFatal` isn't called on ESP-IDF.** Documented, but a surprise all the same.
 8. **Interrupt variants exist for two calls only,** and using the wrong one isn't caught.
 
+## Decisions
+
+| Question | Decision |
+| :-- | :-- |
+| Names | The new functions get the good ones, in `os` 2.0.0. The handle-based calls move to `embr/os/legacy.h` |
+| Memory | The caller's only. No new function allocates |
+| Kernels | FreeRTOS, ESP-IDF and the host; Zephyr last |
+| C++ | Part of this work, after the C parts |
+| Order | Stage 1 here, then stages 0 to 3 of the [low-power plan](low_power_plan.md), then stages 2 to 5 here |
+
 ## Goals
 
 1. **No reason to include a kernel header** in a normal application.
@@ -99,9 +109,8 @@ src/os/
   ESP-IDF backends share nearly all sources; the differences (words and bytes, spinlocks,
   cores) sit in one small private header.
 - `EMBR_MODULES` stays one module, `os`. Parts are too small to be modules.
-- **`embrOs_t` stays for the drivers.** They take the table as a parameter, which lets a
-  test hand them a fake. New code needs no handle: `embrOsMutexLock(&mutex, 10)`.
-  See [Compatibility](#compatibility).
+- **No handle:** `embrOsMutexLock(&mutex, 10)`. Embr's drivers, which take an `embrOs_t`
+  today, move over with everything else. See [Compatibility](#compatibility).
 - Fakes for the new parts come from the host backend, whose clock and failures a test
   controls.
 
@@ -117,8 +126,9 @@ embrOsMutexDeinit(&s_lock);
 ```
 
 Storage sizes are fixed per backend by a header it provides, and a static assertion in the
-backend checks each. There is no `Create()` from the heap in the new parts. A caller who
-wants the heap allocates the object.
+backend checks each. Nothing here allocates: a program that wants the heap allocates the
+object itself. A product may then build its kernel with
+`configSUPPORT_DYNAMIC_ALLOCATION` 0, and CI does that once per kernel to keep it true.
 
 **Statuses.** `embrOsStatus_t`: `OK`, `TIMEOUT`, `FULL`, `EMPTY`, `INVALID`, `CONTEXT`
 (wrong place to call from), `NO_MEMORY`, `UNSUPPORTED`, `DELETED`. Marked
@@ -157,8 +167,7 @@ embrOsTaskStart(&s_task, &kConfig, s_stack, sizeof s_stack);
   `embrOsTaskShouldStop()`; waiting calls return `DELETED`. Killing another task leaks its
   locks, so it isn't offered.
 - **Priorities have names:** `IDLE`, `LOW`, `NORMAL`, `HIGH`, `REALTIME`, and
-  `EMBR_OS_PRIORITY(n)` for steps between, checked against the kernel's range. The current
-  numbers go on meaning what they do in `embrOsTaskCreate()`.
+  `EMBR_OS_PRIORITY(n)` for steps between, checked against the kernel's range.
 - Get and set priority, yield, name, and the core it runs on.
 - **Notification bits:** `embrOsTaskSignal(&task, bits)`, *any*, and
   `embrOsTaskWaitSignal()`. The cheapest way for an interrupt to wake a task: no object at
@@ -298,34 +307,45 @@ Features don't attract people that can't find or judge them.
 
 ## Compatibility
 
-- **All of this is additive in `os` 1.x.** The table and `embrOsCreate()` stay, and VMX
-  Deck compiles unchanged. The table is written on top of the new functions, so there is
-  one implementation.
-- The bugs above are fixed in 1.x as well, apart from the mutex: `embrOsMutexLock(NULL)`
-  returning false may stop a program that only seemed to work. It goes into the changelog
-  as a fix with a warning.
-- Names must not collide: `embrOsMutexLock(pOs, pMutex, ms)` exists with three parameters.
-  C has no overloading, so either the new functions get new names or the old ones move.
-  See [decision 1](#decisions-for-the-maintainer).
-- `os` 2.0 later drops the table, once Embr's drivers and VMX Deck have moved.
+Two releases, so that the fixes don't wait for the new interface.
+
+**`os` 1.0.x** has the faults fixed and no new function. One fix can be felt:
+`embrOsMutexLock()` on a mutex that was never created returns false. A program that only
+seemed to be protected may now stop, and the changelog says so.
+
+**`os` 2.0.0** is the new interface, stages 2 to 5 at once:
+
+- `<embr/os/os.h>` has the new functions. `<embr/os/legacy.h>` has the table, `embrOs_t`
+  and today's calls with today's names and three parameters. A file includes one or the
+  other; both together stop with an `#error` that names the guide.
+- The legacy calls are written on top of the new ones, apart from creating objects, which
+  still allocates. There is one implementation to test. The header is removed in `os` 3.0.
+- **Embr's drivers, `embr::os_hal` and Embr Boot move in the same release.** Their configs
+  lose the `os` member, which makes `drv_serial_uart`, `drv_serial_usb`, `drv_st7789` and
+  `os_hal` 2.0.0 too. Driver tests that hand in a fake OS use the host backend instead.
+- **VMX Deck moves on a branch while the interface is built,** as it did for HAL 3.0. It is
+  the check that a real product can be ported in an afternoon.
+- `docs/topics/os_2_migration.md`: each old call beside its new one, and a script for the
+  mechanical part.
+- Embr's repository version becomes 4.0.0, the biggest bump of any module.
 
 ## Stages
 
 | # | Stage | Done when |
 | :-- | :-- | :-- |
-| 1 | Fix the eight faults; the contract suite for what exists | it passes on six twins at 100 and 1000 Hz |
+| 1 | Fix the eight faults; the contract suite for what exists. Release `os` 1.0.x | it passes on six twins at 100 and 1000 Hz |
 | 2 | Status, context check, storage, deadlines; the host backend | the suite passes on the host under ThreadSanitizer |
 | 3 | Tasks and locks, static, with join and spinlocks | contract and sweep; both cores of the ESP32s |
 | 4 | Semaphores, events, queues, streams | the same, and the typed queue |
-| 5 | Timers, deferred work, pools | stop and cancel proven by the sweep |
+| 5 | Timers, deferred work, pools; the legacy header, the drivers and VMX Deck on the new calls. Release `os` 2.0.0 | stop and cancel proven by the sweep; VMX Deck's suite passes on six boards |
 | 6 | Insight, trace hooks, size check in CI | the table of costs is generated |
 | 7 | The C++ header | adds no byte over C |
-| 8 | Documentation, examples, template; Embr's drivers move to the new functions | a newcomer's first program from the README alone, tried by somebody who didn't write it |
+| 8 | Documentation, examples, template | a newcomer's first program from the README alone, tried by somebody who didn't write it |
 | 9 | RP2350 on both cores | the suite with tasks on each core |
 | 10 | Zephyr | the suite passes in a Zephyr build |
 
-1 to 5 are the core, and each is worth releasing by itself. 6, 7, 9 and 10 don't depend on
-each other. Tickless idle belongs to the [low-power plan](low_power_plan.md), which needs
+1 is released by itself. 2 to 5 stay on a branch line until 2.0.0, as the names change
+hands there. 6, 7, 9 and 10 follow in 2.x and don't depend on each other. Tickless idle belongs to the [low-power plan](low_power_plan.md), which needs
 stage 1 here.
 
 ## Left out on purpose
@@ -344,27 +364,9 @@ stage 1 here.
 | Risk | Answer |
 | :-- | :-- |
 | It becomes a second FreeRTOS API with other names | A part goes in only if it promises something more: safe to stop, no heap, checked context, the same on all backends |
-| Too large for one maintainer | Stages stand alone; the contract suite catches what changes in a new kernel version |
+| Too large for one maintainer | The release after stage 5 is complete without 6 to 10; the contract suite catches what changes in a new kernel version |
+| 2.0.0 is a long branch | `main` keeps the old interface until stage 5, and takes the host backend and the suite early, as neither changes a name |
 | Automatic interrupt detection costs time in hot paths | Measured in stage 2. If it matters, a macro removes the check in release builds |
 | Static storage sizes change with the kernel's config | Checked at compile time, with a message that names the setting |
 | Host threads hide priority bugs | The host's controlled scheduler runs one task at a time by priority; free-running threads are the second mode |
 | Nobody comes | The host backend, the cost table and the template are useful to Embr's own products regardless |
-
-## Decisions for the maintainer
-
-Each has a recommendation. Stage 1 needs none of them.
-
-1. **Names for the new functions.** Recommended: the good names go to the new functions
-   and the old ones move into `embr/os/legacy.h` with their table, in `os` 2.0.0, all at
-   once. This is how HAL 3.0 went, there are few users yet, and it is the last cheap
-   moment. The alternative is additive, with second-best names for good. *This plan's
-   [Compatibility](#compatibility) section describes the additive way; with this answer,
-   stages 2 to 5 become one release and the drivers move with it.*
-2. **Is the heap ever used by the new parts?** Recommended: no. The caller brings the
-   memory.
-3. **Zephyr, or only FreeRTOS?** Recommended: plan for it, build it last. The host backend
-   already keeps the interface honest.
-4. **C++ as part of it, or later?** Recommended: part of it, stage 7. Many who start new
-   firmware today write C++.
-5. **Which first, this or low power?** Recommended: stage 1 here, then low-power stages 1
-   to 3, which can be measured on the F411, then this plan's 2 to 5.

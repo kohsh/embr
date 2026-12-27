@@ -1,6 +1,7 @@
 # Low-Power Plan
 
-**Status:** planned. Nothing here is built except what [Today](#today) lists.
+**Status:** planned, decisions made (2026-12-26). Nothing here is built except what
+[Today](#today) lists.
 
 One interface for the sleep modes that stop more than the core, on every chip Embr
 supports. A program says how deep it may sleep, for how long, and what may wake it. It
@@ -12,6 +13,7 @@ there in phase 0. The others were read from the vendor headers that Embr pins.
 ## Contents
 
 - [Today](#today)
+- [Decisions](#decisions)
 - [Goals](#goals)
 - [The three levels](#the-three-levels)
 - [What each chip offers](#what-each-chip-offers)
@@ -26,7 +28,6 @@ there in phase 0. The others were read from the vendor headers that Embr pins.
 - [Tests](#tests)
 - [Stages](#stages)
 - [Risks](#risks)
-- [Decisions for the maintainer](#decisions-for-the-maintainer)
 
 ## Today
 
@@ -39,6 +40,15 @@ the core's share and nothing else.
 - The twins model almost none of it: on the G474, PWR is a stub and the RTC only a tag;
   the RP2350's XOSC and POWMAN and the P4's PMU have no sleep.
 
+## Decisions
+
+| Question | Decision |
+| :-- | :-- |
+| Measuring current | Not planned. Everything is tested in Renode and on the host, and the documentation says that no saving has been confirmed |
+| Default when an OS is idle | `CORE`: only the processor stops. Stopping the clocks is one call |
+| Embr Boot's check after waking from `OFF` | Each product chooses at build time. The full check is the default |
+| Order | The faults in `embr::os` (stage 1 of the [OS interface plan](os_interface_plan.md)), then stages 0 to 3 here, then stages 2 to 5 there, then the rest |
+
 ## Goals
 
 1. The same program sleeps on all five chips, at the depth each can offer.
@@ -46,8 +56,8 @@ the core's share and nothing else.
 3. A mode the chip lacks, or a pin that can't wake it, is refused with a status before
    anything is turned off.
 4. What isn't used costs nothing: no flash, no RAM, no branch in an interrupt.
-5. Current is a number somebody measured. A twin can prove the order of events, never
-   the saving.
+5. No claim about current. A twin can prove the order of events, never the saving, and
+   nobody measures one here. The documentation says so wherever it names a level.
 
 Out of scope: changing the clock speed at run time, radio power modes, and the
 co-processors (ULP, LP core). The interface leaves room for them.
@@ -236,10 +246,27 @@ or RTC memory (ESP32). The G474's SRAM2 and the others' larger areas come with
   before it has confirmed itself would use up its trials by napping;
 - find its mailbox: on the F411 it lies in RAM that `OFF` loses. An update request must
   be refused or carried in a backup register;
-- start the app fast. It checks a CRC over the whole image at each start, on the slow
-  reset clock (the signature is only checked at the upload). For an app that wakes every
-  second that may cost more than the sleep saves. See
-  [the decisions](#decisions-for-the-maintainer).
+- start the app fast, if the product wants that. It checks a CRC over the whole image at
+  each start, on the slow reset clock (the signature is only checked at the upload).
+
+**The check is a build option,** `EMBR_BOOT_WAKE_CHECK`:
+
+| Value | After waking from `OFF` | After any other reset |
+| :-- | :-- | :-- |
+| `full` (default) | the header and the whole body, as today | the same |
+| `header` | the header, and the body only if the mark below is missing or doesn't match | the header and the whole body |
+
+With `header`, the bootloader leaves a mark in retained memory once a body has passed: the
+image's version and body hash, and a checksum over both. It counts only if the reset cause
+says "woke from sleep" and it matches the header in flash. Each erase, each update and
+each failed check deletes it first. What it can't see is flash that changes *during* a
+sleep; that is found at the next power-on.
+
+This relaxes the boot design's I-2, "whose header and body pass their checks at that
+boot". So the design document gets the exception in writing, the information block says
+which value a bootloader was built with, and both values run the whole boot suite,
+power cuts included. A bootloader is never updated in the field, so a product decides this
+once.
 
 ## The watchdog
 
@@ -335,7 +362,8 @@ A twin has to fail when the firmware is wrong. For sleep that means modelling wh
 | SPI, ADC, UART, I2C transfers running when the program wants to sleep | six twins | complete and correct, then it sleeps |
 | Clocks after waking | six twins | the UART's baud rate is right in the first byte |
 | `OFF`: cause, retained block, scrambled RAM | six twins | the program comes back and knows why |
-| Ten thousand wake-ups with Embr Boot, also of an app that isn't confirmed | six twins | never enters update mode, uses no trial |
+| Ten thousand wake-ups with Embr Boot, also of an app that isn't confirmed | six twins, both checks | never enters update mode, uses no trial |
+| `EMBR_BOOT_WAKE_CHECK=header`: a mark that is stale, damaged, or of another image | host and fuzzer | the whole body is checked |
 | FreeRTOS: two tasks with odd periods, asleep between | six twins | same number of runs as awake; under 1 % awake |
 
 Each concurrency test is checked by planting its bug. Planned plants: read the vetoes
@@ -345,11 +373,11 @@ before the clocks are back; forget one release after a cancel; round time up.
 Examples: `sleep_clocks` (time and pin), `sleep_off` (counts its wake-ups in retained
 memory), `os_idle` (FreeRTOS).
 
-**On a bench.** Per level: current, wake-up latency with a scope on a pin, drift over an
-hour. The method and the numbers go into `docs/topics/low_power.md` with board, revision
-and temperature. Development boards have regulators and LEDs that hide microamps, so each
-board's page says what has to be cut or unplugged. Until a chip has been measured, the
-documentation says "works in Renode, not measured".
+**Not measured.** Current, wake-up latency on silicon and the drift of real RC clocks are
+not tested. `docs/topics/low_power.md` says that, gives the vendors' figures only as links
+to their datasheets, and lists what somebody with a board and a meter would do, so that
+results can be contributed. `embrHalSleepGetLimits()` returns the datasheets' worst case,
+with the page in a comment.
 
 ## Stages
 
@@ -358,14 +386,14 @@ documentation says "works in Renode, not measured".
 | 0 | Confirm every **(check)** in the manuals; note page numbers here | no open marks |
 | 1 | WFI in FreeRTOS's idle task | the twin's core runs under 1 % when tasks wait; VMX Deck passes |
 | 2 | `power.h`, the shared order, vetoes in the transfer engine, the host fake | host tests, plants caught |
-| 3 | `CLOCKS` on the STM32F411, with PWR, RTC and RCC in the twin | twin tests; then current on a real Black Pill |
+| 3 | `CLOCKS` on the STM32F411, with PWR, RTC and RCC in the twin | twin tests, and a second reading of the manual against the code |
 | 4 | `CLOCKS` on the STM32G474 and RP2350 | twin tests |
 | 5 | `CLOCKS` on the ESP32s | twin tests, on ESP-IDF's own sleep code |
 | 6 | Tickless idle through `embr::os_hal`, and `esp_pm` | the OS test above on six twins |
 | 7 | `OFF`, retained memory, the reset cause | twin tests with scrambled RAM |
-| 8 | Embr Boot across `OFF` | ten thousand wake-ups; the power-cut tests still pass |
+| 8 | Embr Boot across `OFF`, `EMBR_BOOT_WAKE_CHECK` | ten thousand wake-ups and the power-cut tests pass with both values |
 | 9 | UART as a wake source, where the chip can | the first byte's fate is documented and tested |
-| 10 | Documentation, bench numbers, release | each chip marked measured or not |
+| 10 | Documentation, release | each level says "works in Renode, not measured" |
 
 Stages 1, 2 and 3 are useful without the others. 4 and 5 can run side by side. 7 needs 2
 only. Each stage is a pull request or more and leaves `main` passing.
@@ -374,25 +402,11 @@ only. Each stage is a pull request or more and leaves `main` passing.
 
 | Risk | Answer |
 | :-- | :-- |
-| The twins agree with a wrong reading of the manual | Stage 0 with page numbers; the F411 is measured before the design is copied to four more chips |
+| The twins agree with a wrong reading of the manual, and no board is there to tell | The biggest risk here. Stage 0 with page numbers; model and driver are checked against the manual separately, and against the vendor's own example for each mode; vendor functions rather than registers wherever they exist |
+| It works and saves nothing: a pin floats, a regulator stays on | Can't be found without a meter. The documentation doesn't promise a saving |
+| `header` hides damaged flash until the next power loss | Off by default, described where the option is, and shown in the information block |
 | A chip can't be debugged while asleep, or becomes hard to flash | A build option keeps the debug port alive (STM32's DBGMCU, POWMAN's debug request). Examples stay awake for 2 s after a reset, so a flasher can connect |
 | ESP-IDF changes its sleep code between versions | Only its public calls; Embr's registers are checked after waking, not assumed |
 | Vetoes that are never released: the chip never sleeps, silently | `embrHalSleepWhatHolds()`, and each example fails if it doesn't reach its level |
 | Backup registers are shared with other code | The block has a checksum and a fixed place that `pBackend` can move |
 | Time drifts on RC clocks | Reported by `embrHalSleepGetLimits()`; calibration against the fast clock is a later step |
-
-## Decisions for the maintainer
-
-Each has a recommendation, so work can start on 0 to 3 without them.
-
-1. **What Embr Boot checks after a wake-up from `OFF`.** Recommended: keep the full CRC,
-   and measure in stage 8 what it costs per kilobyte on each chip. Only if that hurts,
-   skip it when retained memory says that this image was checked since the last power
-   loss. That would relax the design's I-2, "whose header and body pass their checks at
-   that boot", so it is a change to the bootloader's promises and not an optimisation.
-2. **Which chip gets the bench first.** Recommended: the F411 Black Pill, the only one at
-   hand. A power profiler or a good multimeter is needed.
-3. **Whether `CLOCKS` becomes the default under an OS.** Recommended: no. The default is
-   `CORE`; a deeper level is one call. USB, a debugger and precise timing all suffer from
-   surprises.
-4. **When.** Recommended: after 3.0.0, as `hal` 3.1 (stages 0 to 6) and 3.2 (7 to 9).

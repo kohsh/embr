@@ -3,7 +3,8 @@
  * @brief The OS interface for C++20: the same objects, set up by their constructors, with
  *        locks that `std::scoped_lock` takes and times of `std::chrono`.
  *
- * Only a header over the C functions. No object is bigger than the one in C, nothing uses the
+ * Only a header over the C functions, and as small: no object is bigger than the one in C, and
+ * a call compiles to the same code (`python3 embr.py --run os-cost` compares). Nothing uses the
  * heap, and nothing throws. What can fail returns an `embrOsStatus_t`.
  *
  * Objects don't move, as others point to them, and their destructors do nothing: an object
@@ -23,22 +24,33 @@
 #include <cstdlib>
 #include <new>
 #include <optional>
+#include <ratio>
 #include <span>
 #include <type_traits>
+#include <utility>
 
-/** @brief The OS interface for C++. @since os 2.1.0 */
+/* ==== Macros ============================================================== */
+
+/** @brief For what is nothing but a C call, or nothing at all: `-Os` alone leaves it a call of its own. */
+#if defined(__GNUC__)
+#define EMBR_OS_CPP_INLINE [[gnu::always_inline]] inline
+#else
+#define EMBR_OS_CPP_INLINE inline
+#endif
+
+/** @brief The OS interface for C++. @since os 2.0.0 */
 namespace embr::os
 {
 
 /* ==== Time ================================================================ */
 
-/** @brief A wait without an end. @since os 2.1.0 */
+/** @brief A wait without an end. @since os 2.0.0 */
 struct Forever
 {
 };
-inline constexpr Forever kForever{}; /**< @since os 2.1.0 */
+inline constexpr Forever kForever{}; /**< @since os 2.0.0 */
 
-/** @brief How long to wait: a duration, rounded up to milliseconds, or #kForever. @since os 2.1.0 */
+/** @brief How long to wait: a duration, rounded up to milliseconds, or #kForever. @since os 2.0.0 */
 class Wait
 {
   public:
@@ -52,10 +64,10 @@ class Wait
 
     /** @brief At least @p time; not at all if that is negative. */
     template <typename Rep, typename Period>
-    constexpr Wait(
+    EMBR_OS_CPP_INLINE constexpr Wait(
         std::chrono::duration<Rep, Period> time
     ) noexcept
-    : m_ms(toMs(std::chrono::ceil<std::chrono::milliseconds>(time).count()))
+    : m_ms(toMs<Period>(time.count()))
     {
     }
 
@@ -66,22 +78,46 @@ class Wait
     }
 
   private:
-    static constexpr std::uint32_t toMs(
-        std::chrono::milliseconds::rep ms
+    // Not by std::chrono::ceil(), which stays a call of its own with -Os.
+    template <typename Period, typename Rep>
+    EMBR_OS_CPP_INLINE static constexpr std::uint32_t toMs(
+        Rep count
     ) noexcept
     {
+        using InMs = std::ratio_divide<Period, std::milli>;
         constexpr auto kMost =
             EMBR_OS_WAIT_FOREVER - 1U; // One more is for ever
-        return ms <= 0 ? 0U
-                       : (static_cast<std::uint64_t>(ms) < kMost
-                              ? static_cast<std::uint32_t>(ms)
-                              : kMost);
+        if (count <= 0)
+        {
+            return 0U;
+        }
+        if constexpr (std::is_floating_point_v<Rep>)
+        {
+            const auto ms    = count * static_cast<Rep>(InMs::num) /
+                               static_cast<Rep>(InMs::den);
+            const auto whole = ms < static_cast<Rep>(kMost)
+                                   ? static_cast<std::uint32_t>(ms)
+                                   : kMost;
+            return static_cast<Rep>(whole) < ms && whole < kMost ? whole + 1U
+                                                                 : whole;
+        }
+        else
+        {
+            const auto number = static_cast<std::uint64_t>(count);
+            if (number > std::uint64_t{kMost} * InMs::den / InMs::num)
+            {
+                return kMost;
+            }
+            return static_cast<std::uint32_t>(
+                (number * InMs::num + InMs::den - 1U) / InMs::den
+            );
+        }
     }
 
     std::uint32_t m_ms;
 };
 
-/** @brief The kernel's time, for `std::chrono`. @since os 2.1.0 */
+/** @brief The kernel's time, for `std::chrono`. @since os 2.0.0 */
 struct Clock
 {
     using duration                  = std::chrono::milliseconds;
@@ -96,7 +132,7 @@ struct Clock
     }
 };
 
-/** @brief embrOsSleepMs(). @since os 2.1.0 */
+/** @brief embrOsSleepMs(). @since os 2.0.0 */
 inline embrOsStatus_t
 sleepFor(
     Wait time
@@ -137,7 +173,7 @@ class Fixed
 
 /* ==== Locks =============================================================== */
 
-/** @brief A mutex for `std::scoped_lock` and `std::unique_lock`. @since os 2.1.0 */
+/** @brief A mutex for `std::scoped_lock` and `std::unique_lock`. @since os 2.0.0 */
 template <embrOsMutexKind_t kKind> class BasicMutex : detail::Fixed
 {
   public:
@@ -180,17 +216,17 @@ template <embrOsMutexKind_t kKind> class BasicMutex : detail::Fixed
     }
 
   private:
-    embrOsMutexObj_t m_mutex{};
+    embrOsMutexObj_t m_mutex; // Its constructor sets all of it
 };
 
-using Mutex = BasicMutex<EMBR_OS_MUTEX_PLAIN>; /**< @since os 2.1.0 */
+using Mutex = BasicMutex<EMBR_OS_MUTEX_PLAIN>; /**< @since os 2.0.0 */
 using RecursiveMutex =
-    BasicMutex<EMBR_OS_MUTEX_RECURSIVE>; /**< @since os 2.1.0 */
+    BasicMutex<EMBR_OS_MUTEX_RECURSIVE>; /**< @since os 2.0.0 */
 
 /**
  * @brief Holds a mutex as long as it lives, like `std::scoped_lock`, which not every
  *        toolchain for chips has.
- * @since os 2.1.0
+ * @since os 2.0.0
  */
 template <typename AnyMutex> class [[nodiscard]] Guard : detail::Fixed
 {
@@ -216,7 +252,7 @@ template <typename AnyMutex> class [[nodiscard]] Guard : detail::Fixed
     AnyMutex &m_mutex;
 };
 
-/** @brief Keeps interrupts and the other core out, for a few instructions. @since os 2.1.0 */
+/** @brief Keeps interrupts and the other core out, for a few instructions. @since os 2.0.0 */
 class SpinLock : detail::Fixed
 {
   public:
@@ -251,12 +287,12 @@ class SpinLock : detail::Fixed
     };
 
   private:
-    embrOsSpinLock_t m_lock{};
+    embrOsSpinLock_t m_lock; // Its constructor sets all of it
 };
 
 /* ==== Semaphores and Events =============================================== */
 
-/** @brief embrOsSemaphore_t. @since os 2.1.0 */
+/** @brief embrOsSemaphore_t. @since os 2.0.0 */
 class Semaphore : detail::Fixed
 {
   public:
@@ -295,13 +331,13 @@ class Semaphore : detail::Fixed
     }
 
   private:
-    embrOsSemaphore_t m_sem{};
+    embrOsSemaphore_t m_sem; // Its constructor sets all of it
 };
 
 /**
  * @brief embrOsEvent_t on an enum whose values are single bits.
  * @tparam Flag Combine its values with flags().
- * @since os 2.1.0
+ * @since os 2.0.0
  */
 template <typename Flag>
     requires std::is_enum_v<Flag>
@@ -418,12 +454,12 @@ class EventFlags : detail::Fixed
         return seen;
     }
 
-    embrOsEvent_t m_event{};
+    embrOsEvent_t m_event; // Its constructor sets all of it
 };
 
 /* ==== Queues, Streams and Pools =========================================== */
 
-/** @brief Up to @p kSlots of a type that can be copied byte by byte. @since os 2.1.0 */
+/** @brief Up to @p kSlots of a type that can be copied byte by byte. @since os 2.0.0 */
 template <typename T, std::uint32_t kSlots>
     requires(std::is_trivially_copyable_v<T> && kSlots > 0U)
 class Queue : detail::Fixed
@@ -457,19 +493,27 @@ class Queue : detail::Fixed
     {
         return embrOsQueueOverwrite(&m_queue, &item);
     }
+    /** @brief The next one into @p item, without the copy that the other one makes. */
+    [[nodiscard]] embrOsStatus_t receive(
+        T   &item,
+        Wait wait = kForever
+    ) noexcept
+    {
+        return embrOsQueueReceive(&m_queue, &item, wait.ms());
+    }
     /** @brief The next one, or nothing after @p wait. */
     [[nodiscard]] std::optional<T> receive(
         Wait wait = kForever
     ) noexcept
     {
-        Slot slot;
-        return taken(embrOsQueueReceive(&m_queue, slot.bytes, wait.ms()), slot);
+        return take([&](void *pItem)
+                    { return embrOsQueueReceive(&m_queue, pItem, wait.ms()); });
     }
     /** @brief The next one, which stays. */
     [[nodiscard]] std::optional<T> peek() noexcept
     {
-        Slot slot;
-        return taken(embrOsQueuePeek(&m_queue, slot.bytes), slot);
+        return take([&](void *pItem)
+                    { return embrOsQueuePeek(&m_queue, pItem); });
     }
 
     [[nodiscard]] std::uint32_t count() noexcept
@@ -496,29 +540,39 @@ class Queue : detail::Fixed
     }
 
   private:
-    /** @brief Room for one, so that T needs no constructor without arguments. */
-    struct Slot
-    {
-        alignas(T) std::byte bytes[sizeof(T)];
-    };
-
-    static std::optional<T> taken(
-        embrOsStatus_t status,
-        const Slot    &slot
+    template <typename Get>
+    EMBR_OS_CPP_INLINE static std::optional<T> take(
+        Get get
     ) noexcept
     {
-        return status == EMBR_OS_OK
-                   ? std::optional<T>(
-                         *std::launder(reinterpret_cast<const T *>(slot.bytes))
-                     )
-                   : std::nullopt;
+        if constexpr (std::is_trivially_default_constructible_v<T>)
+        {
+            std::optional<T> item(
+                std::in_place
+            ); // Straight to where the caller wants it
+            if (get(&*item) != EMBR_OS_OK)
+            {
+                item.reset();
+            }
+            return item;
+        }
+        else
+        {
+            alignas(T) std::byte
+                room[sizeof(T)]; // T may have no constructor without arguments
+            return get(room) == EMBR_OS_OK
+                       ? std::optional<T>(
+                             *std::launder(reinterpret_cast<const T *>(room))
+                         )
+                       : std::nullopt;
+        }
     }
 
-    embrOsQueueObj_t m_queue{};
-    alignas(T) std::byte m_items[sizeof(T) * kSlots]{};
+    embrOsQueueObj_t m_queue; // Its constructor sets all of it
+    alignas(T) std::byte m_items[sizeof(T) * kSlots];
 };
 
-/** @brief Bytes from one writer to one reader. @since os 2.1.0 */
+/** @brief Bytes from one writer to one reader. @since os 2.0.0 */
 template <std::uint32_t kBytes> class Stream : detail::Fixed
 {
   public:
@@ -565,13 +619,13 @@ template <std::uint32_t kBytes> class Stream : detail::Fixed
     }
 
   private:
-    embrOsStream_t m_stream{};
-    std::byte      m_buffer[kBytes]{};
+    embrOsStream_t m_stream; // Its constructor sets all of it
+    std::byte      m_buffer[kBytes];
 };
 
 /* ==== Tasks =============================================================== */
 
-/** @brief How a Task runs. @since os 2.1.0 */
+/** @brief How a Task runs. @since os 2.0.0 */
 struct TaskOptions
 {
     const char  *pName    = "";
@@ -579,7 +633,7 @@ struct TaskOptions
     std::uint8_t core     = EMBR_OS_ANY_CORE;
 };
 
-/** @brief A task with a stack of @p kStackBytes. Join it before it goes away. @since os 2.1.0 */
+/** @brief A task with a stack of @p kStackBytes. Join it before it goes away. @since os 2.0.0 */
 template <std::size_t kStackBytes> class Task : detail::Fixed
 {
   public:
@@ -651,7 +705,7 @@ template <std::size_t kStackBytes> class Task : detail::Fixed
     EMBR_OS_ALIGNED std::uint8_t m_stack[kStackBytes]{};
 };
 
-/** @brief What the task that calls it can do. @since os 2.1.0 */
+/** @brief What the task that calls it can do. @since os 2.0.0 */
 namespace this_task
 {
 
@@ -686,7 +740,7 @@ waitSignal(
 
 /* ==== Work and Timers ===================================================== */
 
-/** @brief embrOsWorkQueue_t with the stack of its task. @since os 2.1.0 */
+/** @brief embrOsWorkQueue_t with the stack of its task. @since os 2.0.0 */
 template <std::size_t kStackBytes> class WorkQueue : detail::Fixed
 {
   public:
@@ -723,7 +777,7 @@ template <std::size_t kStackBytes> class WorkQueue : detail::Fixed
     EMBR_OS_ALIGNED std::uint8_t m_stack[kStackBytes]{};
 };
 
-/** @brief Something for a WorkQueue to do. @since os 2.1.0 */
+/** @brief Something for a WorkQueue to do. @since os 2.0.0 */
 class Work : detail::Fixed
 {
   public:
@@ -759,10 +813,10 @@ class Work : detail::Fixed
     }
 
   private:
-    embrOsWork_t m_work{};
+    embrOsWork_t m_work; // Its constructor sets all of it
 };
 
-/** @brief Calls a function on a WorkQueue, once or again and again. @since os 2.1.0 */
+/** @brief Calls a function on a WorkQueue, once or again and again. @since os 2.0.0 */
 class Timer : detail::Fixed
 {
   public:
@@ -800,7 +854,7 @@ class Timer : detail::Fixed
     }
 
   private:
-    embrOsTimer_t m_timer{};
+    embrOsTimer_t m_timer; // Its constructor sets all of it
 };
 
 /* ==== What It Costs ======================================================= */

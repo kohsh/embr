@@ -341,8 +341,8 @@ seemed to be protected may now stop, and the changelog says so.
 | 3 | Tasks and locks, static, with join and spinlocks | done: `examples/os_parts` on six twins |
 | 4 | Semaphores, events, queues, streams | done, the same |
 | 5 | Timers, deferred work, pools; the legacy header, the drivers and VMX Deck on the new calls. Release `os` 2.0.0 | done with Embr 4.0.0, also at 100 Hz and with a kernel that has no heap; VMX Deck's six boards pass |
-| 6 | Insight, trace hooks, size check in CI | the table of costs is generated |
-| 7 | The C++ header | adds no byte over C |
+| 6 | Insight, trace hooks, size check in CI | the size check is done (`embr.py --run os-cost`, with the generated table); states and CPU shares of tasks and the trace hooks are open |
+| 7 | The C++ header | done: 200 bytes for the same program in both (`src/os/cost/`), `examples/os_cpp` on six twins |
 | 8 | Documentation, examples, template | a newcomer's first program from the README alone, tried by somebody who didn't write it |
 | 9 | RP2350 on both cores | the suite with tasks on each core |
 | 10 | Zephyr | the suite passes in a Zephyr build |

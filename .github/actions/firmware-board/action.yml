@@ -246,6 +246,11 @@ runs:
       shell: bash
       run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --thread-safe --no-color
 
+    - name: Measure the OS's parts
+      if: inputs.board == 'stm32f411ce_blackpill' && runner.os == 'Linux'
+      shell: bash
+      run: $PY -B embr.py --run os-cost --no-color
+
     - name: Run the OS contract at 100 Hz
       if: inputs.run_renode == 'true' && runner.os == 'Linux'
       shell: bash

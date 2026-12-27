@@ -22,7 +22,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GITHUB = "https://github.com/kohsh/embr"
-DOCS_SKIPPED: tuple[str, ...] = ("docs/design/", "docs/future_work/")
+DOCS_SKIPPED: tuple[str, ...] = ("docs/agent_archive/", "docs/design/", "docs/future_work/")
 README_ROOTS: tuple[str, ...] = ("src", "reference", "renode", "python", "tests")
 
 

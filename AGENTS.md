@@ -20,6 +20,8 @@ this file to match.
 | [`docs/topics/development.md`](docs/topics/development.md) | Prerequisites, presets, `embr.py` and the gate |
 | [`docs/topics/releasing.md`](docs/topics/releasing.md) | The changelog, the Release workflow, tags |
 | [`docs/design/`](docs/design/) | Design records the code refers to by ID |
+| [`docs/future_work/`](docs/future_work/) | Plans to do or in progress |
+| [`docs/agent_archive/`](docs/agent_archive/) | Finished plans (history only; may be stale) |
 
 ## Rules
 
@@ -56,6 +58,19 @@ this file to match.
   CMake's developer warnings (presets).
 - **Docs:** every public symbol has a Doxygen comment, every module a
   `README.md` page and a `@defgroup`; link every symbol you mention.
+
+## Plans
+
+- Plans still to do, or in progress, are in [`docs/future_work/`](docs/future_work/).
+  Finished ones are in [`docs/agent_archive/`](docs/agent_archive/): history only, and
+  maybe stale. Don't carry out a plan from there.
+- **Finishing a plan includes moving it.** When its last item is done, in the same change:
+  1. set its status to done, with the date and the release;
+  2. `git mv` it from `docs/future_work/` to `docs/agent_archive/`;
+  3. add a row to `docs/agent_archive/README.md`;
+  4. fix the links to it: `git grep <file name>`, in the other two repositories, too.
+- A plan with anything open stays in `docs/future_work/`, its status saying what is left.
+  Move open items that outlive it to a plan of their own.
 
 ## The Gate
 

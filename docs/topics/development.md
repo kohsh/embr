@@ -80,7 +80,7 @@ Normal host presets (`host-debug`, `host-release`, `host-asan`, `host-tsan`) als
 ## Fuzzing
 
 A fuzz target feeds one interface with generated input and checks a property
-that must hold for all of it. The [fuzzing plan](../future_work/fuzzing_plan.md)
+that must hold for all of it. The [fuzzing plan](../agent_archive/fuzzing_plan.md)
 lists every target with its property.
 
 **When a target fails**

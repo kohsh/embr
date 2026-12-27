@@ -1,6 +1,8 @@
 # HAL and Module Selection Plan
 
-**Status:** in progress. The table under [Stages](#stages) is kept up to date.
+**Status:** done (2026-12-26). Embr 3.0.0 and VMX Deck 0.7.3 have all of it. What
+comes next is in the [low-power plan](../future_work/low_power_plan.md) and the
+[OS interface plan](../future_work/os_interface_plan.md).
 
 Two goals:
 
@@ -174,7 +176,7 @@ Each stage is its own pull request or more, and leaves `main` passing.
 | 8 | ADC; UART with DMA | Values fed to the twin arrive; no byte is lost at full rate | done |
 | 9 | Sleep | The twin shows the core stopped, and each wake-up source works | done |
 | 10 | Random numbers, CAN and CAN FD, DAC | On the chips that have them | done |
-| 11 | Release 3.0.0; VMX Deck moves to it | Both released | |
+| 11 | Release 3.0.0; VMX Deck moves to it | Both released | done |
 
 Embr Boot keeps its own flash and watchdog code: it has to stay small, and on the
 ESP32s it writes where ESP-IDF's own calls refuse to.

@@ -11,6 +11,7 @@
 /* ==== Application Includes ================================================ */
 #include "../common/ticks.h"
 
+#include <embr/os/kernel.h>
 #include <embr/os/legacy.h>
 
 /* ==== System Includes ===================================================== */
@@ -34,7 +35,7 @@ typedef struct taskStart
 /* ==== Forward Declarations ================================================ */
 
 static void       s_runTask(void *pArg);
-static void       s_reportFatal(const char *pReason);
+static void       s_onFatal(void *pCtx, const char *pReason, const char *pTask);
 static TickType_t s_toTicks(uint32_t timeoutMs);
 static bool       s_osIsSchedulerRunning(void *pCtx);
 static void       s_osStartScheduler(void *pCtx);
@@ -131,71 +132,29 @@ embrOsCreate
         s_osConfig = (embrOsConfig_t){0};
     }
 
+    embrOsOnFatal(s_osConfig.onFatal != NULL ? s_onFatal : NULL, &s_osConfig);
     embrOs_t os = {.pOps = &freeRtosOsOps, .pCtx = &s_osConfig};
     return os;
 }
 
-// NOLINTBEGIN(readability-identifier-naming)
-
-void
-vApplicationStackOverflowHook
-(
-    TaskHandle_t pTask,
-    char        *pTaskName
-)
-{
-    (void)pTask;
-    char msg[96];
-    (void)snprintf(
-        msg, sizeof(msg), "\r\n[Embr][FATAL] Stack overflow in task: %s",
-        (pTaskName != NULL) ? pTaskName : "?"
-    );
-    s_reportFatal(msg);
-}
-
-#if configUSE_IDLE_HOOK == 1
-/**
- * @brief Stops the core until the next interrupt: the idle task has nothing else to do.
- *        A program that needs the hook for itself defines it, and this one goes.
- */
-__attribute__((weak)) void
-vApplicationIdleHook
-(
-    void
-)
-{
-    __sync_synchronize();
-    __asm volatile("wfi"); // The same word on Arm and RISC-V
-}
-#endif
-
-void
-vApplicationMallocFailedHook
-(
-    void
-)
-{
-    s_reportFatal("\r\n[Embr][FATAL] FreeRTOS heap allocation failed");
-}
-
-// NOLINTEND(readability-identifier-naming)
-
 /* ==== Static Function Implementations ===================================== */
 
+/** @brief For the older `onFatal`, which gets one line. */
 static void
-s_reportFatal
+s_onFatal
 (
-    const char *pReason
+    void       *pCtx,
+    const char *pReason,
+    const char *pTask
 )
 {
-    if (s_osConfig.onFatal != NULL)
-    {
-        s_osConfig.onFatal(s_osConfig.pFatalCtx, pReason);
-    }
-    taskDISABLE_INTERRUPTS();
-    for (;;)
-    {
-    }
+    const embrOsConfig_t *pCfg = (const embrOsConfig_t *)pCtx;
+    char                  msg[96];
+    (void)snprintf(
+        msg, sizeof msg, "%s%s%s", pReason,
+        pTask[0] != '\0' ? " in task: " : "", pTask
+    );
+    pCfg->onFatal(pCfg->pFatalCtx, msg);
 }
 
 static TickType_t

@@ -55,6 +55,9 @@ class HostKernel
     /** @brief With the lock: the time. */
     [[nodiscard]] std::uint64_t nowMs() const;
 
+    /** @brief With the lock: when a timeout is over, never too soon; for ever is never. */
+    [[nodiscard]] std::uint64_t untilMs(std::uint32_t timeoutMs) const;
+
     /** @brief With the lock: whether a test moves the clock, and by how much it has. */
     void takeClockOver();
     void advanceClock(std::uint32_t ms);

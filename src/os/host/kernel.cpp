@@ -5,12 +5,34 @@
 
 /* ==== Application Includes ================================================ */
 #include "HostKernel.h"
+#include "HostTask.h"
 
 /* ==== Library Includes ==================================================== */
 #include <embr/os/host.h>
 #include <embr/os/time.h>
 
 using embr::os::host::HostKernel;
+using embr::os::host::HostTask;
+
+namespace
+{
+
+/** @brief Waits, unless and until the task is asked to stop. */
+embrOsStatus_t
+sleepUntil
+(
+    HostKernel::Lock &held,
+    std::uint64_t     untilMs
+)
+{
+    const HostTask &self  = HostTask::self();
+    const bool      bStop = HostKernel::instance().wait(
+        held, untilMs, [&] { return (self.signals & HostTask::kStop) != 0U; }
+    );
+    return bStop ? EMBR_OS_DELETED : EMBR_OS_OK;
+}
+
+} // namespace
 
 /* ==== Function Implementations: The Kernel ================================ */
 
@@ -18,6 +40,16 @@ embrOsContext_t
 embrOsContext()
 {
     return HostKernel::context();
+}
+
+void
+embrOsOnFatal
+(
+    embrOsFatalFn_t /*handler*/,
+    void * /*pCtx*/
+)
+{
+    // The computer's own means find such faults: sanitizers and guard pages
 }
 
 embrOsStatus_t
@@ -48,12 +80,7 @@ embrOsSleepMs
     }
     HostKernel &kernel = HostKernel::instance();
     auto        held   = kernel.lock();
-    // One more: the current millisecond is already partly over.
-    const std::uint64_t until =
-        ms == EMBR_OS_WAIT_FOREVER ? UINT64_MAX
-                                   : kernel.nowMs() + ms + (ms != 0U ? 1U : 0U);
-    (void)kernel.wait(held, until, [] { return false; });
-    return EMBR_OS_OK;
+    return sleepUntil(held, kernel.untilMs(ms));
 }
 
 embrOsStatus_t
@@ -74,8 +101,7 @@ embrOsSleepUntilNext
     *pNextMs           += periodMs;
     HostKernel &kernel  = HostKernel::instance();
     auto        held    = kernel.lock();
-    (void)kernel.wait(held, *pNextMs, [] { return false; });
-    return EMBR_OS_OK;
+    return sleepUntil(held, *pNextMs);
 }
 
 /* ==== Function Implementations: For Tests ================================= */

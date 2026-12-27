@@ -53,6 +53,7 @@ function(embr_add_example name)
     PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/support/include
       ${CMAKE_CURRENT_SOURCE_DIR}/support/boards
+      ${PROJECT_SOURCE_DIR}/src/os # The contract of embr::os
   )
   target_link_libraries(${target} PRIVATE embr::hal_backend ${_embr_example_board} ${ARGN})
   target_compile_definitions(${target} PRIVATE ${_embr_example_board_define})

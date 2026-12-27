@@ -6,6 +6,9 @@
 /* ==== Application Includes ================================================ */
 #include "HostKernel.h"
 
+/* ==== Library Includes ==================================================== */
+#include <embr/os/time.h>
+
 namespace embr::os::host
 {
 
@@ -81,6 +84,20 @@ HostKernel::nowMs() const
     return static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::milliseconds>(passed).count()
     );
+}
+
+std::uint64_t
+HostKernel::untilMs
+(
+    std::uint32_t timeoutMs
+) const
+{
+    if (timeoutMs == EMBR_OS_WAIT_FOREVER)
+    {
+        return UINT64_MAX;
+    }
+    // One more: the current millisecond is already partly over.
+    return nowMs() + timeoutMs + (timeoutMs != 0U ? 1U : 0U);
 }
 
 void

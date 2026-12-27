@@ -10,6 +10,8 @@ add_library(embr_os_host STATIC
   ../common/status.c
   HostKernel.cpp
   kernel.cpp
+  mutex.cpp
+  task.cpp
 )
 add_library(embr::os_host ALIAS embr_os_host)
 

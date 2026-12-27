@@ -10,16 +10,23 @@ if(NOT EMBR_HAL_BACKEND STREQUAL "espidf")
 endif()
 
 set(embr_os_espidf_sources
+  ../common/status.c
+  ../kernel/kernel.c
+  ../kernel/mutex.c
+  ../kernel/task.c
   os_espidf.c
+  port.c
 )
 
 add_library(embr_os_espidf STATIC ${embr_os_espidf_sources})
 add_library(embr::os_espidf ALIAS embr_os_espidf)
 
+target_include_directories(embr_os_espidf PUBLIC include)
 target_link_libraries(embr_os_espidf
   PUBLIC
     embr::os
   PRIVATE
+    idf::esp_timer
     idf::freertos
     idf::heap
 )

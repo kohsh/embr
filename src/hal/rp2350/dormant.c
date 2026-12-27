@@ -41,8 +41,10 @@ embrHalRp2350Dormant
     void
 )
 {
-    const uint32_t ref      = clocks_hw->clk[clk_ref].ctrl & CLOCKS_CLK_REF_CTRL_SRC_BITS;
-    const uint32_t sys      = clocks_hw->clk[clk_sys].ctrl & CLOCKS_CLK_SYS_CTRL_SRC_BITS;
+    const uint32_t ref =
+        clocks_hw->clk[clk_ref].ctrl & CLOCKS_CLK_REF_CTRL_SRC_BITS;
+    const uint32_t sys =
+        clocks_hw->clk[clk_sys].ctrl & CLOCKS_CLK_SYS_CTRL_SRC_BITS;
     const uint32_t sysPower = pll_sys_hw->pwr;
     const uint32_t usbPower = pll_usb_hw->pwr;
     uint32_t       gated[GATED];
@@ -50,7 +52,9 @@ embrHalRp2350Dormant
     for (uint32_t i = 0U; i < GATED; ++i)
     {
         gated[i] = clocks_hw->clk[kGated[i]].ctrl;
-        hw_clear_bits(&clocks_hw->clk[kGated[i]].ctrl, CLOCKS_CLK_PERI_CTRL_ENABLE_BITS);
+        hw_clear_bits(
+            &clocks_hw->clk[kGated[i]].ctrl, CLOCKS_CLK_PERI_CTRL_ENABLE_BITS
+        );
     }
     s_selectRef(CLOCKS_CLK_REF_CTRL_SRC_VALUE_XOSC_CLKSRC);
     s_selectSys(CLOCKS_CLK_SYS_CTRL_SRC_VALUE_CLK_REF);

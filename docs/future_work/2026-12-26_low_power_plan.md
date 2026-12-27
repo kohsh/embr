@@ -404,10 +404,10 @@ with the page in a comment.
 | # | Stage | Done when |
 | :-- | :-- | :-- |
 | 0 | Confirm the facts in the manuals, with page numbers | done |
-| 1 | WFI in FreeRTOS's idle task | the twin's core runs under 1 % when tasks wait; VMX Deck passes; VMX Deck still has to turn it on (Embr's part is done, `examples/os_idle`) |
+| 1 | WFI in FreeRTOS's idle task | done: `examples/os_idle`, and VMX Deck 0.7.4 turns it on |
 | 2 | `power.h`, the shared order, vetoes in the transfer engine, the host fake | done |
 | 3 | `CLOCKS` on the STM32F411, with PWR, RTC and RCC in the twin | done, in the twin |
-| 4 | `CLOCKS` on the STM32G474 and RP2350 | twin tests |
+| 4 | `CLOCKS` on the STM32G474 and RP2350 | done, in the twins |
 | 5 | `CLOCKS` on the ESP32s | twin tests, on ESP-IDF's own sleep code |
 | 6 | Tickless idle through `embr::os_hal`, and `esp_pm` | the OS test above on six twins |
 | 7 | `OFF`, retained memory, the reset cause | twin tests with scrambled RAM |

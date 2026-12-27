@@ -148,7 +148,7 @@ s_quadStart
         return false;
     }
     pio_sm_set_enabled(pHw->pio, pHw->sm, true);
-    pHw->bStarted = true;
+    pHw->bStarted        = true;
     const uint32_t state = embrHalChipLock();
     embrHalSleepSetHold(&pHw->bHoldsClocks, true);
     embrHalChipUnlock(state);

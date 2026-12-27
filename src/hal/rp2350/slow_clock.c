@@ -14,8 +14,9 @@
 /* ==== Constants =========================================================== */
 
 #define MEASURE_TICKS 16U
-#define MEASURE_AGAIN 300000000ULL /**< In us: it drifts with the temperature. */
-#define SHIFT         16U          /**< The binary places of s_tickUs. */
+#define MEASURE_AGAIN                                                          \
+    300000000ULL  /**< In us: it drifts with the temperature. */
+#define SHIFT 16U /**< The binary places of s_tickUs. */
 
 /* ==== Static Variables ==================================================== */
 

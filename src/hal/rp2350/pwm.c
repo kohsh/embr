@@ -164,8 +164,9 @@ s_updateHold
 )
 {
     const uint32_t compare = pwm_hw->slice[pHw->slice].cc;
-    const uint32_t level   = pHw->channel == PWM_CHAN_A ? compare & 0xFFFFU : compare >> 16U;
-    const uint32_t state   = embrHalChipLock();
+    const uint32_t level =
+        pHw->channel == PWM_CHAN_A ? compare & 0xFFFFU : compare >> 16U;
+    const uint32_t state = embrHalChipLock();
     embrHalSleepSetHold(&pHw->bHoldsClocks, pHw->bStarted && level != 0U);
     embrHalChipUnlock(state);
 }

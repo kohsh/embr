@@ -39,7 +39,7 @@ _Static_assert(
 static embrHalTimebaseObj_t   *s_pTimebaseObj = NULL;
 static embrHalTimebaseConfig_t s_timebaseCfg  = {0};
 static uint64_t                s_skippedUs    = 0U; /**< Slept, in all. */
-static uint64_t                s_restUs       = 0U; /**< Of that, no whole tick yet. */
+static uint64_t s_restUs = 0U; /**< Of that, no whole tick yet. */
 
 /* ==== Forward Declarations ================================================ */
 
@@ -174,7 +174,8 @@ embrRp2350TimebasePause
     {
         return;
     }
-    const rp2350Timebase_t *pTb = (const rp2350Timebase_t *)(void *)s_pTimebaseObj->storage;
+    const rp2350Timebase_t *pTb =
+        (const rp2350Timebase_t *)(void *)s_pTimebaseObj->storage;
     if (pTb->bActive)
     {
         hw_clear_bits(&timer0_hw->inte, 1UL << pTb->alarmNum);

@@ -16,6 +16,7 @@
 #ifdef EMBR_OS_LEGACY_H
 #error "embr/os/os.h and embr/os/legacy.h don't mix in one file"
 #endif
+/** @brief This file is included, and `legacy.h` can't be. @since os 2.0.0 */
 #define EMBR_OS_OS_H
 
 /* ==== Library Includes ==================================================== */

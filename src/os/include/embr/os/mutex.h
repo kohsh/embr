@@ -8,10 +8,13 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/os/status.h>
-#include <embr/os/storage.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdint.h>
+
+#if !defined(EMBR_OS_TASK_STORAGE_SIZE) || !defined(EMBR_OS_MUTEX_STORAGE_SIZE)
+#error "link embr::os: it knows how big the kernel's objects are"
+#endif
 
 #ifdef __cplusplus
 extern "C"
@@ -36,7 +39,7 @@ typedef struct embrOsMutexObj
 /** @brief A spin lock. @since os 2.0.0 */
 typedef struct embrOsSpinLock
 {
-    uint32_t storage[EMBR_OS_SPINLOCK_STORAGE_SIZE / 4U];
+    uint32_t storage[2];
 } embrOsSpinLock_t;
 
 /** @brief What embrOsSpinLockTake() found, for embrOsSpinLockGive(). @since os 2.0.0 */

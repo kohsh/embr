@@ -4,6 +4,47 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 4.0.0 - Unreleased
+
+The OS interface is complete enough not to reach past it, the same on every kernel, and
+needs no heap. What a program doesn't call isn't linked. The same programs run on a
+computer. [Moving to OS 2.0](docs/topics/os_2_migration.md) has every change; the old calls
+stay in `<embr/os/legacy.h>` until `os` 3.0.
+
+As before, only the STM32F411 Black Pill has been on a bench, and not with this.
+
+### Breaking
+
+- **os 2.0.0:** `<embr/os/os.h>` has new calls, without a handle: objects are memory of the
+  caller's, a call returns a status with a name, and the same call works from tasks and
+  interrupts. Stacks are in bytes. `<embr/os/legacy.h>` has the calls of 1.x.
+- **drv_serial_uart, drv_serial_usb, drv_st7789, os_hal 2.0.0:** No `os`, semaphores or
+  mutexes in their configs: they have their own inside. The task to wake is `rxTask`, with
+  the signal it gets in `rxSignal`.
+- **os_freertos 2.0.0:** A `FreeRTOSConfig.h` needs `INCLUDE_xSemaphoreGetMutexHolder` 1 and
+  `configTASK_NOTIFICATION_ARRAY_ENTRIES` of 2 or more.
+
+### Added
+
+- **os 2.0.0:** Tasks that can be joined and asked to stop, signals, priorities that change;
+  recursive mutexes and spin locks; counting semaphores; event flags; queues with typed
+  wrappers, to the front, peek and overwrite; byte streams and messages; block pools; work
+  queues with delayed work and a cancel that waits; timers; deadlines; 64-bit time.
+- **os_host 1.0.0:** `embr::os` on a computer, with real threads, a clock that a test moves,
+  and interrupts that it plays.
+- **os_none:** `embr::os` on a chip without an OS, so that the drivers work there.
+- **examples:** `os_parts`, what each part promises, case by case. The same cases run on a
+  computer under ThreadSanitizer.
+
+### Fixed
+
+- **ESP-IDF builds:** A build directory notices when Embr's sdkconfig defaults change.
+
+### Modules
+
+`os`, `os_freertos`, `os_hal`, `drv_serial_uart`, `drv_serial_usb` and `drv_st7789` 2.0.0,
+`os_espidf` 3.0.0, `os_host` 1.0.0. All others are as in 3.1.0.
+
 ## 3.1.0 - 2026-12-27
 
 ### Added

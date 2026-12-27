@@ -8,12 +8,15 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/os/status.h>
-#include <embr/os/storage.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#if !defined(EMBR_OS_TASK_STORAGE_SIZE) || !defined(EMBR_OS_MUTEX_STORAGE_SIZE)
+#error "link embr::os: it knows how big the kernel's objects are"
+#endif
 
 #ifdef __cplusplus
 extern "C"
@@ -38,6 +41,7 @@ extern "C"
 /** @brief The signals a program may use: bit 31 is Embr's. @since os 2.0.0 */
 #define EMBR_OS_SIGNALS_ALL (0x7FFFFFFFU)
 
+/** @brief Before a type: aligned as every kernel needs it. @since os 2.0.0 */
 #ifdef __cplusplus
 #define EMBR_OS_ALIGNED alignas(16)
 #else

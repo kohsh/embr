@@ -69,7 +69,7 @@ flagOf
 )
 {
     static_assert(
-        sizeof(std::atomic<std::uint32_t>) <= EMBR_OS_SPINLOCK_STORAGE_SIZE
+        sizeof(std::atomic<std::uint32_t>) <= sizeof(embrOsSpinLock_t)
     );
     return *reinterpret_cast<std::atomic<std::uint32_t> *>(pLock->storage);
 }

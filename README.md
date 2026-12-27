@@ -35,7 +35,7 @@ presets, and a full Renode digital twin:
 | :-- | :-- |
 | [`embr::codec`](src/codec/README.md) | COBS, CRC-16 and the frame layer for serial links |
 | [`embr::hal`](src/hal/README.md) and its backends [`hal_stm32f4`](src/hal/stm32f4/README.md), [`hal_stm32g4`](src/hal/stm32g4/README.md), [`hal_rp2350`](src/hal/rp2350/README.md), [`hal_espidf`](src/hal/espidf/README.md), [`hal_host`](src/hal/host/README.md) | One C11 interface to each chip's pins, timers, I2C, SPI, UART, ADC, DAC, CAN, USB, flash, watchdog, random numbers and sleep |
-| [`embr::os`](src/os/README.md) with [`os_freertos`](src/os/freertos/README.md) and [`os_espidf`](src/os/espidf/README.md) | The OS interface and its FreeRTOS and ESP-IDF backends |
+| [`embr::os`](src/os/README.md) with [`os_freertos`](src/os/freertos/README.md), [`os_espidf`](src/os/espidf/README.md) and [`os_host`](src/os/host/README.md) | One interface to every kernel, without a heap: tasks, locks, semaphores, events, queues, streams, pools, work and timers. On FreeRTOS, ESP-IDF, and a computer |
 | [`embr::os_hal`](src/os_hal/README.md) | HAL objects shared between tasks, and tasks that sleep during a transfer |
 | [Drivers](src/drv/README.md) (`embr::drv_*`) | Backlight, encoder, LED, serial over UART and USB CDC, ST7789, BME280, SPI NOR flash |
 | Board packages (firmware): [`board_stm32f411ce_blackpill`](src/board/stm32f411ce_blackpill/README.md), [`board_stm32g474ce_weact`](src/board/stm32g474ce_weact/README.md), [`board_rp2350_pico2`](src/board/rp2350_pico2/README.md) | Bare-metal board support: start-up, faults, system calls, clock tree (ESP-IDF targets use ESP-IDF's own start-up) |
@@ -63,7 +63,7 @@ include(FetchContent)
 FetchContent_Declare(
   embr
   GIT_REPOSITORY https://github.com/kohsh/embr.git
-  GIT_TAG        v3.1.0
+  GIT_TAG        v4.0.0
 )
 set(EMBR_MODULES codec drv_st7789)  # what you use; Embr adds what those need
 FetchContent_MakeAvailable(embr)

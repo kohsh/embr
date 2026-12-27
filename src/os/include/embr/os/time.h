@@ -65,6 +65,16 @@ embrOsStatus_t embrOsSleepUntilNext(uint64_t *pNextMs, uint32_t periodMs);
 
 /* ==== Inline Functions ==================================================== */
 
+/** @brief embrOsNowMs64() in 32 bits, which start over after 49 days: for differences, which
+ *  come out right all the same. From anywhere. @since os 2.0.0 */
+static inline uint32_t
+embrOsNowMs(
+    void
+)
+{
+    return (uint32_t)embrOsNowMs64();
+}
+
 /** @brief The deadline @p ms from now; #EMBR_OS_WAIT_FOREVER is never. From anywhere. @since os 2.0.0 */
 static inline embrOsDeadline_t
 embrOsDeadlineIn(

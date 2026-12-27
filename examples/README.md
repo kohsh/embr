@@ -15,8 +15,9 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 | [`gpio_irq`](gpio_irq/main.c) | Callbacks on rising, falling and both edges of a pin | A wire between two pins |
 | [`i2c`](i2c/main.c) | Blocking and interrupt-driven transfers, a bus scan, a missing device, cancelling | The bus clock |
 | [`irq_sweep`](irq_sweep/main.c) | An interrupt at every instruction of code that shares data with it | The interrupt comes one instruction later in each round, to the end of the code |
-| [`os_contract`](os_contract/main.c) | What the OS interface promises: waits, periods, semaphores, queues, a lock with priority inheritance, tasks that end, a stack overflow | Also at a tick rate of 100 Hz (`--tick-hz 100`) |
+| [`os_contract`](os_contract/main.c) | What the calls of `os` 1.x promise (`legacy.h`): waits, periods, semaphores, queues, a lock with priority inheritance, tasks that end, a stack overflow | Also at a tick rate of 100 Hz (`--tick-hz 100`) |
 | [`os_idle`](os_idle/main.c) | Two tasks that mostly wait, and miss no turn | How many instructions the core runs meanwhile |
+| [`os_parts`](os_parts/main.c) | What each part of the OS interface promises, case by case: tasks, locks, semaphores, events, queues, streams, pools, work and timers | The same cases run on a computer, under ThreadSanitizer |
 | [`os_wait`](os_wait/main.c) | FreeRTOS: a task sleeps during an SPI transfer while another counts | The transfer's length |
 | [`reset`](reset/main.c) | The reset call, the watchdog, the reset cause and the chip's number | The program itself comes back up twice, and knows why |
 | [`shared_uart`](shared_uart/main.c) | FreeRTOS tasks sharing a UART, with `EMBR_HAL_THREAD_SAFE` | All 40 lines of four tasks arrive whole |

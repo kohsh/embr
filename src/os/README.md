@@ -670,7 +670,7 @@ s_run
 | Pools | 588 | 36 |
 | Work queues | 1472 | 352 |
 | Timers, on a work queue | 348 | 64 |
-| write it in C++ | [`os.hpp`](#in-c) | |
+| write it in C++ | [the same in C++](include/embr/os/os.hpp) | `os.hpp` |
 | Part | Flash, bytes | An object, bytes |
 | :-- | --: | --: |
 | Time, status, context | 864 | |

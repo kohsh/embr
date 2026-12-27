@@ -202,6 +202,9 @@ embrRp2350TimebaseResume
         s_restUs    += us;
         pTb->tickMs += (uint32_t)(s_restUs / pTb->periodUs);
         s_restUs    %= pTb->periodUs;
+        // Those that came due meanwhile, now, or whoever asks before their interrupt runs
+        // is told too little.
+        embrHalTimebaseIrqHandler(s_pTimebaseObj);
         hw_set_bits(&timer0_hw->inte, 1UL << pTb->alarmNum);
     }
 }

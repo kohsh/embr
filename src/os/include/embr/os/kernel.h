@@ -21,7 +21,7 @@ extern "C"
 /* ==== Types =============================================================== */
 
 /** @brief Who is asking. @since os 2.0.0 */
-typedef enum embrOsContext
+typedef enum embrOsContextKind
 {
     EMBR_OS_CONTEXT_STARTUP = 0, /**< The kernel doesn't run yet. */
     EMBR_OS_CONTEXT_TASK,        /**< A task: the only place that may wait. */

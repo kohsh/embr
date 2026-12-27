@@ -23,6 +23,10 @@
 /* ==== Standard Library Includes =========================================== */
 #include <stdio.h>
 
+/* Its objects come from the heap. Without one, a program that calls embrOsCreate() doesn't
+ * link. */
+#if configSUPPORT_DYNAMIC_ALLOCATION == 1
+
 /* ==== Internal Types ====================================================== */
 
 /** @brief What s_runTask() is to run. Its own allocation, until the task has started. */
@@ -540,3 +544,5 @@ s_osGetTaskStackHwm
     const uint32_t words = uxTaskGetStackHighWaterMark((TaskHandle_t)pTask);
     return words < UINT16_MAX ? (uint16_t)words : UINT16_MAX;
 }
+
+#endif /* configSUPPORT_DYNAMIC_ALLOCATION */

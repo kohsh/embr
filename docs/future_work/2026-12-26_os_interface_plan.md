@@ -337,10 +337,10 @@ seemed to be protected may now stop, and the changelog says so.
 | # | Stage | Done when |
 | :-- | :-- | :-- |
 | 1 | Fix the faults; the contract suite for what exists. Release `os` 1.0.x | it passes on six twins at 100 and 1000 Hz (done, `examples/os_contract`) |
-| 2 | Status, context check, storage, deadlines; the host backend | the suite passes on the host under ThreadSanitizer |
-| 3 | Tasks and locks, static, with join and spinlocks | contract and sweep; both cores of the ESP32s |
-| 4 | Semaphores, events, queues, streams | the same, and the typed queue |
-| 5 | Timers, deferred work, pools; the legacy header, the drivers and VMX Deck on the new calls. Release `os` 2.0.0 | stop and cancel proven by the sweep; VMX Deck's suite passes on six boards |
+| 2 | Status, context check, storage, deadlines; the host backend | done: `embr::os_host`, `src/os/contract/` under ThreadSanitizer |
+| 3 | Tasks and locks, static, with join and spinlocks | done: `examples/os_parts` on six twins |
+| 4 | Semaphores, events, queues, streams | done, the same |
+| 5 | Timers, deferred work, pools; the legacy header, the drivers and VMX Deck on the new calls. Release `os` 2.0.0 | done with Embr 4.0.0, also at 100 Hz and with a kernel that has no heap; VMX Deck's six boards pass |
 | 6 | Insight, trace hooks, size check in CI | the table of costs is generated |
 | 7 | The C++ header | adds no byte over C |
 | 8 | Documentation, examples, template | a newcomer's first program from the README alone, tried by somebody who didn't write it |

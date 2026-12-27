@@ -26,6 +26,8 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
 
 ### Added
 
+- **os_freertos 2.0.0:** `EMBR_FREERTOS_HEAP=OFF` builds the kernel without a heap, which
+  nothing in `<embr/os/os.h>` needs.
 - **os 2.0.0:** Tasks that can be joined and asked to stop, signals, priorities that change;
   recursive mutexes and spin locks; counting semaphores; event flags; queues with typed
   wrappers, to the front, peek and overwrite; byte streams and messages; block pools; work

@@ -102,8 +102,9 @@ embrOsTaskStart
 (
     embrOsTaskObj_t          *pTask,
     const embrOsTaskConfig_t *pCfg,
-    void const               *pStack,
-    std::size_t               stackBytes
+    void
+        *pStack, // NOLINT(readability-non-const-parameter): kernels write to it
+    std::size_t stackBytes
 )
 {
     if (pTask == nullptr || pCfg == nullptr || pCfg->entry == nullptr ||

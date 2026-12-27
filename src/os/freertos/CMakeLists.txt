@@ -17,7 +17,13 @@ if(NOT DEFINED EMBR_FREERTOS_PORT OR EMBR_FREERTOS_PORT STREQUAL "")
   message(FATAL_ERROR "EMBR_FREERTOS_PORT must be set by the firmware target (EmbrFirmwareTarget.cmake)")
 endif()
 set(FREERTOS_PORT "${EMBR_FREERTOS_PORT}" CACHE STRING "FreeRTOS port for the firmware target" FORCE)
-set(FREERTOS_HEAP "4" CACHE STRING "FreeRTOS heap implementation" FORCE)
+if(EMBR_FREERTOS_HEAP)
+  set(FREERTOS_HEAP "4" CACHE STRING "FreeRTOS heap implementation" FORCE)
+  set(_embr_freertos_pico_library FreeRTOS-Kernel-Heap4)
+else()
+  unset(FREERTOS_HEAP CACHE)
+  set(_embr_freertos_pico_library FreeRTOS-Kernel)
+endif()
 
 # ==== Dependencies ============================================================
 
@@ -91,7 +97,7 @@ if(EMBR_HAL_BACKEND STREQUAL "rp2350")
   # sources are compiled once (not propagated via INTERFACE_SOURCES).
   add_library(embr_freertos_rp2350_port STATIC "${freertos_kernel_SOURCE_DIR}/include/FreeRTOS.h")
   set_source_files_properties("${freertos_kernel_SOURCE_DIR}/include/FreeRTOS.h" PROPERTIES HEADER_FILE_ONLY TRUE)
-  target_link_libraries(embr_freertos_rp2350_port PRIVATE FreeRTOS-Kernel-Heap4)
+  target_link_libraries(embr_freertos_rp2350_port PRIVATE ${_embr_freertos_pico_library})
   if(EMBR_FREERTOS_PORT STREQUAL "RP2350_RISC-V")
     set(_embr_rtos_port_inc "${freertos_kernel_SOURCE_DIR}/portable/ThirdParty/Community-Supported-Ports/GCC/RP2350_RISC-V/include")
   else()

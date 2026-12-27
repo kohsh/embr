@@ -61,6 +61,12 @@ void embrOsContractFail(const char *pFile, int line, const char *pWhat);
 /** @brief A clock that isn't the kernel's, in microseconds. */
 uint64_t embrOsContractNowUs(void);
 
+/**
+ * @brief Returns once @p count tasks wait for the kernel, the caller not among them. Where
+ *        that can't be known, after a time in which any task that can run has.
+ */
+void embrOsContractUntilWaiting(uint32_t count);
+
 /** @brief Runs @p fn in an interrupt, and returns when that is over. */
 void embrOsContractInterrupt(void (*fn)(void *pCtx), void *pCtx);
 

@@ -48,7 +48,12 @@ extern uint32_t SystemCoreClock;
 
 /* ==== Memory Allocation ================================================== */
 #define configSUPPORT_STATIC_ALLOCATION         1
+/* EMBR_FREERTOS_HEAP=OFF (CMake): nothing in <embr/os/os.h> needs a heap. */
+#ifdef EMBR_FREERTOS_NO_HEAP
+#define configSUPPORT_DYNAMIC_ALLOCATION        0
+#else
 #define configSUPPORT_DYNAMIC_ALLOCATION        1
+#endif
 #define configKERNEL_PROVIDED_STATIC_MEMORY     1
 #define configTOTAL_HEAP_SIZE                   ( ( size_t ) ( 24 * 1024 ) )
 #define configAPPLICATION_ALLOCATED_HEAP        0

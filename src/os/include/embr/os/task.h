@@ -66,7 +66,7 @@ typedef struct embrOsTaskObj
  * @brief Any task, also one that the kernel or a library has started. NULL is none.
  * @since os 2.0.0
  */
-typedef struct embrOsTaskRef *embrOsTaskRef_t;
+typedef struct embrOsAnyTask *embrOsTaskRef_t;
 
 /** @brief How a task runs. @since os 2.0.0 */
 typedef struct embrOsTaskConfig
@@ -95,7 +95,7 @@ typedef struct embrOsTaskConfig
 EMBR_OS_MUST_CHECK embrOsStatus_t embrOsTaskStart(
     embrOsTaskObj_t          *pTask,
     const embrOsTaskConfig_t *pCfg,
-    void const               *pStack,
+    void                     *pStack,
     size_t                    stackBytes
 );
 

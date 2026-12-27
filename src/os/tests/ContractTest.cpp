@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cstddef>
 #include <string>
+#include <thread>
 #include <vector>
 
 /* ==== What the Contract Asks For ========================================== */
@@ -36,6 +37,21 @@ embrOsContractNowUs()
     return static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(now).count()
     );
+}
+
+void
+embrOsContractUntilWaiting
+(
+    std::uint32_t count
+)
+{
+    const auto end =
+        std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (embrOsHostWaiting() < count &&
+           std::chrono::steady_clock::now() < end)
+    {
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
 }
 
 void
@@ -96,5 +112,5 @@ INSTANTIATE_TEST_SUITE_P(
     Host,
     OsContractTest,
     ::testing::ValuesIn(allCases()),
-    [](const auto &info) { return std::string(info.param.pName); }
+    [](const auto &test) { return std::string(test.param.pName); }
 );

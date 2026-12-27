@@ -144,7 +144,8 @@ def recipe_versioning(step: str = "all") -> int:
     return 0
 
 
-def recipe_examples(board: str | None, example: str | None, thread_safe: bool, tick_hz: int | None = None) -> int:
+def recipe_examples(board: str | None, example: str | None, thread_safe: bool, tick_hz: int | None = None,
+                    no_heap: bool = False) -> int:
     """Builds a board's firmware and runs the examples on its Renode twin."""
     set_config(CONFIG)
     env = build_child_env()
@@ -155,13 +156,14 @@ def recipe_examples(board: str | None, example: str | None, thread_safe: bool, t
             return 2
         preset = str(spec.firmware_release_preset)
         variant = ("-thread-safe" if thread_safe else "") + (f"-{tick_hz}hz" if tick_hz else "")
+        variant += "-no-heap" if no_heap else ""
         build = REPO_ROOT / "build" / f"{preset}{variant}"
         # On the ESP32s the runner needs the whole flash image.
         flash = "_full" if preset.startswith("firmware-esp32") else ""
         target = ["--target", f"embr_example_{example}{flash}"] if example else []
         for step in (
             ["cmake", "--preset", preset, "-B", str(build), f"-DEMBR_HAL_THREAD_SAFE={'ON' if thread_safe else 'OFF'}",
-             f"-DEMBR_OS_TICK_HZ={tick_hz or ''}"],
+             f"-DEMBR_OS_TICK_HZ={tick_hz or ''}", f"-DEMBR_FREERTOS_HEAP={'OFF' if no_heap else 'ON'}"],
             ["cmake", "--build", str(build), *parallel_args(), *target],
         ):
             rc = run_cmd_live(step, cwd=REPO_ROOT, env=env)
@@ -353,7 +355,7 @@ def recipe_book() -> RecipeBook:
     book.add(
         "examples",
         "The example apps in Renode (--board BOARD or all, --example NAME, --thread-safe)",
-        lambda a: recipe_examples(getattr(a, "board", None), a.example, a.thread_safe, a.tick_hz),
+        lambda a: recipe_examples(getattr(a, "board", None), a.example, a.thread_safe, a.tick_hz, a.no_heap),
     )
     book.add(
         "module-builds",
@@ -541,6 +543,7 @@ def workbench_app() -> WorkbenchApp:
         parser.add_argument("--example", default=None, help="Only this example for --run examples")
         parser.add_argument("--thread-safe", action="store_true", help="Build --run examples with EMBR_HAL_THREAD_SAFE")
         parser.add_argument("--tick-hz", type=int, help="Build --run examples with this kernel tick rate (default 1000)")
+        parser.add_argument("--no-heap", action="store_true", help="Build --run examples with a FreeRTOS without a heap")
         parser.add_argument("--seconds", type=int, default=30, help="Seconds per target for --run fuzz (default: 30)")
         parser.add_argument("--crash", default=None, help="Crash input file to minimize with --run fuzz-min")
 

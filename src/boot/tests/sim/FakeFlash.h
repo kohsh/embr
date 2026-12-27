@@ -9,7 +9,8 @@
  * - Erases take several polls, like the real part's busy flag.
  * - Every program and erase is an operation; a power cut can be armed at any
  *   operation. The cut operation is left half done: a program clears a
- *   random subset of its bits and leaves them weak; an erase leaves the
+ *   random subset of its bits and leaves them weak, but for those that were
+ *   programmed before, which only get more charge; an erase leaves the
  *   sector a mix of old, erased and weak bits. Weak bits read randomly until
  *   programmed again or erased. After the cut the flash is dead: nothing
  *   more changes until powerOn().

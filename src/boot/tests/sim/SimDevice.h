@@ -91,6 +91,12 @@ class SimDevice
     /** @brief Power on (first boot or after a cut): RAM is garbage. */
     void powerOn();
 
+    /**
+     * @brief A reset instead of a power cut stopped the flash: like powerOn(), but the RAM,
+     *        and in it the mailbox, is as it was.
+     */
+    void resetAfterCut(uint32_t cause);
+
     /** @brief Resets with @p cause (a EMBR_BOOT_RESET_* bit); runs the boot decision. */
     void reset(uint32_t cause);
 

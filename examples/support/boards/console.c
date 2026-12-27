@@ -6,10 +6,6 @@
 /* ==== Application Includes ================================================ */
 #include "console.h"
 
-/* ==== Constants =========================================================== */
-
-#define CONSOLE_TIMEOUT_MS 1000U
-
 /* ==== Static Variables ==================================================== */
 
 static embrHalUartObj_t s_uart;
@@ -32,5 +28,6 @@ embrExampleBoardConsoleWrite
     uint16_t       len
 )
 {
-    (void)embrHalUartTransmit(&s_uart.iface, pData, len, CONSOLE_TIMEOUT_MS);
+    // Tasks may share it: whoever comes last waits for all the others' lines.
+    (void)embrHalUartTransmit(&s_uart.iface, pData, len, EMBR_HAL_WAIT_FOREVER);
 }

@@ -153,6 +153,7 @@ def twin_file(name: str) -> Optional[ModuleType]:
 
     - parts(board, twin) -> str: platform text for what is wired to the chip;
     - INCLUDES: the models that needs, as paths from Embr's root;
+    - TIMEOUT_S: seconds to give it, if TIMEOUT_S here isn't enough on a slow computer;
     - commands(board, twin) -> list[str]: more monitor commands before the start;
     - VARIANTS and variant(board, name) -> list[str]: runs once for each, with these commands too;
     - check(result, twin) -> Optional[str]: what is wrong after `PASS`, or None.
@@ -251,7 +252,7 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
         )
         assert proc.stdin is not None
         try:
-            deadline = time.monotonic() + TIMEOUT_S
+            deadline = time.monotonic() + getattr(outside, "TIMEOUT_S", TIMEOUT_S)
             while not (connected := console.connect()) and not failed() and time.monotonic() < deadline:
                 time.sleep(0.2)
             if connected:

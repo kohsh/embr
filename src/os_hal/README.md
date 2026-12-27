@@ -25,7 +25,8 @@ embrOsHalPowerStart(&policy);
 - The kernel's ticks are worked out from the HAL's clock, always from the same origin, so
   they don't drift, however often it sleeps.
 - FreeRTOS needs two lines in its config, as in `src/os/freertos/config/FreeRTOSConfig.h`.
-  On the ESP32s ESP-IDF does the sleeping; it needs `EMBR_ESPIDF_AUTO_SLEEP=ON`, and
+  On the ESP32s ESP-IDF does the sleeping; it needs `EMBR_ESPIDF_AUTO_SLEEP=ON`, which makes
+  each turn of the idle task longer, and
   measures its own overhead at first, so that the first tasks may come some 8 ms late.
 - Tried in Renode only. What it saves in current hasn't been measured.
 

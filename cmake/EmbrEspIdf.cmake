@@ -215,7 +215,7 @@ option(EMBR_ESPIDF_EMBR_BOOTLOADER
   "Build ESP-IDF's 2nd-stage bootloader with Embr Boot's boot decision" ON)
 set(EMBR_ESPIDF_BOARD_SDKCONFIG "" CACHE FILEPATH "The board's sdkconfig defaults")
 set(EMBR_ESPIDF_SDKCONFIG_DEFAULTS "" CACHE STRING "More sdkconfig defaults files (a list), applied last")
-option(EMBR_ESPIDF_AUTO_SLEEP "Configure ESP-IDF for embrOsHalPowerStart() (cmake/espidf/sdkconfig.power)" ${_embr_top_level})
+option(EMBR_ESPIDF_AUTO_SLEEP "Configure ESP-IDF for embrOsHalPowerStart() (cmake/espidf/sdkconfig.power)" OFF)
 set(EMBR_ESPIDF_PARTITIONS_CSV "" CACHE FILEPATH "The partition table (CSV)")
 # The product's part of Embr Boot's 2nd-stage bootloader: the definition of
 # embrBootEspidfConfigure() (embr/boot/port/espidf/bootloader.h) and what it

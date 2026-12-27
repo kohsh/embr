@@ -122,7 +122,10 @@ s_mustStayAwake
     void
 )
 {
-    return !s_bOn || embrHalSleepDeepest() == EMBR_HAL_SLEEP_CORE;
+    // With a pin at its level it would wake at once, again and again, and s_onIdle() would
+    // hardly get to say so.
+    return !s_bOn || embrHalSleepDeepest() == EMBR_HAL_SLEEP_CORE ||
+           s_activePins() != 0U;
 }
 
 /** @brief In the idle task, after each wake-up. True: the core may stop until an interrupt. */

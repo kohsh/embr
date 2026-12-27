@@ -700,7 +700,8 @@ TEST(
     const auto             take = [&](uint32_t timeoutMs)
     {
         return embrOsHalUartReceive(
-            &uart.waiter, &uart.obj.iface, some.data(), some.size(), timeoutMs
+            &uart.waiter, &uart.obj.iface, some.data(),
+            static_cast<uint16_t>(some.size()), timeoutMs
         );
     };
     uart.come(1U);
@@ -748,7 +749,8 @@ TEST(
     {
         std::array<uint8_t, 16> some{};
         const uint16_t          len = embrOsHalUartReceive(
-            &uart.waiter, &uart.obj.iface, some.data(), some.size(), 10000U
+            &uart.waiter, &uart.obj.iface, some.data(),
+            static_cast<uint16_t>(some.size()), 10000U
         );
         ASSERT_GT(len, 0U);
         for (uint16_t i = 0U; i < len; ++i)

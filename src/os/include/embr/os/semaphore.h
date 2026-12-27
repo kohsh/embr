@@ -56,6 +56,9 @@ embrOsStatus_t embrOsSemaphoreGive(embrOsSemaphore_t *pSem);
 EMBR_OS_MUST_CHECK embrOsStatus_t
 embrOsSemaphoreTake(embrOsSemaphore_t *pSem, uint32_t timeoutMs);
 
+/** @brief Sets the count to 0: what was given before doesn't count. From anywhere. @since os 2.0.0 */
+void embrOsSemaphoreReset(embrOsSemaphore_t *pSem);
+
 /** @brief The count now. From anywhere. @since os 2.0.0 */
 uint32_t embrOsSemaphoreCount(embrOsSemaphore_t *pSem);
 

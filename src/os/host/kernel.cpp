@@ -4,6 +4,7 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../common/port.h"
 #include "HostKernel.h"
 #include "HostTask.h"
 
@@ -78,9 +79,12 @@ embrOsSleepMs
     {
         return EMBR_OS_CONTEXT;
     }
-    HostKernel &kernel = HostKernel::instance();
-    auto        held   = kernel.lock();
-    return sleepUntil(held, kernel.untilMs(ms));
+    HostKernel         &kernel = HostKernel::instance();
+    const std::uint64_t untilMs =
+        embrOsPortUntil(ms); // From now, not from after the hook
+    kernel.aboutToWait();
+    auto held = kernel.lock();
+    return sleepUntil(held, untilMs);
 }
 
 embrOsStatus_t
@@ -100,7 +104,8 @@ embrOsSleepUntilNext
     }
     *pNextMs           += periodMs;
     HostKernel &kernel  = HostKernel::instance();
-    auto        held    = kernel.lock();
+    kernel.aboutToWait();
+    auto held = kernel.lock();
     return sleepUntil(held, *pNextMs);
 }
 
@@ -139,6 +144,29 @@ embrOsHostWaiting()
     HostKernel &kernel = HostKernel::instance();
     const auto  held   = kernel.lock();
     return kernel.waiting();
+}
+
+void
+embrOsHostSetRunning
+(
+    bool bRunning
+)
+{
+    HostKernel::instance().setRunning(bRunning);
+}
+
+void
+embrOsHostOnWait
+(
+    void (*fn)(void *),
+    void *pCtx
+)
+{
+    HostKernel &kernel = HostKernel::instance();
+    const auto  held   = kernel.lock();
+    kernel.setOnWait(
+        fn == nullptr ? std::function<void()>() : [fn, pCtx] { fn(pCtx); }
+    );
 }
 
 void

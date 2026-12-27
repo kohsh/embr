@@ -213,10 +213,7 @@ TEST(
     FakeGpio dc;
     FakeGpio rst;
     FakeSpi  spi{.pCs = &cs, .pDc = &dc, .bDmaOk = true, .transfers = {}};
-    FakeOs   os;
-    os.bSchedulerRunning = true;
-    int   fakeSemToken   = 1;
-    auto *pFakeSem       = reinterpret_cast<embrOsSem_t *>(&fakeSemToken);
+    FakeOs   os(true);
 
     embrDrvSt7789Dev_t          lcd{};
     const embrDrvSt7789Config_t cfg = {
@@ -228,14 +225,12 @@ TEST(
         .cs          = cs.asHal(),
         .dc          = dc.asHal(),
         .rst         = rst.asHal(),
-        .os          = os.asOs(),
-        .pDmaDoneSem = pFakeSem,
         .orientation = EMBR_DRV_DISPLAY_ORIENTATION_LANDSCAPE_INVERTED,
         .pixelFormat = EMBR_DRV_DISPLAY_PIXEL_FORMAT_RGB565,
     };
 
     ASSERT_TRUE(embrDrvSt7789Init(&lcd, &cfg));
-    EXPECT_GT(os.totalDelayMs, 300U);
+    EXPECT_GT(embrOsNowMs64(), 300U) << "the panel needs its pauses";
     EXPECT_TRUE(rst.bLevel);
     EXPECT_TRUE(cs.bLevel);
     ASSERT_GE(spi.transfers.size(), 9U);
@@ -267,7 +262,7 @@ TEST(
     embrDrvSt7789OnTxCpltIsr(&lcd);
     EXPECT_TRUE(cs.bLevel);
     EXPECT_FALSE(lcd.bDmaBusy);
-    EXPECT_EQ(os.semCount, 1);
+    EXPECT_EQ(embrOsSemaphoreCount(&lcd.idle), 1U);
 }
 
 TEST(
@@ -304,7 +299,6 @@ TEST(
         FakeGpio rst;
         FakeSpi  spi{.pCs = &cs, .pDc = &dc, .bDmaOk = true, .transfers = {}};
         FakeOs   os;
-        int      fakeSemToken = 1;
 
         embrDrvSt7789Dev_t          lcd{};
         const embrDrvSt7789Config_t cfg = {
@@ -316,8 +310,6 @@ TEST(
             .cs          = cs.asHal(),
             .dc          = dc.asHal(),
             .rst         = rst.asHal(),
-            .os          = os.asOs(),
-            .pDmaDoneSem = reinterpret_cast<embrOsSem_t *>(&fakeSemToken),
             .orientation = tc.orientation,
             .pixelFormat = EMBR_DRV_DISPLAY_PIXEL_FORMAT_RGB565,
         };
@@ -350,8 +342,6 @@ TEST(
         .cs          = cs.asHal(),
         .dc          = dc.asHal(),
         .rst         = rst.asHal(),
-        .os          = os.asOs(),
-        .pDmaDoneSem = nullptr,
         .orientation = EMBR_DRV_DISPLAY_ORIENTATION_LANDSCAPE,
         .pixelFormat = EMBR_DRV_DISPLAY_PIXEL_FORMAT_RGB565,
     };
@@ -372,7 +362,6 @@ TEST(
     EXPECT_FALSE(embrDrvSt7789Init(&lcd, &cfg));
 
     EXPECT_TRUE(spi.transfers.empty());
-    EXPECT_EQ(os.semsCreated, 0);
 }
 
 TEST(
@@ -382,22 +371,14 @@ TEST(
 {
     FakeUart hw;
     FakeOs   os;
-    int      fakeSemTok   = 1;
-    int      fakeMutexTok = 2;
-    int      fakeTaskTok  = 3;
-    auto    *pFakeSem     = reinterpret_cast<embrOsSem_t *>(&fakeSemTok);
-    auto    *pFakeMutex   = reinterpret_cast<embrOsMutex_t *>(&fakeMutexTok);
-    auto    *pFakeTask    = reinterpret_cast<embrOsTask_t *>(&fakeTaskTok);
 
     embrDrvSerialUartDev_t          dev{};
     const embrDrvSerialUartConfig_t cfg = {
-        .pUartCfg      = nullptr,
-        .uart          = hw.asHal(),
-        .os            = os.asOs(),
-        .pTxDoneSem    = pFakeSem,
-        .pTxMutex      = pFakeMutex,
-        .pRxNotifyTask = pFakeTask,
-        .rxWakeByte    = 0x00U,
+        .pUartCfg   = nullptr,
+        .uart       = hw.asHal(),
+        .rxTask     = FakeOs::task(),
+        .rxSignal   = FakeOs::kSignal,
+        .rxWakeByte = 0x00U,
     };
     ASSERT_TRUE(embrDrvSerialUartInit(&dev, &cfg));
     EXPECT_TRUE(hw.bRxIrqEnabled);
@@ -408,8 +389,7 @@ TEST(
     {
         embrDrvSerialUartOnRxByteIsr(&dev, b);
     }
-    EXPECT_EQ(os.taskNotifies, 1);
-    EXPECT_EQ(os.pLastNotified, pFakeTask);
+    EXPECT_EQ(FakeOs::signals(), FakeOs::kSignal);
 
     uint8_t out[8]{};
     EXPECT_EQ(embrDrvSerialUartRead(&dev, out, sizeof(out)), sizeof(rxMsg));
@@ -421,8 +401,8 @@ TEST(
     EXPECT_EQ(hw.blockingTx, std::vector<uint8_t>({'O', 'K'}));
 
     // Interrupt-driven TX once scheduler is running.
-    os.bSchedulerRunning = true;
-    os.onSemTake         = [&]
+    FakeOs::setRunning(true);
+    os.onWait = [&]
     {
         while (hw.bTxIrqEnabled)
         {
@@ -433,8 +413,7 @@ TEST(
     ASSERT_TRUE(embrDrvSerialUartWrite(&dev, irqMsg, sizeof(irqMsg)));
     EXPECT_FALSE(hw.bTxIrqEnabled);
     EXPECT_EQ(hw.isrTx, std::vector<uint8_t>({0xAAU, 0xBBU, 0xCCU}));
-    EXPECT_EQ(os.mutexLocks, 1);
-    EXPECT_EQ(os.mutexUnlocks, 1);
+    EXPECT_EQ(embrOsMutexDeinit(&dev.txMutex), EMBR_OS_OK) << "still locked";
 }
 
 TEST(
@@ -450,10 +429,8 @@ TEST(
     const embrDrvSerialUsbConfig_t cfg = {
         .pPcdCfg       = nullptr,
         .pcd           = pcd.asHal(),
-        .os            = os.asOs(),
-        .pTxDoneSem    = nullptr,
-        .pTxMutex      = nullptr,
-        .pRxNotifyTask = nullptr,
+        .rxTask        = nullptr,
+        .rxSignal      = 0U,
         .vid           = 0x1234U,
         .pid           = 0x5678U,
         .pManufacturer = "Acme",
@@ -477,10 +454,8 @@ TEST(
     const embrDrvSerialUsbConfig_t validCfg = {
         .pPcdCfg       = nullptr,
         .pcd           = pcd.asHal(),
-        .os            = os.asOs(),
-        .pTxDoneSem    = nullptr,
-        .pTxMutex      = nullptr,
-        .pRxNotifyTask = nullptr,
+        .rxTask        = nullptr,
+        .rxSignal      = 0U,
         .vid           = 0x1234U,
         .pid           = 0x5678U,
         .pManufacturer = "Acme",
@@ -559,23 +534,14 @@ TEST(
 )
 {
     FakeUsbPcd pcd;
-    FakeOs     os;
-    os.bSchedulerRunning = true;
-    int   fakeSemTok     = 1;
-    int   fakeMutexTok   = 2;
-    int   fakeTaskTok    = 3;
-    auto *pFakeSem       = reinterpret_cast<embrOsSem_t *>(&fakeSemTok);
-    auto *pFakeMutex     = reinterpret_cast<embrOsMutex_t *>(&fakeMutexTok);
-    auto *pFakeTask      = reinterpret_cast<embrOsTask_t *>(&fakeTaskTok);
+    FakeOs     os(true);
 
     embrDrvSerialUsbDev_t          dev{};
     const embrDrvSerialUsbConfig_t cfg = {
         .pPcdCfg       = nullptr,
         .pcd           = pcd.asHal(),
-        .os            = os.asOs(),
-        .pTxDoneSem    = pFakeSem,
-        .pTxMutex      = pFakeMutex,
-        .pRxNotifyTask = pFakeTask,
+        .rxTask        = FakeOs::task(),
+        .rxSignal      = FakeOs::kSignal,
         .vid           = 0x1234U,
         .pid           = 0x5678U,
         .pManufacturer = "Embr",
@@ -668,7 +634,7 @@ TEST(
     // 6. Bulk IN write of exact 64-byte payload automatically triggers a ZLP.
     pcd.txLog.clear();
     const std::vector<uint8_t> exact64(64U, 0x7EU);
-    os.onSemTake = [&]
+    os.onWait = [&]
     {
         // First DataIn completes 64-byte packet -> queues ZLP; second finishes.
         embrDrvSerialUsbOnDataInIsr(&dev, 1U);
@@ -684,75 +650,6 @@ TEST(
 
 TEST(
     ClientDriversTest,
-    DriversAutoCreatePrivateOsPrimitives
-)
-{
-    FakeOs     os;
-    FakeGpio   cs;
-    FakeGpio   dc;
-    FakeGpio   rst;
-    FakeSpi    spi{.pCs = &cs, .pDc = &dc, .bDmaOk = true, .transfers = {}};
-    FakeUart   uartHw;
-    FakeUsbPcd usbPcd;
-
-    embrDrvSt7789Dev_t          lcd{};
-    const embrDrvSt7789Config_t lcdCfg = {
-        .pSpiCfg     = nullptr,
-        .pCsCfg      = nullptr,
-        .pDcCfg      = nullptr,
-        .pRstCfg     = nullptr,
-        .spi         = spi.asHal(),
-        .cs          = cs.asHal(),
-        .dc          = dc.asHal(),
-        .rst         = rst.asHal(),
-        .os          = os.asOs(),
-        .pDmaDoneSem = nullptr,
-        .orientation = EMBR_DRV_DISPLAY_ORIENTATION_LANDSCAPE,
-        .pixelFormat = EMBR_DRV_DISPLAY_PIXEL_FORMAT_RGB565,
-    };
-    ASSERT_TRUE(embrDrvSt7789Init(&lcd, &lcdCfg));
-    EXPECT_NE(lcd.pDmaDoneSem, nullptr);
-    EXPECT_EQ(os.semsCreated, 1);
-
-    embrDrvSerialUartDev_t          uart{};
-    const embrDrvSerialUartConfig_t uartCfg = {
-        .pUartCfg      = nullptr,
-        .uart          = uartHw.asHal(),
-        .os            = os.asOs(),
-        .pTxDoneSem    = nullptr,
-        .pTxMutex      = nullptr,
-        .pRxNotifyTask = nullptr,
-        .rxWakeByte    = 0x00U,
-    };
-    ASSERT_TRUE(embrDrvSerialUartInit(&uart, &uartCfg));
-    EXPECT_NE(uart.pTxDoneSem, nullptr);
-    EXPECT_NE(uart.pTxMutex, nullptr);
-    EXPECT_EQ(os.semsCreated, 2);
-    EXPECT_EQ(os.mutexesCreated, 1);
-
-    embrDrvSerialUsbDev_t          usb{};
-    const embrDrvSerialUsbConfig_t usbCfg = {
-        .pPcdCfg       = nullptr,
-        .pcd           = usbPcd.asHal(),
-        .os            = os.asOs(),
-        .pTxDoneSem    = nullptr,
-        .pTxMutex      = nullptr,
-        .pRxNotifyTask = nullptr,
-        .vid           = 0x1234U,
-        .pid           = 0x5678U,
-        .pManufacturer = "Acme",
-        .pProduct      = "Widget",
-        .pSerialPrefix = "ACM-",
-    };
-    ASSERT_TRUE(embrDrvSerialUsbInit(&usb, &usbCfg));
-    EXPECT_NE(usb.pTxDoneSem, nullptr);
-    EXPECT_NE(usb.pTxMutex, nullptr);
-    EXPECT_EQ(os.semsCreated, 3);
-    EXPECT_EQ(os.mutexesCreated, 2);
-}
-
-TEST(
-    ClientDriversTest,
     St7789WaitIdleAndUartStringHelpers
 )
 {
@@ -760,10 +657,7 @@ TEST(
     FakeGpio dc;
     FakeGpio rst;
     FakeSpi  spi{.pCs = &cs, .pDc = &dc, .bDmaOk = true, .transfers = {}};
-    FakeOs   os;
-    os.bSchedulerRunning = true;
-    int   fakeSemTok     = 1;
-    auto *pFakeSem       = reinterpret_cast<embrOsSem_t *>(&fakeSemTok);
+    FakeOs   os(true);
 
     embrDrvSt7789Dev_t          lcd{};
     const embrDrvSt7789Config_t lcdCfg = {
@@ -775,8 +669,6 @@ TEST(
         .cs          = cs.asHal(),
         .dc          = dc.asHal(),
         .rst         = rst.asHal(),
-        .os          = os.asOs(),
-        .pDmaDoneSem = pFakeSem,
         .orientation = EMBR_DRV_DISPLAY_ORIENTATION_LANDSCAPE_INVERTED,
         .pixelFormat = EMBR_DRV_DISPLAY_PIXEL_FORMAT_RGB565,
     };
@@ -788,7 +680,7 @@ TEST(
     EXPECT_FALSE(cs.bLevel);
 
     // Waiting while DMA is active consumes completion semaphore and releases CS.
-    os.onSemTake = [&]
+    os.onWait = [&]
     {
         embrDrvSt7789OnTxCpltIsr(&lcd);
     };
@@ -799,7 +691,7 @@ TEST(
     // Waiting again while already idle returns immediately without taking
     // semaphore.
     int semTakesBefore = 0;
-    os.onSemTake       = [&]
+    os.onWait          = [&]
     {
         semTakesBefore++;
     };
@@ -808,30 +700,21 @@ TEST(
 
     // UART deferred task binding + polling/interrupt string helpers.
     FakeUart hw;
-    FakeOs   uartOs;
-    int      uartSemTok   = 1;
-    int      uartMutexTok = 2;
-    int      uartTaskTok  = 3;
-    auto    *pUartSem     = reinterpret_cast<embrOsSem_t *>(&uartSemTok);
-    auto    *pUartMutex   = reinterpret_cast<embrOsMutex_t *>(&uartMutexTok);
-    auto    *pUartTask    = reinterpret_cast<embrOsTask_t *>(&uartTaskTok);
+    FakeOs::setRunning(false);
 
     embrDrvSerialUartDev_t          uartDev{};
     const embrDrvSerialUartConfig_t uartCfg = {
-        .pUartCfg      = nullptr,
-        .uart          = hw.asHal(),
-        .os            = uartOs.asOs(),
-        .pTxDoneSem    = pUartSem,
-        .pTxMutex      = pUartMutex,
-        .pRxNotifyTask = nullptr,
-        .rxWakeByte    = 0x00U,
+        .pUartCfg   = nullptr,
+        .uart       = hw.asHal(),
+        .rxTask     = nullptr,
+        .rxSignal   = 0U,
+        .rxWakeByte = 0x00U,
     };
     ASSERT_TRUE(embrDrvSerialUartInit(&uartDev, &uartCfg));
-    embrDrvSerialUartSetRxTask(&uartDev, pUartTask);
+    embrDrvSerialUartSetRxTask(&uartDev, FakeOs::task(), FakeOs::kSignal);
 
     embrDrvSerialUartOnRxByteIsr(&uartDev, 0x00U);
-    EXPECT_EQ(uartOs.taskNotifies, 1);
-    EXPECT_EQ(uartOs.pLastNotified, pUartTask);
+    EXPECT_EQ(FakeOs::signals(), FakeOs::kSignal);
 
     embrDrvSerialUartWritePollingStr(&uartDev, "BOOT\n");
     EXPECT_EQ(hw.blockingTx, std::vector<uint8_t>({'B', 'O', 'O', 'T', '\n'}));
@@ -844,8 +727,8 @@ TEST(
         std::vector<uint8_t>({'B', 'O', 'O', 'T', '\n', 'P', 'R', 'E'})
     );
 
-    uartOs.bSchedulerRunning = true;
-    uartOs.onSemTake         = [&]
+    FakeOs::setRunning(true);
+    os.onWait = [&]
     {
         while (hw.bTxIrqEnabled)
         {
@@ -862,23 +745,14 @@ TEST(
 )
 {
     FakeUsbPcd pcd;
-    FakeOs     os;
-    os.bSchedulerRunning = true;
-    int   fakeSemTok     = 1;
-    int   fakeMutexTok   = 2;
-    int   fakeTaskTok    = 3;
-    auto *pFakeSem       = reinterpret_cast<embrOsSem_t *>(&fakeSemTok);
-    auto *pFakeMutex     = reinterpret_cast<embrOsMutex_t *>(&fakeMutexTok);
-    auto *pFakeTask      = reinterpret_cast<embrOsTask_t *>(&fakeTaskTok);
+    FakeOs     os(true);
 
     embrDrvSerialUsbDev_t          dev{};
     const embrDrvSerialUsbConfig_t cfg = {
         .pPcdCfg       = nullptr,
         .pcd           = pcd.asHal(),
-        .os            = os.asOs(),
-        .pTxDoneSem    = pFakeSem,
-        .pTxMutex      = pFakeMutex,
-        .pRxNotifyTask = nullptr,
+        .rxTask        = nullptr,
+        .rxSignal      = 0U,
         .vid           = 0x1234U,
         .pid           = 0x5678U,
         .pManufacturer = "Embr",
@@ -886,7 +760,7 @@ TEST(
         .pSerialPrefix = "VXD-",
     };
     ASSERT_TRUE(embrDrvSerialUsbInit(&dev, &cfg));
-    embrDrvSerialUsbSetRxTask(&dev, pFakeTask);
+    embrDrvSerialUsbSetRxTask(&dev, FakeOs::task(), FakeOs::kSignal);
     embrDrvSerialUsbOnResetIsr(&dev);
 
     // 1. SET_ADDRESS(5) updates PCD address + sends zero-length status IN.
@@ -981,7 +855,7 @@ TEST(
             EMBR_DRV_SERIAL_USB_EVENT_DISCONNECTED,
         EMBR_DRV_SERIAL_USB_EVENT_DISCONNECTED
     );
-    EXPECT_GT(os.taskNotifies, 0);
+    EXPECT_EQ(FakeOs::signals(), FakeOs::kSignal);
 
     // 5b. RESUME (the host woke; it neither reconfigures nor repeats DTR):
     //     ready again at once, with DTR_ASSERTED so the client says hello.

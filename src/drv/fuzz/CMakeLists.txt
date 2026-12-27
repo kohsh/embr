@@ -4,6 +4,7 @@ add_library(embr_drv_fakes INTERFACE)
 target_include_directories(embr_drv_fakes
   INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/../tests"
 )
+target_link_libraries(embr_drv_fakes INTERFACE embr::os_host)
 
 embr_add_fuzzer(f14_usb_serial
   SOURCES f14_usb_serial.cpp

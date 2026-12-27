@@ -151,8 +151,6 @@ add_library(embr_os_freertos STATIC
 add_library(embr::os_freertos ALIAS embr_os_freertos)
 
 target_include_directories(embr_os_freertos
-  PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
   PRIVATE
     ${EMBR_FREERTOS_CONFIG_DIR}
 )

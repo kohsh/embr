@@ -9,6 +9,9 @@
 /* ==== Library Includes ==================================================== */
 #include <embr/os/time.h>
 
+/* ==== Standard Library Includes =========================================== */
+#include <utility>
+
 namespace embr::os::host
 {
 
@@ -131,11 +134,49 @@ HostKernel::waiting() const
     return m_waiting;
 }
 
+void
+HostKernel::setRunning
+(
+    bool bRunning
+)
+{
+    m_bRunning = bRunning;
+}
+
+void
+HostKernel::setOnWait
+(
+    std::function<void()> onWait
+)
+{
+    m_onWait = std::move(onWait);
+}
+
+void
+HostKernel::aboutToWait()
+{
+    std::function<void()> onWait;
+    {
+        const auto held = lock();
+        onWait          = m_onWait;
+    }
+    if (onWait)
+    {
+        beginInterrupt();
+        onWait();
+        endInterrupt();
+    }
+}
+
 embrOsContext_t
 HostKernel::context()
 {
-    return t_interrupts != 0U ? EMBR_OS_CONTEXT_INTERRUPT
-                              : EMBR_OS_CONTEXT_TASK;
+    if (t_interrupts != 0U)
+    {
+        return EMBR_OS_CONTEXT_INTERRUPT;
+    }
+    return instance().m_bRunning ? EMBR_OS_CONTEXT_TASK
+                                 : EMBR_OS_CONTEXT_STARTUP;
 }
 
 void

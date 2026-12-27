@@ -48,6 +48,20 @@ TaskHandle_t embrOsPortCreateTask(
 
 /* ==== Inline Functions ==================================================== */
 
+/** @brief In an interrupt: switches to the woken task when it is over. Before the kernel runs
+ *         there is nothing to switch from, and asking for it would crash. */
+static inline void
+embrOsPortSwitch(
+    BaseType_t woken
+)
+{
+    if (woken != pdFALSE &&
+        xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
+    {
+        portYIELD_FROM_ISR(woken);
+    }
+}
+
 /** @brief A timeout in ticks, never too short; `EMBR_OS_WAIT_FOREVER` is for ever. */
 static inline TickType_t
 embrOsPortTicks(

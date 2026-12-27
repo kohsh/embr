@@ -90,6 +90,19 @@ feedRxBytes
     }
 }
 
+/** @brief Whether a write has left its mutex locked. */
+bool
+isLocked
+(
+    embrDrvSerialUartDev_t &dev
+)
+{
+    FakeOs::setRunning(true);
+    // This task may lock it, unless it still holds it.
+    return embrOsMutexLock(&dev.txMutex, 0U) != EMBR_OS_OK ||
+           embrOsMutexUnlock(&dev.txMutex) != EMBR_OS_OK;
+}
+
 void
 exerciseTxWrite
 (
@@ -104,12 +117,11 @@ exerciseTxWrite
     const auto writeLen = fdp.ConsumeIntegralInRange<size_t>(
         0U, EMBR_DRV_SERIAL_UART_TX_BUF_SIZE + 16U
     );
-    const auto payload   = fdp.ConsumeBytes<uint8_t>(writeLen);
-    const bool bUseIrq   = fdp.ConsumeBool();
-    const bool bDrain    = fdp.ConsumeBool();
-    os.bSchedulerRunning = bUseIrq;
-    os.semCount          = 0;
-    os.onSemTake         = [&dev, &hw, bDrain]
+    const auto payload = fdp.ConsumeBytes<uint8_t>(writeLen);
+    const bool bUseIrq = fdp.ConsumeBool();
+    const bool bDrain  = fdp.ConsumeBool();
+    FakeOs::setRunning(bUseIrq);
+    os.onWait = [&dev, &hw, bDrain]
     {
         if (bDrain)
         {
@@ -124,7 +136,7 @@ exerciseTxWrite
     const bool bOk    = embrDrvSerialUartWrite(
         &dev, payload.empty() ? nullptr : payload.data(), payload.size()
     );
-    os.onSemTake       = {};
+    os.onWait          = {};
     const bool bWantOk = bValid && (!bUseIrq || bDrain);
     if (bOk != bWantOk)
     {
@@ -136,7 +148,7 @@ exerciseTxWrite
         dst.insert(dst.end(), payload.begin(), payload.end());
     }
     if ((hw.blockingTx != txPollingModel) || (hw.isrTx != txIsrModel) ||
-        (os.mutexLocks != os.mutexUnlocks) || hw.bTxIrqEnabled)
+        isLocked(dev) || hw.bTxIrqEnabled)
     {
         std::abort();
     }
@@ -154,18 +166,14 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
 
     FakeUart hw;
     FakeOs   os;
-    int      taskTok   = 1;
-    auto    *pFakeTask = reinterpret_cast<embrOsTask_t *>(&taskTok);
 
     embrDrvSerialUartDev_t          dev{};
     const embrDrvSerialUartConfig_t cfg = {
-        .pUartCfg      = nullptr,
-        .uart          = hw.asHal(),
-        .os            = os.asOs(),
-        .pTxDoneSem    = nullptr,
-        .pTxMutex      = nullptr,
-        .pRxNotifyTask = pFakeTask,
-        .rxWakeByte    = fdp.ConsumeIntegral<uint8_t>(),
+        .pUartCfg   = nullptr,
+        .uart       = hw.asHal(),
+        .rxTask     = FakeOs::task(),
+        .rxSignal   = FakeOs::kSignal,
+        .rxWakeByte = fdp.ConsumeIntegral<uint8_t>(),
     };
     if (!embrDrvSerialUartInit(&dev, &cfg) || !hw.bRxIrqEnabled)
     {

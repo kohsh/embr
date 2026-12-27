@@ -14,7 +14,9 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/uart.h>
-#include <embr/os/legacy.h>
+#include <embr/os/mutex.h>
+#include <embr/os/semaphore.h>
+#include <embr/os/task.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>
@@ -49,16 +51,10 @@ typedef struct embrDrvSerialUartConfig
     const embrHalUartConfig_t *pUartCfg;
     /** @brief Optional pre-bound UART interface (for host mocks). */
     embrHalUart_t uart;
-    /** @brief OS sync/critical-section handle. */
-    embrOs_t os;
-    /**
-     * @brief Optional pre-created binary semaphore (NULL -> created via OS).
-     */
-    embrOsSem_t *pTxDoneSem;
-    /** @brief Optional pre-created mutex (NULL -> created via OS). */
-    embrOsMutex_t *pTxMutex;
-    /** @brief Optional opaque task handle notified on RX wake bytes. */
-    embrOsTask_t *pRxNotifyTask;
+    /** @brief The task to signal when there is something to read; NULL for none. */
+    embrOsTaskRef_t rxTask;
+    /** @brief The signal it gets, for embrOsTaskWaitSignal(). */
+    uint32_t rxSignal;
     /** @brief Delimiter byte triggering immediate RX task notification. */
     uint8_t rxWakeByte;
 } embrDrvSerialUartConfig_t;
@@ -70,12 +66,13 @@ typedef struct embrDrvSerialUartConfig
 typedef struct embrDrvSerialUartDev
 {
     /** @brief Owned UART HAL object. */
-    embrHalUartObj_t uart;
-    embrOs_t         os;
-    embrOsSem_t     *pTxDoneSem;
-    embrOsMutex_t   *pTxMutex;
-    embrOsTask_t    *pRxNotifyTask;
-    uint8_t          rxWakeByte;
+    embrHalUartObj_t  uart;
+    embrOsSemaphore_t txDone;
+    embrOsMutexObj_t  txMutex;
+    embrOsSpinLock_t  rxLock; /**< Around the next two. */
+    embrOsTaskRef_t   rxTask;
+    uint32_t          rxSignal;
+    uint8_t           rxWakeByte;
 
     uint8_t           rxRing[EMBR_DRV_SERIAL_UART_RX_RING_SIZE];
     volatile uint32_t rxHead;
@@ -93,7 +90,7 @@ typedef struct embrDrvSerialUartDev
  * @brief Initializes a UART serial device instance and enables hardware RX
  *        interrupts.
  * @param pDev UART device instance pointer.
- * @param pCfg UART HAL, OS, and RTOS handle bindings.
+ * @param pCfg The UART, and whom to tell of received bytes.
  * @return true on success.
  * @since drv_serial_uart 1.0.0
  */
@@ -103,13 +100,14 @@ bool embrDrvSerialUartInit(
 );
 
 /**
- * @brief Registers or updates the opaque task handle notified when RX data
- *        arrives.
+ * @brief Names the task that is signalled @p rxSignal when RX data arrives, or none.
+ *        From anywhere.
  * @since drv_serial_uart 1.0.0
  */
 void embrDrvSerialUartSetRxTask(
     embrDrvSerialUartDev_t *pDev,
-    embrOsTask_t           *pRxNotifyTask
+    embrOsTaskRef_t         rxTask,
+    uint32_t                rxSignal
 );
 
 /**

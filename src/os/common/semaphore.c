@@ -103,6 +103,20 @@ embrOsSemaphoreTake
     );
 }
 
+void
+embrOsSemaphoreReset
+(
+    embrOsSemaphore_t *pSem
+)
+{
+    if (pSem != NULL && pSem->most != 0U)
+    {
+        const embrOsSpinState_t state = embrOsSpinLockTake(&pSem->lock);
+        pSem->count                   = 0U; // Nobody waits while there is one
+        embrOsSpinLockGive(&pSem->lock, state);
+    }
+}
+
 uint32_t
 embrOsSemaphoreCount
 (

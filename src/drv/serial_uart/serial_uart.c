@@ -7,6 +7,7 @@
 /* ==== Application Includes ================================================ */
 #include <embr/drv/serial_uart/serial_uart.h>
 #include <embr/hal/atomic.h>
+#include <embr/os/kernel.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>
@@ -59,29 +60,14 @@ embrDrvSerialUartInit
         return false;
     }
 
-    pDev->os            = pCfg->os;
-    pDev->pTxDoneSem    = pCfg->pTxDoneSem;
-    pDev->pTxMutex      = pCfg->pTxMutex;
-    pDev->pRxNotifyTask = pCfg->pRxNotifyTask;
-    pDev->rxWakeByte    = pCfg->rxWakeByte;
-
-    if (pDev->pTxDoneSem == NULL && pDev->os.pOps != NULL &&
-        pDev->os.pOps->semCreateBinary != NULL)
+    pDev->rxTask     = pCfg->rxTask;
+    pDev->rxSignal   = pCfg->rxSignal;
+    pDev->rxWakeByte = pCfg->rxWakeByte;
+    embrOsSpinLockInit(&pDev->rxLock);
+    if (embrOsSemaphoreInit(&pDev->txDone, 0U, 1U) != EMBR_OS_OK ||
+        embrOsMutexInit(&pDev->txMutex, EMBR_OS_MUTEX_PLAIN) != EMBR_OS_OK)
     {
-        pDev->pTxDoneSem = embrOsSemCreateBinary(&pDev->os);
-        if (pDev->pTxDoneSem == NULL)
-        {
-            return false;
-        }
-    }
-    if (pDev->pTxMutex == NULL && pDev->os.pOps != NULL &&
-        pDev->os.pOps->mutexCreate != NULL)
-    {
-        pDev->pTxMutex = embrOsMutexCreate(&pDev->os);
-        if (pDev->pTxMutex == NULL)
-        {
-            return false;
-        }
+        return false;
     }
 
     if (pDev->uart.iface.pOps->enableRxIrq != NULL)
@@ -100,7 +86,8 @@ void
 embrDrvSerialUartSetRxTask
 (
     embrDrvSerialUartDev_t *pDev,
-    embrOsTask_t           *pRxNotifyTask
+    embrOsTaskRef_t         rxTask,
+    uint32_t                rxSignal
 )
 {
     if (pDev == NULL)
@@ -108,9 +95,10 @@ embrDrvSerialUartSetRxTask
         return;
     }
 
-    embrOsEnterCritical(&pDev->os);
-    pDev->pRxNotifyTask = pRxNotifyTask;
-    embrOsExitCritical(&pDev->os);
+    const embrOsSpinState_t state = embrOsSpinLockTake(&pDev->rxLock);
+    pDev->rxTask                  = rxTask;
+    pDev->rxSignal                = rxSignal;
+    embrOsSpinLockGive(&pDev->rxLock, state);
 }
 
 size_t
@@ -154,8 +142,7 @@ embrDrvSerialUartWrite
         return false;
     }
 
-    if (!embrOsIsSchedulerRunning(&pDev->os) || pDev->pTxDoneSem == NULL ||
-        pDev->uart.iface.pOps->setTxIrq == NULL)
+    if (!embrOsCanWait() || pDev->uart.iface.pOps->setTxIrq == NULL)
     {
         if (pDev->uart.iface.pOps->transmitBlocking == NULL)
         {
@@ -166,7 +153,7 @@ embrDrvSerialUartWrite
         );
     }
 
-    if (!embrOsMutexLock(&pDev->os, pDev->pTxMutex, UART_MUTEX_TMO_MS))
+    if (embrOsMutexLock(&pDev->txMutex, UART_MUTEX_TMO_MS) != EMBR_OS_OK)
     {
         return false;
     }
@@ -175,18 +162,19 @@ embrDrvSerialUartWrite
     pDev->txPos = 0U;
     embrHalAtomicStoreU32Rel(&pDev->txLen, (uint32_t)len);
 
-    /* Ensure semaphore is clear before arming TXE interrupt. */
-    (void)embrOsSemTake(&pDev->os, pDev->pTxDoneSem, 0U);
+    // From a write that timed out just before it was done.
+    embrOsSemaphoreReset(&pDev->txDone);
     pDev->uart.iface.pOps->setTxIrq(pDev->uart.iface.pCtx, true);
 
-    bool bOk = embrOsSemTake(&pDev->os, pDev->pTxDoneSem, UART_TX_TMO_MS);
+    const bool bOk =
+        embrOsSemaphoreTake(&pDev->txDone, UART_TX_TMO_MS) == EMBR_OS_OK;
     if (!bOk)
     {
         pDev->uart.iface.pOps->setTxIrq(pDev->uart.iface.pCtx, false);
         embrHalAtomicStoreU32Rel(&pDev->txLen, 0U);
     }
 
-    embrOsMutexUnlock(&pDev->os, pDev->pTxMutex);
+    (void)embrOsMutexUnlock(&pDev->txMutex);
     return bOk;
 }
 
@@ -264,10 +252,16 @@ embrDrvSerialUartOnRxByteIsr
      * Notify RX task on configured wake delimiter byte or every 64 bytes to
      * batch wakeups.
      */
-    if (pDev->pRxNotifyTask != NULL &&
-        (byte == pDev->rxWakeByte || ((head - tail) & 63U) == 0U))
+    if (byte == pDev->rxWakeByte || ((head - tail) & 63U) == 0U)
     {
-        embrOsTaskNotifyGiveFromIsr(&pDev->os, pDev->pRxNotifyTask);
+        const embrOsSpinState_t state  = embrOsSpinLockTake(&pDev->rxLock);
+        const embrOsTaskRef_t   task   = pDev->rxTask;
+        const uint32_t          signal = pDev->rxSignal;
+        embrOsSpinLockGive(&pDev->rxLock, state);
+        if (task != NULL)
+        {
+            (void)embrOsTaskSignal(task, signal);
+        }
     }
 }
 
@@ -298,7 +292,7 @@ embrDrvSerialUartOnTxEmptyIsr
         {
             pDev->uart.iface.pOps->setTxIrq(pDev->uart.iface.pCtx, false);
         }
-        embrOsSemGiveFromIsr(&pDev->os, pDev->pTxDoneSem);
+        (void)embrOsSemaphoreGive(&pDev->txDone);
     }
 }
 

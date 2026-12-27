@@ -33,128 +33,6 @@ namespace
 
 /* ==== Internal Types ====================================================== */
 
-/** @brief Real binary semaphore built on std::mutex + condition_variable. */
-struct HostSem
-{
-    std::mutex              mtx;
-    std::condition_variable cv;
-    bool                    bGiven = false;
-};
-
-/** @brief Minimal OS backend with real blocking binary semaphores. */
-class HostOs
-{
-  public:
-    std::deque<HostSem> sems;
-    bool                bFailAlloc = false;
-
-    embrOs_t asOs()
-    {
-        static const embrOsOps_t kOps = {
-            .isSchedulerRunning    = nullptr,
-            .startScheduler        = nullptr,
-            .nowMs                 = &HostOs::nowMs,
-            .delayMs               = nullptr,
-            .delayUntilMs          = nullptr,
-            .enterCritical         = nullptr,
-            .exitCritical          = nullptr,
-            .semCreateBinary       = &HostOs::semCreateBinary,
-            .semTake               = &HostOs::semTake,
-            .semGive               = &HostOs::semGive,
-            .semGiveFromIsr        = &HostOs::semGive,
-            .mutexCreate           = nullptr,
-            .mutexLock             = nullptr,
-            .mutexUnlock           = nullptr,
-            .queueCreate           = nullptr,
-            .queueSend             = nullptr,
-            .queueReceive          = nullptr,
-            .taskCreate            = nullptr,
-            .taskCurrent           = nullptr,
-            .taskNotifyTake        = nullptr,
-            .taskNotifyGive        = nullptr,
-            .taskNotifyGiveFromIsr = nullptr,
-            .getHeapStats          = nullptr,
-            .getTaskStackHwm       = nullptr,
-        };
-        return embrOs_t{.pOps = &kOps, .pCtx = this};
-    }
-
-  private:
-    static uint32_t nowMs(
-        void *pCtx
-    )
-    {
-        (void)pCtx;
-        return static_cast<uint32_t>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now().time_since_epoch()
-            )
-                .count()
-        );
-    }
-
-    static embrOsSem_t *semCreateBinary(
-        void *pCtx
-    )
-    {
-        auto *pSelf = static_cast<HostOs *>(pCtx);
-        if (pSelf->bFailAlloc)
-        {
-            return nullptr;
-        }
-        return reinterpret_cast<embrOsSem_t *>(&pSelf->sems.emplace_back());
-    }
-
-    static bool semTake(
-        void        *pCtx,
-        embrOsSem_t *pSem,
-        uint32_t     timeoutMs
-    )
-    {
-        (void)pCtx;
-        auto                        *pS = reinterpret_cast<HostSem *>(pSem);
-        std::unique_lock<std::mutex> lock(pS->mtx);
-        if (timeoutMs == EMBR_OS_WAIT_FOREVER)
-        {
-            pS->cv.wait(lock, [pS] { return pS->bGiven; });
-            pS->bGiven = false;
-            return true;
-        }
-        if (timeoutMs == 0U)
-        {
-            if (!pS->bGiven)
-            {
-                return false;
-            }
-            pS->bGiven = false;
-            return true;
-        }
-        const bool bOk = pS->cv.wait_for(
-            lock, std::chrono::milliseconds(timeoutMs),
-            [pS] { return pS->bGiven; }
-        );
-        if (bOk)
-        {
-            pS->bGiven = false;
-        }
-        return bOk;
-    }
-
-    static void semGive(
-        void        *pCtx,
-        embrOsSem_t *pSem
-    )
-    {
-        (void)pCtx;
-        auto *pS = reinterpret_cast<HostSem *>(pSem);
-        {
-            std::scoped_lock const lock(pS->mtx);
-            pS->bGiven = true;
-        }
-        pS->cv.notify_one();
-    }
-};
-
 /** @brief An SPI on the engine that the chips run; its interrupt is a call or a thread. */
 class AsyncSpi
 {
@@ -293,16 +171,12 @@ TEST(
     InvalidArgumentsAndInitFailure
 )
 {
-    HostOs            os;
     embrOsHalWaiter_t waiter{};
 
-    EXPECT_FALSE(embrOsHalWaiterInit(nullptr, os.asOs()));
-    os.bFailAlloc = true;
-    EXPECT_FALSE(embrOsHalWaiterInit(&waiter, os.asOs()));
+    EXPECT_FALSE(embrOsHalWaiterInit(nullptr));
     EXPECT_EQ(embrOsHalWaiterWait(&waiter, 10U), EMBR_HAL_INVALID);
 
-    os.bFailAlloc = false;
-    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter));
     EXPECT_EQ(embrOsHalWaiterWait(nullptr, 10U), EMBR_HAL_INVALID);
 
     uint8_t buf[4]{};
@@ -335,9 +209,8 @@ TEST(
     SynchronousCompletionAndStatusPropagation
 )
 {
-    HostOs            os;
     embrOsHalWaiter_t waiter{};
-    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter));
 
     // Direct WaiterDone -> WaiterWait propagates error status cleanly.
     embrOsHalWaiterDone(&waiter, EMBR_HAL_ERROR);
@@ -365,9 +238,8 @@ TEST(
     // Catches: a completion that fires in the window between semTake timing out
     // and embrHalSpiCancel() stopping the ISR leaving a stale semaphore token
     // that would immediately wake the next wait with stale status.
-    HostOs            os;
     embrOsHalWaiter_t waiter{};
-    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter));
 
     AsyncSpi               spi(&waiter);
     std::array<uint8_t, 4> tx{1U, 2U, 3U, 4U};
@@ -403,9 +275,8 @@ TEST(
     // Catches: data races between the sleeping task (start, semTake, cancel,
     // drain) and an ISR thread completing transfers with varying timing,
     // including completions racing with timeout cancellation.
-    HostOs            os;
     embrOsHalWaiter_t waiter{};
-    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter));
 
     AsyncSpi          spi(&waiter);
     std::atomic<bool> bStop{false};
@@ -500,9 +371,8 @@ TEST(
             }
         },
     };
-    HostOs            os;
     embrOsHalWaiter_t waiter{};
-    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter));
     FakeI2c fake{
         .pWaiter  = &waiter,
         .answer   = EMBR_HAL_OK,
@@ -570,9 +440,8 @@ TEST(
         },
         .toMillivolts = nullptr,
     };
-    HostOs            os;
     embrOsHalWaiter_t waiter{};
-    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter));
     FakeAdc         fake{.pWaiter = &waiter, .bAnswers = true, .cancels = 0};
     embrHalAdcObj_t obj{};
     obj.iface.pOps     = &kOps;
@@ -599,9 +468,7 @@ namespace
 /** @brief A UART whose bytes come from the test, from any thread. */
 struct FakeUart
 {
-    explicit FakeUart(
-        const embrOs_t &os
-    )
+    FakeUart()
     {
         static const embrHalUartOps_t kOps = {
             .enableRxIrq      = nullptr,
@@ -645,7 +512,7 @@ struct FakeUart
         obj.iface.pOps = &kOps;
         obj.iface.pCtx = this;
         EMBR_HAL_LOCK_BIND(&obj);
-        bReady = embrOsHalUartWaiterInit(&waiter, os);
+        bReady = embrOsHalUartWaiterInit(&waiter);
     }
 
     void come(
@@ -672,8 +539,7 @@ TEST(
     AUartSendsWhileTheTaskSleeps
 )
 {
-    HostOs   os;
-    FakeUart uart(os.asOs());
+    FakeUart uart;
     ASSERT_TRUE(uart.bReady);
     const uint8_t byte = 1U;
     const auto    send = [&](uint32_t timeoutMs)
@@ -694,8 +560,7 @@ TEST(
     AUartReceivesWhatIsThereAndWaitsForTheRest
 )
 {
-    HostOs                 os;
-    FakeUart               uart(os.asOs());
+    FakeUart               uart;
     std::array<uint8_t, 8> some{};
     const auto             take = [&](uint32_t timeoutMs)
     {
@@ -730,8 +595,7 @@ TEST(
     EveryByteWakesTheReceiver
 )
 {
-    HostOs        os;
-    FakeUart      uart(os.asOs());
+    FakeUart      uart;
     constexpr int kBytes = 20000;
     std::thread   wire(
         [&]

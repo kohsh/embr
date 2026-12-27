@@ -13,12 +13,18 @@ ESP-IDF (`v5.4`) drivers for the ESP32-P4 (dual-core RISC-V) and ESP32-S3
 - `quad_timer.c`: a PCNT unit decoding A/B in 4x mode, accumulating past the
   hardware's 16-bit limits so the count wraps like a 16-bit timer. The driver
   picks the unit (`unit` is ignored). `glitchNs` goes up to 12787.
-- `spi.c`: `spi_master` on `SPI2_HOST` (and `SPI3_HOST` on the S3), TX-only, no hardware CS. With DMA, `transmitDma()` queues one GDMA
-  transaction whose completion calls `txCpltCb` in ISR context (the driver
-  picks the DMA channel).
-- `uart.c`: the UART driver configures the port, while this module owns its
-  interrupt and FIFOs, so RX bytes and TX-empty events reach the callbacks
-  one at a time in ISR context.
+- `spi.c`: `SPI2_HOST` (and `SPI3_HOST` on the S3) through ESP-IDF's HAL, no hardware CS.
+  With DMA, transfers of up to 32 KB each follow one another from the interrupt.
+- `i2c.c`: the controller by its interrupts, on ESP-IDF's low-level functions.
+- `uart.c`: ESP-IDF sets the port up, while this module owns its interrupt and FIFOs:
+  byte by byte, or a FIFO at a time into a ring and from memory.
+- `adc.c`: the digital controller, an interrupt for each value; polled reads through the
+  RTC controller. `adc_claim.c` shares the converter with `rng.c`, whose noise it is.
+- `can.c`: TWAI, classic CAN only.
+- `flash.c`: a region of the main flash.
+- `watchdog.c`: the RTC watchdog, which resets the whole chip. ESP-IDF's own watchdogs are
+  apart from it.
+- `intr.h`: a peripheral's interrupt, given back when it is created again.
 - `timebase.c`: a periodic `esp_timer` tick (ESP-IDF owns the hardware
   timers).
 - `clock.c`: the microsecond clock on a `gptimer` that counts the crystal.

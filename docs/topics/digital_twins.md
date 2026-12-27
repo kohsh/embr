@@ -47,6 +47,8 @@ supported targets equally:
 | `embr/hal/gpio_irq.h` | Renode's `STM32F4_EXTI` behind `renode/models/EmbrStm32Syscfg.cs`, `renode/models/EmbrRp2350IoBank0.cs`, `renode/models/EmbrEspP4Gpio.cs` | `src/hal/tests/TimerQueueTest.cpp` |
 | `embr/hal/i2c.h` | `EmbrStm32F4I2c.cs`, Renode's `STM32F7_I2C` (STM32G4), `EmbrRp2350I2c.cs`, `EmbrEspI2c.cs` | `src/hal/tests/I2cTest.cpp` |
 | `embr/hal/spi.h` | `EmbrStm32Spi.cs` with `EmbrStm32Dma.cs`, `EmbrRp2350Spi` in `EmbrRp2350Flash.cs`, `EmbrEspGpspi.cs`; at the other end `EmbrSpiEcho.cs` | `src/hal/tests/SpiTest.cpp` |
+| `embr/hal/uart.h` | `EmbrStm32Uart.cs` (USART2), `EmbrRp2350Uart` in `EmbrRp2350Flash.cs` and `EmbrEspUart.cs`, all on `EmbrUartLine.cs`; at the other end `EmbrUartBench.cs` | `src/hal/tests/UartEngineTest.cpp` |
+| `embr/hal/adc.h` | `EmbrStm32F4Adc.cs`, `EmbrStm32G4Adc.cs`, `EmbrRp2350Adc.cs`, `EmbrEspAdc.cs`: `adc SetChannelMillivolts` and `StartRamp` | `src/hal/tests/AdcTest.cpp` |
 | `embr/hal/can.h` | `EmbrStm32G4Fdcan.cs`, `EmbrEspTwai.cs`; the other node is `EmbrCanPeer.cs` | `src/hal/tests/CanTest.cpp` |
 | `embr/hal/rng.h` | `EmbrStm32G4Rng.cs`, `EmbrRp2350Trng.cs`; `EmbrEspNoiseProbe.cs` watches the ESP32s' noise | `src/hal/tests/RngTest.cpp` |
 | `embr/hal/dac.h` | `EmbrStm32G4Dac.cs` with TIM7 | `src/hal/tests/DacTest.cpp`, `AsyncGateTest.cpp` |

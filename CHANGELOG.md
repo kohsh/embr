@@ -21,8 +21,13 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 
 ### Fixed
 
-- **hal_stm32f4 2.0.2:** The tick may run on TIM2 to TIM5 when APB1 and APB2 run
+- **hal_stm32f4 3.0.0:** The tick may run on TIM2 to TIM5 when APB1 and APB2 run
   at different speeds: those timers hang on APB1.
+- **hal_rp2350 3.0.0:** Sending by interrupt starts with the first byte. The UART
+  interrupts when a byte has left and not while it is empty, so `drv_serial_uart`'s
+  first write never began unless something had been sent before.
+- **hal_espidf 3.0.0:** A peripheral may be created again: it gives its interrupt back
+  first. The second `embrHalUartCreate()` for a UART failed.
 - The two clock fixes of 2.6.8.
 
 ### Added
@@ -41,16 +46,23 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 - **hal 3.0.0:** Random bytes (`rng.h`), CAN and CAN FD (`can.h`) and the DAC
   (`dac.h`) on the chips that have them. `EMBR_HAL_HAS_RNG`, `_CAN`, `_DAC` and so on
   say at compile time what is there.
+- **hal 3.0.0:** The ADC (`adc.h`) on every backend: a pin, all pins, or thousands of
+  scans in the background. Values have 16 bits on every chip.
+- **hal 3.0.0:** A UART receives into a ring while the program does something else
+  (`embrHalUartStartReceive()`), and calls back when the line pauses or the ring is half
+  full. `embrHalUartStartTransmit()` sends from memory. By DMA on STM32; the ESP32s and
+  the RP2350 receive through their FIFOs.
 - **drv_bme280 1.0.0:** Temperature, pressure and humidity from a BME280 over I2C.
 - **drv_spi_nor 1.0.0:** 25-series SPI NOR flash up to 16 MB.
-- **os_hal 1.0.0:** `embrOsHalSpiTransfer()` and `embrOsHalI2cTransfer()`: the task
-  sleeps until the transfer's interrupt.
+- **os_hal 1.0.0:** `embrOsHalSpiTransfer()`, `embrOsHalI2cTransfer()`,
+  `embrOsHalAdcScans()`, `embrOsHalUartTransmit()` and `embrOsHalUartReceive()`: the
+  task sleeps until the interrupt.
 - **os_hal 1.0.0:** With `EMBR_HAL_THREAD_SAFE`, each HAL object holds a lock in its
   own memory, so tasks on any core may share it. Off by default.
 - **examples:** `examples/`, one program per peripheral for all six boards, which
   `embr.py --run examples` also runs in Renode. `blink`, `flash`, `reset`,
   `timer`, `gpio_irq`, `irq_sweep`, `i2c`, `bme280`, `spi`, `spi_nor`, `os_wait`,
-  `rng`, `can`, `dac` and, thread-safe, `shared_uart`.
+  `rng`, `can`, `dac`, `adc`, `uart_dma` and, thread-safe, `shared_uart`.
 - **renode:** `EmbrPinProbe.cs` logs each edge of a pin with its time.
 - **renode:** `EmbrIrqSweep.cs` raises a pin one instruction later each time, so that
   an interrupt comes at every instruction of a piece of code. `irq_sweep` uses it on
@@ -62,6 +74,10 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
   each STM32, SPI at its real speed on STM32 and ESP32, the generators of random numbers,
   FDCAN, TWAI, the STM32G4's DAC, and the ESP32-P4's analog registers, without which its
   PLL read as 0 MHz. Outside the chips: a BME280, a SPI NOR flash and a CAN node.
+- **renode:** The ADCs of all five chips, with voltages that a test sets or lets rise.
+- **renode:** A second UART on each board. The RP2350's and the ESP32s' UARTs and the
+  STM32s' second one send at their baud rate, lose what doesn't fit into their FIFO, and
+  notice when the line pauses (`EmbrUartLine.cs`). They sent at once and lost nothing.
 - **build:** `EMBR_MODULES` lists the modules to build, and Embr adds what they
   need. Of the HAL it compiles the peripherals in use. `embr.py --run
   module-builds` proves that each builds alone.
@@ -70,16 +86,16 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 
 - **build (ESP32):** Embr adds the ESP-IDF components it needs itself, so a build
   folder from an older Embr still works. `EMBR_ESPIDF_COMPONENTS` is only for more.
-- **hal_espidf 2.0.0:** SPI drives the controller through ESP-IDF's HAL, no longer
+- **hal_espidf 3.0.0:** SPI drives the controller through ESP-IDF's HAL, no longer
   through `spi_master`, which can't start a transfer from an interrupt.
 - **build:** FreeRTOS, CMSIS and the Pico SDK are fetched as one commit, without
   the folders Embr doesn't use: 5 MB instead of 340 MB for CMSIS.
-- **hal_stm32f4 2.0.2, hal_stm32g4 1.0.2:** One implementation of GPIO, PWM,
+- **hal_stm32f4 3.0.0, hal_stm32g4 3.0.0:** One implementation of GPIO, PWM,
   quadrature timers, UART and the tick for both families, with a table of what
   each has (`stm32_family.h`).
 - **build (RP2350):** Embr's libraries compile the Pico SDK once, into a shared
   archive, and not once each. A build of the reference firmware compiles a third
-  fewer files. Affects hal_rp2350 1.0.1, os_freertos, boot_port_rp2350,
+  fewer files. Affects hal_rp2350, os_freertos, boot_port_rp2350,
   boot_port_rp2350_display, boot_app_rp2350 and board_rp2350_pico2.
 
 ## 2.6.8 - 2026-12-26

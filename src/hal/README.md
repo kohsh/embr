@@ -23,7 +23,9 @@ USB device controller (PCD), I2C, CAN, flash, the watchdog, random numbers and t
 | `timer.h` | A microsecond clock, and any number of timers that call back, once or periodically | One hardware timer for all: TIM2 or TIM5 on STM32, alarm 1 of TIMER0 on the RP2350, a `gptimer` on the ESP32s |
 | `i2c.h` | I2C controller, 7-bit addresses | 400 kHz on the STM32F4, 1 MHz on the others |
 | `spi.h` | SPI master, both directions, polled or by DMA | Declare receive buffers with `EMBR_HAL_DMA_BUFFER()` (`dma.h`) |
-| `uart.h`, `usb_pcd.h` | Serial ports and the USB device controller | |
+| `uart.h` | Serial ports: byte by byte, or in the background into a ring and from memory | On STM32 the background needs DMA streams in `pBackend`. Read the ring before it is full, or the oldest bytes go |
+| `adc.h` | Analog inputs: one, all, or thousands of scans in the background. 0 to 65535 is zero to full scale on every chip | One batch holds up to 65535 values on STM32. ESP32: 83,000 values a second at most |
+| `usb_pcd.h` | The USB device controller | |
 | `can.h` | CAN, and CAN FD on the STM32G4 | STM32G4, ESP32s |
 | `rng.h` | Random bytes, or none if the generator fails | Not on the STM32F411. On the ESP32s the noise comes from the ADC, so not while that is in use |
 | `dac.h` | Analog output: a value, or a waveform by DMA | STM32G4 |
@@ -44,13 +46,17 @@ won't again, so what it uses can go. A callback may start, stop, enable and disa
 anything, itself included.
 
 `irq/` holds what interrupts and tasks share, without vendor code: the timer list, the
-callback slots, and who may use a peripheral while a transfer runs or is cancelled
-(`async_gate.h`). Three kinds of test check it: with the interrupt at every step and
+callback slots, who may use a peripheral while a transfer runs or is cancelled
+(`async_gate.h`), and on top of that whatever starts, ends with an interrupt and may be
+cancelled (`async_op.h`): SPI, the ADC and the UART. A backend only starts and stops its
+hardware and says whether it is done. Three kinds of test check it: with the interrupt at every step and
 with a thread as the other core on the host, and in the real firmware with an interrupt
 at every instruction ([`irq_sweep`](../../examples/irq_sweep/main.c)).
 
 On STM32 the vector table is the program's: `TIM5_IRQHandler` (or `TIM2_`) calls
-`embrHalClockIrqHandler()`, and the `EXTI` handlers call `embrHalGpioIrqHandler()`.
+`embrHalClockIrqHandler()`, the `EXTI` handlers call `embrHalGpioIrqHandler()`, and a DMA
+stream's handler calls its peripheral's, such as `embrHalUartDmaRxIrqHandler()`. The
+[examples](../../examples/README.md) show each.
 
 ## Configs say what is meant
 

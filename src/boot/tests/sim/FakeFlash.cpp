@@ -212,7 +212,21 @@ FakeFlash::program
     {
         return true; // The CPU has no power: nothing happens.
     }
-    const bool bCut = cutNow();
+    const auto fault = faultNow();
+    const bool bCut  = cutNow();
+    if (fault.has_value())
+    {
+        // One bit stays 1 that should be 0, if there is any.
+        const uint32_t value = readU32Le(pData);
+        const size_t   w     = indexOf(address);
+        if (fault == Fault::Lies && value != 0xFFFFFFFFU)
+        {
+            const uint32_t left  = ~value & (value + 1U);
+            m_words[w]          &= value | left;
+            return true;
+        }
+        return false;
+    }
 
     for (size_t chunkOff = 0U; chunkOff < len; chunkOff += granule)
     {
@@ -232,6 +246,18 @@ FakeFlash::program
     return true;
 }
 
+/** @brief Before cutNow(), which counts the operation. */
+std::optional<FakeFlash::Fault>
+FakeFlash::faultNow()
+{
+    if (m_bDead || m_faultAt != m_ops)
+    {
+        return std::nullopt;
+    }
+    m_faultAt.reset();
+    return m_fault;
+}
+
 bool
 FakeFlash::eraseStart
 (
@@ -249,6 +275,14 @@ FakeFlash::eraseStart
     }
     const size_t first = indexOf(pSector->address);
     const size_t count = pSector->size / 4U;
+    const auto   fault = faultNow();
+    if (fault == Fault::Refuses)
+    {
+        ++m_ops;
+        return false;
+    }
+    m_bEraseFails       = fault == Fault::Fails;
+    const uint32_t kept = m_words[first + (count / 2U)];
     if (cutNow())
     {
         for (size_t i = first; i < first + count; ++i)
@@ -265,6 +299,12 @@ FakeFlash::eraseStart
     {
         m_words[i] = 0xFFFFFFFFU;
         m_weak[i]  = 0U;
+    }
+    if (fault.has_value())
+    {
+        // A word in the middle is as before, or isn't blank at least.
+        m_words[first + (count / 2U)] =
+            kept == 0xFFFFFFFFU ? 0xFFFFFFFEU : kept;
     }
     m_eraseSector = eraseUnitIndex;
     // About 4 polls per 16 KB (at least 1 poll for 4 KB / 2 KB sectors).
@@ -289,7 +329,7 @@ FakeFlash::erasePoll()
         return EMBR_BOOT_ERASE_BUSY;
     }
     m_eraseSector.reset();
-    return EMBR_BOOT_ERASE_DONE;
+    return m_bEraseFails ? EMBR_BOOT_ERASE_ERROR : EMBR_BOOT_ERASE_DONE;
 }
 
 void

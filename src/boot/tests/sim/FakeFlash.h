@@ -51,6 +51,24 @@ class FakeFlash
         m_cutAt = op;
     }
 
+    /** @brief What a worn or badly supplied flash does, once. */
+    enum class Fault : uint8_t
+    {
+        Refuses, /**< The operation says that it failed, and has done nothing. */
+        Lies, /**< It says that it worked, but one word isn't as it should be. */
+        Fails, /**< An erase starts, and says at the end that it failed. */
+    };
+
+    /** @brief Operation number @p op (counted from 0) goes wrong like @p fault. */
+    void armFault(
+        uint64_t op,
+        Fault    fault
+    )
+    {
+        m_faultAt = op;
+        m_fault   = fault;
+    }
+
     /** @brief The power is back: the flash works again, no cut armed. */
     void powerOn();
 
@@ -89,6 +107,7 @@ class FakeFlash
   private:
     [[nodiscard]] size_t indexOf(uint32_t address) const;
     bool                 cutNow();
+    std::optional<Fault> faultNow();
     bool                 programChunk(
         uint32_t       chunkAddr,
         const uint8_t *pChunk,
@@ -103,8 +122,11 @@ class FakeFlash
     std::mt19937            m_rng;
     uint64_t                m_ops = 0;
     std::optional<uint64_t> m_cutAt;
-    bool                    m_bDead      = false;
-    int                     m_violations = 0;
+    std::optional<uint64_t> m_faultAt;
+    Fault                   m_fault       = Fault::Refuses;
+    bool                    m_bEraseFails = false;
+    bool                    m_bDead       = false;
+    int                     m_violations  = 0;
     std::optional<uint32_t> m_eraseSector;
     int                     m_erasePollsLeft = 0;
 };

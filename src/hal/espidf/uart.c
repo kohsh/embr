@@ -1,23 +1,19 @@
 /**
  * @file uart.c
- * @brief ESP-IDF UART HAL implementation (opaque handle).
- *
- * The UART driver configures the port (baud, 8N1, pins through the GPIO
- * matrix) but its buffered ISR is not installed: this backend owns the
- * port's interrupt and the FIFOs, so received bytes and TX-empty events
- * reach the interface's callbacks one at a time in ISR context, as on the
- * other backends. `EMBR_HAL_UART_0/1/2` are UART0..2; `irqPrio` maps an
- * NVIC-style priority (lower is more urgent) to ESP interrupt levels 3..1.
+ * @brief ESP-IDF UART HAL implementation with byte-mode IRQs and FIFO-threshold
+ *        / receive-timeout buffered RX + FIFO-burst async TX (opaque handle).
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/uart_engine.h"
+#include "intr.h"
 #include "pin_route.h"
 
 #include <embr/hal/uart.h>
 
 /* ==== System Includes ===================================================== */
 #include <driver/uart.h>
-#include <esp_intr_alloc.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <hal/uart_ll.h>
@@ -31,6 +27,10 @@
 
 /** @brief TX-empty fires while fewer bytes than this wait in the TX FIFO. */
 #define ESPIDF_UART_TXFIFO_EMPTY_THR (8U)
+/** @brief Buffered RX FIFO threshold (half of the 128-byte HW FIFO). */
+#define ESPIDF_UART_RXFIFO_FULL_THR (64U)
+/** @brief Receive timeout in character times for pause detection. */
+#define ESPIDF_UART_RX_TOUT_CHARS (4U)
 
 #define ESPIDF_UART_RX_INTR_MASK                                               \
     ((uint32_t)UART_INTR_RXFIFO_FULL | (uint32_t)UART_INTR_RXFIFO_OVF |        \
@@ -40,15 +40,19 @@
 
 typedef struct espIdfUart
 {
-    uart_port_t            port;
-    uart_dev_t            *pDev;
-    intr_handle_t          intr;
-    portMUX_TYPE           lock;
+    embrHalUartEngine_t
+                engine; /**< First: the engine\'s context is this struct. */
+    uart_port_t port;
+    uart_dev_t *pDev;
     embrHalUartRxByteFn_t  rxByteCb;
     embrHalUartTxEmptyFn_t txEmptyCb;
     void                  *pCbCtx;
     volatile bool          bRxIrq;
     volatile bool          bTxIrq;
+    bool                   bRxLost; /**< From the interrupt to s_rxTake(). */
+    const uint8_t         *pTx;     /**< What is still to go into the FIFO. */
+    uint32_t               txLeft;
+    bool                   bTxRunning; /**< Its interrupt is still to come. */
 } espIdfUart_t;
 
 _Static_assert(
@@ -67,11 +71,19 @@ _Static_assert(
 /* ==== Forward Declarations ================================================ */
 
 static bool s_mapUart(embrHalUartId_t id, uart_port_t *pPort);
-static int  s_intrFlags(uint32_t irqPrio);
 static void s_uartIsr(void *pArg);
-static bool s_uartEnableRxIrq(void *pCtx);
-static void s_uartSetTxIrq(void *pCtx, bool bEnable);
-static bool s_uartTransmitBlocking(
+static void s_takeBytes(espIdfUart_t *pHw);
+static void s_fill(espIdfUart_t *pHw);
+
+static bool     s_txStart(void *pCtx, const uint8_t *pData, uint16_t len);
+static bool     s_txIsOver(void *pCtx, embrHalStatus_t *pStatus);
+static void     s_txStop(void *pCtx);
+static bool     s_rxStart(void *pCtx, uint8_t *pRing, uint16_t ringBytes);
+static uint32_t s_rxTake(void *pCtx, bool bAll, bool *pbLost);
+static void     s_rxStop(void *pCtx);
+static bool     s_uartEnableRxIrq(void *pCtx);
+static void     s_uartSetTxIrq(void *pCtx, bool bEnable);
+static bool     s_uartTransmitBlocking(
     void          *pCtx,
     const uint8_t *pData,
     uint16_t       len,
@@ -81,12 +93,32 @@ static void s_uartWriteByteIsr(void *pCtx, uint8_t byte);
 
 /* ==== Static Constants ==================================================== */
 
+static const embrHalUartPort_t kPort = {
+    .pIrq     = &embrHalChipIrqPort,
+    .txStart  = s_txStart,
+    .txIsOver = s_txIsOver,
+    .txStop   = s_txStop,
+    .rxStart  = s_rxStart,
+    .rxTake   = s_rxTake,
+    .rxStop   = s_rxStop,
+};
+
 static const embrHalUartOps_t espIdfUartOps = {
     .enableRxIrq      = s_uartEnableRxIrq,
     .setTxIrq         = s_uartSetTxIrq,
     .transmitBlocking = s_uartTransmitBlocking,
     .writeByteIsr     = s_uartWriteByteIsr,
+    .startTransmit    = embrHalUartEngineStartTransmit,
+    .cancelTransmit   = embrHalUartEngineCancelTransmit,
+    .startReceive     = embrHalUartEngineStartReceive,
+    .receive          = embrHalUartEngineReceive,
+    .takeOverrun      = embrHalUartEngineTakeOverrun,
+    .stopReceive      = embrHalUartEngineStopReceive,
 };
+
+/* ==== Static Variables ==================================================== */
+
+static intr_handle_t s_intr[UART_NUM_MAX];
 
 /* ==== Public Function Implementations ===================================== */
 
@@ -105,14 +137,15 @@ embrHalUartCreate
         return false;
     }
 
+    embrHalEspIdfIntrClose(&s_intr[port]);
     espIdfUart_t *pHw = (espIdfUart_t *)(void *)pObj->storage;
     memset(pHw, 0, sizeof(*pHw));
     pHw->port      = port;
     pHw->pDev      = UART_LL_GET_HW(port);
-    pHw->lock      = (portMUX_TYPE)portMUX_INITIALIZER_UNLOCKED;
     pHw->rxByteCb  = pCfg->rxByteCb;
     pHw->txEmptyCb = pCfg->txEmptyCb;
     pHw->pCbCtx    = pCfg->pCbCtx;
+    embrHalUartEngineInit(&pHw->engine, &kPort, pCfg);
 
     const uart_config_t uartCfg = {
         .baud_rate  = (int)pCfg->baudrate,
@@ -148,10 +181,10 @@ embrHalUartCreate
     uart_ll_set_rxfifo_full_thr(pHw->pDev, 1U);
     uart_ll_set_txfifo_empty_thr(pHw->pDev, ESPIDF_UART_TXFIFO_EMPTY_THR);
 
-    if (esp_intr_alloc(
-            uart_periph_signal[port].irq, s_intrFlags(pCfg->irqPrio), s_uartIsr,
-            pObj, &pHw->intr
-        ) != ESP_OK)
+    if (!embrHalEspIdfIntrOpen(
+            &s_intr[port], uart_periph_signal[port].irq,
+            embrHalEspIdfIntrFlags(pCfg->irqPrio), s_uartIsr, pObj
+        ))
     {
         return false;
     }
@@ -181,34 +214,41 @@ embrHalUartIrqHandler
     const uint32_t status = uart_ll_get_intsts_mask(pHw->pDev);
     if ((status & ESPIDF_UART_RX_INTR_MASK) != 0U)
     {
-        uint32_t avail = uart_ll_get_rxfifo_len(pHw->pDev);
-        while (avail > 0U)
+        if (embrHalUartEngineIsReceiving(&pHw->engine))
         {
-            uint8_t byte = 0U;
-            uart_ll_read_rxfifo(pHw->pDev, &byte, 1U);
-            if (pHw->rxByteCb != NULL)
+            if ((status & (uint32_t)UART_INTR_RXFIFO_OVF) != 0U)
             {
-                pHw->rxByteCb(pHw->pCbCtx, byte);
+                uart_ll_clr_intsts_mask(
+                    pHw->pDev, (uint32_t)UART_INTR_RXFIFO_OVF
+                );
+                pHw->bRxLost = true;
             }
-            --avail;
+            embrHalUartEngineRxInterrupt(
+                &pHw->engine, (status & (uint32_t)UART_INTR_RXFIFO_TOUT) != 0U
+            );
         }
-        uart_ll_clr_intsts_mask(pHw->pDev, ESPIDF_UART_RX_INTR_MASK);
+        else
+        {
+            s_takeBytes(pHw);
+        }
+        // Not an overrun that came meanwhile.
+        uart_ll_clr_intsts_mask(pHw->pDev, status & ESPIDF_UART_RX_INTR_MASK);
     }
 
     if ((status & (uint32_t)UART_INTR_TXFIFO_EMPTY) != 0U)
     {
         uart_ll_clr_intsts_mask(pHw->pDev, (uint32_t)UART_INTR_TXFIFO_EMPTY);
-        portENTER_CRITICAL_SAFE(&pHw->lock);
-        const bool bTxEnabled = pHw->bTxIrq;
-        if (!bTxEnabled || pHw->txEmptyCb == NULL)
+        embrHalUartEngineTxInterrupt(&pHw->engine);
+        const uint32_t state = embrHalChipLock();
+        const bool     bByte = pHw->bTxIrq && pHw->txEmptyCb != NULL;
+        if (!bByte && !pHw->bTxRunning)
         {
-            pHw->bTxIrq = false;
             uart_ll_disable_intr_mask(
                 pHw->pDev, (uint32_t)UART_INTR_TXFIFO_EMPTY
             );
         }
-        portEXIT_CRITICAL_SAFE(&pHw->lock);
-        if (bTxEnabled && pHw->txEmptyCb != NULL)
+        embrHalChipUnlock(state);
+        if (bByte)
         {
             pHw->txEmptyCb(pHw->pCbCtx);
         }
@@ -221,6 +261,24 @@ embrHalUartIrqHandler
     {
         uart_ll_clr_intsts_mask(pHw->pDev, other);
     }
+}
+
+void
+embrHalUartDmaTxIrqHandler
+(
+    embrHalUartObj_t *pObj
+)
+{
+    (void)pObj;
+}
+
+void
+embrHalUartDmaRxIrqHandler
+(
+    embrHalUartObj_t *pObj
+)
+{
+    (void)pObj;
 }
 
 /* ==== Static Function Implementations ===================================== */
@@ -243,23 +301,6 @@ s_mapUart
     }
 }
 
-static int
-s_intrFlags
-(
-    uint32_t irqPrio
-)
-{
-    if (irqPrio <= 5U)
-    {
-        return ESP_INTR_FLAG_LEVEL3;
-    }
-    if (irqPrio <= 10U)
-    {
-        return ESP_INTR_FLAG_LEVEL2;
-    }
-    return ESP_INTR_FLAG_LEVEL1;
-}
-
 static void
 s_uartIsr
 (
@@ -280,11 +321,12 @@ s_uartEnableRxIrq
     {
         return false;
     }
-    portENTER_CRITICAL_SAFE(&pHw->lock);
+    (void)embrHalChipLock();
     pHw->bRxIrq = true;
+    uart_ll_set_rxfifo_full_thr(pHw->pDev, 1U);
     uart_ll_clr_intsts_mask(pHw->pDev, ESPIDF_UART_RX_INTR_MASK);
     uart_ll_ena_intr_mask(pHw->pDev, ESPIDF_UART_RX_INTR_MASK);
-    portEXIT_CRITICAL_SAFE(&pHw->lock);
+    embrHalChipUnlock(0U);
     return true;
 }
 
@@ -300,7 +342,7 @@ s_uartSetTxIrq
     {
         return;
     }
-    portENTER_CRITICAL_SAFE(&pHw->lock);
+    (void)embrHalChipLock();
     pHw->bTxIrq = bEnable;
     if (bEnable)
     {
@@ -310,7 +352,7 @@ s_uartSetTxIrq
     {
         uart_ll_disable_intr_mask(pHw->pDev, (uint32_t)UART_INTR_TXFIFO_EMPTY);
     }
-    portEXIT_CRITICAL_SAFE(&pHw->lock);
+    embrHalChipUnlock(0U);
 }
 
 static bool
@@ -323,13 +365,15 @@ s_uartTransmitBlocking
 )
 {
     espIdfUart_t *pHw = (espIdfUart_t *)pCtx;
-    if (pHw == NULL || pHw->pDev == NULL || pData == NULL || len == 0U)
+    if (pHw == NULL || pHw->pDev == NULL || pData == NULL || len == 0U ||
+        !embrHalUartEngineBeginTransmit(&pHw->engine))
     {
         return false;
     }
 
     const int64_t start = esp_timer_get_time();
     uint32_t      sent  = 0U;
+    bool          bOk   = true;
     while (sent < (uint32_t)len)
     {
         uint32_t room = uart_ll_get_txfifo_len(pHw->pDev);
@@ -338,7 +382,8 @@ s_uartTransmitBlocking
             if (timeoutMs != UINT32_MAX &&
                 (esp_timer_get_time() - start) > ((int64_t)timeoutMs * 1000LL))
             {
-                return false;
+                bOk = false;
+                break;
             }
             continue;
         }
@@ -349,7 +394,8 @@ s_uartTransmitBlocking
         uart_ll_write_txfifo(pHw->pDev, &pData[sent], room);
         sent += room;
     }
-    return true;
+    embrHalUartEngineEndTransmit(&pHw->engine);
+    return bOk;
 }
 
 static void
@@ -364,4 +410,142 @@ s_uartWriteByteIsr
     {
         uart_ll_write_txfifo(pHw->pDev, &byte, 1U);
     }
+}
+
+/** @brief For the program that takes each byte itself. */
+static void
+s_takeBytes
+(
+    espIdfUart_t *pHw
+)
+{
+    for (uint32_t left = uart_ll_get_rxfifo_len(pHw->pDev); left != 0U; --left)
+    {
+        uint8_t byte = 0U;
+        uart_ll_read_rxfifo(pHw->pDev, &byte, 1U);
+        if (pHw->rxByteCb != NULL)
+        {
+            pHw->rxByteCb(pHw->pCbCtx, byte);
+        }
+    }
+}
+
+/* ==== Static Functions: Under the Engine's Lock =========================== */
+
+/** @brief As much into the FIFO as there is room for. */
+static void
+s_fill
+(
+    espIdfUart_t *pHw
+)
+{
+    const uint32_t room = uart_ll_get_txfifo_len(pHw->pDev);
+    const uint32_t len  = pHw->txLeft < room ? pHw->txLeft : room;
+    uart_ll_write_txfifo(pHw->pDev, pHw->pTx, len);
+    pHw->pTx    += len;
+    pHw->txLeft -= len;
+}
+
+static bool
+s_txStart
+(
+    void          *pCtx,
+    const uint8_t *pData,
+    uint16_t       len
+)
+{
+    espIdfUart_t *pHw = (espIdfUart_t *)pCtx;
+    pHw->pTx          = pData;
+    pHw->txLeft       = len;
+    pHw->bTxRunning   = true;
+    s_fill(pHw);
+    // Also if all of it is in the FIFO by now: the callback comes from the interrupt.
+    uart_ll_ena_intr_mask(pHw->pDev, (uint32_t)UART_INTR_TXFIFO_EMPTY);
+    return true;
+}
+
+static bool
+s_txIsOver
+(
+    void            *pCtx,
+    embrHalStatus_t *pStatus
+)
+{
+    espIdfUart_t *pHw = (espIdfUart_t *)pCtx;
+    if (pHw->txLeft != 0U)
+    {
+        s_fill(pHw);
+        return false; // The next interrupt says that these have gone
+    }
+    pHw->bTxRunning = false;
+    *pStatus        = EMBR_HAL_OK;
+    return true;
+}
+
+static void
+s_txStop
+(
+    void *pCtx
+)
+{
+    espIdfUart_t *pHw = (espIdfUart_t *)pCtx;
+    pHw->txLeft       = 0U;
+    pHw->bTxRunning   = false;
+    if (!pHw->bTxIrq)
+    {
+        uart_ll_disable_intr_mask(pHw->pDev, (uint32_t)UART_INTR_TXFIFO_EMPTY);
+    }
+}
+
+static bool
+s_rxStart
+(
+    void    *pCtx,
+    uint8_t *pRing,
+    uint16_t ringBytes
+)
+{
+    (void)pRing;
+    (void)ringBytes;
+    espIdfUart_t *pHw = (espIdfUart_t *)pCtx;
+    pHw->bRxLost      = false;
+    uart_ll_rxfifo_rst(pHw->pDev);
+    uart_ll_set_rxfifo_full_thr(pHw->pDev, ESPIDF_UART_RXFIFO_FULL_THR);
+    uart_ll_set_rx_tout(pHw->pDev, ESPIDF_UART_RX_TOUT_CHARS);
+    uart_ll_clr_intsts_mask(pHw->pDev, ESPIDF_UART_RX_INTR_MASK);
+    uart_ll_ena_intr_mask(pHw->pDev, ESPIDF_UART_RX_INTR_MASK);
+    return true;
+}
+
+static uint32_t
+s_rxTake
+(
+    void *pCtx,
+    bool  bAll,
+    bool *pbLost
+)
+{
+    espIdfUart_t  *pHw  = (espIdfUart_t *)pCtx;
+    const uint32_t come = uart_ll_get_rxfifo_len(pHw->pDev);
+    const uint32_t kept = bAll || come == 0U ? 0U : 1U;
+    for (uint32_t left = come - kept; left != 0U; --left)
+    {
+        uint8_t byte = 0U;
+        uart_ll_read_rxfifo(pHw->pDev, &byte, 1U);
+        embrHalUartEngineStore(&pHw->engine, byte);
+    }
+    *pbLost      = pHw->bRxLost;
+    pHw->bRxLost = false;
+    return 0U;
+}
+
+static void
+s_rxStop
+(
+    void *pCtx
+)
+{
+    const espIdfUart_t *pHw = (const espIdfUart_t *)pCtx;
+    uart_ll_disable_intr_mask(pHw->pDev, ESPIDF_UART_RX_INTR_MASK);
+    uart_ll_clr_intsts_mask(pHw->pDev, ESPIDF_UART_RX_INTR_MASK);
 }

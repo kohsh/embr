@@ -43,6 +43,19 @@ typedef struct embrHalStm32SpiDma
     embrHalStm32Dma_t rx;
 } embrHalStm32SpiDma_t;
 
+/** @brief `pBackend` of a UART config that uses DMA. @since hal_stm32f4 3.0.0 */
+typedef struct embrHalStm32UartDma
+{
+    embrHalStm32Dma_t tx;
+    embrHalStm32Dma_t rx;
+} embrHalStm32UartDma_t;
+
+/** @brief `pBackend` of an ADC config that uses DMA. @since hal_stm32f4 3.0.0 */
+typedef struct embrHalStm32AdcDma
+{
+    embrHalStm32Dma_t rx;
+} embrHalStm32AdcDma_t;
+
 #ifdef __cplusplus
 }
 #endif

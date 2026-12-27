@@ -1,14 +1,13 @@
 /**
  * @file spi_async.h
- * @brief SPI transfers that end in an interrupt: what is the same on every chip. A
- *        backend only starts and stops its DMA.
+ * @brief SPI transfers by DMA, in chunks as long as the DMA can: what is the same on
+ *        every chip. A backend only starts and stops its DMA.
  */
 
 #pragma once
 
 /* ==== Application Includes ================================================ */
-#include "async_gate.h"
-#include "irq_port.h"
+#include "async_op.h"
 
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/spi.h>
@@ -40,7 +39,8 @@ typedef struct embrHalSpiAsync
 {
     const embrHalSpiAsyncPort_t *pPort;
     void                        *pHw;
-    embrHalAsyncGate_t           gate;
+    embrHalAsyncPort_t           opPort;
+    embrHalAsyncOp_t             op;
     embrHalSpiDoneFn_t           doneCb;
     void                        *pDoneCtx;
     embrHalSpiTxCpltFn_t         txCpltCb;

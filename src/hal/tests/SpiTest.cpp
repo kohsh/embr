@@ -580,9 +580,9 @@ TEST(
             if (OneCore::get().places <= OneCore::get().injectAt)
             {
                 EXPECT_FALSE(spi.bHwRunning);
-                EXPECT_EQ(spi.async.gate.mode, EMBR_HAL_ASYNC_IDLE);
+                EXPECT_EQ(spi.async.op.gate.mode, EMBR_HAL_ASYNC_IDLE);
             }
-            EXPECT_EQ(spi.async.gate.callbacks, 0U);
+            EXPECT_EQ(spi.async.op.gate.callbacks, 0U);
         }
     );
     EXPECT_GE(places, 4);

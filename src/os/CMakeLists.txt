@@ -36,3 +36,9 @@ elseif(EMBR_OS_BACKEND STREQUAL "none")
 else()
   message(FATAL_ERROR "Unsupported EMBR_OS_BACKEND '${EMBR_OS_BACKEND}'. Supported: none, freertos, espidf")
 endif()
+
+# ==== Tests ===================================================================
+
+if(EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
+  add_subdirectory(tests)
+endif()

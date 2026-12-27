@@ -7,22 +7,39 @@
  * ESP-IDF starts the scheduler before `app_main()`, so `startScheduler`
  * ends the calling task instead; critical sections take a spinlock (both
  * cores); task stacks are given to ESP-IDF in bytes; heap figures come from
- * the heap_caps allocator. ESP-IDF owns the stack-overflow and malloc-failed
- * hooks (they panic), so `onFatal` is not called for those.
+ * the heap_caps allocator. `onFatal` hears of a stack overflow before ESP-IDF
+ * restarts. A failed allocation isn't fatal here: whoever asked gets NULL.
  */
 
 /* ==== Application Includes ================================================ */
+#include "../common/ticks.h"
+
 #include <embr/os/os.h>
 
 /* ==== System Includes ===================================================== */
 #include <esp_heap_caps.h>
+#include <esp_system.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 
+/* ==== Standard Library Includes =========================================== */
+#include <stdint.h>
+#include <stdio.h>
+
+/* ==== Internal Types ====================================================== */
+
+/** @brief What s_runTask() is to run. Its own allocation, until the task has started. */
+typedef struct taskStart
+{
+    embrOsTaskFn_t entry;
+    void          *pArg;
+} taskStart_t;
+
 /* ==== Forward Declarations ================================================ */
 
+static void       s_runTask(void *pArg);
 static TickType_t s_toTicks(uint32_t timeoutMs);
 static bool       s_osIsSchedulerRunning(void *pCtx);
 static void       s_osStartScheduler(void *pCtx);
@@ -134,6 +151,31 @@ embrOsCreate
     return os;
 }
 
+// NOLINTBEGIN(readability-identifier-naming)
+
+/** @brief In place of ESP-IDF's weak one: the program hears of it before the restart. */
+void
+vApplicationStackOverflowHook
+(
+    TaskHandle_t pTask,
+    char        *pTaskName
+)
+{
+    (void)pTask;
+    char msg[64];
+    (void)snprintf(
+        msg, sizeof msg, "Stack overflow in task: %s",
+        (pTaskName != NULL) ? pTaskName : "?"
+    );
+    if (s_osConfig.onFatal != NULL)
+    {
+        s_osConfig.onFatal(s_osConfig.pFatalCtx, msg);
+    }
+    esp_system_abort(msg);
+}
+
+// NOLINTEND(readability-identifier-naming)
+
 /* ==== Static Function Implementations ===================================== */
 
 static TickType_t
@@ -146,7 +188,9 @@ s_toTicks
     {
         return portMAX_DELAY;
     }
-    return pdMS_TO_TICKS(timeoutMs);
+    return embrOsTicksForWait(
+        timeoutMs, configTICK_RATE_HZ, portMAX_DELAY - 1U
+    );
 }
 
 static bool
@@ -179,7 +223,7 @@ s_osNowMs
 {
     if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
     {
-        return (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
+        return embrOsTicksToMs(xTaskGetTickCount(), configTICK_RATE_HZ);
     }
 
     const embrOsConfig_t *pCfg = (const embrOsConfig_t *)pCtx;
@@ -199,7 +243,7 @@ s_osDelayMs
 {
     if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
     {
-        vTaskDelay(pdMS_TO_TICKS(ms));
+        vTaskDelay(s_toTicks(ms));
         return;
     }
 
@@ -218,10 +262,14 @@ s_osDelayUntilMs
     uint32_t  periodMs
 )
 {
-    (void)pCtx;
-    TickType_t wake = pdMS_TO_TICKS(*pLastWakeMs);
-    vTaskDelayUntil(&wake, pdMS_TO_TICKS(periodMs));
-    *pLastWakeMs = (uint32_t)(wake * portTICK_PERIOD_MS);
+    const uint32_t dueMs = *pLastWakeMs + periodMs;
+    *pLastWakeMs         = dueMs;
+    const uint32_t ticks =
+        embrOsTicksUntil(s_osNowMs(pCtx), dueMs, configTICK_RATE_HZ);
+    if (ticks != 0U)
+    {
+        vTaskDelay(ticks);
+    }
 }
 
 static void
@@ -322,7 +370,7 @@ s_osMutexLock
     (void)pCtx;
     if (pMutex == NULL)
     {
-        return true;
+        return false; // It was never created: nothing is protected
     }
     return xSemaphoreTake((SemaphoreHandle_t)pMutex, s_toTicks(timeoutMs)) ==
            pdTRUE;
@@ -393,6 +441,19 @@ s_osQueueReceive
            ) == pdPASS;
 }
 
+/** @brief Every task starts here, so that one whose function returns simply ends. */
+static void
+s_runTask
+(
+    void *pArg
+)
+{
+    const taskStart_t start = *(const taskStart_t *)pArg;
+    vPortFree(pArg);
+    start.entry(start.pArg);
+    vTaskDelete(NULL);
+}
+
 static embrOsTask_t *
 s_osTaskCreate
 (
@@ -405,13 +466,21 @@ s_osTaskCreate
 )
 {
     (void)pCtx;
+    taskStart_t *pStart = (taskStart_t *)pvPortMalloc(sizeof *pStart);
+    if (pStart == NULL)
+    {
+        return NULL;
+    }
+    *pStart = (taskStart_t){.entry = entry, .pArg = pArg};
+
     TaskHandle_t pHandle = NULL;
     if (xTaskCreate(
-            entry, pName,
-            (configSTACK_DEPTH_TYPE)(stackWords * STACK_WORD_BYTES), pArg,
+            s_runTask, pName,
+            (configSTACK_DEPTH_TYPE)(stackWords * STACK_WORD_BYTES), pStart,
             (UBaseType_t)(tskIDLE_PRIORITY + priority), &pHandle
         ) != pdPASS)
     {
+        vPortFree(pStart);
         return NULL;
     }
     return (embrOsTask_t *)pHandle;
@@ -493,6 +562,7 @@ s_osGetTaskStackHwm
 )
 {
     (void)pCtx;
-    return (uint16_t)(uxTaskGetStackHighWaterMark((TaskHandle_t)pTask) /
-                      STACK_WORD_BYTES);
+    const uint32_t words =
+        uxTaskGetStackHighWaterMark((TaskHandle_t)pTask) / STACK_WORD_BYTES;
+    return words < UINT16_MAX ? (uint16_t)words : UINT16_MAX;
 }

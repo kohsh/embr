@@ -9,6 +9,7 @@
 /* ==== Static Variables ==================================================== */
 
 static embrHalUartObj_t s_uart;
+static volatile bool    s_bAlone = false; /**< Nobody else runs any more. */
 
 /* ==== Function Implementations ============================================ */
 
@@ -28,6 +29,22 @@ embrExampleBoardConsoleWrite
     uint16_t       len
 )
 {
+    if (s_bAlone)
+    {
+        (void)s_uart.iface.pOps->transmitBlocking(
+            s_uart.iface.pCtx, pData, len, EMBR_HAL_WAIT_FOREVER
+        );
+        return;
+    }
     // Tasks may share it: whoever comes last waits for all the others' lines.
     (void)embrHalUartTransmit(&s_uart.iface, pData, len, EMBR_HAL_WAIT_FOREVER);
+}
+
+void
+embrExampleFatal
+(
+    void
+)
+{
+    s_bAlone = true;
 }

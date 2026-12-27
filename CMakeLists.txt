@@ -118,7 +118,7 @@ endif()
 
 project(
   embr
-  VERSION 3.0.0
+  VERSION 3.0.1
   DESCRIPTION "Embedded reuse: firmware modules and their host tooling"
   HOMEPAGE_URL "https://github.com/kohsh/embr"
   LANGUAGES ${_embr_languages}
@@ -154,6 +154,14 @@ if(EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
   enable_testing()
   include(GoogleTest)
   embr_fetch_googletest()
+endif()
+
+# The tick rate of the kernels that Embr configures itself. Everything that reads
+# FreeRTOSConfig.h has to agree on it, and on the RP2350 each program compiles the kernel.
+set(EMBR_OS_TICK_HZ "" CACHE STRING "Tick rate in Hz (empty: 1000)")
+if(EMBR_OS_TICK_HZ)
+  string(APPEND CMAKE_C_FLAGS " -DEMBR_OS_TICK_HZ=${EMBR_OS_TICK_HZ}")
+  string(APPEND CMAKE_CXX_FLAGS " -DEMBR_OS_TICK_HZ=${EMBR_OS_TICK_HZ}")
 endif()
 
 # ==== Subdirectories ==========================================================

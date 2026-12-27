@@ -4,6 +4,7 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/sleep_hold.h"
 #include "stm32_family.h"
 
 /* ==== Library Includes ==================================================== */
@@ -57,6 +58,7 @@ embrHalWatchdogStart
         divider *= 2U;
         ++code;
     }
+    embrHalSleepWatchdogOn = true;
     IWDG->KR = KEY_START; // Turns its clock on, which the registers need
     IWDG->KR = KEY_ACCESS;
     if (!s_waitSynced())

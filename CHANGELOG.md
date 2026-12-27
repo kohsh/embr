@@ -8,6 +8,12 @@ first; the source archives are on
 
 ### Added
 
+- **hal 3.1.0, hal_stm32f4 3.1.0:** `embr/hal/power.h` (`hal_power` in `EMBR_MODULES`):
+  `embrHalSleep()` stops the clocks as well as the core until a time, a pin or a timer. The
+  program then goes on where it was, its tick and `embrHalClockUs()` having counted the
+  sleep. Whatever needs a clock (a transfer, PWM, an encoder, USB) keeps it, as does
+  `embrHalSleepAllowAtMost()`. A running watchdog is fed in between. On the STM32F411 so
+  far, and only in Renode: neither the current nor the time to wake has been measured.
 - **os_freertos 1.1.0:** The core stops while no task has anything to do, until the next
   interrupt. With a `FreeRTOSConfig.h` of your own, set `configUSE_IDLE_HOOK` to 1 for it.
   A program that defines `vApplicationIdleHook()` keeps its own. What this saves in
@@ -17,7 +23,8 @@ first; the source archives are on
 
 ### Modules
 
-`os_freertos` 1.1.0. All others are as in 3.0.1.
+`hal`, `hal_stm32f4`, `hal_stm32g4`, `hal_rp2350` and `hal_espidf` 3.1.0, `os_freertos`
+1.1.0. All others are as in 3.0.1.
 
 ## 3.0.1 - 2026-12-27
 

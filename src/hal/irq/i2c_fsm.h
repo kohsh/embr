@@ -20,6 +20,9 @@
  */
 #pragma once
 
+/* ==== Application Includes ================================================ */
+#include "sleep_hold.h"
+
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/i2c.h>
 
@@ -118,6 +121,7 @@ embrHalI2cFsmBeginBlockingLocked(
     {
         return EMBR_HAL_BUSY;
     }
+    embrHalSleepHoldClocks();
     pFsm->mode  = EMBR_HAL_I2C_MODE_BLOCKING;
     pFsm->phase = EMBR_HAL_I2C_PHASE_IDLE;
     return EMBR_HAL_OK;
@@ -133,6 +137,7 @@ embrHalI2cFsmEndBlockingLocked(
 {
     if (pFsm->mode == EMBR_HAL_I2C_MODE_BLOCKING)
     {
+        embrHalSleepReleaseClocks();
         pFsm->mode  = EMBR_HAL_I2C_MODE_IDLE;
         pFsm->phase = EMBR_HAL_I2C_PHASE_IDLE;
     }
@@ -176,6 +181,7 @@ embrHalI2cFsmBeginAsyncLocked(
     {
         pFsm->phase = EMBR_HAL_I2C_PHASE_PROBE;
     }
+    embrHalSleepHoldClocks();
     pFsm->mode = EMBR_HAL_I2C_MODE_ACTIVE;
     return EMBR_HAL_OK;
 }
@@ -212,7 +218,9 @@ embrHalI2cFsmIsrFinishLocked(
         pFsm->inCallback++;
         pOut->cb   = pFsm->doneCb;
         pOut->pCtx = pFsm->pDoneCtx;
+        return true; // The hold passes from the transfer to its callback
     }
+    embrHalSleepReleaseClocks();
     return true;
 }
 
@@ -228,6 +236,7 @@ embrHalI2cFsmIsrAfterCbLocked(
     if (pFsm->inCallback > 0U)
     {
         pFsm->inCallback--;
+        embrHalSleepReleaseClocks();
     }
 }
 
@@ -241,6 +250,10 @@ embrHalI2cFsmBeginCancelLocked(
     embrHalI2cFsm_t *pFsm
 )
 {
+    if (pFsm->mode == EMBR_HAL_I2C_MODE_IDLE)
+    {
+        embrHalSleepHoldClocks(); // A running transfer has one already
+    }
     pFsm->mode  = EMBR_HAL_I2C_MODE_CANCELLING;
     pFsm->phase = EMBR_HAL_I2C_PHASE_IDLE;
 }
@@ -269,6 +282,7 @@ embrHalI2cFsmEndCancelLocked(
 {
     if (pFsm->mode == EMBR_HAL_I2C_MODE_CANCELLING)
     {
+        embrHalSleepReleaseClocks();
         pFsm->mode  = EMBR_HAL_I2C_MODE_IDLE;
         pFsm->phase = EMBR_HAL_I2C_PHASE_IDLE;
     }

@@ -38,3 +38,9 @@ void embrHalStm32TimerEnableClock(const stm32Timer_t *pTimer);
 
 /** @brief What the timer counts at with a prescaler of 1, in Hz. */
 uint32_t embrHalStm32TimerClockHz(const stm32Timer_t *pTimer);
+
+/** @brief Stops the millisecond tick, for a sleep. With the chip's lock held. */
+void embrHalStm32TickPause(void);
+
+/** @brief Lets the tick go on, @p us later than it stopped. With the lock held. */
+void embrHalStm32TickResume(uint64_t us);

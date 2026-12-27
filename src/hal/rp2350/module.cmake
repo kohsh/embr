@@ -1,5 +1,5 @@
 embr_module(hal_rp2350
-  VERSION 3.0.0
+  VERSION 3.1.0
   REQUIRES
-    hal 3.0
+    hal 3.1
 )

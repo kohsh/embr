@@ -16,6 +16,9 @@
 
 #pragma once
 
+/* ==== Application Includes ================================================ */
+#include "sleep_hold.h"
+
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>
 #include <stdint.h>
@@ -31,7 +34,10 @@ typedef enum embrHalAsyncMode
     EMBR_HAL_ASYNC_CANCELLING, /**< Stopped; the last callback may still run. */
 } embrHalAsyncMode_t;
 
-/** @brief One peripheral's state. */
+/**
+ * @brief One peripheral's state. It holds the chip's clocks (`sleep_hold.h`) while it is
+ *        taken, and once more for each callback that runs.
+ */
 typedef struct embrHalAsyncGate
 {
     embrHalAsyncMode_t mode;
@@ -53,6 +59,7 @@ embrHalAsyncBegin(
         return false;
     }
     pGate->mode = mode;
+    embrHalSleepHoldClocks();
     return true;
 }
 
@@ -63,6 +70,7 @@ embrHalAsyncEnd(
 )
 {
     pGate->mode = EMBR_HAL_ASYNC_IDLE;
+    embrHalSleepReleaseClocks();
 }
 
 /**
@@ -80,7 +88,7 @@ embrHalAsyncFinish(
         return false;
     }
     pGate->mode = EMBR_HAL_ASYNC_IDLE;
-    pGate->callbacks++;
+    pGate->callbacks++; // The hold passes from the transfer to its callback
     return true;
 }
 
@@ -95,6 +103,7 @@ embrHalAsyncPass(
         return false;
     }
     pGate->callbacks++;
+    embrHalSleepHoldClocks();
     return true;
 }
 
@@ -105,6 +114,7 @@ embrHalAsyncCalledBack(
 )
 {
     pGate->callbacks--;
+    embrHalSleepReleaseClocks();
 }
 
 /**
@@ -122,6 +132,10 @@ embrHalAsyncCancelBegin(
         pGate->mode == EMBR_HAL_ASYNC_CANCELLING)
     {
         return false;
+    }
+    if (pGate->mode == EMBR_HAL_ASYNC_IDLE)
+    {
+        embrHalSleepHoldClocks(); // A running transfer has one already
     }
     pGate->mode = EMBR_HAL_ASYNC_CANCELLING;
     return true;
@@ -143,4 +157,5 @@ embrHalAsyncCancelEnd(
 )
 {
     pGate->mode = EMBR_HAL_ASYNC_IDLE;
+    embrHalSleepReleaseClocks();
 }

@@ -15,6 +15,7 @@ set(EMBR_STM32_HAL_CONF_DIR "${CMAKE_CURRENT_SOURCE_DIR}/config"
 # Always there: GPIO, the clocks, DMA and the tick. stm32_common is shared by the
 # STM32 backends; stm32_family.h has what differs.
 set(_embr_hal_sources
+  ../irq/sleep_hold.c
   stm32_dma.c
   stm32_system.c
   stm32_family.h

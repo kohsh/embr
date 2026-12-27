@@ -93,6 +93,7 @@ set(EMBR_HAL_PERIPHERALS
   flash
   gpio
   i2c
+  power
   pwm
   quad_timer
   rng

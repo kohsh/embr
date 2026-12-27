@@ -5,6 +5,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include <embr/hal/usb_pcd.h>
 
 /* ==== System Includes ===================================================== */
@@ -32,6 +34,7 @@ typedef struct stm32UsbPcd
     PCD_HandleTypeDef     hpcd;
     embrHalUsbPcdConfig_t cfg;
     bool                  bStarted;
+    bool                  bHoldsClocks; /**< The host expects it to answer. */
 } stm32UsbPcd_t;
 
 _Static_assert(
@@ -373,7 +376,10 @@ s_usbStart
         return false;
     }
 
-    pHw->bStarted = true;
+    pHw->bStarted        = true;
+    const uint32_t state = embrHalChipLock();
+    embrHalSleepSetHold(&pHw->bHoldsClocks, true);
+    embrHalChipUnlock(state);
     return true;
 }
 

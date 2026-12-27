@@ -200,8 +200,8 @@ void embrHalSleepRelease(embrHalSleepLevel_t level);     /* one reason less */
   run or the cancel is over. I2C and CAN have their own state machines and get the same
   two calls. This is the pay-off of having written that code once.
 - **Held for longer:** UART receiving into a ring (unless the UART is a wake source), a
-  running PWM or DAC waveform, an enabled quadrature timer, a USB device that isn't
-  suspended, a running `embrHalTimer_t` (see below).
+  running PWM unless its duty is 0, a DAC waveform, an enabled quadrature timer, a USB
+  device (also a suspended one, until its wake-up line is armed), a running `embrHalTimer_t` (see below).
 - The counters change under the chip's lock. `embrHalSleep()` reads them with interrupts
   off, in the same step that commits to sleeping. So an interrupt that starts a transfer
   either comes first, and vetoes, or is pending, and wakes the chip.
@@ -405,8 +405,8 @@ with the page in a comment.
 | :-- | :-- | :-- |
 | 0 | Confirm the facts in the manuals, with page numbers | done |
 | 1 | WFI in FreeRTOS's idle task | the twin's core runs under 1 % when tasks wait; VMX Deck passes; VMX Deck still has to turn it on (Embr's part is done, `examples/os_idle`) |
-| 2 | `power.h`, the shared order, vetoes in the transfer engine, the host fake | host tests, plants caught |
-| 3 | `CLOCKS` on the STM32F411, with PWR, RTC and RCC in the twin | twin tests, and a second reading of the manual against the code |
+| 2 | `power.h`, the shared order, vetoes in the transfer engine, the host fake | done |
+| 3 | `CLOCKS` on the STM32F411, with PWR, RTC and RCC in the twin | done, in the twin |
 | 4 | `CLOCKS` on the STM32G474 and RP2350 | twin tests |
 | 5 | `CLOCKS` on the ESP32s | twin tests, on ESP-IDF's own sleep code |
 | 6 | Tickless idle through `embr::os_hal`, and `esp_pm` | the OS test above on six twins |

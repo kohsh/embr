@@ -13,6 +13,12 @@
 /* ==== Standard Library Includes =========================================== */
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <chrono>
+#include <span>
+#include <utility>
+#include <vector>
+
 using namespace embr::boot::test;
 
 namespace
@@ -106,6 +112,64 @@ class FirstFinishFails : public SimTransport
     uint8_t           m_seq     = 0U;
     bool              m_bFinish = false;
     bool              m_bFailed = false;
+};
+
+/** @brief A device that takes longer over FINISH than the host waits: the answer to each
+ *         try comes while the host already waits for the next one's. */
+class SlowFinish : public SimTransport
+{
+  public:
+    using SimTransport::SimTransport;
+
+    void write(
+        std::span<const uint8_t> data
+    ) override
+    {
+        embrBootDecoder_t decoder;
+        embrBootDecoderInit(&decoder);
+        m_bFinish = false;
+        embrBootDecoderFeed(
+            &decoder, data.data(), data.size(),
+            [](const embrBootFrame_t *pFrame, void *pUserData)
+            {
+                static_cast<SlowFinish *>(pUserData)->m_bFinish =
+                    pFrame->type == EMBR_BOOT_CMD_FINISH;
+            },
+            this
+        );
+        SimTransport::write(data);
+        if (m_bFinish)
+        {
+            ++finishes;
+            m_due = std::move(m_late);
+            m_late.resize(EMBR_BOOT_MAX_ENCODED_FRAME);
+            m_late.resize(
+                SimTransport::read(m_late, std::chrono::milliseconds(1000))
+            );
+        }
+    }
+
+    size_t read(
+        std::span<uint8_t>        buffer,
+        std::chrono::milliseconds timeout
+    ) override
+    {
+        if (!m_bFinish)
+        {
+            return SimTransport::read(buffer, timeout);
+        }
+        const size_t len = std::min(buffer.size(), m_due.size());
+        std::copy_n(m_due.begin(), len, buffer.begin());
+        m_due.clear();
+        return len;
+    }
+
+    int finishes = 0;
+
+  private:
+    bool                 m_bFinish = false;
+    std::vector<uint8_t> m_due;  /**< What the host gets now. */
+    std::vector<uint8_t> m_late; /**< The answer to the last try. */
 };
 
 /** @brief Notes BEGIN's flags, and with @p bClearFlags takes them out. */
@@ -654,4 +718,22 @@ TEST(
     const auto result = runUpdate(device, makePackage(AppKind::Good, kV2 + 1));
     ASSERT_TRUE(result.ok()) << result.message;
     expectRunning(device, kV2 + 1);
+}
+
+/** For the bug where a verify that outlasts one wait can never succeed: every answer came
+ *  under the number of the try before, and was thrown away. */
+TEST(
+    UpdateFlow,
+    H23_AnAnswerToAnEarlierTryCounts
+)
+{
+    SimDevice device(deviceOptions());
+    startWithV1(device);
+    SlowFinish           transport(device);
+    fu::BootloaderClient client(transport);
+    fu::Updater          updater(client);
+    const auto           result = updater.run(makePackage(AppKind::Good, kV2));
+    ASSERT_TRUE(result.ok()) << result.message;
+    EXPECT_EQ(transport.finishes, 2) << "the first try's answer, one wait late";
+    expectRunning(device, kV2);
 }

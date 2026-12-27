@@ -58,7 +58,9 @@ struct BootloaderClient::Impl
     embrBootDecoder_t decoder{};
     uint8_t           seq      = 0;
     uint8_t           wantType = 0;
-    uint8_t           wantSeq  = 0;
+    // The first and the last try of the request: an answer to any of them will do.
+    uint8_t firstSeq = 0;
+    uint8_t lastSeq  = 0;
 
     std::vector<uint8_t> response;
     bool                 bHaveResponse = false;
@@ -69,7 +71,10 @@ struct BootloaderClient::Impl
     )
     {
         auto *self = static_cast<Impl *>(pUser);
-        if (pFrame->type == self->wantType && pFrame->seq == self->wantSeq &&
+        // Counted from the first, as the numbers wrap.
+        const auto tryOf = static_cast<uint8_t>(pFrame->seq - self->firstSeq);
+        const auto tries = static_cast<uint8_t>(self->lastSeq - self->firstSeq);
+        if (pFrame->type == self->wantType && tryOf <= tries &&
             !self->bHaveResponse)
         {
             self->response.assign(
@@ -110,7 +115,11 @@ BootloaderClient::request
         Impl &impl    = *m_pImpl;
         impl.seq      = static_cast<uint8_t>(impl.seq + 1U);
         impl.wantType = static_cast<uint8_t>(command | EMBR_BOOT_RESPONSE_BIT);
-        impl.wantSeq  = impl.seq;
+        impl.lastSeq  = impl.seq;
+        if (attempt == 0)
+        {
+            impl.firstSeq = impl.seq;
+        }
         impl.response.clear();
         impl.bHaveResponse = false;
 
@@ -269,8 +278,12 @@ BootloaderClient::write
 Reply<uint8_t>
 BootloaderClient::finish()
 {
+    // Each try makes the device check the whole image again. Whoever waits long for any
+    // answer, as for an emulator, has to wait at least as long for this one.
     const auto response = request(
-        EMBR_BOOT_CMD_FINISH, {}, m_options.finishTimeout, m_options.attempts
+        EMBR_BOOT_CMD_FINISH, {},
+        std::max(m_options.finishTimeout, m_options.responseTimeout),
+        m_options.attempts
     );
     Reply<uint8_t> reply;
     reply.status = statusOf(response);

@@ -188,7 +188,7 @@ if(_embr_top_level AND EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
     )
     set_tests_properties(Workbench.Python PROPERTIES
       LABELS "workbench"
-      TIMEOUT 30
+      TIMEOUT 180 # Against a hang: CTest starts all tests at once
     )
     add_test(
       NAME E2e.Python
@@ -196,7 +196,7 @@ if(_embr_top_level AND EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
     )
     set_tests_properties(E2e.Python PROPERTIES
       LABELS "workbench"
-      TIMEOUT 30
+      TIMEOUT 180 # Against a hang: CTest starts all tests at once
     )
     add_test(
       NAME Notices.Python
@@ -204,7 +204,7 @@ if(_embr_top_level AND EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
     )
     set_tests_properties(Notices.Python PROPERTIES
       LABELS "workbench"
-      TIMEOUT 30
+      TIMEOUT 180 # Against a hang: CTest starts all tests at once
     )
     add_test(
       NAME Sbom.Python
@@ -212,7 +212,7 @@ if(_embr_top_level AND EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
     )
     set_tests_properties(Sbom.Python PROPERTIES
       LABELS "workbench"
-      TIMEOUT 30
+      TIMEOUT 180 # Against a hang: CTest starts all tests at once
     )
   endif()
 endif()

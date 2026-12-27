@@ -8,6 +8,8 @@ from typing import Optional
 from embr.renode.examples import LED, SWEEP_MODEL, Result, Twin, edges, sweep_parts
 
 INCLUDES = (SWEEP_MODEL,)
+#: The ESP32-S3 takes a minute on a fast computer.
+TIMEOUT_S = 400.0
 #: The LED's period in milliseconds, half of it.
 A_MS = 90.0
 

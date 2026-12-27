@@ -1,5 +1,5 @@
 # For embrOsHalPowerStart() (embr/os_hal/power.h): ESP-IDF's automatic light sleep. Costs some
-# flash and time in each interrupt, so a product asks for it (EMBR_ESPIDF_AUTO_SLEEP=ON).
+# flash, and time in each interrupt and each turn of the idle task, so a product asks for it (EMBR_ESPIDF_AUTO_SLEEP=ON).
 CONFIG_PM_ENABLE=y
 CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
 CONFIG_FREERTOS_IDLE_TIME_BEFORE_SLEEP=3

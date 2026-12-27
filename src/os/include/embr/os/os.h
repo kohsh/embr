@@ -20,6 +20,7 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/os/event.h>     // IWYU pragma: export
+#include <embr/os/info.h>      // IWYU pragma: export
 #include <embr/os/kernel.h>    // IWYU pragma: export
 #include <embr/os/mutex.h>     // IWYU pragma: export
 #include <embr/os/pool.h>      // IWYU pragma: export

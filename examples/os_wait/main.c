@@ -14,7 +14,7 @@
 #include <embr/hal/gpio.h>
 #include <embr/hal/spi.h>
 #include <embr/hal/system.h>
-#include <embr/os/legacy.h>
+#include <embr/os/os.h>
 #include <embr/os_hal/waiter.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -22,31 +22,40 @@
 
 /* ==== Constants =========================================================== */
 
+#define TASKS 2U
 /** @brief 12480 bytes at <= 1 MHz takes ~100..150 ms across all six boards. */
 #define XFER_BYTES  (12480U)
 #define SHORT_BYTES (64U)
 #define SPI_MAX_HZ  (1000000U)
 #define SPI_IRQ_PRIO                                                           \
     (6U) /**< >= FreeRTOS configMAX_SYSCALL_INTERRUPT_PRIORITY (5). */
-#define STACK_WORDS                                                            \
-    1024U /**< ESP-IDF prints from the task, which takes 2 KB alone. */
+#define STACK_BYTES                                                            \
+    4096U /**< ESP-IDF prints from the task, which takes 2 KB alone. */
 #define COUNTER_PRIORITY (1U)
 #define WAITER_PRIORITY  (2U)
 #define BASELINE_MS      (100U)
 
 /* ==== Static Variables ==================================================== */
 
-static embrOs_t          s_os;
-static embrOsHalWaiter_t s_waiter;
-static embrHalSpiObj_t   s_spi;
-static embrHalGpioObj_t  s_cs;
-static uint8_t           s_tx[XFER_BYTES];
+static embrOsTaskObj_t         s_tasks[TASKS];
+static EMBR_OS_ALIGNED uint8_t s_stacks[TASKS][STACK_BYTES];
+static embrOsHalWaiter_t       s_waiter;
+static embrHalSpiObj_t         s_spi;
+static embrHalGpioObj_t        s_cs;
+static uint8_t                 s_tx[XFER_BYTES];
 static EMBR_HAL_DMA_BUFFER(s_rx, XFER_BYTES);
 static volatile uint32_t s_counting = 0U;
 static volatile uint32_t s_count    = 0U;
 
 /* ==== Forward Declarations ================================================ */
 
+static bool s_start(
+    uint32_t          index,
+    const char       *pName,
+    embrOsTaskEntry_t entry,
+    void             *pArg,
+    uint8_t           priority
+);
 static void s_counterTask(void *pArg);
 static void s_waiterTask(void *pArg);
 
@@ -58,28 +67,15 @@ main
     void
 )
 {
-    static const embrOsConfig_t kOs = {
-        .preSchedNowMs   = embrHalSystemGetTickMs,
-        .preSchedDelayMs = embrHalSystemDelayMs,
-    };
-
     embrExampleInit("os_wait");
-    s_os = embrOsCreate(&kOs);
 
     const bool bOk =
-        embrOsTaskCreate(
-            &s_os, s_counterTask, "count", STACK_WORDS, NULL, COUNTER_PRIORITY
-        ) != NULL &&
-        embrOsTaskCreate(
-            &s_os, s_waiterTask, "wait", STACK_WORDS, NULL, WAITER_PRIORITY
-        ) != NULL;
-    embrExampleRequire(bOk, "no memory for tasks");
+        s_start(0U, "count", s_counterTask, NULL, COUNTER_PRIORITY) &&
+        s_start(1U, "wait", s_waiterTask, NULL, WAITER_PRIORITY);
+    embrExampleRequire(bOk, "no tasks");
 
-    embrOsStartScheduler(&s_os);
-    for (;;)
-    {
-        embrOsDelayMs(&s_os, 1000U);
-    }
+    embrExampleRequire(embrOsKernelRun() == EMBR_OS_OK, "no kernel");
+    return 0; // Where it ran already, on ESP-IDF
 }
 
 /* ==== Static Function Implementations ===================================== */
@@ -100,7 +96,7 @@ s_counterTask
         }
         else
         {
-            embrOsDelayMs(&s_os, 2U);
+            (void)embrOsSleepMs(2U);
         }
     }
 }
@@ -121,7 +117,7 @@ s_waiterTask
         .bInitialHigh = true,
     };
     embrExampleRequire(embrHalGpioCreate(&s_cs, &kCsCfg), "cs create");
-    embrExampleRequire(embrOsHalWaiterInit(&s_waiter, s_os), "waiter init");
+    embrExampleRequire(embrOsHalWaiterInit(&s_waiter), "waiter init");
 
     const embrHalSpiConfig_t spiCfg = {
         .spi      = EXAMPLE_WAIT_SPI,
@@ -148,11 +144,11 @@ s_waiterTask
     embrHalAtomicStoreU32Rel(&s_count, 0U);
     embrHalAtomicStoreU32Rel(&s_counting, 1U);
     // Let counter task wake out of its 2 ms idle sleep before starting window.
-    embrOsDelayMs(&s_os, 5U);
+    (void)embrOsSleepMs(5U);
     embrHalAtomicStoreU32Rel(&s_count, 0U);
-    const uint32_t baseStart = embrOsNowMs(&s_os);
-    embrOsDelayMs(&s_os, BASELINE_MS);
-    const uint32_t baseMs    = embrOsNowMs(&s_os) - baseStart;
+    const uint64_t baseStart = embrOsNowMs64();
+    (void)embrOsSleepMs(BASELINE_MS);
+    const uint32_t baseMs    = (uint32_t)(embrOsNowMs64() - baseStart);
     const uint32_t baseCount = embrHalAtomicLoadU32Acq(&s_count);
     embrHalAtomicStoreU32Rel(&s_counting, 0U);
 
@@ -164,16 +160,16 @@ s_waiterTask
     memset(s_rx, 0, sizeof s_rx);
     embrHalAtomicStoreU32Rel(&s_count, 0U);
     embrHalAtomicStoreU32Rel(&s_counting, 1U);
-    embrOsDelayMs(&s_os, 5U);
+    (void)embrOsSleepMs(5U);
     embrHalAtomicStoreU32Rel(&s_count, 0U);
 
-    const uint32_t xferStart = embrOsNowMs(&s_os);
+    const uint64_t xferStart = embrOsNowMs64();
     embrHalGpioWrite(&s_cs.iface, false);
     const embrHalStatus_t st = embrOsHalSpiTransfer(
         &s_waiter, &s_spi.iface, s_tx, s_rx, XFER_BYTES, 5000U
     );
     embrHalGpioWrite(&s_cs.iface, true);
-    const uint32_t xferMs    = embrOsNowMs(&s_os) - xferStart;
+    const uint32_t xferMs    = (uint32_t)(embrOsNowMs64() - xferStart);
     const uint32_t xferCount = embrHalAtomicLoadU32Acq(&s_count);
     embrHalAtomicStoreU32Rel(&s_counting, 0U);
 
@@ -208,4 +204,22 @@ s_waiterTask
     );
 
     embrExamplePass();
+}
+
+/** @brief Starts one of the tasks above. */
+static bool
+s_start
+(
+    uint32_t          index,
+    const char       *pName,
+    embrOsTaskEntry_t entry,
+    void             *pArg,
+    uint8_t           priority
+)
+{
+    const embrOsTaskConfig_t config = {
+        .pName = pName, .entry = entry, .pArg = pArg, .priority = priority};
+    return embrOsTaskStart(
+               &s_tasks[index], &config, s_stacks[index], STACK_BYTES
+           ) == EMBR_OS_OK;
 }

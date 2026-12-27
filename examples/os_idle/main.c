@@ -8,14 +8,15 @@
 #include <embr/example/example.h>
 #include <embr/hal/atomic.h>
 #include <embr/hal/system.h>
-#include <embr/os/legacy.h>
+#include <embr/os/os.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
 
 /* ==== Constants =========================================================== */
 
-#define STACK_WORDS 1024U
+#define TASKS       3U
+#define STACK_BYTES 4096U
 #define BUSY_MS     20U
 #define WATCH_MS    700U
 #define A_MS        10U
@@ -23,12 +24,20 @@
 
 /* ==== Static Variables ==================================================== */
 
-static embrOs_t          s_os;
-static volatile uint32_t s_turns[2] = {0U, 0U};
-static volatile uint32_t s_run      = 0U;
+static embrOsTaskObj_t         s_tasks[TASKS];
+static EMBR_OS_ALIGNED uint8_t s_stacks[TASKS][STACK_BYTES];
+static volatile uint32_t       s_turns[2] = {0U, 0U};
+static volatile uint32_t       s_run      = 0U;
 
 /* ==== Forward Declarations ================================================ */
 
+static bool s_start(
+    uint32_t          index,
+    const char       *pName,
+    embrOsTaskEntry_t entry,
+    void             *pArg,
+    uint8_t           priority
+);
 static void s_mainTask(void *pArg);
 static void s_turnTask(void *pArg);
 static void s_checkTurns(uint32_t which, uint32_t periodMs);
@@ -41,23 +50,13 @@ main
     void
 )
 {
-    static const embrOsConfig_t kOs = {
-        .preSchedNowMs   = embrHalSystemGetTickMs,
-        .preSchedDelayMs = embrHalSystemDelayMs,
-    };
     embrExampleInit("os_idle");
     embrExampleLedInit();
-    s_os = embrOsCreate(&kOs);
     embrExampleRequire(
-        embrOsTaskCreate(&s_os, s_mainTask, "main", STACK_WORDS, NULL, 3U) !=
-            NULL,
-        "no memory"
+        s_start(2U, "main", s_mainTask, NULL, EMBR_OS_PRIORITY_HIGH), "no task"
     );
-    embrOsStartScheduler(&s_os);
-    for (;;)
-    {
-        embrOsDelayMs(&s_os, 1000U);
-    }
+    embrExampleRequire(embrOsKernelRun() == EMBR_OS_OK, "no kernel");
+    return 0; // Where it ran already, on ESP-IDF
 }
 
 /* ==== Static Function Implementations ===================================== */
@@ -71,8 +70,8 @@ s_mainTask
     (void)pArg;
     // For comparison: a core that works all the time.
     embrExampleLedSet(true);
-    const uint32_t start = embrOsNowMs(&s_os);
-    while ((embrOsNowMs(&s_os) - start) < BUSY_MS)
+    const uint64_t start = embrOsNowMs64();
+    while ((embrOsNowMs64() - start) < BUSY_MS)
     {
     }
     embrExampleLedSet(false);
@@ -81,14 +80,15 @@ s_mainTask
     for (uintptr_t which = 0U; which < 2U; ++which)
     {
         embrExampleRequire(
-            embrOsTaskCreate(
-                &s_os, s_turnTask, "turn", STACK_WORDS, (void *)which, 2U
-            ) != NULL,
-            "no memory"
+            s_start(
+                (uint32_t)which, "turn", s_turnTask, (void *)which,
+                EMBR_OS_PRIORITY_NORMAL
+            ),
+            "no task"
         );
     }
     embrExampleLedSet(true);
-    embrOsDelayMs(&s_os, WATCH_MS);
+    (void)embrOsSleepMs(WATCH_MS);
     embrExampleLedSet(false);
     embrHalAtomicStoreU32Rel(&s_run, 0U);
 
@@ -105,10 +105,10 @@ s_turnTask
 {
     const uint32_t which    = (uint32_t)(uintptr_t)pArg;
     const uint32_t periodMs = (which == 0U) ? A_MS : B_MS;
-    uint32_t       last     = embrOsNowMs(&s_os);
+    uint64_t       last     = embrOsNowMs64();
     while (embrHalAtomicLoadU32Acq(&s_run) != 0U)
     {
-        embrOsDelayUntilMs(&s_os, &last, periodMs);
+        (void)embrOsSleepUntilNext(&last, periodMs);
         embrHalAtomicStoreU32Rel(
             &s_turns[which], embrHalAtomicLoadU32Acq(&s_turns[which]) + 1U
         );
@@ -128,4 +128,22 @@ s_checkTurns
     embrExampleRequire(
         turns + 1U >= want && turns <= want + 1U, "it missed a turn"
     );
+}
+
+/** @brief Starts one of the tasks above. */
+static bool
+s_start
+(
+    uint32_t          index,
+    const char       *pName,
+    embrOsTaskEntry_t entry,
+    void             *pArg,
+    uint8_t           priority
+)
+{
+    const embrOsTaskConfig_t config = {
+        .pName = pName, .entry = entry, .pArg = pArg, .priority = priority};
+    return embrOsTaskStart(
+               &s_tasks[index], &config, s_stacks[index], STACK_BYTES
+           ) == EMBR_OS_OK;
 }

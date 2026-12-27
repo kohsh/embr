@@ -371,6 +371,50 @@ s_prioritiesCanChange
     CONTRACT_STATUS(embrOsTaskSetPriority(NULL, 1U), EMBR_OS_INVALID);
 }
 
+/** @brief Uses half of its stack, and says what it has left. */
+static void
+s_useStack
+(
+    void *pArg
+)
+{
+    volatile uint8_t used[STACK_BYTES / 2U];
+    for (size_t i = 0U; i < sizeof used; ++i)
+    {
+        used[i] = (uint8_t)i;
+    }
+    *(uint32_t *)pArg = used[1];
+    uint32_t left     = 0U;
+    s_status          = embrOsTaskStackLeft(embrOsTaskSelf(), &left);
+    s_seen            = left;
+}
+
+static void
+s_theStackLeftIsInBytes
+(
+    void
+)
+{
+    uint32_t         byte = 0U;
+    embrOsHeapInfo_t heap;
+    CONTRACT_STATUS(embrOsTaskStackLeft(NULL, &byte), EMBR_OS_INVALID);
+    CONTRACT_STATUS(
+        s_start(s_useStack, &byte, EMBR_OS_PRIORITY_NORMAL), EMBR_OS_OK
+    );
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+    CONTRACT_REQUIRE(byte == 1U);
+    CONTRACT_REQUIRE(
+        s_status == EMBR_OS_UNSUPPORTED ||
+        (s_status == EMBR_OS_OK && s_seen > 0U && s_seen < STACK_BYTES / 2U)
+    );
+    const embrOsStatus_t status = embrOsHeapInfo(&heap);
+    CONTRACT_REQUIRE(status == EMBR_OS_OK || status == EMBR_OS_UNSUPPORTED);
+    CONTRACT_REQUIRE(
+        heap.leastFreeBytes <= heap.freeBytes &&
+        heap.largestFreeBlock <= heap.freeBytes
+    );
+}
+
 /* ==== Function Implementations ============================================ */
 
 const embrOsContractCase_t *
@@ -391,6 +435,7 @@ embrOsContractTaskCases
         {"NoSignalIsLostInTwoThousand", s_noSignalIsLostInTwoThousand, false},
         {"TheHigherPriorityRunsFirst", s_theHigherPriorityRunsFirst, true},
         {"PrioritiesCanChange", s_prioritiesCanChange, false},
+        {"TheStackLeftIsInBytes", s_theStackLeftIsInBytes, false},
     };
     *pCount = sizeof kCases / sizeof kCases[0];
     return kCases;

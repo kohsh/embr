@@ -18,11 +18,13 @@ extern "C"
 #include <gtest/gtest.h>
 
 /* ==== Standard Library Includes =========================================== */
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <mutex>
 #include <thread>
 
@@ -43,15 +45,15 @@ struct HostSem
 class HostOs
 {
   public:
-    HostSem sem{};
-    bool    bFailAlloc = false;
+    std::deque<HostSem> sems;
+    bool                bFailAlloc = false;
 
     embrOs_t asOs()
     {
         static const embrOsOps_t kOps = {
             .isSchedulerRunning    = nullptr,
             .startScheduler        = nullptr,
-            .nowMs                 = nullptr,
+            .nowMs                 = &HostOs::nowMs,
             .delayMs               = nullptr,
             .delayUntilMs          = nullptr,
             .enterCritical         = nullptr,
@@ -78,6 +80,19 @@ class HostOs
     }
 
   private:
+    static uint32_t nowMs(
+        void *pCtx
+    )
+    {
+        (void)pCtx;
+        return static_cast<uint32_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()
+            )
+                .count()
+        );
+    }
+
     static embrOsSem_t *semCreateBinary(
         void *pCtx
     )
@@ -87,7 +102,7 @@ class HostOs
         {
             return nullptr;
         }
-        return reinterpret_cast<embrOsSem_t *>(&pSelf->sem);
+        return reinterpret_cast<embrOsSem_t *>(&pSelf->sems.emplace_back());
     }
 
     static bool semTake(
@@ -518,4 +533,232 @@ TEST(
     EXPECT_EQ(fake.cancels, 1);
     fake.bLate = false;
     EXPECT_EQ(transfer(1U), EMBR_HAL_TIMEOUT) << "woken by the one before";
+}
+
+/** The ADC the same way, with its values. */
+TEST(
+    OsHalWaiterTest,
+    AdcScansSleepUntilTheValuesAreThere
+)
+{
+    struct FakeAdc
+    {
+        embrOsHalWaiter_t *pWaiter;
+        bool               bAnswers;
+        int                cancels;
+    };
+    static const embrHalAdcOps_t kOps = {
+        .read = nullptr,
+        .scan = nullptr,
+        .start =
+            [](void *pCtx, uint16_t *pValues, uint32_t scans)
+        {
+            const auto *pAdc = static_cast<FakeAdc *>(pCtx);
+            if (pAdc->bAnswers)
+            {
+                std::fill_n(pValues, scans, uint16_t{7U});
+                embrOsHalWaiterDone(pAdc->pWaiter, EMBR_HAL_OK);
+            }
+            return EMBR_HAL_OK;
+        },
+        .cancel =
+            [](void *pCtx)
+        {
+            auto *pAdc = static_cast<FakeAdc *>(pCtx);
+            pAdc->cancels++;
+            embrOsHalWaiterDone(pAdc->pWaiter, EMBR_HAL_OK); // Too late
+        },
+        .toMillivolts = nullptr,
+    };
+    HostOs            os;
+    embrOsHalWaiter_t waiter{};
+    ASSERT_TRUE(embrOsHalWaiterInit(&waiter, os.asOs()));
+    FakeAdc         fake{.pWaiter = &waiter, .bAnswers = true, .cancels = 0};
+    embrHalAdcObj_t obj{};
+    obj.iface.pOps     = &kOps;
+    obj.iface.pCtx     = &fake;
+    obj.iface.pinCount = 1U;
+    std::array<uint16_t, 4> values{};
+    const auto              scan = [&](uint32_t timeoutMs)
+    {
+        return embrOsHalAdcScans(
+            &waiter, &obj.iface, values.data(), 4U, timeoutMs
+        );
+    };
+    EXPECT_EQ(scan(1000U), EMBR_HAL_OK);
+    EXPECT_EQ(values, (std::array<uint16_t, 4>{7U, 7U, 7U, 7U}));
+    fake.bAnswers = false;
+    EXPECT_EQ(scan(1U), EMBR_HAL_TIMEOUT);
+    EXPECT_EQ(scan(1U), EMBR_HAL_TIMEOUT) << "woken by the one before";
+    EXPECT_EQ(fake.cancels, 2);
+}
+
+namespace
+{
+
+/** @brief A UART whose bytes come from the test, from any thread. */
+struct FakeUart
+{
+    explicit FakeUart(
+        const embrOs_t &os
+    )
+    {
+        static const embrHalUartOps_t kOps = {
+            .enableRxIrq      = nullptr,
+            .setTxIrq         = nullptr,
+            .transmitBlocking = nullptr,
+            .writeByteIsr     = nullptr,
+            .startTransmit =
+                [](void *pCtx, const uint8_t *, uint16_t)
+            {
+                auto *pUart = static_cast<FakeUart *>(pCtx);
+                if (pUart->bSends)
+                {
+                    embrOsHalUartSent(&pUart->waiter, EMBR_HAL_OK);
+                }
+                return EMBR_HAL_OK;
+            },
+            .cancelTransmit =
+                [](void *pCtx)
+            {
+                auto *pUart = static_cast<FakeUart *>(pCtx);
+                pUart->cancels++;
+                embrOsHalUartSent(&pUart->waiter, EMBR_HAL_OK); // Too late
+            },
+            .startReceive = nullptr,
+            .receive =
+                [](void *pCtx, uint8_t *pOut, uint16_t max)
+            {
+                auto                  *pUart = static_cast<FakeUart *>(pCtx);
+                const std::scoped_lock lock(pUart->mutex);
+                uint16_t               len = 0U;
+                for (; len < max && !pUart->bytes.empty(); ++len)
+                {
+                    pOut[len] = pUart->bytes.front();
+                    pUart->bytes.pop_front();
+                }
+                return len;
+            },
+            .takeOverrun = nullptr,
+            .stopReceive = nullptr,
+        };
+        obj.iface.pOps = &kOps;
+        obj.iface.pCtx = this;
+        EMBR_HAL_LOCK_BIND(&obj);
+        bReady = embrOsHalUartWaiterInit(&waiter, os);
+    }
+
+    void come(
+        uint8_t byte
+    )
+    {
+        const std::scoped_lock lock(mutex);
+        bytes.push_back(byte);
+    }
+
+    embrHalUartObj_t      obj{};
+    embrOsHalUartWaiter_t waiter{};
+    std::mutex            mutex;
+    std::deque<uint8_t>   bytes;
+    bool                  bReady  = false;
+    bool                  bSends  = true;
+    int                   cancels = 0;
+};
+
+} // namespace
+
+TEST(
+    OsHalWaiterTest,
+    AUartSendsWhileTheTaskSleeps
+)
+{
+    HostOs   os;
+    FakeUart uart(os.asOs());
+    ASSERT_TRUE(uart.bReady);
+    const uint8_t byte = 1U;
+    const auto    send = [&](uint32_t timeoutMs)
+    {
+        return embrOsHalUartTransmit(
+            &uart.waiter, &uart.obj.iface, &byte, 1U, timeoutMs
+        );
+    };
+    EXPECT_EQ(send(1000U), EMBR_HAL_OK);
+    uart.bSends = false;
+    EXPECT_EQ(send(1U), EMBR_HAL_TIMEOUT);
+    EXPECT_EQ(send(1U), EMBR_HAL_TIMEOUT) << "woken by the one before";
+    EXPECT_EQ(uart.cancels, 2);
+}
+
+TEST(
+    OsHalWaiterTest,
+    AUartReceivesWhatIsThereAndWaitsForTheRest
+)
+{
+    HostOs                 os;
+    FakeUart               uart(os.asOs());
+    std::array<uint8_t, 8> some{};
+    const auto             take = [&](uint32_t timeoutMs)
+    {
+        return embrOsHalUartReceive(
+            &uart.waiter, &uart.obj.iface, some.data(), some.size(), timeoutMs
+        );
+    };
+    uart.come(1U);
+    uart.come(2U);
+    EXPECT_EQ(take(0U), 2U) << "there already: no signal is needed";
+    EXPECT_EQ(take(1U), 0U);
+
+    // The signal for bytes that were taken before: not a reason to come back empty.
+    embrOsHalUartReady(&uart.waiter);
+    std::thread wire(
+        [&]
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            uart.come(3U);
+            embrOsHalUartReady(&uart.waiter);
+        }
+    );
+    EXPECT_EQ(take(10000U), 1U);
+    EXPECT_EQ(some[0], 3U);
+    wire.join();
+}
+
+/** For lost wake-ups: a sleeper that isn't woken takes ten seconds. */
+TEST(
+    OsHalWaiterTest,
+    EveryByteWakesTheReceiver
+)
+{
+    HostOs        os;
+    FakeUart      uart(os.asOs());
+    constexpr int kBytes = 20000;
+    std::thread   wire(
+        [&]
+        {
+            for (int i = 0; i < kBytes; ++i)
+            {
+                uart.come(static_cast<uint8_t>(i));
+                embrOsHalUartReady(&uart.waiter);
+            }
+        }
+    );
+    const auto start = std::chrono::steady_clock::now();
+    int        got   = 0;
+    while (got < kBytes)
+    {
+        std::array<uint8_t, 16> some{};
+        const uint16_t          len = embrOsHalUartReceive(
+            &uart.waiter, &uart.obj.iface, some.data(), some.size(), 10000U
+        );
+        ASSERT_GT(len, 0U);
+        for (uint16_t i = 0U; i < len; ++i)
+        {
+            ASSERT_EQ(some.at(i), static_cast<uint8_t>(got + i));
+        }
+        got += len;
+    }
+    wire.join();
+    EXPECT_LT(
+        std::chrono::steady_clock::now() - start, std::chrono::seconds(10)
+    );
 }

@@ -267,7 +267,13 @@ TEST(
             ).join();
             return true;
         },
-        .writeByteIsr = nullptr,
+        .writeByteIsr   = nullptr,
+        .startTransmit  = nullptr,
+        .cancelTransmit = nullptr,
+        .startReceive   = nullptr,
+        .receive        = nullptr,
+        .takeOverrun    = nullptr,
+        .stopReceive    = nullptr,
     };
     line.obj.iface.pOps = &kOps;
     line.obj.iface.pCtx = &line;

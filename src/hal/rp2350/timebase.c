@@ -38,6 +38,8 @@ _Static_assert(
 
 static embrHalTimebaseObj_t   *s_pTimebaseObj = NULL;
 static embrHalTimebaseConfig_t s_timebaseCfg  = {0};
+static uint64_t                s_skippedUs    = 0U; /**< Slept, in all. */
+static uint64_t                s_restUs       = 0U; /**< Of that, no whole tick yet. */
 
 /* ==== Forward Declarations ================================================ */
 
@@ -47,6 +49,8 @@ static void s_alarmIrqHandler(void);
 
 bool     embrRp2350TimebaseStart(void);
 uint32_t embrRp2350TimebaseGetTickMs(void);
+void     embrRp2350TimebasePause(void);
+void     embrRp2350TimebaseResume(uint64_t us);
 
 /* ==== Public Function Implementations ===================================== */
 
@@ -155,7 +159,50 @@ embrRp2350TimebaseGetTickMs
             return pTb->tickMs;
         }
     }
-    return (uint32_t)(time_us_64() / 1000ULL);
+    return (uint32_t)((time_us_64() + s_skippedUs) / 1000ULL);
+}
+
+/** @brief No tick interrupts until embrRp2350TimebaseResume(), or one that waits would end
+ *         every sleep. Those that come due meanwhile are counted then. */
+void
+embrRp2350TimebasePause
+(
+    void
+)
+{
+    if (s_pTimebaseObj == NULL)
+    {
+        return;
+    }
+    const rp2350Timebase_t *pTb = (const rp2350Timebase_t *)(void *)s_pTimebaseObj->storage;
+    if (pTb->bActive)
+    {
+        hw_clear_bits(&timer0_hw->inte, 1UL << pTb->alarmNum);
+        irq_clear(TIMER0_IRQ_0 + pTb->alarmNum);
+    }
+}
+
+/** @brief Counts @p us in which the timer stood still, too. Its alarm stays: the tick that
+ *         runs has as much left as before. */
+void
+embrRp2350TimebaseResume
+(
+    uint64_t us
+)
+{
+    s_skippedUs += us;
+    if (s_pTimebaseObj == NULL)
+    {
+        return;
+    }
+    rp2350Timebase_t *pTb = (rp2350Timebase_t *)(void *)s_pTimebaseObj->storage;
+    if (pTb->bActive)
+    {
+        s_restUs    += us;
+        pTb->tickMs += (uint32_t)(s_restUs / pTb->periodUs);
+        s_restUs    %= pTb->periodUs;
+        hw_set_bits(&timer0_hw->inte, 1UL << pTb->alarmNum);
+    }
 }
 
 /* ==== Static Function Implementations ===================================== */

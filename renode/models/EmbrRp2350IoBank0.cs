@@ -8,6 +8,7 @@
 // EmbrRp2350Sio has (0 to 29) change.
 //
 using System.Collections.Generic;
+using System.Linq;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.Bus;
 
@@ -49,7 +50,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     return Raw((int)(reg - Intr) / 4);
                 }
-                for(var core = 0; core < 2; core++)
+                for(var core = 0; core < 3; core++)
                 {
                     var ints = Proc0Inte + core * ProcStride + 2 * Bank;
                     if(reg >= ints && reg < ints + Bank)
@@ -87,6 +88,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Update();
         }
 
+        // What ends the chip's DORMANT state: a third set of enables.
+        public event System.Action DormantWake;
+        public bool CanWake { get { lock(sync) { return regs.Skip((Proc0Inte + 2 * ProcStride) / 4).Take(Bank / 4).Any(r => r != 0); } } }
+        public bool IsWaking { get { lock(sync) { return Enumerable.Range(0, Bank / 4).Any(bank => Status(2, bank) != 0); } } }
+
         private uint Raw(int bank)
         {
             var levels = 0U;
@@ -116,6 +122,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     }
                 }
                 Connections[core].Set(active);
+            }
+            if(IsWaking)
+            {
+                DormantWake?.Invoke();
             }
         }
 

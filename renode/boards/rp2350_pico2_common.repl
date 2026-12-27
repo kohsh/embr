@@ -37,8 +37,14 @@ pads_bank0: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40038000
 
 pads_qspi: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40040000
 
-xosc: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40048000
-    kind: "xosc"
+xosc: Miscellaneous.EmbrRp2350Xosc @ sysbus 0x40048000
+    timer0: timer0
+    timer1: timer1
+    watchdog: watchdog
+    aonTimer: aon_timer
+    pins: io_bank0
+
+aon_timer: Miscellaneous.EmbrRp2350AonTimer @ none
 
 pll_sys: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40050000
     kind: "pll"
@@ -82,6 +88,7 @@ bootram: Miscellaneous.EmbrRp2350Bootram @ sysbus 0x400E0000
 rosc: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x400E8000
 
 powman: Miscellaneous.EmbrRp2350Powman @ sysbus 0x40100000
+    aonTimer: aon_timer
 
 ticks: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40108000
 

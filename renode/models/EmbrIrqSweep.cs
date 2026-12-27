@@ -6,7 +6,7 @@
 // Input 0 is the window: the program raises it before the code under test and lowers
 // it after. In round n Stimulus goes high n instructions after the window opened, and
 // stays so until the next one opens: the program sees from its level whether the edge
-// came in time. A window that closes first gets none, and the counting starts over for
+// came in time. With Step, n is so many times as much, for a long way. A window that closes first gets none, and the counting starts over for
 // the program's next piece of code.
 //
 // Each round is written to Renode's log:
@@ -40,6 +40,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public GPIO Stimulus { get; }
         public long Size => 0x100;
 
+        // How many instructions later each round is.
+        public uint Step { get; set; } = 1;
+
         public void OnGPIO(int number, bool value)
         {
             if(value == open)
@@ -61,7 +64,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 // So that the timer doesn't count what the CPU has run since it last did this.
                 cpu.SyncTime();
                 delay.Frequency = cpu.PerformanceInMips * 1000000UL;
-                delay.Limit = round;
+                delay.Limit = round * (ulong)Step;
                 delay.Value = 0;
                 delay.Enabled = true;
                 // Out of the code Renode has already set out to run, which ignores the timer.

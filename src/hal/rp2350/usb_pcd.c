@@ -5,6 +5,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include <embr/hal/mmio.h>
 #include <embr/hal/usb_pcd.h>
 
@@ -34,6 +36,7 @@
 typedef struct rp2350UsbPcd
 {
     embrHalUsbPcdConfig_t cfg;
+    bool                  bHoldsClocks; /**< The host expects it to answer. */
     uint8_t              *pOutBuf[RP2350_USB_NUM_EPS];
     uint32_t              outMaxLen[RP2350_USB_NUM_EPS];
     volatile uint32_t     lastRxCount[RP2350_USB_NUM_EPS];
@@ -412,6 +415,9 @@ s_usbStart
 
     pHw->bStarted = true;
     hw_set_bits(&usb_hw->sie_ctrl, USB_SIE_CTRL_PULLUP_EN_BITS);
+    const uint32_t state = embrHalChipLock();
+    embrHalSleepSetHold(&pHw->bHoldsClocks, true);
+    embrHalChipUnlock(state);
     return true;
 }
 

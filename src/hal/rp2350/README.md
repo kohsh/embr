@@ -14,6 +14,13 @@ module.
 - `adc.c`: the ADC's round robin, by DMA in the background.
 - `timebase.c`: `hardware_timer` 1 ms alarm tick.
 - `clock.c`: the microsecond clock on TIMER0, with alarm 1 for the timers.
+- `power.c`, `dormant.c`, `slow_clock.c`: `embrHalSleep()`. `EMBR_HAL_SLEEP_CLOCKS` is the
+  DORMANT state: the chip runs from the crystal alone and stops that, until a pin or the
+  always-on timer in POWMAN. That timer counts the low-power oscillator, which is up to
+  20 % off and so gets measured first, for 20 ms, and every 5 minutes. It keeps its time if
+  the program uses it as a calendar, but its alarm is the HAL's. Waking takes as long as the
+  SDK gives the crystal to start: 6 ms, and 1.6 ms for the rest. The watchdog stands still
+  meanwhile, and so does the other core, whatever it was doing.
 - `gpio_irq.c`: pin interrupts, on the core that enables them, beside the SDK's other
   handlers of `IO_IRQ_BANK0`.
 - `system.c`: 150 MHz system clock init and tick/delay/halt helpers.

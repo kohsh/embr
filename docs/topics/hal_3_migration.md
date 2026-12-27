@@ -67,3 +67,17 @@ had the same mistake, and reports a quarter of what it did.
 `EMBR_HAL_THREAD_SAFE` gives each object a lock
 ([Where the HAL and the OS meet](../../src/os_hal/README.md)). It is off by default,
 as before.
+
+## Renode
+
+The board files (`renode/boards/*.repl`) use more of Embr's models than before, so a
+script that includes those one by one stops with `Could not resolve type`. Include Embr's
+whole machine, then add what is wired to your board:
+
+```
+include @renode/models/EmbrSt7789.cs
+include @renode/embr_stm32f411.resc
+machine LoadPlatformDescription @my_panel.repl
+```
+
+`my_panel.repl` has no `using`, and an SPI needs no `DMASend`: Embr's asks the DMA itself.

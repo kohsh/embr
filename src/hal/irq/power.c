@@ -19,7 +19,7 @@ static embrHalSleepLevel_t
 s_chooseLevel(const embrHalSleepConfig_t *pCfg, uint64_t us);
 static uint64_t s_pieceUs(uint64_t us);
 static uint32_t s_reasons(uint32_t pins, uint64_t sleptUs, uint64_t wantUs);
-static uint64_t s_sinceUs(uint32_t startMs);
+static uint64_t s_sinceUs(uint32_t *pLastMs);
 static uint64_t s_least(uint64_t a, uint64_t b);
 static uint32_t s_activePins(const embrHalSleepConfig_t *pCfg);
 
@@ -80,7 +80,7 @@ embrHalSleep
     {
         return status;
     }
-    const uint32_t startMs = embrHalSystemGetTickMs();
+    uint32_t lastMs = embrHalSystemGetTickMs();
     if (!pPort->prepare(pCfg))
     {
         return EMBR_HAL_ERROR;
@@ -90,13 +90,15 @@ embrHalSleep
     const uint64_t       wantUs  = (pCfg->wakeAfterMs != 0U)
                                        ? pCfg->wakeAfterMs * 1000ULL
                                        : EMBR_HAL_POWER_NO_TIME;
-    uint64_t             sleptUs = s_sinceUs(startMs);
+    uint64_t             sleptUs = 0U;
     while (result.wokenBy == 0U)
     {
         pPort->kick();
         const uint32_t state = pPort->pIrq->lock();
-        result.pins          = s_activePins(pCfg);
-        const bool bOver     = pCfg->isOver != NULL && pCfg->isOver(pCfg->pCtx);
+        // From here to here: a millisecond that turns over between two waits counts, too.
+        sleptUs          += s_sinceUs(&lastMs);
+        result.pins       = s_activePins(pCfg);
+        const bool bOver  = pCfg->isOver != NULL && pCfg->isOver(pCfg->pCtx);
         if (result.pins != 0U || sleptUs >= wantUs || bOver)
         {
             pPort->pIrq->unlock(state);
@@ -121,6 +123,8 @@ embrHalSleep
             {
                 bool bTimeUp = false;
                 sleptUs += pPort->stopClocks(pCfg, s_pieceUs(us), &bTimeUp);
+                lastMs =
+                    embrHalSystemGetTickMs(); // It has counted the sleep as well
                 result.level = EMBR_HAL_SLEEP_CLOCKS;
                 result.pins  = s_activePins(pCfg);
                 // It may be back too late for a timer, whose callback runs right below.
@@ -136,10 +140,9 @@ embrHalSleep
 
             default:
             {
-                const uint32_t beforeMs = embrHalSystemGetTickMs();
                 pPort->stopCore();
                 pPort->pIrq->unlock(state); // The interrupt runs here
-                sleptUs        += s_sinceUs(beforeMs);
+                sleptUs        += s_sinceUs(&lastMs);
                 result.pins     = s_activePins(pCfg);
                 result.wokenBy  = s_reasons(result.pins, sleptUs, wantUs);
                 // What a deeper sleep has left over is short, and the tick's interrupts
@@ -266,14 +269,17 @@ s_reasons
            (sleptUs >= wantUs ? EMBR_HAL_WAKE_TIME : 0U);
 }
 
-/** @brief By the tick, which goes on while only the core stops. */
+/** @brief Since the last call, by the tick, which goes on while only the core stops. */
 static uint64_t
 s_sinceUs
 (
-    uint32_t startMs
+    uint32_t *pLastMs
 )
 {
-    return (embrHalSystemGetTickMs() - startMs) * 1000ULL;
+    const uint32_t nowMs  = embrHalSystemGetTickMs();
+    const uint32_t passed = nowMs - *pLastMs;
+    *pLastMs              = nowMs;
+    return passed * 1000ULL;
 }
 
 static uint64_t

@@ -1,40 +1,32 @@
 /**
  * @file clock.c
- * @brief The microsecond clock on one of the chip's general-purpose timers, which
- *        ESP-IDF picks. The tick has another one (timebase.c).
+ * @brief The microsecond clock and the timers' alarm on ESP-IDF's `esp_timer`, whose count goes
+ *        on in light sleep, and whose alarms end one. Its callback comes in the interrupt
+ *        (`CONFIG_ESP_TIMER_SUPPORTS_ISR_DISPATCH_METHOD`, among Embr's defaults).
  */
 
 /* ==== Application Includes ================================================ */
 #include "../irq/chip.h"
 #include "../irq/sleep_hold.h"
-#include "intr.h"
 
 /* ==== System Includes ===================================================== */
-#include <driver/gptimer.h>
+#include <esp_timer.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>
 
-/* ==== Constants =========================================================== */
-
-#define CLOCK_HZ 1000000U
-
 /* ==== Static Variables ==================================================== */
 
-static gptimer_handle_t s_timer    = NULL;
-static uint64_t         s_pausedAt = 0U;
+static esp_timer_handle_t s_timer   = NULL;
+static int64_t            s_startUs = 0;
 
 /* ==== Forward Declarations ================================================ */
 
 static uint64_t s_nowUs(void);
 static void     s_setAlarm(uint64_t dueUs);
-static bool     s_onAlarm(
-    gptimer_handle_t                  timer,
-    const gptimer_alarm_event_data_t *pEvent,
-    void                             *pCtx
-);
-static void s_pause(void);
-static void s_resume(uint64_t us);
+static void     s_onAlarm(void *pCtx);
+static void     s_pause(void);
+static void     s_resume(uint64_t us);
 
 /* ==== Constants the Shared Code Uses ====================================== */
 
@@ -69,32 +61,17 @@ embrHalClockStart
     {
         return false;
     }
-    const gptimer_config_t config = {
-        .clk_src       = GPTIMER_CLK_SRC_XTAL, // The same at every CPU speed
-        .direction     = GPTIMER_COUNT_UP,
-        .resolution_hz = CLOCK_HZ,
-        .intr_priority = embrHalEspIdfIntrLevel(pSource->irqPrio),
+    const esp_timer_create_args_t args = {
+        .callback        = s_onAlarm,
+        .dispatch_method = ESP_TIMER_ISR,
+        .name            = "embr_clock",
     };
-    const gptimer_event_callbacks_t callbacks = {.on_alarm = s_onAlarm};
-
-    gptimer_handle_t timer = NULL;
-    if (gptimer_new_timer(&config, &timer) != ESP_OK)
+    if (esp_timer_create(&args, &s_timer) != ESP_OK)
     {
+        s_timer = NULL;
         return false;
     }
-    if (gptimer_register_event_callbacks(timer, &callbacks, NULL) != ESP_OK ||
-        gptimer_enable(timer) != ESP_OK)
-    {
-        (void)gptimer_del_timer(timer);
-        return false;
-    }
-    if (gptimer_start(timer) != ESP_OK)
-    {
-        (void)gptimer_disable(timer);
-        (void)gptimer_del_timer(timer);
-        return false;
-    }
-    s_timer           = timer;
+    s_startUs         = esp_timer_get_time();
     embrHalSleepClock = &kSleepClock;
     return true;
 }
@@ -116,12 +93,7 @@ s_nowUs
     void
 )
 {
-    unsigned long long count = 0U;
-    if (s_timer != NULL)
-    {
-        (void)gptimer_get_raw_count(s_timer, &count);
-    }
-    return count;
+    return s_timer == NULL ? 0U : (uint64_t)(esp_timer_get_time() - s_startUs);
 }
 
 static void
@@ -134,24 +106,19 @@ s_setAlarm
     {
         return;
     }
-    // The hardware also raises an alarm that is already past.
-    const gptimer_alarm_config_t alarm = {.alarm_count = dueUs};
-    (void)gptimer_set_alarm_action(s_timer, &alarm);
+    const uint64_t now = s_nowUs();
+    (void)esp_timer_stop(s_timer); // Fails if it doesn't run, which is as well
+    (void)esp_timer_start_once(s_timer, dueUs > now ? dueUs - now : 0U);
 }
 
-static bool
+static void
 s_onAlarm
 (
-    gptimer_handle_t                  timer,
-    const gptimer_alarm_event_data_t *pEvent,
-    void                             *pCtx
+    void *pCtx
 )
 {
-    (void)timer;
-    (void)pEvent;
     (void)pCtx;
     embrHalChipTimersDue();
-    return false;
 }
 
 static void
@@ -160,7 +127,7 @@ s_pause
     void
 )
 {
-    s_pausedAt = s_nowUs(); // It goes on for a while, until the chip sleeps
+    // ESP-IDF puts esp_timer right after a sleep.
 }
 
 static void
@@ -169,6 +136,5 @@ s_resume
     uint64_t us
 )
 {
-    (void)gptimer_set_raw_count(s_timer, s_pausedAt + us);
-    embrHalChipTimersRearm();
+    (void)us;
 }

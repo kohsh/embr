@@ -145,9 +145,17 @@ usart1: UART.STM32F7_USART @ sysbus 0x40013800
     frequency: 170000000
     IRQ -> nvic@37
 
-usart2: UART.STM32F7_USART @ sysbus 0x40004400
+usart2: Miscellaneous.EmbrStm32Uart @ sysbus 0x40004400
+    f4: false
     frequency: 170000000
     IRQ -> nvic@38
+    TxDmaRequest -> dmamux@27
+    RxDmaRequest -> dmamux@26
+
+adc1: Miscellaneous.EmbrStm32G4Adc @ sysbus 0x50000000
+    hclkHz: 170000000
+    IRQ -> nvic@18
+    DMARequest -> dmamux@5
 
 dmamux: Miscellaneous.EmbrStm32Dmamux @ sysbus 0x40020800
 

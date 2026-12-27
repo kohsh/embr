@@ -27,7 +27,10 @@ io_bank0:
     0 -> nvic@21
 
 dma:
-    0 -> nvic@10
+    [0-3] -> nvic@[10-13]
+
+adc:
+    IRQ -> nvic@35
 
 spi0:
     IRQ -> nvic@31

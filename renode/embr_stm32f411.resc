@@ -19,6 +19,9 @@ include @renode/models/EmbrStm32Syscfg.cs
 include @renode/models/EmbrStm32F4I2c.cs
 include @renode/models/EmbrStm32Dma.cs
 include @renode/models/EmbrStm32Spi.cs
+include @renode/models/EmbrStm32F4Adc.cs
+include @renode/models/EmbrUartLine.cs
+include @renode/models/EmbrStm32Uart.cs
 
 machine LoadPlatformDescription @renode/boards/stm32f411ce_blackpill.repl
 
@@ -27,6 +30,7 @@ sysbus Unregister sysbus.i2c1
 sysbus Unregister sysbus.spi1
 sysbus Unregister sysbus.dma1
 sysbus Unregister sysbus.dma2
+sysbus Unregister sysbus.usart2
 machine LoadPlatformDescriptionFromString """
 flash_ctl: MTD.EmbrStm32F4Flash @ sysbus 0x40023C00
     flash: flash
@@ -49,6 +53,19 @@ i2c1: I2C.EmbrStm32F4I2c @ sysbus 0x40005400
     pclkHz: 48000000
     EventInterrupt -> nvic@31
     ErrorInterrupt -> nvic@32
+
+adc1: Miscellaneous.EmbrStm32F4Adc @ sysbus 0x40012000
+    dma: dma2
+    pclk2Hz: 96000000
+    IRQ -> nvic@18
+
+usart2: Miscellaneous.EmbrStm32Uart @ sysbus 0x40004400
+    f4: true
+    frequency: 48000000
+    f4Dma: dma1
+    f4TxStream: 6
+    f4RxStream: 5
+    IRQ -> nvic@38
 """
 
 logLevel 3 sysbus.dma2

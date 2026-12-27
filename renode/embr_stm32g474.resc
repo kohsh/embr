@@ -14,6 +14,9 @@ include @renode/models/EmbrStm32Spi.cs
 include @renode/models/EmbrStm32G4Rng.cs
 include @renode/models/EmbrStm32G4Fdcan.cs
 include @renode/models/EmbrStm32G4Dac.cs
+include @renode/models/EmbrStm32G4Adc.cs
+include @renode/models/EmbrUartLine.cs
+include @renode/models/EmbrStm32Uart.cs
 
 machine LoadPlatformDescription @renode/boards/stm32g474ce_weact.repl
 

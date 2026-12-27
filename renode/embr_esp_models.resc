@@ -11,6 +11,7 @@ include @renode/models/EmbrEspIrq.cs
 include @renode/models/EmbrEspRtc.cs
 include @renode/models/EmbrEspTimgCounter.cs
 include @renode/models/EmbrEspTimg.cs
+include @renode/models/EmbrUartLine.cs
 include @renode/models/EmbrEspUart.cs
 include @renode/models/EmbrEspP4Gpio.cs
 include @renode/models/EmbrEspLedc.cs
@@ -19,3 +20,4 @@ include @renode/models/EmbrEspGdma.cs
 include @renode/models/EmbrEspGpspi.cs
 include @renode/models/EmbrEspI2c.cs
 include @renode/models/EmbrEspTwai.cs
+include @renode/models/EmbrEspAdc.cs

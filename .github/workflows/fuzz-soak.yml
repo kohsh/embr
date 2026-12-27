@@ -144,3 +144,28 @@ jobs:
           path: build/host-fuzz/artifacts/${{ matrix.target }}/
           if-no-files-found: ignore
           retention-days: 30
+
+  # Embr Boot's design, S-02: a million random sequences of power cuts and resets.
+  power-cuts:
+    name: power cuts (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ 0, 1, 2, 3 ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the boot tests
+        run: |
+          cmake --preset host-release
+          cmake --build --preset host-release --target embr_boot_tests
+
+      - name: Cut the power
+        env:
+          EMBR_BOOT_CUT_SEQUENCES: 85000 # For each of three kinds of flash
+        run: |
+          export EMBR_BOOT_CUT_SEED=$(( ${{ matrix.part }} * 100000 + GITHUB_RUN_NUMBER * 1000000 % 4000000000 ))
+          echo "From seed $EMBR_BOOT_CUT_SEED"
+          "$(find build/host-release -name embr_boot_tests -type f)" --gtest_filter='*X07*'

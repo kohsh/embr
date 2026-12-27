@@ -51,6 +51,8 @@ target_link_libraries(embr_boot_tests
 # ==== Compile Features & Options ==============================================
 
 target_compile_features(embr_boot_tests PRIVATE cxx_std_20)
+# MSVC would rather have getenv_s().
+target_compile_definitions(embr_boot_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
 embr_enable_strict_cxx_warnings(embr_boot_tests BASIC)
 
 # ==== Tests / Install / Custom Commands =======================================

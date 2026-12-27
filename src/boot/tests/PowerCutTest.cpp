@@ -1,7 +1,7 @@
 /**
  * @file PowerCutTest.cpp
- * @brief X-*: a power cut at every flash operation of an update (and of the
- *        first boot after it) never runs a broken image, and running the
+ * @brief X-*: power cuts and resets at every flash operation of an update (and of the
+ *        first boot after it), one or several, never run a broken image, and running the
  *        update again always converges (plan invariants I-1 to I-6),
  *        parameterized across STM32F4, STM32G4 (strict ECC), and QSPI
  *        (256 B page + separate state sector) flash geometries.
@@ -18,6 +18,8 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cstdlib>
+#include <random>
 #include <vector>
 
 using namespace embr::boot::test;
@@ -241,6 +243,78 @@ sweep
     EXPECT_GE(cuts + 1, runs) << ops << " ops";
 }
 
+/** @brief One interruption of what the device writes. */
+struct Cut
+{
+    uint64_t op        = 0U; /**< After so many operations of this attempt. */
+    bool     bKeepsRam = false; /**< A reset, not the power. */
+    bool bStartsOld = false; /**< The attempt goes back to the first version. */
+};
+
+/** @brief From the first version to the second, both small. */
+Scenario
+smallUpdate
+(
+    const FlashGeometry &geom
+)
+{
+    return {
+        .v1 = makePackage(
+            AppKind::Good, kV1, testKey(), geom.smallBodySize, 0, 0,
+            geom.pLayout
+        ),
+        .v2 = makePackage(
+            AppKind::Good, kV2, testKey(), geom.smallBodySize, 5, 0,
+            geom.pLayout
+        ),
+        .options     = deviceOptions(1, geom.pLayout),
+        .bodyAddress = geom.pLayout->slotAddress + EMBR_BOOT_SLOT_OFF_BODY,
+    };
+}
+
+/** @brief An attempt for each of @p cuts, all interrupted, and then one in peace. */
+void
+cutsAndRecovery
+(
+    const Scenario         &scenario,
+    const std::vector<Cut> &cuts,
+    uint32_t                seed
+)
+{
+    auto options = scenario.options;
+    options.seed = seed;
+    SimDevice device(options);
+    begin(device, scenario);
+    for (const Cut &cut : cuts)
+    {
+        enterBootloader(device);
+        device.flash().armCut(device.flash().ops() + cut.op);
+        (void)runUpdate(device, cut.bStartsOld ? scenario.v1 : scenario.v2);
+        device.run(1000);
+        if (cut.bKeepsRam)
+        {
+            device.resetAfterCut(EMBR_BOOT_RESET_WATCHDOG);
+        }
+        else
+        {
+            device.powerOn();
+        }
+        device.run(200);
+        expectSafe(device, scenario, cut.op);
+        if (::testing::Test::HasFatalFailure())
+        {
+            return;
+        }
+    }
+    enterBootloader(device);
+    const auto result = runUpdate(device, scenario.v2);
+    ASSERT_TRUE(result.ok()) << "seed " << seed << ": " << result.message;
+    device.run(1000);
+    ASSERT_EQ(device.mode(), SimDevice::Mode::App) << "seed " << seed;
+    ASSERT_EQ(device.appVersion(), kV2) << "seed " << seed;
+    ASSERT_EQ(device.flash().violations(), 0) << "seed " << seed;
+}
+
 class PowerCut : public ::testing::TestWithParam<FlashGeometry>
 {
 };
@@ -378,6 +452,178 @@ TEST_P(
         ASSERT_EQ(device.appVersion(), kV1) << "run " << run;
         ASSERT_EQ(device.flash().violations(), 0) << "run " << run;
     }
+}
+
+/** For the bug where an app that couldn't write its confirmation gets a fourth trial. */
+TEST_P(
+    PowerCut,
+    X05_CutWhileTheAppConfirms
+)
+{
+    const Scenario scenario  = smallUpdate(GetParam());
+    uint32_t       confirmed = 0U;
+    for (uint32_t run = 0U; run < 300U; ++run)
+    {
+        auto options = scenario.options;
+        options.seed = 4000U + run;
+        SimDevice device(options);
+        begin(device, scenario);
+        ASSERT_TRUE(runUpdate(device, scenario.v2).ok());
+        for (int ms = 0; ms < 100 && device.mode() != SimDevice::Mode::App;
+             ++ms)
+        {
+            device.run(1); // It restarts, and the app hasn't done anything yet
+        }
+        ASSERT_EQ(device.mode(), SimDevice::Mode::App) << "run " << run;
+        ASSERT_FALSE(device.lastBoot().bAppConfirmed) << "it is on trial";
+
+        // The next thing written is the confirmation: cut it, for as long as there is one.
+        bool bCut = true;
+        for (int boot = 0; bCut && boot < 5; ++boot)
+        {
+            device.flash().armCut(device.flash().ops());
+            device.run(1000);
+            bCut = device.flash().dead();
+            ASSERT_TRUE(bCut || boot != 0) << "it hasn't confirmed itself";
+            device.powerOn();
+            ASSERT_LE(device.lastBoot().trialsUsed, EMBR_BOOT_SLOT_TRIALS)
+                << "run " << run;
+            if (device.mode() == SimDevice::Mode::Bootloader)
+            {
+                ASSERT_EQ(
+                    device.lastBoot().reason, EMBR_BOOT_REASON_FAILED_TRIALS
+                ) << "run "
+                  << run;
+                break;
+            }
+            ASSERT_EQ(device.appVersion(), kV2) << "run " << run;
+        }
+        // Left in peace, it is the one or the other, and stays so.
+        const auto mode = device.mode();
+        for (int boot = 0; boot < 5; ++boot)
+        {
+            device.run(1000);
+            device.powerOn();
+            ASSERT_EQ(device.mode(), mode) << "run " << run;
+        }
+        confirmed += device.lastBoot().bAppConfirmed ? 1U : 0U;
+        ASSERT_EQ(device.flash().violations(), 0) << "run " << run;
+    }
+    EXPECT_GT(confirmed, 250U) << "a torn confirmation counts as one";
+}
+
+TEST_P(
+    PowerCut,
+    X06_TwoCutsInARow
+)
+{
+    const Scenario scenario = smallUpdate(GetParam());
+    const uint64_t ops      = cleanRunOps(scenario);
+    std::mt19937   rng(static_cast<uint32_t>(ops)); // The same each time
+    for (uint64_t first = 0U; first <= ops; ++first)
+    {
+        // The second one anywhere in the retry, often right at its start.
+        const uint64_t second = rng() % (((first % 3U) == 0U) ? 8U : ops);
+        cutsAndRecovery(
+            scenario, {{.op = first}, {.op = second}},
+            6000U + static_cast<uint32_t>(first)
+        );
+        if (::testing::Test::HasFailure())
+        {
+            return;
+        }
+    }
+}
+
+/** 10,000 sequences in all; `EMBR_BOOT_CUT_SEQUENCES` for more, for each kind of flash. */
+TEST_P(
+    PowerCut,
+    X07_RandomSequencesOfCutsAndResets
+)
+{
+    const Scenario    scenario = smallUpdate(GetParam());
+    const uint64_t    ops      = cleanRunOps(scenario);
+    const char *const pWanted  = std::getenv("EMBR_BOOT_CUT_SEQUENCES");
+    const char *const pSeed    = std::getenv("EMBR_BOOT_CUT_SEED");
+    const uint64_t    sequences =
+        pWanted != nullptr ? std::strtoull(pWanted, nullptr, 10) : 3400U;
+    const auto first = static_cast<uint32_t>(
+        pSeed != nullptr ? std::strtoull(pSeed, nullptr, 10) : 1U
+    );
+    for (uint64_t i = 0U; i < sequences; ++i)
+    {
+        const uint32_t   seed = first + static_cast<uint32_t>(i);
+        std::mt19937     rng(seed);
+        std::vector<Cut> cuts(1U + (rng() % 5U));
+        for (Cut &cut : cuts)
+        {
+            cut.op         = rng() % (((rng() % 2U) == 0U) ? 12U : ops + 1U);
+            cut.bKeepsRam  = (rng() % 3U) == 0U;
+            cut.bStartsOld = (rng() % 4U) == 0U;
+        }
+        cutsAndRecovery(scenario, cuts, seed);
+        if (::testing::Test::HasFailure())
+        {
+            ADD_FAILURE()
+                << "again with EMBR_BOOT_CUT_SEQUENCES=1 EMBR_BOOT_CUT_SEED="
+                << seed;
+            return;
+        }
+    }
+}
+
+TEST_P(
+    PowerCut,
+    X08_AResetAtEveryOperationKeepsTheRam
+)
+{
+    const Scenario scenario = smallUpdate(GetParam());
+    const uint64_t ops      = cleanRunOps(scenario);
+    for (uint64_t cut = 0U; cut <= ops; ++cut)
+    {
+        cutsAndRecovery(
+            scenario, {{.op = cut, .bKeepsRam = true}},
+            8000U + static_cast<uint32_t>(cut)
+        );
+        if (::testing::Test::HasFailure())
+        {
+            return;
+        }
+    }
+}
+
+/** Bits that a cut left between 0 and 1 read differently at each boot. */
+TEST_P(
+    PowerCut,
+    X09_UnstableBitsNeverChangeADecisionForTheWorse
+)
+{
+    const Scenario scenario = smallUpdate(GetParam());
+    const uint64_t ops      = cleanRunOps(scenario);
+    size_t         unstable = 0U;
+    for (uint64_t cut = 0U; cut <= ops; cut += 3U)
+    {
+        auto options = scenario.options;
+        options.seed = 9500U + static_cast<uint32_t>(cut);
+        SimDevice device(options);
+        begin(device, scenario);
+        device.flash().armCut(device.flash().ops() + cut);
+        (void)runUpdate(device, scenario.v2);
+        device.run(1000);
+        device.powerOn();
+        unstable += device.flash().weakWords() != 0U ? 1U : 0U;
+        for (int boot = 0; boot < 20; ++boot)
+        {
+            expectSafe(device, scenario, cut);
+            if (::testing::Test::HasFatalFailure())
+            {
+                return;
+            }
+            device.powerOn();
+        }
+        EXPECT_EQ(device.flash().violations(), 0) << "cut " << cut;
+    }
+    EXPECT_GT(unstable, 0U) << "no cut left an unstable bit";
 }
 
 INSTANTIATE_TEST_SUITE_P(

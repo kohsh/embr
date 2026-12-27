@@ -166,15 +166,17 @@ FakeFlash::programChunk
         }
         if (bCut)
         {
-            const uint32_t done  = toClear & static_cast<uint32_t>(m_rng());
-            m_words[w]          &= ~done;
+            // Programming only adds charge: a bit that was firmly 0 before stays so.
+            const uint32_t firmZero  = ~m_words[w] & ~m_weak[w];
+            const uint32_t done      = toClear & static_cast<uint32_t>(m_rng());
+            m_words[w]              &= ~done;
             if (!m_layout.bStrictEcc || done != 0U)
             {
                 m_weak[w] |= toClear & ~done & m_words[w];
             }
             if (!m_layout.bStrictEcc)
             {
-                m_weak[w] |= done & static_cast<uint32_t>(m_rng());
+                m_weak[w] |= done & ~firmZero & static_cast<uint32_t>(m_rng());
             }
         }
         else

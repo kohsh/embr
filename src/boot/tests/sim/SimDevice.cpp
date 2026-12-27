@@ -170,6 +170,17 @@ SimDevice::powerOn()
 }
 
 void
+SimDevice::resetAfterCut
+(
+    uint32_t cause
+)
+{
+    m_flash.powerOn();
+    m_toHost.clear();
+    reset(cause);
+}
+
+void
 SimDevice::reset
 (
     uint32_t cause

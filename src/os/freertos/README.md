@@ -8,8 +8,9 @@ The product's `FreeRTOSConfig.h` comes from `EMBR_FREERTOS_CONFIG_DIR`
 (default: `config/`, the one Embr's own builds use). The port comes from the
 firmware target (`EMBR_FREERTOS_PORT`, e.g. `GCC_ARM_CM4F`,
 `GCC_ARM_CM33_NTZ_NONSECURE`, or `RP2350_RISC-V`). Stack overflow
-and allocation failure are reported through the hook the app passes to
-`embrOsCreate()`, then halt.
+and allocation failure are reported to the handler named with `embrOsOnFatal()`,
+then the chip halts. The config needs `INCLUDE_xSemaphoreGetMutexHolder` 1 and
+`configTASK_NOTIFICATION_ARRAY_ENTRIES` of 2 or more.
 
 While no task is ready, the core stops until the next interrupt, if the config has
 `configUSE_IDLE_HOOK` 1. Define `vApplicationIdleHook()` to do something else there.

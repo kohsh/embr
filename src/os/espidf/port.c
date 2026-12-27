@@ -104,8 +104,8 @@ embrOsPortCreateTask
 /* ==== Function Implementations: Spin Locks ================================ */
 
 _Static_assert(
-    sizeof(portMUX_TYPE) <= EMBR_OS_SPINLOCK_STORAGE_SIZE,
-    "EMBR_OS_SPINLOCK_STORAGE_SIZE is too small"
+    sizeof(portMUX_TYPE) <= sizeof(embrOsSpinLock_t),
+    "embrOsSpinLock_t is too small"
 );
 
 void

@@ -118,7 +118,7 @@ endif()
 
 project(
   embr
-  VERSION 3.1.0
+  VERSION 4.0.0
   DESCRIPTION "Embedded reuse: firmware modules and their host tooling"
   HOMEPAGE_URL "https://github.com/kohsh/embr"
   LANGUAGES ${_embr_languages}

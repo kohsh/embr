@@ -79,6 +79,16 @@ embrOsContractNowUs
 }
 
 void
+embrOsContractUntilWaiting
+(
+    uint32_t count
+)
+{
+    (void)count;
+    embrExampleRequire(embrOsSleepMs(20U) == EMBR_OS_OK, "no sleep");
+}
+
+void
 embrOsContractInterrupt
 (
     void (*fn)(void *pCtx),

@@ -21,7 +21,7 @@ extern "C"
 /* ==== Types =============================================================== */
 
 /** @brief The kernel's heap, which embr::os itself doesn't use. @since os 2.0.0 */
-typedef struct embrOsHeapInfo
+typedef struct embrOsHeap
 {
     uint32_t freeBytes;
     uint32_t leastFreeBytes;   /**< The least there has ever been. */

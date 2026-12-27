@@ -239,7 +239,7 @@ s_theHighestPriorityGetsItFirst
             s_start(i, s_lockAndSayWhen, kPriorities[i]), EMBR_OS_OK
         );
         CONTRACT_STATUS(embrOsTaskWaitSignal(1U, NULL, SOON_MS), EMBR_OS_OK);
-        CONTRACT_STATUS(embrOsSleepMs(20U), EMBR_OS_OK); // Until it waits
+        embrOsContractUntilWaiting(i + 1U);
     }
     // They lend it theirs, so that nothing between can keep it from finishing.
     CONTRACT_REQUIRE(embrOsTaskPriority(self) == EMBR_OS_PRIORITY_REALTIME);

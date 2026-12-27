@@ -163,6 +163,11 @@ if(EMBR_OS_TICK_HZ)
   string(APPEND CMAKE_C_FLAGS " -DEMBR_OS_TICK_HZ=${EMBR_OS_TICK_HZ}")
   string(APPEND CMAKE_CXX_FLAGS " -DEMBR_OS_TICK_HZ=${EMBR_OS_TICK_HZ}")
 endif()
+option(EMBR_FREERTOS_HEAP
+  "FreeRTOS with heap_4; OFF needs configSUPPORT_DYNAMIC_ALLOCATION 0" ON)
+if(NOT EMBR_FREERTOS_HEAP)
+  string(APPEND CMAKE_C_FLAGS " -DEMBR_FREERTOS_NO_HEAP")
+endif()
 
 # ==== Subdirectories ==========================================================
 

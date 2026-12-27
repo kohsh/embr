@@ -59,7 +59,7 @@ s_start
     );
 }
 
-/** @brief Starts it, and returns once it has said so and had time to begin its wait. */
+/** @brief Starts it, and returns once it waits, as those of the indexes before still do. */
 static embrOsStatus_t
 s_startWaiting
 (
@@ -73,7 +73,8 @@ s_startWaiting
     {
         status = embrOsTaskWaitSignal(1U, NULL, SOON_MS);
     }
-    return status == EMBR_OS_OK ? embrOsSleepMs(20U) : status;
+    embrOsContractUntilWaiting(index + 1U);
+    return status;
 }
 
 static uint32_t

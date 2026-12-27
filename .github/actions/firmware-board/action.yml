@@ -251,6 +251,16 @@ runs:
       shell: bash
       run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_contract --tick-hz 100 --no-color
 
+    - name: Run the OS's parts at 100 Hz, without a heap
+      if: inputs.run_renode == 'true' && runner.os == 'Linux' && !startsWith(inputs.board, 'esp32')
+      shell: bash
+      run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_parts --tick-hz 100 --no-heap --no-color
+
+    - name: Run the OS's parts at 100 Hz
+      if: inputs.run_renode == 'true' && runner.os == 'Linux' && startsWith(inputs.board, 'esp32')
+      shell: bash
+      run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_parts --tick-hz 100 --no-color
+
     - name: Run Embr Boot's end-to-end suite
       if: inputs.run_renode == 'true'
       shell: bash

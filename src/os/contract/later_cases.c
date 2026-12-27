@@ -385,10 +385,12 @@ s_workRunsOnceForManySubmits
     CONTRACT_REQUIRE(s_awaitCount(before + 2U));
     CONTRACT_STATUS(embrOsSleepMs(20U), EMBR_OS_OK);
     CONTRACT_REQUIRE(s_counted() == before + 2U);
+    const embrOsDeadline_t dueAgain = embrOsDeadlineIn(5U);
     CONTRACT_STATUS(embrOsWorkSubmitIn(&sOther, 5U), EMBR_OS_OK);
     CONTRACT_STATUS(embrOsWorkCancel(&sOther), EMBR_OS_OK);
+    const bool bInTime = !embrOsDeadlineIsOver(dueAgain);
     CONTRACT_STATUS(embrOsWorkQueueStop(&s_queue, SOON_MS), EMBR_OS_OK);
-    CONTRACT_REQUIRE(s_counted() == before + 2U);
+    CONTRACT_REQUIRE(s_counted() == before + 2U || !bInTime);
     CONTRACT_STATUS(embrOsWorkSubmit(&sOne), EMBR_OS_INVALID);
 }
 

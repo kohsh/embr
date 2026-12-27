@@ -3,5 +3,5 @@
 embr_module(os_freertos
   VERSION 1.1.0
   REQUIRES
-    os 1.0
+    os 2.0
 )

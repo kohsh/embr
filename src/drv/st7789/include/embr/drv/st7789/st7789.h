@@ -17,7 +17,7 @@
 #include <embr/drv/st7789/display_types.h>
 #include <embr/hal/gpio.h>
 #include <embr/hal/spi.h>
-#include <embr/os/os.h>
+#include <embr/os/legacy.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>

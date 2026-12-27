@@ -14,7 +14,7 @@
 /* ==== Application Includes ================================================ */
 #include "../common/ticks.h"
 
-#include <embr/os/os.h>
+#include <embr/os/legacy.h>
 
 /* ==== System Includes ===================================================== */
 #include <esp_heap_caps.h>

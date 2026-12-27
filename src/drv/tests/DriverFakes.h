@@ -12,7 +12,7 @@
 #include <embr/hal/spi.h>
 #include <embr/hal/uart.h>
 #include <embr/hal/usb_pcd.h>
-#include <embr/os/os.h>
+#include <embr/os/legacy.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <cstdint>

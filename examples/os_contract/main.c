@@ -1,6 +1,6 @@
 /**
  * @file main.c
- * @brief What `embr/os/os.h` promises, checked on the real kernel: waits that are never too
+ * @brief What `embr/os/legacy.h` promises, checked on the real kernel: waits that are never too
  *        short, periods that don't drift, locks that lock, and tasks that end.
  */
 
@@ -9,7 +9,7 @@
 #include <embr/hal/atomic.h>
 #include <embr/hal/system.h>
 #include <embr/hal/timer.h>
-#include <embr/os/os.h>
+#include <embr/os/legacy.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <stddef.h>

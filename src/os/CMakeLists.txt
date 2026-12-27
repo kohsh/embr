@@ -1,6 +1,7 @@
 include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 
 # Targets:
+# - embr_os_host (`embr::os_host`): its backend for a computer; see host/.
 # - embr_os (`embr::os`): the OS interface, header-only C11: tasks, delays,
 #   critical sections, semaphores, mutexes, queues and notifications behind
 #   an operations table (embrOsCreate()). Host and firmware.
@@ -31,10 +32,17 @@ if(EMBR_OS_BACKEND STREQUAL "freertos")
 elseif(EMBR_OS_BACKEND STREQUAL "espidf")
   add_subdirectory(espidf)
   target_link_libraries(embr_os_backend INTERFACE embr::os_espidf)
+elseif(EMBR_OS_BACKEND STREQUAL "host")
+  target_link_libraries(embr_os_backend INTERFACE embr::os_host)
 elseif(EMBR_OS_BACKEND STREQUAL "none")
   target_link_libraries(embr_os_backend INTERFACE embr::os)
 else()
-  message(FATAL_ERROR "Unsupported EMBR_OS_BACKEND '${EMBR_OS_BACKEND}'. Supported: none, freertos, espidf")
+  message(FATAL_ERROR "Unsupported EMBR_OS_BACKEND '${EMBR_OS_BACKEND}'. Supported: none, host, freertos, espidf")
+endif()
+
+# On a computer, for Embr's own tests and for a program that asks for it.
+if(EMBR_TARGET STREQUAL "host")
+  add_subdirectory(host)
 endif()
 
 # ==== Tests ===================================================================

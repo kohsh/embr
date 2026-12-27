@@ -4,6 +4,6 @@ embr_module(drv_serial_uart
   VERSION 1.0.1
   REQUIRES
     hal 3.0
-    os 1.0
+    os 2.0
 )
 embr_module_uses(drv_serial_uart uart)

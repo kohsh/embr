@@ -26,6 +26,8 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 - **hal_rp2350 3.0.0:** Sending by interrupt starts with the first byte. The UART
   interrupts when a byte has left and not while it is empty, so `drv_serial_uart`'s
   first write never began unless something had been sent before.
+- **hal_rp2350 3.0.0:** `embrHalUartTransmit()` gives up after its timeout, as the other
+  backends do.
 - **hal_espidf 3.0.0:** A peripheral may be created again: it gives its interrupt back
   first. The second `embrHalUartCreate()` for a UART failed.
 - The two clock fixes of 2.6.8.

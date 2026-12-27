@@ -9,6 +9,7 @@
 #include "../irq/uart_engine.h"
 #include "pin_route.h"
 
+#include <embr/hal/system.h>
 #include <embr/hal/uart.h>
 
 /* ==== System Includes ===================================================== */
@@ -383,16 +384,29 @@ s_uartTransmitBlocking
     uint32_t       timeoutMs
 )
 {
-    (void)timeoutMs;
     rp2350Uart_t *pHw = (rp2350Uart_t *)pCtx;
     if (pHw == NULL || pHw->pUart == NULL || pData == NULL || len == 0U ||
         !embrHalUartEngineBeginTransmit(&pHw->engine))
     {
         return false;
     }
-    uart_write_blocking(pHw->pUart, pData, len);
+    const uint32_t startMs = embrHalSystemGetTickMs();
+    uint16_t       sent    = 0U;
+    while (sent < len)
+    {
+        if (uart_is_writable(pHw->pUart))
+        {
+            uart_putc_raw(pHw->pUart, (char)pData[sent]);
+            ++sent;
+        }
+        else if (timeoutMs != EMBR_HAL_WAIT_FOREVER &&
+                 (embrHalSystemGetTickMs() - startMs) > timeoutMs)
+        {
+            break;
+        }
+    }
     embrHalUartEngineEndTransmit(&pHw->engine);
-    return true;
+    return sent == len;
 }
 
 static void

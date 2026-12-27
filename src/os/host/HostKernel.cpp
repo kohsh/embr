@@ -19,7 +19,7 @@ namespace
 {
 
 /** @brief How many interrupts this thread plays, one in another. */
-thread_local std::uint32_t t_interrupts = 0U;
+thread_local std::uint32_t interrupts = 0U;
 
 } // namespace
 
@@ -171,7 +171,7 @@ HostKernel::aboutToWait()
 embrOsContext_t
 HostKernel::context()
 {
-    if (t_interrupts != 0U)
+    if (interrupts != 0U)
     {
         return EMBR_OS_CONTEXT_INTERRUPT;
     }
@@ -182,13 +182,13 @@ HostKernel::context()
 void
 HostKernel::beginInterrupt()
 {
-    ++t_interrupts;
+    ++interrupts;
 }
 
 void
 HostKernel::endInterrupt()
 {
-    --t_interrupts;
+    --interrupts;
 }
 
 } // namespace embr::os::host

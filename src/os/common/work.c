@@ -104,7 +104,11 @@ embrOsWorkInit
         return EMBR_OS_INVALID;
     }
     *pWork = (embrOsWork_t){
-        .pQueue = pQueue, .fn = fn, .pCtx = pCtx, .state = STATE_IDLE};
+        .pQueue = pQueue,
+        .fn     = fn,
+        .pCtx   = pCtx,
+        .state  = STATE_IDLE,
+    };
     return EMBR_OS_OK;
 }
 
@@ -180,10 +184,12 @@ embrOsWorkCancel
     {
         return EMBR_OS_CONTEXT;
     }
-    const embrOsTaskRef_t self   = embrOsTaskSelf();
-    embrOsWaiter_t        waiter = {.task     = self,
-                                    .priority = embrOsTaskPriority(self)};
-    embrOsSpinState_t     state  = embrOsSpinLockTake(&pQueue->lock);
+    embrOsTaskRef_t self   = embrOsTaskSelf();
+    embrOsWaiter_t  waiter = {
+        .task     = self,
+        .priority = embrOsTaskPriority(self),
+    };
+    embrOsSpinState_t state = embrOsSpinLockTake(&pQueue->lock);
     s_unlink(pQueue, pWork);
     if (pQueue->pRunning != pWork || self == embrOsTaskRef(&pQueue->task))
     {

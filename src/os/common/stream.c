@@ -192,8 +192,10 @@ embrOsMessageSend
     {
         return status == EMBR_OS_EMPTY ? EMBR_OS_FULL : status;
     }
-    const uint8_t length[LENGTH_BYTES] = {(uint8_t)(len & 0xFFU),
-                                          (uint8_t)(len >> 8U)};
+    const uint8_t length[LENGTH_BYTES] = {
+        (uint8_t)(len & 0xFFU),
+        (uint8_t)(len >> 8U),
+    };
     s_copyIn(pStream, length, LENGTH_BYTES);
     s_copyIn(pStream, (const uint8_t *)pData, len);
     // Only now: the reader never sees a part of it.
@@ -285,12 +287,14 @@ s_await
     {
         return EMBR_OS_CONTEXT;
     }
-    const embrOsTaskRef_t   self   = embrOsTaskSelf();
-    embrOsWaiter_t          waiter = {.task     = self,
-                                      .priority = embrOsTaskPriority(self),
-                                      .pData    = pHave,
-                                      .want     = want};
-    const embrOsSpinState_t state  = embrOsSpinLockTake(&pStream->lock);
+    embrOsTaskRef_t self   = embrOsTaskSelf();
+    embrOsWaiter_t  waiter = {
+        .task     = self,
+        .priority = embrOsTaskPriority(self),
+        .pData    = pHave,
+        .want     = want,
+    };
+    const embrOsSpinState_t state = embrOsSpinLockTake(&pStream->lock);
     *pHave = bRoom ? pStream->size - pStream->count : pStream->count;
     if (*pHave >= want)
     {

@@ -172,7 +172,10 @@ s_theMostImportantTakesFirst
 )
 {
     static const uint8_t kPriorities[TASKS] = {
-        EMBR_OS_PRIORITY_LOW, EMBR_OS_PRIORITY_REALTIME, EMBR_OS_PRIORITY_HIGH};
+        EMBR_OS_PRIORITY_LOW,
+        EMBR_OS_PRIORITY_REALTIME,
+        EMBR_OS_PRIORITY_HIGH,
+    };
     embrOsSpinLockInit(&s_orderLock);
     s_ordered = 0U;
     CONTRACT_STATUS(embrOsSemaphoreInit(&s_sem, 0U, 3U), EMBR_OS_OK);

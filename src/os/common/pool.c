@@ -90,10 +90,12 @@ embrOsPoolTake
     {
         return EMBR_OS_CONTEXT;
     }
-    const embrOsTaskRef_t   self   = embrOsTaskSelf();
-    embrOsWaiter_t          waiter = {.task     = self,
-                                      .priority = embrOsTaskPriority(self),
-                                      .pData    = (void *)ppBlock};
+    embrOsTaskRef_t self   = embrOsTaskSelf();
+    embrOsWaiter_t  waiter = {
+        .task     = self,
+        .priority = embrOsTaskPriority(self),
+        .pData    = (void *)ppBlock,
+    };
     const embrOsSpinState_t state  = embrOsSpinLockTake(&pPool->lock);
     freeBlock_t            *pBlock = (freeBlock_t *)pPool->pFree;
     if (pBlock != NULL)

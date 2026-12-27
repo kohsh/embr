@@ -49,7 +49,10 @@ s_start
 {
     s_caller                        = embrOsTaskSelf();
     const embrOsTaskConfig_t config = {
-        .pName = "later", .entry = entry, .priority = priority};
+        .pName    = "later",
+        .entry    = entry,
+        .priority = priority,
+    };
     return embrOsTaskStart(&s_task, &config, s_stack, sizeof s_stack);
 }
 
@@ -62,8 +65,10 @@ s_startQueue
     embrOsSpinLockInit(&s_lock);
     s_count                         = 0U;
     s_caller                        = embrOsTaskSelf();
-    const embrOsTaskConfig_t config = {.pName    = "work",
-                                       .priority = EMBR_OS_PRIORITY_HIGH};
+    const embrOsTaskConfig_t config = {
+        .pName    = "work",
+        .priority = EMBR_OS_PRIORITY_HIGH,
+    };
     return embrOsWorkQueueStart(
         &s_queue, &config, s_queueStack, sizeof s_queueStack
     );
@@ -347,44 +352,44 @@ s_workRunsOnceForManySubmits
     void
 )
 {
-    static embrOsWork_t s_one;
-    static embrOsWork_t s_other;
+    static embrOsWork_t sOne;
+    static embrOsWork_t sOther;
     embrOsWork_t        never = {0};
     CONTRACT_STATUS(
-        embrOsWorkInit(&s_one, &s_queue, s_countOne, NULL), EMBR_OS_OK
+        embrOsWorkInit(&sOne, &s_queue, s_countOne, NULL), EMBR_OS_OK
     );
-    CONTRACT_STATUS(embrOsWorkSubmit(&s_one), EMBR_OS_INVALID);
+    CONTRACT_STATUS(embrOsWorkSubmit(&sOne), EMBR_OS_INVALID);
     CONTRACT_STATUS(s_startQueue(), EMBR_OS_OK);
     CONTRACT_STATUS(s_startQueue(), EMBR_OS_INVALID);
     CONTRACT_STATUS(embrOsWorkSubmit(&never), EMBR_OS_INVALID);
     for (uint32_t i = 1U; i <= 20U; ++i)
     {
-        embrOsContractInterrupt(s_submitFromInterrupt, &s_one);
+        embrOsContractInterrupt(s_submitFromInterrupt, &sOne);
         CONTRACT_REQUIRE(s_awaitCount(i)); // A computer may run it in between
     }
     // A computer may have run it between two submits, and have one run left.
-    CONTRACT_STATUS(embrOsWorkCancel(&s_one), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsWorkCancel(&sOne), EMBR_OS_OK);
     const uint32_t before = s_counted();
     CONTRACT_STATUS(
-        embrOsWorkInit(&s_other, &s_queue, s_countOne, NULL), EMBR_OS_OK
+        embrOsWorkInit(&sOther, &s_queue, s_countOne, NULL), EMBR_OS_OK
     );
-    CONTRACT_STATUS(embrOsWorkSubmitIn(&s_other, 60000U), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsWorkSubmitIn(&sOther, 60000U), EMBR_OS_OK);
     const embrOsDeadline_t due = embrOsDeadlineIn(20U);
-    CONTRACT_STATUS(embrOsWorkSubmitIn(&s_one, 20U), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsWorkSubmitIn(&sOne, 20U), EMBR_OS_OK);
     const uint32_t early = s_counted();
     CONTRACT_REQUIRE(early == before || embrOsDeadlineIsOver(due));
     CONTRACT_REQUIRE(s_awaitCount(before + 1U));
     CONTRACT_STATUS(embrOsSleepMs(20U), EMBR_OS_OK);
     CONTRACT_REQUIRE(s_counted() == before + 1U);
-    CONTRACT_STATUS(embrOsWorkSubmit(&s_other), EMBR_OS_OK); // Now, not then
+    CONTRACT_STATUS(embrOsWorkSubmit(&sOther), EMBR_OS_OK); // Now, not then
     CONTRACT_REQUIRE(s_awaitCount(before + 2U));
     CONTRACT_STATUS(embrOsSleepMs(20U), EMBR_OS_OK);
     CONTRACT_REQUIRE(s_counted() == before + 2U);
-    CONTRACT_STATUS(embrOsWorkSubmitIn(&s_other, 5U), EMBR_OS_OK);
-    CONTRACT_STATUS(embrOsWorkCancel(&s_other), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsWorkSubmitIn(&sOther, 5U), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsWorkCancel(&sOther), EMBR_OS_OK);
     CONTRACT_STATUS(embrOsWorkQueueStop(&s_queue, SOON_MS), EMBR_OS_OK);
     CONTRACT_REQUIRE(s_counted() == before + 2U);
-    CONTRACT_STATUS(embrOsWorkSubmit(&s_one), EMBR_OS_INVALID);
+    CONTRACT_STATUS(embrOsWorkSubmit(&sOne), EMBR_OS_INVALID);
 }
 
 /** @brief Busy for a while, then submits itself again. */

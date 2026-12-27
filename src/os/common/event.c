@@ -122,9 +122,9 @@ embrOsEventWait
     {
         return EMBR_OS_CONTEXT;
     }
-    uint32_t              seen   = 0U;
-    const embrOsTaskRef_t self   = embrOsTaskSelf();
-    embrOsWaiter_t        waiter = {
+    uint32_t        seen   = 0U;
+    embrOsTaskRef_t self   = embrOsTaskSelf();
+    embrOsWaiter_t  waiter = {
         .task     = self,
         .priority = embrOsTaskPriority(self),
         .pData    = &seen,

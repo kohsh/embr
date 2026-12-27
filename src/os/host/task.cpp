@@ -48,7 +48,7 @@ storageOf
     embrOsTaskObj_t *pTask
 )
 {
-    return *reinterpret_cast<TaskStorage *>(pTask->storage);
+    return *std::launder(reinterpret_cast<TaskStorage *>(pTask->storage));
 }
 
 } // namespace

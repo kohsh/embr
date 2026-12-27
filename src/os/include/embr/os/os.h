@@ -166,7 +166,14 @@ typedef struct embrOsConfig
     uint32_t (*preSchedNowMs)(void);
     /** @brief Optional pre-scheduler busy-wait millisecond delay (may be NULL). */
     void (*preSchedDelayMs)(uint32_t ms);
-    /** @brief Optional fatal-condition handler (e.g. stack overflow, OOM). */
+    /**
+     * @brief Optional handler of what can't go on: a stack overflow, and on FreeRTOS a
+     *        failed allocation. The chip stops or restarts when it returns.
+     *
+     * It may run in the middle of a task switch, with interrupts off: no kernel calls, and
+     * nothing that waits for an interrupt. With `EMBR_HAL_THREAD_SAFE`, HAL calls that
+     * take a lock would hang; an object's operations (`iface.pOps`) don't take one.
+     */
     void (*onFatal)(void *pCtx, const char *pReason);
     /** @brief Opaque caller context passed back to @ref onFatal. */
     void *pFatalCtx;
@@ -343,7 +350,12 @@ embrOsMutexCreate(
     return NULL;
 }
 
-/** @since os 1.0.0 */
+/**
+ * @brief Takes @p pMutex, waiting at most @p timeoutMs.
+ * @return False if it wasn't free in time, or was never created. Without an OS there is
+ *         nobody to lock out, and this is true.
+ * @since os 1.0.0
+ */
 static inline bool
 embrOsMutexLock(
     const embrOs_t *pOs,
@@ -351,11 +363,11 @@ embrOsMutexLock(
     uint32_t        timeoutMs
 )
 {
-    if (EMBR_OS_HAS_OP(pOs, mutexLock) && pMutex != NULL)
+    if (!EMBR_OS_HAS_OP(pOs, mutexLock))
     {
-        return pOs->pOps->mutexLock(pOs->pCtx, pMutex, timeoutMs);
+        return true;
     }
-    return true;
+    return pMutex != NULL && pOs->pOps->mutexLock(pOs->pCtx, pMutex, timeoutMs);
 }
 
 /** @since os 1.0.0 */
@@ -420,7 +432,7 @@ embrOsQueueReceive(
 
 /**
  * @brief Starts a task. Its stack is @p stackWords words of 32 bits, on every
- *        backend.
+ *        backend. When @p entry returns, the task ends.
  * @since os 1.0.0
  */
 static inline embrOsTask_t *

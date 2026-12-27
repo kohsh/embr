@@ -9,6 +9,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../common/ticks.h"
+
 #include <embr/os/os.h>
 
 /* ==== System Includes ===================================================== */
@@ -20,8 +22,18 @@
 /* ==== Standard Library Includes =========================================== */
 #include <stdio.h>
 
+/* ==== Internal Types ====================================================== */
+
+/** @brief What s_runTask() is to run. Its own allocation, until the task has started. */
+typedef struct taskStart
+{
+    embrOsTaskFn_t entry;
+    void          *pArg;
+} taskStart_t;
+
 /* ==== Forward Declarations ================================================ */
 
+static void       s_runTask(void *pArg);
 static void       s_reportFatal(const char *pReason);
 static TickType_t s_toTicks(uint32_t timeoutMs);
 static bool       s_osIsSchedulerRunning(void *pCtx);
@@ -180,7 +192,9 @@ s_toTicks
     {
         return portMAX_DELAY;
     }
-    return pdMS_TO_TICKS(timeoutMs);
+    return embrOsTicksForWait(
+        timeoutMs, configTICK_RATE_HZ, portMAX_DELAY - 1U
+    );
 }
 
 static bool
@@ -211,7 +225,7 @@ s_osNowMs
 {
     if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
     {
-        return (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
+        return embrOsTicksToMs(xTaskGetTickCount(), configTICK_RATE_HZ);
     }
 
     const embrOsConfig_t *pCfg = (const embrOsConfig_t *)pCtx;
@@ -231,7 +245,7 @@ s_osDelayMs
 {
     if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
     {
-        vTaskDelay(pdMS_TO_TICKS(ms));
+        vTaskDelay(s_toTicks(ms));
         return;
     }
 
@@ -250,10 +264,14 @@ s_osDelayUntilMs
     uint32_t  periodMs
 )
 {
-    (void)pCtx;
-    TickType_t wake = pdMS_TO_TICKS(*pLastWakeMs);
-    vTaskDelayUntil(&wake, pdMS_TO_TICKS(periodMs));
-    *pLastWakeMs = (uint32_t)(wake * portTICK_PERIOD_MS);
+    const uint32_t dueMs = *pLastWakeMs + periodMs;
+    *pLastWakeMs         = dueMs;
+    const uint32_t ticks =
+        embrOsTicksUntil(s_osNowMs(pCtx), dueMs, configTICK_RATE_HZ);
+    if (ticks != 0U)
+    {
+        vTaskDelay(ticks);
+    }
 }
 
 static void
@@ -354,7 +372,7 @@ s_osMutexLock
     (void)pCtx;
     if (pMutex == NULL)
     {
-        return true;
+        return false; // It was never created: nothing is protected
     }
     return xSemaphoreTake((SemaphoreHandle_t)pMutex, s_toTicks(timeoutMs)) ==
            pdTRUE;
@@ -425,6 +443,19 @@ s_osQueueReceive
            ) == pdPASS;
 }
 
+/** @brief Every task starts here, so that one whose function returns simply ends. */
+static void
+s_runTask
+(
+    void *pArg
+)
+{
+    const taskStart_t start = *(const taskStart_t *)pArg;
+    vPortFree(pArg);
+    start.entry(start.pArg);
+    vTaskDelete(NULL);
+}
+
 static embrOsTask_t *
 s_osTaskCreate
 (
@@ -437,12 +468,20 @@ s_osTaskCreate
 )
 {
     (void)pCtx;
+    taskStart_t *pStart = (taskStart_t *)pvPortMalloc(sizeof *pStart);
+    if (pStart == NULL)
+    {
+        return NULL;
+    }
+    *pStart = (taskStart_t){.entry = entry, .pArg = pArg};
+
     TaskHandle_t pHandle = NULL;
     if (xTaskCreate(
-            entry, pName, (configSTACK_DEPTH_TYPE)stackWords, pArg,
+            s_runTask, pName, (configSTACK_DEPTH_TYPE)stackWords, pStart,
             (UBaseType_t)(tskIDLE_PRIORITY + priority), &pHandle
         ) != pdPASS)
     {
+        vPortFree(pStart);
         return NULL;
     }
     return (embrOsTask_t *)pHandle;
@@ -523,5 +562,6 @@ s_osGetTaskStackHwm
 )
 {
     (void)pCtx;
-    return (uint16_t)uxTaskGetStackHighWaterMark((TaskHandle_t)pTask);
+    const uint32_t words = uxTaskGetStackHighWaterMark((TaskHandle_t)pTask);
+    return words < UINT16_MAX ? (uint16_t)words : UINT16_MAX;
 }

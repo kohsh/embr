@@ -31,17 +31,21 @@ presets, and a full Renode digital twin:
 
 ## Modules
 
-| Module | Version | What it is |
-| :-- | :-- | :-- |
-| [`embr::codec`](src/codec/README.md) | 1.0.0 | COBS, CRC-16 and the frame layer for serial links |
-| [`embr::os`](src/os/README.md), [`embr::os_freertos`](src/os/freertos/README.md), [`embr::os_espidf`](src/os/espidf/README.md) | 1.0.0 | The OS interface and its FreeRTOS and ESP-IDF backends |
-| [`embr::hal`](src/hal/README.md) (`2.0.0`), [`embr::hal_stm32f4`](src/hal/stm32f4/README.md) (`2.0.0`), [`embr::hal_stm32g4`](src/hal/stm32g4/README.md) (`1.0.0`), [`embr::hal_rp2350`](src/hal/rp2350/README.md) (`1.0.0`), [`embr::hal_espidf`](src/hal/espidf/README.md) (`1.0.0`), [`embr::hal_host`](src/hal/host/README.md) (`2.0.0`) | 1.0.0–2.0.0 | The HAL interface and its STM32F4, STM32G4, RP2350, ESP-IDF and host backends |
-| [Drivers](src/drv/README.md) (`embr::drv_*`; `drv_serial_usb` `1.1.0`) | 1.0.0–1.1.0 | Backlight, encoder, LED, serial over UART and USB CDC, ST7789 |
-| Board packages (firmware): [`embr::board_stm32f411ce_blackpill`](src/board/stm32f411ce_blackpill/README.md) (`2.0.0`), [`embr::board_stm32g474ce_weact`](src/board/stm32g474ce_weact/README.md) (`1.0.0`), [`embr::board_rp2350_pico2`](src/board/rp2350_pico2/README.md) (`1.0.0`) | 1.0.0–2.0.0 | Bare-metal board support: start-up, faults, system calls, clock tree (ESP-IDF targets use ESP-IDF's own start-up) |
-| Lite HALs (firmware): [`embr::lite_dwc2`](src/lite/dwc2/README.md) (`1.0.1`), [`embr::lite_stm32f4`](src/lite/stm32f4/README.md) (`1.0.2`), [`embr::lite_stm32g4`](src/lite/stm32g4/README.md) (`1.0.0`) | 1.0.0–1.0.2 | Small register-level peripherals and shared Synopsys DWC2 USB core for bootloaders |
-| [`embr::sim_panel`](src/sim/panel/README.md) (`1.1.0`), [`embr::sim_test_support`](src/sim/test_support/README.md) (host) | 1.0.0–1.1.0 | The panel simulator's engine, and helpers for unit tests |
-| [Embr Link](src/link/README.md) (`embr::link_transport`, `link_serial`, `link_channel`, `link_pairing`, `link_secure`; host, `EMBR_WITH_LINK`) | 1.0.0 | Byte streams to a device (TCP, serial ports found by their USB identity, the 1200-baud touch), and an encrypted channel and pairing for network clients (the channel also for WebAssembly) |
-| [Embr Boot](src/boot/README.md) (`EMBR_WITH_BOOT`) | 1.0.0–2.0.0 | A signed single-slot USB bootloader, its host updater, release catalog, tool and firmware bench, and ports for STM32F4, STM32G4, RP2350 (ARM & RISC-V) and ESP-IDF (ESP32-P4 & ESP32-S3) |
+| Module | What it is |
+| :-- | :-- |
+| [`embr::codec`](src/codec/README.md) | COBS, CRC-16 and the frame layer for serial links |
+| [`embr::hal`](src/hal/README.md) and its backends [`hal_stm32f4`](src/hal/stm32f4/README.md), [`hal_stm32g4`](src/hal/stm32g4/README.md), [`hal_rp2350`](src/hal/rp2350/README.md), [`hal_espidf`](src/hal/espidf/README.md), [`hal_host`](src/hal/host/README.md) | One C11 interface to each chip's pins, timers, I2C, SPI, UART, ADC, DAC, CAN, USB, flash, watchdog, random numbers and sleep |
+| [`embr::os`](src/os/README.md) with [`os_freertos`](src/os/freertos/README.md) and [`os_espidf`](src/os/espidf/README.md) | The OS interface and its FreeRTOS and ESP-IDF backends |
+| [`embr::os_hal`](src/os_hal/README.md) | HAL objects shared between tasks, and tasks that sleep during a transfer |
+| [Drivers](src/drv/README.md) (`embr::drv_*`) | Backlight, encoder, LED, serial over UART and USB CDC, ST7789, BME280, SPI NOR flash |
+| Board packages (firmware): [`board_stm32f411ce_blackpill`](src/board/stm32f411ce_blackpill/README.md), [`board_stm32g474ce_weact`](src/board/stm32g474ce_weact/README.md), [`board_rp2350_pico2`](src/board/rp2350_pico2/README.md) | Bare-metal board support: start-up, faults, system calls, clock tree (ESP-IDF targets use ESP-IDF's own start-up) |
+| Lite HALs (firmware): [`lite_dwc2`](src/lite/dwc2/README.md), [`lite_stm32f4`](src/lite/stm32f4/README.md), [`lite_stm32g4`](src/lite/stm32g4/README.md) | Small register-level peripherals and shared Synopsys DWC2 USB core for bootloaders |
+| [`embr::sim_panel`](src/sim/panel/README.md), [`embr::sim_test_support`](src/sim/test_support/README.md) (host) | The panel simulator's engine, and helpers for unit tests |
+| [Embr Link](src/link/README.md) (`embr::link_*`; host, `EMBR_WITH_LINK`) | Byte streams to a device (TCP, serial ports found by their USB identity, the 1200-baud touch), and an encrypted channel and pairing for network clients (the channel also for WebAssembly) |
+| [Embr Boot](src/boot/README.md) (`EMBR_WITH_BOOT`) | A signed single-slot USB bootloader, its host updater, release catalog, tool and firmware bench, and ports for STM32F4, STM32G4, RP2350 (ARM & RISC-V) and ESP-IDF (ESP32-P4 & ESP32-S3) |
+
+Each module has a version of its own; the [changelog](CHANGELOG.md) lists them for every
+release. [`examples/`](examples/README.md) has a small program for each peripheral.
 
 Beside them: [Renode models](renode/README.md) (multi-MCU digital twins across
 STM32F4, STM32G4, RP2350 ARM/RISC-V, ESP32-P4 and ESP32-S3 — flash, USB,
@@ -59,7 +63,7 @@ include(FetchContent)
 FetchContent_Declare(
   embr
   GIT_REPOSITORY https://github.com/kohsh/embr.git
-  GIT_TAG        v2.6.7
+  GIT_TAG        v3.0.0
 )
 set(EMBR_MODULES codec drv_st7789)  # what you use; Embr adds what those need
 FetchContent_MakeAvailable(embr)

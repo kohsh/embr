@@ -1,6 +1,7 @@
 # Releasing
 
-A release is a tag, `v<version>`, on `main`: a set of module versions known
+A release is a tag, `v<version>`, on `main`, or on a `release/<major>.<minor>`
+branch when `main` has moved on to the next major version: a set of module versions known
 to work together, with its changelog section as the release notes and a
 source archive for consumers that fetch by URL.
 

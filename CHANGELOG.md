@@ -21,6 +21,12 @@ first; the source archives are on
 - **examples:** `os_idle`, two tasks that mostly wait. The core runs 0.2 to 0.5 % of the
   time on STM32 and RP2350, where it ran all the time, and 5 % on the ESP32s.
 
+### Fixed
+
+- **renode:** The ESP32-P4's twin runs five times faster again. Its ADC, new in 3.0.0,
+  simulated a conversion every 10 µs for as long as the board ran, as ESP-IDF's bootloader
+  never stops them. They are now worked out when a program looks.
+
 ### Modules
 
 `hal`, `hal_stm32f4`, `hal_stm32g4`, `hal_rp2350` and `hal_espidf` 3.1.0, `os_freertos`

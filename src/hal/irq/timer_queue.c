@@ -63,6 +63,33 @@ embrHalTimerQueueStop
     }
 }
 
+uint64_t
+embrHalTimerQueueNextUs
+(
+    const embrHalTimerQueue_t *pQueue
+)
+{
+    if (pQueue->pFirst == NULL)
+    {
+        return UINT64_MAX;
+    }
+    const uint64_t now = pQueue->pPort->nowUs();
+    const uint64_t due = pQueue->pFirst->dueUs;
+    return due > now ? due - now : 0U;
+}
+
+void
+embrHalTimerQueueRearm
+(
+    const embrHalTimerQueue_t *pQueue
+)
+{
+    if (pQueue->pFirst != NULL)
+    {
+        pQueue->pPort->setAlarm(pQueue->pFirst->dueUs);
+    }
+}
+
 void
 embrHalTimerQueueRun
 (

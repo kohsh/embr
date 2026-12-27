@@ -6,7 +6,7 @@ find_package(Threads REQUIRED)
 file(GLOB _embr_hal_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*Test.cpp")
 # What interrupts and tasks share (irq/), as the backends compile it.
 add_executable(embr_hal_tests ${_embr_hal_tests} FakeTick.cpp ../irq/adc_engine.c ../irq/async_op.c ../irq/irq_slot.c
-  ../irq/sleep.c ../irq/spi_async.c
+  ../irq/power.c ../irq/sleep.c ../irq/sleep_hold.c ../irq/spi_async.c
   ../irq/timer_queue.c ../irq/uart_engine.c
   ../rng/rng_source.c)
 target_include_directories(embr_hal_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/hal)

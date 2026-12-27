@@ -113,6 +113,24 @@ embrHalTimerIsRunning
     return bRunning;
 }
 
+uint64_t
+embrHalChipTimersNextUs
+(
+    void
+)
+{
+    return embrHalTimerQueueNextUs(&s_queue);
+}
+
+void
+embrHalChipTimersRearm
+(
+    void
+)
+{
+    embrHalTimerQueueRearm(&s_queue);
+}
+
 void
 embrHalChipTimersDue
 (

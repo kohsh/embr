@@ -155,6 +155,37 @@ HAL_ResumeTick
 // NOLINTEND(readability-identifier-naming)
 
 void
+embrHalStm32TickPause
+(
+    void
+)
+{
+    if (s_pTimebaseObj != NULL)
+    {
+        CLEAR_BIT(s_fromObj(s_pTimebaseObj)->htim.Instance->CR1, TIM_CR1_CEN);
+    }
+}
+
+void
+embrHalStm32TickResume
+(
+    uint64_t us
+)
+{
+    if (s_pTimebaseObj == NULL)
+    {
+        return;
+    }
+    // What is left of a tick stays in the counter, so that short sleeps add up.
+    TIM_HandleTypeDef *pHtim  = &s_fromObj(s_pTimebaseObj)->htim;
+    const uint32_t     period = pHtim->Init.Period + 1U;
+    const uint64_t     count  = __HAL_TIM_GET_COUNTER(pHtim) + us;
+    uwTick += (uint32_t)(count / period) * (uint32_t)uwTickFreq;
+    __HAL_TIM_SET_COUNTER(pHtim, (uint32_t)(count % period));
+    __HAL_TIM_ENABLE(pHtim);
+}
+
+void
 embrHalTimebaseIrqHandler
 (
     embrHalTimebaseObj_t *pObj

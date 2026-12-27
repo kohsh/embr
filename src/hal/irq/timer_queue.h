@@ -50,5 +50,11 @@ void embrHalTimerQueueStart(
 /** @brief embrHalTimerStop(). */
 void embrHalTimerQueueStop(embrHalTimerQueue_t *pQueue, embrHalTimer_t *pTimer);
 
+/** @brief Lock held: how long until the first timer; 0 if it is due, UINT64_MAX if none. */
+uint64_t embrHalTimerQueueNextUs(const embrHalTimerQueue_t *pQueue);
+
+/** @brief Lock held: sets the alarm again, after the clock has jumped. */
+void embrHalTimerQueueRearm(const embrHalTimerQueue_t *pQueue);
+
 /** @brief The alarm's interrupt: calls every timer that is due, and sets the next alarm. */
 void embrHalTimerQueueRun(embrHalTimerQueue_t *pQueue);

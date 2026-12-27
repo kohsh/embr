@@ -6,6 +6,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include "stm32_timer.h"
 
 /* ==== Constants =========================================================== */
@@ -21,6 +22,8 @@ static uint32_t s_high = 0U; /**< How often the counter came round. */
 
 static uint64_t s_nowUs(void);
 static void     s_setAlarm(uint64_t dueUs);
+static void     s_pause(void);
+static void     s_resume(uint64_t us);
 
 /* ==== Constants the Shared Code Uses ====================================== */
 
@@ -33,6 +36,14 @@ const embrHalTimerPort_t embrHalChipTimerPort = {
         },
     .nowUs    = s_nowUs,
     .setAlarm = s_setAlarm,
+};
+
+/* ==== Static Constants ==================================================== */
+
+static const embrHalSleepClock_t kSleepClock = {
+    .nextTimerUs = embrHalChipTimersNextUs,
+    .pause       = s_pause,
+    .resume      = s_resume,
 };
 
 /* ==== Function Implementations ============================================ */
@@ -74,7 +85,8 @@ embrHalClockStart
     pTim->DIER = TIM_DIER_UIE | TIM_DIER_CC1IE;
     HAL_NVIC_SetPriority(pTimer->updateIrqn, pSource->irqPrio, 0U);
     HAL_NVIC_EnableIRQ(pTimer->updateIrqn);
-    pTim->CR1 |= TIM_CR1_CEN;
+    pTim->CR1         |= TIM_CR1_CEN;
+    embrHalSleepClock  = &kSleepClock;
     return true;
 }
 
@@ -142,4 +154,28 @@ s_setAlarm
         // The compare fires when the counter gets there, and it has been.
         NVIC_SetPendingIRQ(s_pTimer->updateIrqn);
     }
+}
+
+static void
+s_pause
+(
+    void
+)
+{
+    CLEAR_BIT(s_pTimer->pInstance->CR1, TIM_CR1_CEN);
+}
+
+static void
+s_resume
+(
+    uint64_t us
+)
+{
+    const uint64_t now  = s_nowUs() + us;
+    TIM_TypeDef   *pTim = s_pTimer->pInstance;
+    s_high              = (uint32_t)(now >> 32U);
+    pTim->CNT           = (uint32_t)now;
+    pTim->SR = ~TIM_SR_UIF; // s_nowUs() has counted that round already
+    SET_BIT(pTim->CR1, TIM_CR1_CEN);
+    embrHalChipTimersRearm();
 }

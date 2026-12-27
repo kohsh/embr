@@ -154,6 +154,7 @@ def twin_file(name: str) -> Optional[ModuleType]:
     - parts(board, twin) -> str: platform text for what is wired to the chip;
     - INCLUDES: the models that needs, as paths from Embr's root;
     - commands(board, twin) -> list[str]: more monitor commands before the start;
+    - VARIANTS and variant(name) -> list[str]: runs once for each, with these commands too;
     - check(result, twin) -> Optional[str]: what is wrong after `PASS`, or None.
     """
     path = ROOT / "examples" / name / "twin.py"
@@ -174,7 +175,8 @@ def verdict(console: str) -> Optional[str]:
     return None
 
 
-def machine(board: str, twin: Twin, outside: Optional[ModuleType], image: Path, work: Path, port: int) -> str:
+def machine(board: str, twin: Twin, outside: Optional[ModuleType], image: Path, work: Path, port: int,
+            more: list[str]) -> str:
     """Renode's commands up to the start, with the parts around the chip in a platform file in @p work."""
     gpio, pin, _active_low = twin.led
     parts = work / "parts.repl"
@@ -191,6 +193,7 @@ def machine(board: str, twin: Twin, outside: Optional[ModuleType], image: Path, 
         f"emulation CreateServerSocketTerminal {port} \"console\" false",
         f"connector Connect sysbus.{twin.uart} console",
         *(outside.commands(board, twin) if hasattr(outside, "commands") else ()),
+        *more,
     ])
 
 
@@ -231,7 +234,8 @@ class Console:
             self._socket.close()
 
 
-def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleType], image: Path, work: Path) -> tuple[Optional[str], Result]:
+def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleType], image: Path, work: Path,
+                more: list[str]) -> tuple[Optional[str], Result]:
     """Runs one program; its verdict (None: it never gave one) and the traces."""
     log, port = work / "renode.log", free_port()
     console, said = Console(port), None
@@ -242,7 +246,7 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
 
     with log.open("w", encoding="utf-8") as out:
         proc = subprocess.Popen(
-            [renode, "--disable-xwt", "--console", "--plain", "-e", machine(board, twin, outside, image, work, port)],
+            [renode, "--disable-xwt", "--console", "--plain", "-e", machine(board, twin, outside, image, work, port, more)],
             cwd=ROOT, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, text=True,
         )
         assert proc.stdin is not None
@@ -286,27 +290,30 @@ def main() -> int:
         print(f"No examples in {folder}: build {board.release_preset} first.")
         return 1
 
-    failed = []
+    failed: set[str] = set()
     twin = TWINS[args.board]
     for name in names:
-        started = time.monotonic()
         outside = twin_file(name)
-        with tempfile.TemporaryDirectory(prefix="embr-example-") as tmp:
-            said, result = run_example(renode, args.board, twin, outside, twin.image(folder, name).resolve(),
-                                       Path(tmp).resolve())
-        problem = said
-        if said == "PASS":
-            refused = UNSUPPORTED.search(result.log)
-            problem = refused.group(0) if refused else None
-            if problem is None and hasattr(outside, "check"):
-                problem = outside.check(result, twin)
-        if said is None:
-            problem = "no verdict"
-        print(f"  {'ok  ' if problem is None else 'FAIL'} {args.board} {name}"
-              f"{'' if problem is None else ': ' + problem} ({time.monotonic() - started:.0f} s)", flush=True)
-        if problem is not None:
-            failed.append(name)
-            print("--- console\n" + result.console[-6000:] + "\n--- Renode\n" + result.log[-6000:])
+        for variant in getattr(outside, "VARIANTS", ("",)):
+            started = time.monotonic()
+            title = f"{name} {variant}".rstrip()
+            more = outside.variant(variant) if variant and outside else []
+            with tempfile.TemporaryDirectory(prefix="embr-example-") as tmp:
+                said, result = run_example(renode, args.board, twin, outside, twin.image(folder, name).resolve(),
+                                           Path(tmp).resolve(), more)
+            problem = said
+            if said == "PASS":
+                refused = UNSUPPORTED.search(result.log)
+                problem = refused.group(0) if refused else None
+                if problem is None and hasattr(outside, "check"):
+                    problem = outside.check(result, twin)
+            if said is None:
+                problem = "no verdict"
+            print(f"  {'ok  ' if problem is None else 'FAIL'} {args.board} {title}"
+                  f"{'' if problem is None else ': ' + problem} ({time.monotonic() - started:.0f} s)", flush=True)
+            if problem is not None:
+                failed.add(name)
+                print("--- console\n" + result.console[-6000:] + "\n--- Renode\n" + result.log[-6000:])
     print(f"{len(names) - len(failed)} of {len(names)} examples passed on {args.board}.")
     return 1 if failed else 0
 

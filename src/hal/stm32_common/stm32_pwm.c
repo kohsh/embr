@@ -5,6 +5,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include "stm32_pin.h"
 #include "stm32_timer.h"
 
@@ -23,6 +25,8 @@ typedef struct stm32Pwm
     uint32_t          channel;
     uint32_t          counts;      /**< Timer ticks per period. */
     uint32_t          frequencyHz; /**< What the timer really makes. */
+    bool              bStarted;
+    bool bHoldsClocks; /**< Unless its output stands still anyway. */
 } stm32Pwm_t;
 
 _Static_assert(
@@ -44,6 +48,7 @@ static uint32_t s_mapPwmChannel(embrHalPwmChannel_t ch);
 static bool     s_pwmStart(void *pCtx);
 static void     s_pwmSetDuty(void *pCtx, uint16_t duty);
 static uint32_t s_pwmGetFrequencyHz(void *pCtx);
+static void     s_updateHold(stm32Pwm_t *pHw);
 
 /* ==== Static Constants ==================================================== */
 
@@ -157,7 +162,13 @@ s_pwmStart
     {
         return false;
     }
-    return HAL_TIM_PWM_Start(&pHw->htim, pHw->channel) == HAL_OK;
+    if (HAL_TIM_PWM_Start(&pHw->htim, pHw->channel) != HAL_OK)
+    {
+        return false;
+    }
+    pHw->bStarted = true;
+    s_updateHold(pHw);
+    return true;
 }
 
 static void
@@ -175,6 +186,7 @@ s_pwmSetDuty
     __HAL_TIM_SET_COMPARE(
         &pHw->htim, pHw->channel, embrHalDutyToCounts(duty, pHw->counts)
     );
+    s_updateHold(pHw);
 }
 
 static uint32_t
@@ -185,4 +197,19 @@ s_pwmGetFrequencyHz
 {
     const stm32Pwm_t *pHw = (const stm32Pwm_t *)pCtx;
     return (pHw != NULL) ? pHw->frequencyHz : 0U;
+}
+
+/** @brief Without a pulse, the pin keeps its level when the clocks stop. */
+static void
+s_updateHold
+(
+    stm32Pwm_t *pHw
+)
+{
+    const uint32_t state = embrHalChipLock();
+    embrHalSleepSetHold(
+        &pHw->bHoldsClocks,
+        pHw->bStarted && __HAL_TIM_GET_COMPARE(&pHw->htim, pHw->channel) != 0U
+    );
+    embrHalChipUnlock(state);
 }

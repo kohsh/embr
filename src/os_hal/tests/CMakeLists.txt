@@ -11,6 +11,10 @@ add_executable(embr_os_hal_tests
   ../../hal/irq/async_op.c
   ../../hal/irq/spi_async.c
 )
+# What the transfers count for a sleep. The oldest HAL that os_hal takes hasn't got it.
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../../hal/irq/sleep_hold.c)
+  target_sources(embr_os_hal_tests PRIVATE ../../hal/irq/sleep_hold.c)
+endif()
 target_include_directories(embr_os_hal_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/hal)
 target_link_libraries(embr_os_hal_tests PRIVATE embr::os_hal GTest::gtest_main Threads::Threads)
 if(NOT EMBR_HAL_THREAD_SAFE)

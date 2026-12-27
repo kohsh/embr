@@ -5,6 +5,8 @@
  */
 
 /* ==== Application Includes ================================================ */
+#include "../irq/chip.h"
+#include "../irq/sleep_hold.h"
 #include "stm32_pin.h"
 #include "stm32_timer.h"
 
@@ -19,6 +21,7 @@
 typedef struct stm32QuadTimer
 {
     TIM_HandleTypeDef htim;
+    bool bHoldsClocks; /**< It misses what turns while they stop. */
 } stm32QuadTimer_t;
 
 _Static_assert(
@@ -148,7 +151,14 @@ s_quadStart
     {
         return false;
     }
-    return HAL_TIM_Encoder_Start(&pHw->htim, TIM_CHANNEL_ALL) == HAL_OK;
+    if (HAL_TIM_Encoder_Start(&pHw->htim, TIM_CHANNEL_ALL) != HAL_OK)
+    {
+        return false;
+    }
+    const uint32_t state = embrHalChipLock();
+    embrHalSleepSetHold(&pHw->bHoldsClocks, true);
+    embrHalChipUnlock(state);
+    return true;
 }
 
 static uint16_t

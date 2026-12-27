@@ -28,5 +28,11 @@ void embrHalChipUnlock(uint32_t state);
 /** @brief embrHalIrqPort_t::core. */
 uint32_t embrHalChipCore(void);
 
+/** @brief embrHalTimerQueueNextUs() of the chip's timers. */
+uint64_t embrHalChipTimersNextUs(void);
+
+/** @brief embrHalTimerQueueRearm() of the chip's timers. */
+void embrHalChipTimersRearm(void);
+
 /** @brief For the alarm's interrupt: calls the timers that are due. */
 void embrHalChipTimersDue(void);

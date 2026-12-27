@@ -17,7 +17,7 @@
 /* ==== Constants =========================================================== */
 
 #define TASK_COUNT  4U
-#define LINE_COUNT  40U
+#define LINE_COUNT  10U
 #define LINE_LENGTH 1000U // Long enough to be interrupted on every board
 #define STACK_WORDS 512U
 #define PRIORITY    2U

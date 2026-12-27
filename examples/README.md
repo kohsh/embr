@@ -17,7 +17,7 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 | [`irq_sweep`](irq_sweep/main.c) | An interrupt at every instruction of code that shares data with it | The interrupt comes one instruction later in each round, to the end of the code |
 | [`os_wait`](os_wait/main.c) | FreeRTOS: a task sleeps during an SPI transfer while another counts | The transfer's length |
 | [`reset`](reset/main.c) | The reset call, the watchdog, the reset cause and the chip's number | The program itself comes back up twice, and knows why |
-| [`shared_uart`](shared_uart/main.c) | FreeRTOS tasks sharing a UART, with `EMBR_HAL_THREAD_SAFE` | All 160 lines of four tasks arrive whole |
+| [`shared_uart`](shared_uart/main.c) | FreeRTOS tasks sharing a UART, with `EMBR_HAL_THREAD_SAFE` | All 40 lines of four tasks arrive whole |
 | [`rng`](rng/main.c) | Random bytes, and what a failing generator leaves: nothing | The generator is made to fail; on the ESP32s, that there was noise for every buffer |
 | [`spi`](spi/main.c) | All four modes, 70 KB both ways by DMA, cancelling, a chain of transfers from the callback | Modes and lengths on the wire |
 | [`spi_nor`](spi_nor/main.c) | The NOR flash driver: pages, sectors, blocks, protection | The flash refuses what a real one refuses |

@@ -7,8 +7,9 @@ One interface for the sleep modes that stop more than the core, on every chip Em
 supports. A program says how deep it may sleep, for how long, and what may wake it. It
 never names STOP1, DORMANT or light sleep.
 
-Facts marked **(check)** come from memory of the reference manuals and must be confirmed
-there in phase 0. The others were read from the vendor headers that Embr pins.
+The facts were checked in the manuals (stage 0, 2026-12-26). Page numbers are those of
+the RP2350 datasheet built 2026-11-19, RM0383 Rev 4 and its datasheet for the F411, RM0440
+and DS12288 Rev 6 for the G474. ESP-IDF's behaviour was read in its source, v5.4.5.
 
 ## Contents
 
@@ -97,8 +98,22 @@ Two consequences for a portable program:
 
 - **80 bytes** is what it may count on keeping through `OFF`. More is a question the
   program asks (`embrHalRetainedSize()`).
-- **The slow clocks are poor.** LSI and LPOSC may be off by several percent **(check)**,
-  so a long sleep is only as exact as the board's clock source. The interface reports it.
+- **The slow clocks are worse than one would think,** so they have to be measured.
+
+| Slow clock | Nominal | Real | Where |
+| :-- | :-- | :-- | :-- |
+| STM32F411 LSI | 32 kHz | 17 to 47 kHz | datasheet p. 88 |
+| STM32G474 LSI | 32 kHz | 29.5 to 34 kHz | datasheet p. 122 |
+| RP2350 LPOSC | 32.768 kHz | ±20 % untrimmed, ±1.5 % trimmed | p. 521 |
+| ESP32 RC | 136 kHz | ESP-IDF calibrates it for each sleep | `sleep_modes.c` |
+
+Uncalibrated, a minute on the F411 lasts between 41 seconds and nearly two minutes.
+**So measuring the slow clock against the crystal is part of the first version** and not a
+refinement. The hardware is made for it: LSI goes to TIM5's channel 4 inside the F411
+(RM0383 p. 101) and to TIM5 or TIM16 inside the G474 (RM0440 p. 283 f.), the RP2350 has a
+frequency counter, and ESP-IDF does it. The result is kept, and measured again when it is
+older than a set time, as temperature moves it. With a 32 kHz crystal none of this is
+needed. `embrHalSleepGetLimits()` reports what remains.
 
 ## The interface
 
@@ -155,9 +170,12 @@ Choices behind it:
 - **`deepest`, not "the level".** `embrHalSleep()` goes as deep as it may, given vetoes,
   the wake sources and `maxLatencyUs`. The result says how deep that was. A program that
   needs exactly `OFF` compares, or asks `embrHalSleepCheck()` first.
-- **Levels wake, not edges.** The ESP32's light sleep and most power-off wake pins look
-  at a level. An edge that comes just before the clocks stop would be lost; a level is
-  still there. A pin that has its waking level already returns at once.
+- **Levels wake, not edges.** The ESP32's light sleep looks at a level. An edge that comes
+  just before the clocks stop would be lost; a level is still there. A pin that has its
+  waking level already returns at once. Where the hardware takes edges (EXTI on STM32, the
+  F411's WKUP pin), the backend arms the edge first and then reads the level.
+- **The F411 leaves `OFF` on a rising edge of PA0 only** (RM0383 p. 82). A config that asks
+  for a low level there is refused by `embrHalSleepCheck()`.
 - **No callbacks before and after.** What the HAL knows, it restores. What only the
   program knows (a sensor's supply), it does around the call.
 - **One call for one sleep.** A policy that sleeps again and again belongs to the
@@ -272,10 +290,10 @@ once.
 
 | Chip | While asleep |
 | :-- | :-- |
-| STM32F411 | goes on in STOP and STANDBY, and nothing turns it off |
-| STM32G474 | the option bytes `IWDG_STOP` and `IWDG_STDBY` decide |
-| RP2350 | stops with its clock **(check)** |
-| ESP32 | ESP-IDF turns the RTC watchdog off around a sleep **(check)** |
+| STM32F411 | goes on in STOP and STANDBY; only a reset stops it (RM0383 p. 80, 82) |
+| STM32G474 | the option bytes `IWDG_STOP` and `IWDG_STDBY` decide (RM0440 p. 112) |
+| RP2350 | stands still in DORMANT, where every clock and so its tick stops (p. 447, 1107) |
+| ESP32 | pauses, if set so: ESP-IDF's `wdt_hal_init()` does, and Embr's `watchdog.c`, which doesn't call that, has to. In light sleep ESP-IDF turns it on as a safety net if the program hasn't |
 
 Embr Boot starts the watchdog, so on the F411 no sleep may be longer than its time. The
 shared code splits a longer `wakeAfterMs`: wake, feed, sleep again, without returning to
@@ -320,7 +338,8 @@ LSI by default, LSE named in `pBackend`. Pins share lines by number, so two wake
 with one number are refused.
 
 **RP2350.** `xosc_dormant()` or its ROSC twin for `CLOCKS`, woken by
-`gpio_set_dormant_irq_enabled()` or the POWMAN timer on LPOSC **(check)**.
+`gpio_set_dormant_irq_enabled()` or the POWMAN timer on LPOSC (p. 447). It wakes by the alarm
+*happening*: one that has already gone off doesn't, so the alarm is set last and checked.
 `powman_set_power_state()` for `OFF`, with `powman_enable_gpio_wakeup()` (4 pins) and
 `powman_enable_alarm_wakeup_at_ms()`. The second core must be parked first. A debugger
 keeps the power on unless `powman_set_debug_power_request_ignored()` says otherwise.
@@ -358,6 +377,7 @@ A twin has to fail when the firmware is wrong. For sleep that means modelling wh
 | Choice of level: vetoes, latency, wake sources, watchdog splitting | host | table-driven, each chip's limits |
 | Vetoes against sleep, with a thread as the other core and the interrupt | host, ThreadSanitizer | no sleep while a transfer runs; no reason lost or left |
 | The tick and the clock after a thousand random sleeps | host | never back, drift below one slow tick |
+| A twin whose slow clock runs at 17, 32 and 47 kHz | F411 twin | the same sleep, within 1 % |
 | A wake pin at every instruction on the way to sleep | six twins | never missed, as in `examples/sleep` |
 | SPI, ADC, UART, I2C transfers running when the program wants to sleep | six twins | complete and correct, then it sleeps |
 | Clocks after waking | six twins | the UART's baud rate is right in the first byte |
@@ -383,7 +403,7 @@ with the page in a comment.
 
 | # | Stage | Done when |
 | :-- | :-- | :-- |
-| 0 | Confirm every **(check)** in the manuals; note page numbers here | no open marks |
+| 0 | Confirm the facts in the manuals, with page numbers | done |
 | 1 | WFI in FreeRTOS's idle task | the twin's core runs under 1 % when tasks wait; VMX Deck passes; VMX Deck still has to turn it on (Embr's part is done, `examples/os_idle`) |
 | 2 | `power.h`, the shared order, vetoes in the transfer engine, the host fake | host tests, plants caught |
 | 3 | `CLOCKS` on the STM32F411, with PWR, RTC and RCC in the twin | twin tests, and a second reading of the manual against the code |
@@ -409,4 +429,4 @@ only. Each stage is a pull request or more and leaves `main` passing.
 | ESP-IDF changes its sleep code between versions | Only its public calls; Embr's registers are checked after waking, not assumed |
 | Vetoes that are never released: the chip never sleeps, silently | `embrHalSleepWhatHolds()`, and each example fails if it doesn't reach its level |
 | Backup registers are shared with other code | The block has a checksum and a fixed place that `pBackend` can move |
-| Time drifts on RC clocks | Reported by `embrHalSleepGetLimits()`; calibration against the fast clock is a later step |
+| Time drifts on RC clocks | Measured against the crystal, see above; what remains is reported by `embrHalSleepGetLimits()` |

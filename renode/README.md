@@ -72,7 +72,10 @@ firmware that writes flash, survives resets or talks USB.
 | `models/EmbrEspP4Gpio.cs` | ESP32 twins (P4, S3) | — | GPIO + GPIO matrix + IO_MUX: pads (`gpio SetPin/ReleasePin/GetPin/GetOutput`), peripheral signal routing, pad interrupts |
 | `models/EmbrEspLedc.cs` | ESP32 twins (P4, S3) | — | LEDC: timers, PARA_UP/DUTY_START, gamma fades on virtual time, duty %/Hz (`ledc GetDutyPercent/GetFrequency`, mirror at +0xF00, duty to the nearest percent) |
 | `models/EmbrEspPcnt.cs` | ESP32 twins (P4, S3) | — | PCNT: edge/level quadrature decoding from the GPIO matrix, limits, thresholds, zero events and interrupt (`pcnt GetCount/InjectSteps`) |
-| `models/EmbrEspUart.cs` | ESP32 twins (P4, S3) | — | UART0: TX FIFO sent at once, RX FIFO with `RXFIFO_CNT`, `RXFIFO_FULL` / `TXFIFO_EMPTY` / `RXFIFO_TOUT` / `TX_DONE` interrupts (RAW/ST/ENA/CLR), `REG_UPDATE` self-clearing; enough for ESP-IDF's console and `embr::hal_espidf`'s interrupt-driven UART |
+| `models/EmbrUartLine.cs` | UARTs of the RP2350, the ESP32s and STM32 (USART2) | — | what a UART does on its wires: bytes take their time at the program's baud rate, FIFOs of a real depth, bytes that don't fit are lost, and the line pauses |
+| `models/EmbrEspUart.cs` | ESP32 twins (P4, S3) | — | UART0 and UART1: the FIFOs' thresholds, overrun and timeout interrupts, the baud rate from the clock tree |
+| `models/EmbrStm32Uart.cs` | STM32 twins | — | USART2 with DMA both ways, IDLE and ORE as the manuals have them |
+| `models/EmbrEspAdc.cs`, `EmbrRp2350Adc.cs`, `EmbrStm32F4Adc.cs`, `EmbrStm32G4Adc.cs` | `embr/hal/adc.h` | — | the ADCs: scans, their timing, overrun; voltages by `SetChannelMillivolts` and `StartRamp` |
 | `models/EmbrEspGdma.cs` | ESP32 twins (P4, S3) | — | GDMA / AXI GDMA: descriptor-list TX/RX channels for SPI2, per-channel interrupts |
 | `models/EmbrEspGpspi.cs` | ESP32 twins (P4, S3) | — | GPSPI2 master (CPU buffer and DMA) into an ISPIPeripheral, TRANS_DONE interrupt |
 

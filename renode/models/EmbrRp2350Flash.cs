@@ -1256,103 +1256,123 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void WriteByte(long offset, byte value) => WriteDoubleWord(offset, value);
     }
 
-    public class EmbrRp2350Uart :
-        UARTBase,
-        IDoubleWordPeripheral,
-        IWordPeripheral,
-        IBytePeripheral,
-        IKnownSize
+    // A PL011 (RP2350 datasheet 12.1). Its transmit interrupt comes when the FIFO drains
+    // to its level, not while it is empty: enabled before the first byte, nothing happens.
+    public class EmbrRp2350Uart : EmbrUartLine, IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize
     {
-        private uint ibrd;
-        private uint fbrd;
-        private uint lcrH;
-        private uint cr;
-        private uint ifls;
-        private uint imsc;
-        private uint ris;
-        private uint dmacr;
-
-        public EmbrRp2350Uart(IMachine machine) : base(machine)
+        public EmbrRp2350Uart(IMachine machine, EmbrRp2350Dma dma = null, int txDreq = -1, int rxDreq = -1,
+            uint clkPeriHz = 150000000U) : base(machine)
         {
+            this.dma = dma;
+            this.txDreq = txDreq;
+            this.rxDreq = rxDreq;
+            this.clkPeriHz = clkPeriHz;
             IRQ = new GPIO();
+            if (dma != null)
+            {
+                if (rxDreq >= 0) dma.AddRequest((uint)rxDreq, () => (dmacr & 1U) != 0U && RxCount > 0);
+                if (txDreq >= 0) dma.AddRequest((uint)txDreq, () => (dmacr & 2U) != 0U && TxCount < TxDepth);
+            }
+            Reset();
         }
 
         public GPIO IRQ { get; }
         public long Size => 0x4000;
-        public override Bits StopBits => Bits.One;
-        public override Parity ParityBit => Parity.None;
-        public override uint BaudRate => 115200U;
+
+        public override uint BaudRate
+        {
+            get
+            {
+                double div = ibrd + (fbrd / 64.0);
+                return div == 0.0 ? 115200U : (uint)Math.Round(clkPeriHz / (16.0 * div));
+            }
+        }
 
         public override void Reset()
         {
             base.Reset();
-            ibrd = 0;
-            fbrd = 0;
-            lcrH = 0;
-            cr = 0x0300U;
-            ifls = 0x12U;
-            imsc = 0;
-            ris = 0;
-            dmacr = 0;
-            IRQ.Set(false);
-        }
-
-        protected override void CharWritten()
-        {
-            ris |= 1U << 4; // RXRIS
-            UpdateIrq();
-        }
-
-        protected override void QueueEmptied()
-        {
-            ris &= ~(1U << 4);
-            UpdateIrq();
+            lock (Sync)
+            {
+                ibrd = 0;
+                fbrd = 0;
+                lcrH = 0;
+                cr = 0x0300U;
+                ifls = 0x12U;
+                imsc = 0;
+                ris = 0;
+                dmacr = 0;
+                IRQ.Set(false);
+            }
         }
 
         public uint ReadDoubleWord(long offset)
         {
-            long regOff = offset & 0xFFFL;
-            switch (regOff)
+            lock (Sync)
             {
-                case 0x00:
-                    return TryGetCharacter(out byte ch) ? ch : 0U;
-                case 0x18: // UARTFR: TXFE (bit 7), RXFE (bit 4)
-                    return (1U << 7) | (Count == 0 ? (1U << 4) : 0U);
-                case 0x24: return ibrd;
-                case 0x28: return fbrd;
-                case 0x2C: return lcrH;
-                case 0x30: return cr;
-                case 0x34: return ifls;
-                case 0x38: return imsc;
-                case 0x3C: return ris | (1U << 5); // TXRIS always set when TX FIFO empty
-                case 0x40: return (ris | (1U << 5)) & imsc;
-                case 0x48: return dmacr;
-                default: return 0U;
+                switch (offset & 0xFFFL)
+                {
+                    case 0x00:
+                        uint value = Take();
+                        if (RxCount < RxLevel)
+                        {
+                            ris &= ~RxInterrupt;
+                        }
+                        if (RxCount == 0)
+                        {
+                            ris &= ~TimeoutInterrupt;
+                            StopQuiet();
+                        }
+                        UpdateIrq();
+                        return value;
+                    case 0x18: // FR: TXFE, RXFF, TXFF, RXFE, BUSY
+                        return (TxCount == 0 ? 1U << 7 : 0U) | (RxCount >= RxDepth ? 1U << 6 : 0U)
+                            | (TxCount >= TxDepth ? 1U << 5 : 0U) | (RxCount == 0 ? 1U << 4 : 0U)
+                            | (TxIdle ? 0U : 1U << 3);
+                    case 0x24: return ibrd;
+                    case 0x28: return fbrd;
+                    case 0x2C: return lcrH;
+                    case 0x30: return cr;
+                    case 0x34: return ifls;
+                    case 0x38: return imsc;
+                    case 0x3C: return ris;
+                    case 0x40: return ris & imsc;
+                    case 0x48: return dmacr;
+                    default: return 0U;
+                }
             }
         }
 
         public void WriteDoubleWord(long offset, uint value)
         {
-            long regOff = offset & 0xFFFL;
-            switch (regOff)
+            lock (Sync)
             {
-                case 0x00:
-                    TransmitCharacter((byte)(value & 0xFFU));
-                    return;
-                case 0x24: ibrd = Rp2350BusAlias.ApplyWrite(ibrd, offset, value, out _); return;
-                case 0x28: fbrd = Rp2350BusAlias.ApplyWrite(fbrd, offset, value, out _); return;
-                case 0x2C: lcrH = Rp2350BusAlias.ApplyWrite(lcrH, offset, value, out _); return;
-                case 0x30: cr = Rp2350BusAlias.ApplyWrite(cr, offset, value, out _); return;
-                case 0x34: ifls = Rp2350BusAlias.ApplyWrite(ifls, offset, value, out _); return;
-                case 0x38:
-                    imsc = Rp2350BusAlias.ApplyWrite(imsc, offset, value, out _);
-                    UpdateIrq();
-                    return;
-                case 0x44:
-                    ris &= ~value;
-                    UpdateIrq();
-                    return;
-                case 0x48: dmacr = Rp2350BusAlias.ApplyWrite(dmacr, offset, value, out _); return;
+                switch (offset & 0xFFFL)
+                {
+                    case 0x00:
+                        var before = TxCount;
+                        Send((byte)value);
+                        if (TxCount > TxLevel)
+                        {
+                            ris &= ~TxInterrupt;
+                        }
+                        else if (before == 0 && TxCount == 0)
+                        {
+                            ris |= TxInterrupt; // Straight on to the wire: there is room again
+                        }
+                        break;
+                    case 0x24: ibrd = Rp2350BusAlias.ApplyWrite(ibrd, offset, value, out _); break;
+                    case 0x28: fbrd = Rp2350BusAlias.ApplyWrite(fbrd, offset, value, out _); break;
+                    case 0x2C: lcrH = Rp2350BusAlias.ApplyWrite(lcrH, offset, value, out _); break;
+                    case 0x30: cr = Rp2350BusAlias.ApplyWrite(cr, offset, value, out _); break;
+                    case 0x34: ifls = Rp2350BusAlias.ApplyWrite(ifls, offset, value, out _); break;
+                    case 0x38: imsc = Rp2350BusAlias.ApplyWrite(imsc, offset, value, out _); break;
+                    case 0x44: ris &= ~value; break;
+                    case 0x48:
+                        dmacr = Rp2350BusAlias.ApplyWrite(dmacr, offset, value, out _);
+                        ServiceDma();
+                        break;
+                }
+                UpdateIrq();
             }
         }
 
@@ -1361,10 +1381,78 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public byte ReadByte(long offset) => (byte)ReadDoubleWord(offset);
         public void WriteByte(long offset, byte value) => WriteDoubleWord(offset, value);
 
-        private void UpdateIrq()
+        protected override int RxDepth => HasFifo ? 32 : 1;
+        protected override int TxDepth => HasFifo ? 32 : 1;
+        protected override int QuietBits => 32;
+
+        protected override void ByteCame(bool kept)
         {
-            IRQ.Set(((ris | (1U << 5)) & imsc) != 0);
+            if (!kept)
+            {
+                ris |= OverrunInterrupt;
+            }
+            if (RxCount >= RxLevel)
+            {
+                ris |= RxInterrupt;
+            }
+            ServiceDma();
+            UpdateIrq();
         }
+
+        protected override void ByteWent()
+        {
+            if (TxCount == TxLevel)
+            {
+                ris |= TxInterrupt;
+            }
+            ServiceDma();
+            UpdateIrq();
+        }
+
+        protected override void WentQuiet()
+        {
+            if (RxCount > 0)
+            {
+                ris |= TimeoutInterrupt;
+                UpdateIrq();
+            }
+        }
+
+        private void ServiceDma()
+        {
+            if ((dmacr & 1U) != 0U && RxCount > 0)
+            {
+                dma?.Service((uint)rxDreq);
+            }
+            if ((dmacr & 2U) != 0U && dma != null)
+            {
+                Fill(() => dma.Service((uint)txDreq));
+            }
+        }
+
+        private void UpdateIrq() => IRQ.Set((ris & imsc) != 0);
+
+        private bool HasFifo => (lcrH & (1U << 4)) != 0U;
+        // IFLS: an eighth, a quarter, a half, three quarters or seven eighths of 32.
+        private int RxLevel => HasFifo ? Levels[Math.Min(4U, (ifls >> 3) & 7U)] : 1;
+        private int TxLevel => HasFifo ? Levels[Math.Min(4U, ifls & 7U)] : 0;
+
+        private static readonly int[] Levels = { 4, 8, 16, 24, 28 };
+        private const uint RxInterrupt = 1U << 4, TxInterrupt = 1U << 5, TimeoutInterrupt = 1U << 6;
+        private const uint OverrunInterrupt = 1U << 10;
+
+        private readonly EmbrRp2350Dma dma;
+        private readonly int txDreq;
+        private readonly int rxDreq;
+        private readonly uint clkPeriHz;
+        private uint ibrd;
+        private uint fbrd;
+        private uint lcrH;
+        private uint cr;
+        private uint ifls;
+        private uint imsc;
+        private uint ris;
+        private uint dmacr;
     }
 
     public class EmbrRp2350Dma :
@@ -1373,12 +1461,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         INumberedGPIOOutput
     {
         private const int ChannelCount = 16;
+        private const uint DreqForce = 63;
         private const uint DreqSpi0Tx = 24;
         private const uint DreqSpi0Rx = 25;
         private const uint DreqSpi1Tx = 26;
         private const uint DreqSpi1Rx = 27;
         private const uint CtrlBusyBit = 1U << 26;
         private const ulong SliceUs = 100;
+        private const uint CountMask = 0x0FFFFFFF;
+        private const uint CountEndless = 0xF; // TRANS_COUNT.MODE
 
         private readonly IMachine machine;
         private readonly object sync = new object();
@@ -1392,6 +1483,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint intr;
         private uint inte0;
         private uint ints0;
+        private uint inte1;
+        private uint ints1;
+        // Peripherals that say themselves when they have or want an item.
+        private readonly Dictionary<uint, Func<bool>> requests = new Dictionary<uint, Func<bool>>();
 
         public EmbrRp2350Dma(IMachine machine)
         {
@@ -1422,6 +1517,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 intr = 0;
                 inte0 = 0;
                 ints0 = 0;
+                inte1 = 0;
+                ints1 = 0;
                 for (int i = 0; i < 4; i++) connections[i].Set(false);
             }
         }
@@ -1449,6 +1546,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     case 0x400: return intr;
                     case 0x404: return inte0;
                     case 0x40C: return ints0;
+                    case 0x414: return inte1;
+                    case 0x41C: return ints1;
                     case 0x464: return 0U; // CHAN_ABORT clears once abort finishes
                 }
                 return 0U;
@@ -1494,19 +1593,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 switch (regOff)
                 {
                     case 0x400:
+                    case 0x40C:
+                    case 0x41C:
                         intr &= ~value;
-                        ints0 = intr & inte0;
-                        connections[0].Set(ints0 != 0);
+                        UpdateIrqs();
                         return;
                     case 0x404:
                         inte0 = Rp2350BusAlias.ApplyWrite(inte0, offset, value, out _);
-                        ints0 = intr & inte0;
-                        connections[0].Set(ints0 != 0);
+                        UpdateIrqs();
                         return;
-                    case 0x40C:
-                        ints0 &= ~value;
-                        intr &= ~value;
-                        connections[0].Set(ints0 != 0);
+                    case 0x414:
+                        inte1 = Rp2350BusAlias.ApplyWrite(inte1, offset, value, out _);
+                        UpdateIrqs();
                         return;
                     case 0x450: // MULTI_CHAN_TRIGGER (RP2350 s12.6.10)
                         for (int ch = 0; ch < ChannelCount; ch++)
@@ -1556,7 +1654,43 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 UpdateSpiBusyAndTimer();
                 return;
             }
-            RunChannelImmediate(ch);
+            busy[ch] = true;
+            if (dreq != DreqForce && !requests.ContainsKey(dreq))
+            {
+                this.Log(LogLevel.Error, "channel {0} waits for request {1}, which nothing here makes", ch, dreq);
+                return;
+            }
+            if (dreq != DreqForce)
+            {
+                // Not before the program that starts it goes on.
+                machine.ScheduleAction(TimeInterval.FromMicroseconds(1), _ => Service(dreq));
+                return;
+            }
+            Step(ch);
+        }
+
+        // The peripheral with request @p dreq: @p isReady says whether it has, or takes, an
+        // item now. It calls Service() when that becomes true.
+        public void AddRequest(uint dreq, Func<bool> isReady)
+        {
+            lock (sync)
+            {
+                requests[dreq] = isReady;
+            }
+        }
+
+        public void Service(uint dreq)
+        {
+            lock (sync)
+            {
+                for (int ch = 0; ch < ChannelCount; ch++)
+                {
+                    if (busy[ch] && TreqOf(ctrl[ch]) == dreq)
+                    {
+                        Step(ch);
+                    }
+                }
+            }
         }
 
         private void UpdateSpiBusyAndTimer()
@@ -1676,41 +1810,65 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 intr |= 1U << ch;
             }
-            ints0 = intr & inte0;
-            connections[0].Set(ints0 != 0);
+            UpdateIrqs();
         }
 
-        private void RunChannelImmediate(int ch)
+        private void UpdateIrqs()
+        {
+            ints0 = intr & inte0;
+            ints1 = intr & inte1;
+            connections[0].Set(ints0 != 0);
+            connections[1].Set(ints1 != 0);
+        }
+
+        // Moves items for as long as the peripheral is ready; all of them if there is none.
+        private void Step(int ch)
         {
             uint c = ctrl[ch];
             int dataSize = 1 << (int)((c >> 2) & 0x3U);
             if (dataSize > 4) dataSize = 1;
-            bool incrR = (c & (1U << 4)) != 0;
-            bool incrW = (c & (1U << 6)) != 0;
-            uint count = transCount[ch] & 0x0FFFFFFFU;
-            uint r = readAddr[ch];
-            uint w = writeAddr[ch];
-            for (uint i = 0; i < count; i++)
+            uint ringBits = (c >> 8) & 0xFU;
+            bool ringOnWrite = (c & (1U << 12)) != 0U;
+            requests.TryGetValue(TreqOf(c), out var isReady);
+            while (busy[ch] && (transCount[ch] & CountMask) > 0U && (isReady == null || isReady()))
             {
                 if (dataSize == 1)
                 {
-                    machine.SystemBus.WriteByte(w, machine.SystemBus.ReadByte(r));
+                    machine.SystemBus.WriteByte(writeAddr[ch], machine.SystemBus.ReadByte(readAddr[ch]));
                 }
                 else if (dataSize == 2)
                 {
-                    machine.SystemBus.WriteWord(w, machine.SystemBus.ReadWord(r));
+                    machine.SystemBus.WriteWord(writeAddr[ch], machine.SystemBus.ReadWord(readAddr[ch]));
                 }
                 else
                 {
-                    machine.SystemBus.WriteDoubleWord(w, machine.SystemBus.ReadDoubleWord(r));
+                    machine.SystemBus.WriteDoubleWord(writeAddr[ch], machine.SystemBus.ReadDoubleWord(readAddr[ch]));
                 }
-                if (incrR) r += (uint)dataSize;
-                if (incrW) w += (uint)dataSize;
+                if ((c & (1U << 4)) != 0U)
+                {
+                    readAddr[ch] = Advance(readAddr[ch], dataSize, ringOnWrite ? 0U : ringBits);
+                }
+                if ((c & (1U << 6)) != 0U)
+                {
+                    writeAddr[ch] = Advance(writeAddr[ch], dataSize, ringOnWrite ? ringBits : 0U);
+                }
+                if ((transCount[ch] >> 28) != CountEndless)
+                {
+                    transCount[ch]--;
+                }
             }
-            readAddr[ch] = r;
-            writeAddr[ch] = w;
-            transCount[ch] = 0;
-            FinishChannel(ch);
+            if (busy[ch] && (transCount[ch] & CountMask) == 0U)
+            {
+                FinishChannel(ch);
+            }
+        }
+
+        // The next address; with a ring, its lowest @p ringBits bits wrap.
+        private static uint Advance(uint address, int bytes, uint ringBits)
+        {
+            uint next = address + (uint)bytes;
+            uint mask = (1U << (int)ringBits) - 1U;
+            return ringBits == 0U ? next : (address & ~mask) | (next & mask);
         }
     }
 

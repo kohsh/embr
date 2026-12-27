@@ -1,20 +1,8 @@
 //
-// Embr ESP twins: UART (P4 UART0 at 0x500CA000, S3 0x60000000), enough for
-// ESP-IDF's console and an interrupt-driven driver (hal_espidf's uart.c):
-//
-//  - FIFO (0x00): a write sends the byte at once (the TX FIFO never fills:
-//    STATUS.TXFIFO_CNT reads 0); a read takes the oldest received byte.
-//  - STATUS (0x1C): RXFIFO_CNT (bits 0..7) is the bytes waiting (at most
-//    255); the line-level bits read idle (high).
-//  - Interrupts: INT_RAW (0x04) holds latched events plus the levels
-//    RXFIFO_FULL (received bytes >= CONF1.RXFIFO_FULL_THRHD), TXFIFO_EMPTY
-//    (always: the TX FIFO is empty, below any threshold), RXFIFO_TOUT (bytes
-//    waiting while TOUT_CONF.RX_TOUT_EN), and TX_DONE. INT_ST (0x08) is RAW
-//    masked by INT_ENA (0x0C); INT_CLR (0x10) clears latched bits (a level
-//    still true sets its bit again). IRQ follows INT_ST != 0.
-//  - CONF0.RXFIFO_RST (bit 22) drops the received bytes; REG_UPDATE (0x98)
-//    reads 0 (the sync registers take effect at once).
-//  - Every other register is storage.
+// Embr ESP twins: UART (P4 UART0 0x500CA000 / UART1 0x500CB000; S3 UART0
+// 0x60000000 / UART1 0x60010000), supporting ESP-IDF's console, byte-mode
+// interrupts, and 128-byte FIFOs each way with their thresholds, overrun
+// (RXFIFO_OVF), receive timeout (RXFIFO_TOUT) and the baud rate from CLKDIV.
 //
 using System;
 using Antmicro.Renode.Core;
@@ -24,17 +12,18 @@ using Antmicro.Renode.Peripherals.UART;
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
-    public class EmbrEspUart : UARTBase, IDoubleWordPeripheral, IKnownSize
+    public class EmbrEspUart : EmbrUartLine, IDoubleWordPeripheral, IKnownSize
     {
-        // s3: the ESP32-S3 layout (UART0 at 0x60000000): CONF0 RXFIFO_RST bit
-        // 17 / TXFIFO_RST 18, CONF1 RXFIFO_FULL_THRHD bits 9:0 and RX_TOUT_EN
-        // bit 23, REG_UPDATE is UART_ID (0x80) bit 31.
-        public EmbrEspUart(IMachine machine, bool s3 = false) : base(machine)
+        // `unit` and `clocks`: only on the P4, whose clocks are in HP_SYS_CLKRST.
+        public EmbrEspUart(IMachine machine, bool s3 = false, EmbrEspRegs clocks = null, int unit = 0) : base(machine)
         {
             this.s3 = s3;
+            this.clocks = clocks;
+            this.unit = unit;
             rxFifoRst = s3 ? 1U << 17 : 1U << 22;
             txFifoRst = s3 ? 1U << 18 : 1U << 23;
             regUpdate = s3 ? 0x80 : 0x98;
+            fsmStatus = s3 ? 0x6C : 0x70;
             IRQ = new GPIO();
             Reset();
         }
@@ -43,11 +32,33 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public long Size => 0x100;
 
-        public override Bits StopBits => Bits.One;
-
-        public override Parity ParityBit => Parity.None;
-
-        public override uint BaudRate => 115200;
+        public override uint BaudRate
+        {
+            get
+            {
+                var divInt = regs[ClkDiv / 4] & 0xFFFU;
+                if(divInt == 0U)
+                {
+                    return 115200U;
+                }
+                var divFrag = (regs[ClkDiv / 4] >> 20) & 0xFU;
+                uint sclk;
+                if(s3)
+                {
+                    // CLK_CONF: XTAL or APB.
+                    sclk = ((regs[0x78 / 4] >> 20) & 3U) == 3U ? 40000000U : 80000000U;
+                }
+                else
+                {
+                    // PERI_CLK_CTRL110 on: the source in one register, XTAL or PLL_F80M, and
+                    // a divider before the UART's own in the next.
+                    var source = (clocks.Peek(0x68 + 4 * unit) >> 24) & 3U;
+                    sclk = (source == 0 ? 40000000U : 80000000U) / ((clocks.Peek(0x6C + 4 * unit) & 0xFFU) + 1U);
+                }
+                double denom = divInt + (divFrag / 16.0);
+                return (uint)Math.Max(300.0, Math.Round(sclk / denom));
+            }
+        }
 
         public override void Reset()
         {
@@ -56,6 +67,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             // CONF1: RXFIFO_FULL_THRHD 0x60, TXFIFO_EMPTY_THRHD 0x60 (reset values).
             regs[Conf1 / 4] = s3 ? 0x60U | (0x60U << 10) : 0x60U | (0x60U << 8);
             latched = 0;
+            toutFired = false;
             UpdateInterrupts();
         }
 
@@ -70,7 +82,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
             case Fifo:
                 {
-                    TryGetCharacter(out var b);
+                    var b = Take();
+                    if(RxCount == 0)
+                    {
+                        toutFired = false;
+                        StopQuiet();
+                    }
                     UpdateInterrupts();
                     return b;
                 }
@@ -80,9 +97,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return RawStatus() & regs[IntEna / 4];
             case Status:
                 // RXFIFO_CNT, then DSRN/CTSN/RXD (13..15) and DTRN/RTSN/TXD
-                // (29..31) idle high; TXFIFO_CNT (16..23) is 0.
-                return (uint)Math.Min(Count, 0xFF) | (7U << 13) | (7U << 29);
+                // (29..31) idle high; TXFIFO_CNT (16..23).
+                return (uint)RxCount | (7U << 13) | ((uint)TxCount << 16) | (7U << 29);
             default:
+                if(offset == fsmStatus)
+                {
+                    return TxIdle ? 0 : 1U << 4; // ST_UTX_OUT
+                }
                 if(offset == regUpdate)
                 {
                     return s3 ? regs[offset / 4] & ~(1U << 31) : 0;
@@ -101,8 +122,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             switch(offset)
             {
             case Fifo:
-                TransmitCharacter((byte)value);
-                latched |= TxDone;
+                Send((byte)value);
                 break;
             case IntRaw:
             case IntSt:
@@ -110,12 +130,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return;
             case IntClr:
                 latched &= ~value;
+                if((value & RxFifoTout) != 0)
+                {
+                    toutFired = false;
+                }
                 break;
             case Conf0:
                 regs[offset / 4] = value & ~(rxFifoRst | txFifoRst);
                 if((value & rxFifoRst) != 0)
                 {
-                    ClearBuffer();
+                    DropReceived();
+                    toutFired = false;
+                    StopQuiet();
                 }
                 break;
             default:
@@ -129,26 +155,62 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             UpdateInterrupts();
         }
 
-        protected override void CharWritten()
+        protected override int RxDepth => 128;
+        protected override int TxDepth => 128;
+        protected override int QuietBits => 10 * (int)ToutChars();
+
+        protected override void ByteCame(bool kept)
         {
+            if(!kept)
+            {
+                latched |= RxFifoOvf;
+            }
+            toutFired = false;
             UpdateInterrupts();
         }
 
-        protected override void QueueEmptied()
+        protected override void ByteWent()
         {
+            if(TxIdle)
+            {
+                latched |= TxDone;
+            }
             UpdateInterrupts();
+        }
+
+        protected override void WentQuiet()
+        {
+            toutFired = RxCount > 0;
+            UpdateInterrupts();
+        }
+
+        private bool IsToutEnabled()
+        {
+            return s3 ? (regs[Conf1 / 4] & (1U << 21)) != 0 || (regs[Conf1 / 4] & (1U << 23)) != 0
+                      : (regs[ToutConf / 4] & 1U) != 0;
+        }
+
+        private uint ToutChars()
+        {
+            uint thr = s3 ? ((regs[MemConf / 4] >> 17) & 0x3FFU)
+                          : ((regs[ToutConf / 4] >> 4) & 0x3FFU);
+            return Math.Max(2U, thr);
         }
 
         private uint RawStatus()
         {
-            var raw = latched | TxFifoEmpty;
+            var raw = latched;
             var fullThreshold = regs[Conf1 / 4] & (s3 ? 0x3FFU : 0xFFU);
-            if(Count > 0 && Count >= Math.Max(fullThreshold, 1U))
+            var emptyThreshold = s3 ? (regs[Conf1 / 4] >> 10) & 0x3FFU : (regs[Conf1 / 4] >> 8) & 0xFFU;
+            if(TxCount < Math.Max(emptyThreshold, 1U))
+            {
+                raw |= TxFifoEmpty;
+            }
+            if(RxCount > 0 && RxCount >= Math.Max(fullThreshold, 1U))
             {
                 raw |= RxFifoFull;
             }
-            var toutEnabled = s3 ? (regs[Conf1 / 4] & (1U << 23)) != 0 : (regs[ToutConf / 4] & 1U) != 0;
-            if(Count > 0 && toutEnabled)
+            if(RxCount > 0 && IsToutEnabled() && toutFired)
             {
                 raw |= RxFifoTout;
             }
@@ -162,12 +224,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private readonly uint[] regs = new uint[0x100 / 4];
         private uint latched;
+        private bool toutFired;
 
-        private const long Fifo = 0x00, IntRaw = 0x04, IntSt = 0x08, IntEna = 0x0C, IntClr = 0x10;
-        private const long Status = 0x1C, Conf0 = 0x20, Conf1 = 0x24, ToutConf = 0x64;
-        private const uint RxFifoFull = 1U << 0, TxFifoEmpty = 1U << 1, RxFifoTout = 1U << 8, TxDone = 1U << 14;
+        private const long Fifo = 0x00, IntRaw = 0x04, IntSt = 0x08, IntEna = 0x0C, IntClr = 0x10, ClkDiv = 0x14;
+        private const long Status = 0x1C, Conf0 = 0x20, Conf1 = 0x24, MemConf = 0x60, ToutConf = 0x64;
+        private const uint RxFifoFull = 1U << 0, TxFifoEmpty = 1U << 1, RxFifoOvf = 1U << 4, RxFifoTout = 1U << 8, TxDone = 1U << 14;
         private readonly bool s3;
+        private readonly EmbrEspRegs clocks;
+        private readonly int unit;
         private readonly uint rxFifoRst, txFifoRst;
-        private readonly long regUpdate;
+        private readonly long regUpdate, fsmStatus;
     }
 }

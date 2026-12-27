@@ -9,11 +9,13 @@
 mach create "embr_rp2350_arm"
 
 include @renode/models/EmbrHazard3Zcmp.cs
+include @renode/models/EmbrUartLine.cs
 include @renode/models/EmbrRp2350Flash.cs
 include @renode/models/EmbrRp2350IoBank0.cs
 include @renode/models/EmbrRp2350PioEncoder.cs
 include @renode/models/EmbrRp2350I2c.cs
 include @renode/models/EmbrRp2350Trng.cs
+include @renode/models/EmbrRp2350Adc.cs
 
 machine LoadPlatformDescription @renode/boards/rp2350_pico2_arm.repl
 

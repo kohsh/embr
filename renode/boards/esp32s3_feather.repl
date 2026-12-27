@@ -101,7 +101,10 @@ peri2a: Miscellaneous.EmbrEspRegs @ sysbus 0x6000A000
 regi2c: Miscellaneous.EmbrEspS3Regi2c @ sysbus 0x6000E000
 
 peri2b: Miscellaneous.EmbrEspRegs @ sysbus 0x6000E100
-    size: 0x4F00
+    size: 0x1F00
+
+peri2b1: Miscellaneous.EmbrEspRegs @ sysbus 0x60010100
+    size: 0x2F00
 
 i2c0: Miscellaneous.EmbrEspI2c @ sysbus 0x60013000
     s3: true
@@ -188,8 +191,8 @@ gdma: Miscellaneous.EmbrEspGdma @ sysbus 0x6003F000
     Out3 -> intmatrix@74
     Out4 -> intmatrix@75
 
-peri5b: Miscellaneous.EmbrEspRegs @ sysbus 0x60040000
-    size: 0x40000
+peri5b: Miscellaneous.EmbrEspRegs @ sysbus 0x60040100
+    size: 0x3FF00
 
 system: Miscellaneous.EmbrEspS3System @ sysbus 0x600C0000
     core0: cpu
@@ -220,3 +223,13 @@ mmutable: Miscellaneous.EmbrEspMmuTable @ sysbus 0x600C5000
 
 peri7: Miscellaneous.EmbrEspRegs @ sysbus 0x600C5800
     size: 0xA800
+
+uart1: Miscellaneous.EmbrEspUart @ sysbus 0x60010000
+    s3: true
+    IRQ -> intmatrix@28
+
+adc: Miscellaneous.EmbrEspAdc @ sysbus 0x60040000
+    s3: true
+    rtcParent: peri2
+    rtcOffset: 0x400
+    IRQ -> intmatrix@65

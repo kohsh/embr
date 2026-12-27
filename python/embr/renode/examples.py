@@ -35,6 +35,8 @@ TIMEOUT_S = 120.0
 PROBE_ADDRESS = 0x70000000
 #: The probe's input for the LED.
 LED = 0
+#: Renode's warning when a model doesn't take an access of that width: the program got 0.
+UNSUPPORTED = re.compile(r"\S+: \[cpu.*?: 0x\w+\] Attempted \w+ (?:read|write) isn't supported by the peripheral.*")
 # What Renode prints when a script or a model of the twin is wrong: nothing will run.
 TWIN_ERRORS = ("There was an error executing command", "Errors during compilation or loading")
 
@@ -292,7 +294,10 @@ def main() -> int:
                                        Path(tmp).resolve())
         problem = said
         if said == "PASS":
-            problem = outside.check(result, twin) if hasattr(outside, "check") else None
+            refused = UNSUPPORTED.search(result.log)
+            problem = refused.group(0) if refused else None
+            if problem is None and hasattr(outside, "check"):
+                problem = outside.check(result, twin)
         if said is None:
             problem = "no verdict"
         print(f"  {'ok  ' if problem is None else 'FAIL'} {args.board} {name}"

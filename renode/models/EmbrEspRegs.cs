@@ -52,8 +52,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             presets[offset] = value;
         }
 
+        public void Mount(long offset, IDoubleWordPeripheral child)
+        {
+            if(child != null)
+            {
+                mounts.Add((offset, offset + ((child as IKnownSize)?.Size ?? 0x100), child));
+            }
+        }
+
         public virtual uint ReadDoubleWord(long offset)
         {
+            foreach(var (start, end, child) in mounts)
+            {
+                if(offset >= start && offset < end)
+                {
+                    return child.ReadDoubleWord(offset - start);
+                }
+            }
             uint v = randoms.Contains(offset) ? (uint)random.Next() ^ ((uint)random.Next() << 16) : storage[offset / 4];
             if(forceSet.TryGetValue(offset, out var m))
             {
@@ -75,6 +90,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public virtual void WriteDoubleWord(long offset, uint value)
         {
+            foreach(var (start, end, child) in mounts)
+            {
+                if(offset >= start && offset < end)
+                {
+                    child.WriteDoubleWord(offset - start, value);
+                    return;
+                }
+            }
             if(clearOnWrite.TryGetValue(offset, out var m))
             {
                 value &= ~m;
@@ -108,7 +131,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             storage[offset / 4] = value;
         }
 
-        protected uint Peek(long offset)
+        // What is stored, as the hardware beside it sees it.
+        public uint Peek(long offset)
         {
             return storage[offset / 4];
         }
@@ -118,6 +142,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly uint[] storage;
         private readonly Dictionary<long, uint> forceSet = new Dictionary<long, uint>();
         private readonly Dictionary<long, uint> clearOnWrite = new Dictionary<long, uint>();
+        private readonly List<(long start, long end, IDoubleWordPeripheral child)> mounts =
+            new List<(long, long, IDoubleWordPeripheral)>();
         private readonly Dictionary<long, List<(int, int)>> mirrors = new Dictionary<long, List<(int, int)>>();
         private readonly HashSet<long> randoms = new HashSet<long>();
         private readonly System.Random random = new System.Random(0x5EED);

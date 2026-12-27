@@ -30,7 +30,10 @@ io_bank0:
     0 -> hazard3_irq@21
 
 dma:
-    0 -> hazard3_irq@10
+    [0-3] -> hazard3_irq@[10-13]
+
+adc:
+    IRQ -> hazard3_irq@35
 
 spi0:
     IRQ -> hazard3_irq@31

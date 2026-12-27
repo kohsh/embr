@@ -55,6 +55,17 @@ TEST(
     EXPECT_EQ(os::Wait(1us).ms(), 1U);
     EXPECT_EQ(os::Wait(1500us).ms(), 2U);
     EXPECT_EQ(os::Wait(2s).ms(), 2000U);
+    EXPECT_EQ(os::Wait(999ns).ms(), 1U);
+    EXPECT_EQ(os::Wait(std::chrono::duration<double>(0.0101)).ms(), 11U);
+    EXPECT_EQ(
+        os::Wait(std::chrono::duration<float>(1e30F)).ms(),
+        EMBR_OS_WAIT_FOREVER - 1U
+    );
+    EXPECT_EQ(
+        os::Wait(std::chrono::nanoseconds::max()).ms(),
+        EMBR_OS_WAIT_FOREVER - 1U
+    );
+    static_assert(os::Wait(3min).ms() == 180000U);
     EXPECT_EQ(os::Wait(100h * 24 * 365).ms(), EMBR_OS_WAIT_FOREVER - 1U);
     EXPECT_EQ(os::Wait(os::kForever).ms(), EMBR_OS_WAIT_FOREVER);
     const auto before = os::Clock::now();
@@ -118,6 +129,12 @@ TEST(
     EXPECT_EQ(queue.peek()->value, 6);
     EXPECT_EQ(queue.receive()->value, 6);
     EXPECT_EQ(queue.receive()->value, 7);
+
+    Reading into(0);
+    EXPECT_EQ(queue.receive(into, 1ms), EMBR_OS_TIMEOUT);
+    EXPECT_EQ(queue.send(Reading(9)), EMBR_OS_OK);
+    EXPECT_EQ(queue.receive(into), EMBR_OS_OK);
+    EXPECT_EQ(into.value, 9);
 
     static os::Queue<int, 1U> latest;
     EXPECT_EQ(latest.overwrite(1), EMBR_OS_OK);

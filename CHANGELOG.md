@@ -39,14 +39,19 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
   recursive mutexes and spin locks; counting semaphores; event flags; queues with typed
   wrappers, to the front, peek and overwrite; byte streams and messages; block pools; work
   queues with delayed work and a cancel that waits; timers; deadlines; 64-bit time.
+- **os 2.0.0:** `<embr/os/os.hpp>`, the same for C++20: constructors, `std::chrono` times,
+  mutexes for `std::scoped_lock`. As small as C, which `embr.py --run os-cost` checks. It
+  also makes [the table](src/os/README.md#what-it-costs) of what each part costs.
 - **os_host 1.0.0:** `embr::os` on a computer, with real threads, a clock that a test moves,
   and interrupts that it plays.
 - **os_none:** `embr::os` on a chip without an OS, so that the drivers work there.
-- **examples:** `os_parts`, what each part promises, case by case. The same cases run on a
+- **examples:** `os_cpp`, tasks and a queue in C++. `os_parts`, what each part promises, case by case. The same cases run on a
   computer under ThreadSanitizer.
 
 ### Fixed
 
+- **os_freertos 2.0.0:** Interrupts stay on when a program makes a task or a mutex before
+  `embrOsKernelRun()`. FreeRTOS leaves them off, so the HAL's tick stood still until then.
 - **hal_stm32f4 3.2.0:** A tick that fell due just before `embrHalSleep()` stopped the clocks
   ended the sleep at once.
 - **ESP-IDF builds:** A build directory notices when Embr's sdkconfig defaults change.

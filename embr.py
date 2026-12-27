@@ -177,6 +177,13 @@ def recipe_examples(board: str | None, example: str | None, thread_safe: bool, t
     return 0
 
 
+def recipe_os_cost(write: bool) -> int:
+    """Measures the parts of `embr::os`, and compares C++ with C (python/embr/os_cost.py)."""
+    set_config(CONFIG)
+    cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/os_cost.py"), *(["--write"] if write else [])]
+    return run_cmd_live(cmd, cwd=REPO_ROOT, env=build_child_env())
+
+
 def recipe_module_builds(board: str | None) -> int:
     """Every module built alone (`EMBR_MODULES`): on the host, or on @p board, or everywhere (`all`)."""
     specs = CONFIG.boards if board == "all" else [s for s in [CONFIG.find_board(board or "")] if s]
@@ -362,6 +369,11 @@ def recipe_book() -> RecipeBook:
         "Every module built alone: on the host, on --board BOARD, or --board all",
         lambda a: recipe_module_builds(a.board if "--board" in sys.argv else None),
     )
+    book.add(
+        "os-cost",
+        "What each part of embr::os costs in flash and RAM; --write updates src/os/README.md",
+        lambda a: recipe_os_cost(a.write),
+    )
     book.add("notices", "Third-party notices, in the sources and the built docs (run docs first)", lambda _a: recipe_notices())
     book.add("gate", "All of the checks, in the order CI runs them", lambda a: recipe_gate(a.preset))
     book.add(
@@ -544,6 +556,7 @@ def workbench_app() -> WorkbenchApp:
         parser.add_argument("--thread-safe", action="store_true", help="Build --run examples with EMBR_HAL_THREAD_SAFE")
         parser.add_argument("--tick-hz", type=int, help="Build --run examples with this kernel tick rate (default 1000)")
         parser.add_argument("--no-heap", action="store_true", help="Build --run examples with a FreeRTOS without a heap")
+        parser.add_argument("--write", action="store_true", help="Update the table for --run os-cost")
         parser.add_argument("--seconds", type=int, default=30, help="Seconds per target for --run fuzz (default: 30)")
         parser.add_argument("--crash", default=None, help="Crash input file to minimize with --run fuzz-min")
 

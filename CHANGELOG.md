@@ -6,7 +6,13 @@ first; the source archives are on
 
 ## 3.0.0 - Unreleased
 
-The plan is in `docs/future_work/hal_and_modules_plan.md`.
+The HAL covers what a board usually needs, the same way on five chips: timers, pin
+interrupts, I2C, SPI both ways, background UARTs, ADC, DAC, CAN, flash, watchdog, random
+numbers and sleep. A build takes only the modules it names. Every peripheral has an
+example that also runs in Renode, on six boards.
+
+Only the STM32F411 Black Pill has been on a bench, and not with everything that is new
+here. The rest is tested in Renode and on the host.
 
 ### Breaking
 
@@ -103,6 +109,21 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
   archive, and not once each. A build of the reference firmware compiles a third
   fewer files. Affects hal_rp2350, os_freertos, boot_port_rp2350,
   boot_port_rp2350_display, boot_app_rp2350 and board_rp2350_pico2.
+
+### Modules
+
+| Module | Version |
+| :-- | :-- |
+| `hal`, `hal_espidf`, `hal_host`, `hal_rp2350`, `hal_stm32f4`, `hal_stm32g4` | 3.0.0 |
+| `board_stm32f411ce_blackpill` | 2.0.2 |
+| `boot_app`, `boot_core`, `boot_port_stm32f4` | 2.0.1 |
+| `boot_app_stm32f4`, `boot_contract`, `drv_backlight`, `os_espidf` | 2.0.0 |
+| `boot_update` | 1.3.1 |
+| `drv_serial_usb` | 1.1.1 |
+| `boot_bench`, `sim_panel` | 1.1.0 |
+| `board_rp2350_pico2`, `board_stm32g474ce_weact`, `boot_port_rp2350`, `lite_dwc2`, `lite_stm32f4` | 1.0.2 |
+| `boot_app_rp2350`, `boot_port_rp2350_display`, `boot_port_stm32g4`, `drv_encoder`, `drv_led`, `drv_serial_uart`, `drv_st7789`, `link_pairing`, `link_serial`, `link_transport`, `lite_stm32g4`, `os_freertos`, `sim_test_support` | 1.0.1 |
+| `boot_app_espidf`, `boot_app_stm32g4`, `boot_image`, `boot_port_espidf`, `boot_port_stm32f4_display`, `boot_port_stm32g4_display`, `boot_protocol`, `codec`, `drv_bme280`, `drv_spi_nor`, `link_channel`, `link_secure`, `os`, `os_hal` | 1.0.0 |
 
 ## 2.6.8 - 2026-12-26
 

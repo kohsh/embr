@@ -49,7 +49,8 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Version $version (${{ inputs.mode }}) from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}"
           if [[ "${{ inputs.mode }}" != dry-run ]]; then
-            [[ "$GITHUB_REF_NAME" == main ]] || { echo "::error::releases come from main"; exit 1; }
+            [[ "$GITHUB_REF_NAME" == main || "$GITHUB_REF_NAME" =~ ^release/[0-9]+\.[0-9]+$ ]] \
+              || { echo "::error::releases come from main or a release/<major>.<minor> branch"; exit 1; }
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then
               echo "::error::tag v$version exists: bump VERSION in CMakeLists.txt"; exit 1
             fi

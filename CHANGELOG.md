@@ -39,6 +39,8 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 - **hal 3.0.0:** A microsecond clock and any number of timers that call back
   (`timer.h`), and a callback when a pin changes (`gpio_irq.h`), on every backend.
   What they share with interrupts is written once and runs in the host tests too.
+- **hal 3.0.0:** `embrHalSleepUntil()` (`sleep.h`) stops the core until an interrupt has
+  brought what the program waits for, or a time is over, on every backend.
 - **hal 3.0.0:** I2C on every backend (`i2c.h`), up to 1 MHz where the chip can:
   write, read and both with a repeated start, blocking or with a callback. A target
   that holds the bus is clocked free.
@@ -64,8 +66,10 @@ The plan is in `docs/future_work/hal_and_modules_plan.md`.
 - **examples:** `examples/`, one program per peripheral for all six boards, which
   `embr.py --run examples` also runs in Renode. `blink`, `flash`, `reset`,
   `timer`, `gpio_irq`, `irq_sweep`, `i2c`, `bme280`, `spi`, `spi_nor`, `os_wait`,
-  `rng`, `can`, `dac`, `adc`, `uart_dma` and, thread-safe, `shared_uart`.
-- **renode:** `EmbrPinProbe.cs` logs each edge of a pin with its time.
+  `rng`, `can`, `dac`, `adc`, `uart_dma`, `sleep`
+  and, thread-safe, `shared_uart`.
+- **renode:** `EmbrPinProbe.cs` logs each edge of a pin with its time and the
+  instructions run by then.
 - **renode:** `EmbrIrqSweep.cs` raises a pin one instruction later each time, so that
   an interrupt comes at every instruction of a piece of code. `irq_sweep` uses it on
   the timers and pin interrupts, after it has found a race planted for it.

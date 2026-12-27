@@ -172,12 +172,16 @@ Each stage is its own pull request or more, and leaves `main` passing.
 | 6 | Microsecond clock, timers; GPIO interrupts; the interrupt-sweep harness | The sweep passes on six boards, and finds a planted race | done |
 | 7 | I2C and BME280; SPI in both directions and SPI NOR flash; OS-aware waiting | Both drivers pass against their twins | done |
 | 8 | ADC; UART with DMA | Values fed to the twin arrive; no byte is lost at full rate | done |
-| 9 | Sleep | The twin shows the core stopped, and each wake-up source works | |
+| 9 | Sleep | The twin shows the core stopped, and each wake-up source works | done |
 | 10 | Random numbers, CAN and CAN FD, DAC | On the chips that have them | done |
 | 11 | Release 3.0.0; VMX Deck moves to it | Both released | |
 
 Embr Boot keeps its own flash and watchdog code: it has to stay small, and on the
 ESP32s it writes where ESP-IDF's own calls refuse to.
+
+Sleep stops the core, not the clocks. Each chip also has modes that stop those: STOP on
+STM32, dormant on the RP2350, light sleep on the ESP32s. What matters there is current,
+oscillators and regulators, which a twin can't show, so they wait for the boards.
 
 Nothing is released before stage 11. Stage 4 breaks the API; the others only add.
 

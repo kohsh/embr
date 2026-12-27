@@ -37,6 +37,11 @@ typedef struct embrExampleSweep
     void (*interrupt)(void);
     /** After each round, told if the callback ran: true if all is as it should be. */
     bool (*isSound)(bool bInterrupted);
+    /**
+     * For code that waits for the interrupt, and so always has it inside: how many rounds
+     * to run. 0: until it comes too late.
+     */
+    uint32_t rounds;
 } embrExampleSweep_t;
 
 /** @brief What a sweep found. */

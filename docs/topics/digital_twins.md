@@ -49,6 +49,7 @@ supported targets equally:
 | `embr/hal/spi.h` | `EmbrStm32Spi.cs` with `EmbrStm32Dma.cs`, `EmbrRp2350Spi` in `EmbrRp2350Flash.cs`, `EmbrEspGpspi.cs`; at the other end `EmbrSpiEcho.cs` | `src/hal/tests/SpiTest.cpp` |
 | `embr/hal/uart.h` | `EmbrStm32Uart.cs` (USART2), `EmbrRp2350Uart` in `EmbrRp2350Flash.cs` and `EmbrEspUart.cs`, all on `EmbrUartLine.cs`; at the other end `EmbrUartBench.cs` | `src/hal/tests/UartEngineTest.cpp` |
 | `embr/hal/adc.h` | `EmbrStm32F4Adc.cs`, `EmbrStm32G4Adc.cs`, `EmbrRp2350Adc.cs`, `EmbrEspAdc.cs`: `adc SetChannelMillivolts` and `StartRamp` | `src/hal/tests/AdcTest.cpp` |
+| `embr/hal/sleep.h` | the core itself; `EmbrPinProbe.cs` counts its instructions, `EmbrIrqSweep.cs` wakes it | `src/hal/tests/SleepTest.cpp` |
 | `embr/hal/can.h` | `EmbrStm32G4Fdcan.cs`, `EmbrEspTwai.cs`; the other node is `EmbrCanPeer.cs` | `src/hal/tests/CanTest.cpp` |
 | `embr/hal/rng.h` | `EmbrStm32G4Rng.cs`, `EmbrRp2350Trng.cs`; `EmbrEspNoiseProbe.cs` watches the ESP32s' noise | `src/hal/tests/RngTest.cpp` |
 | `embr/hal/dac.h` | `EmbrStm32G4Dac.cs` with TIM7 | `src/hal/tests/DacTest.cpp`, `AsyncGateTest.cpp` |

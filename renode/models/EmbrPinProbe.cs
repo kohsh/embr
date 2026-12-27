@@ -12,10 +12,12 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.CPU;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
@@ -41,9 +43,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             uint count;
             edges.TryGetValue(number, out count);
             edges[number] = count + 1;
-            this.Log(LogLevel.Info, "pin {0} {1} at {2} us", number, value ? "high" : "low",
-                (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds);
+            this.Log(LogLevel.Info, "pin {0} {1} at {2} us, {3} instructions", number, value ? "high" : "low",
+                (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds, FirstCore()?.ExecutedInstructions ?? 0);
         }
+
+        // Whose instructions tell whether the program slept.
+        private BaseCPU FirstCore() => machine.SystemBus.GetCPUs().OfType<BaseCPU>().FirstOrDefault();
 
         public uint ReadDoubleWord(long offset)
         {

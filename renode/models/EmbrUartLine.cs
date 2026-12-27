@@ -3,6 +3,7 @@
 //
 //  - A byte takes its time to go out, at the baud rate that the program has set. Up to
 //    TxDepth more wait behind it.
+//  - Bytes come in one after another too, even from a socket that has them all at once.
 //  - Up to RxDepth received bytes wait for the program. One more is lost.
 //  - The line knows when it has been quiet for QuietBits bit times.
 //
@@ -21,6 +22,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         protected EmbrUartLine(IMachine machine) : base(machine)
         {
             frame = OneShot(machine, "uart-frame", FrameSent);
+            arrival = OneShot(machine, "uart-arrival", ArrivalOver);
             quiet = OneShot(machine, "uart-quiet", LineQuiet);
         }
 
@@ -34,8 +36,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 received.Clear();
                 waiting.Clear();
+                arriving.Clear();
+                arrivalRuns = false;
                 Shifting = false;
                 frame.Enabled = false;
+                arrival.Enabled = false;
                 quiet.Enabled = false;
             }
         }
@@ -45,13 +50,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             lock(Sync)
             {
-                var kept = received.Count < RxDepth;
-                if(kept)
+                if(arrivalRuns)
                 {
-                    received.Enqueue(value);
+                    arriving.Enqueue(value);
+                    return;
                 }
-                RestartQuiet();
-                ByteCame(kept);
+                Arrive(value);
             }
         }
 
@@ -118,10 +122,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return timer;
         }
 
-        private void Run(LimitTimer timer, int bits)
+        private void Run(LimitTimer timer, int bits, uint percent = 100)
         {
             timer.Enabled = false;
-            timer.Limit = Math.Max(1UL, (ulong)bits * TicksPerSecond / Math.Max(1U, BaudRate));
+            timer.Limit = Math.Max(1UL, (ulong)bits * percent * (TicksPerSecond / 100) / Math.Max(1U, BaudRate));
             timer.ResetValue();
             timer.Enabled = true;
         }
@@ -136,6 +140,32 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             shifted = waiting.Dequeue();
             Shifting = true;
             Run(frame, FrameBits);
+        }
+
+        private void Arrive(byte value)
+        {
+            arrivalRuns = true;
+            // A little less than a frame, so that a sender with a clock of its own isn't held up.
+            Run(arrival, FrameBits, 95);
+            var kept = received.Count < RxDepth;
+            if(kept)
+            {
+                received.Enqueue(value);
+            }
+            RestartQuiet();
+            ByteCame(kept);
+        }
+
+        private void ArrivalOver()
+        {
+            lock(Sync)
+            {
+                arrivalRuns = false;
+                if(arriving.Count > 0)
+                {
+                    Arrive(arriving.Dequeue());
+                }
+            }
         }
 
         private void FrameSent()
@@ -166,9 +196,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const long TicksPerSecond = 10000000;
         private readonly Queue<byte> received = new Queue<byte>();
         private readonly Queue<byte> waiting = new Queue<byte>();
+        private readonly Queue<byte> arriving = new Queue<byte>();
         private readonly LimitTimer frame;
+        private readonly LimitTimer arrival;
         private readonly LimitTimer quiet;
         private byte shifted;
+        private bool arrivalRuns;
         private ulong asked;
     }
 }

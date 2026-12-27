@@ -15,9 +15,6 @@
 /** @brief The most ticks that the wake-up timer takes. */
 #define EMBR_HAL_STM32_RTC_MAX_TICKS (0x10000U * 16U)
 
-/** @brief The LSI at its fastest, in Hz (DS10314 table 40). */
-#define EMBR_HAL_STM32_LSI_MAX_HZ 47000U
-
 /* ==== Function Prototypes ================================================= */
 
 /**

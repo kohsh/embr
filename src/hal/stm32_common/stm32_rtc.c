@@ -1,6 +1,7 @@
 /**
  * @file stm32_rtc.c
- * @brief The RTC as a slow clock. The page numbers are those of RM0383 Rev 4.
+ * @brief The RTC as a slow clock. The page numbers are those of RM0383 Rev 4;
+ *        the STM32G4's RTC does the same, with some registers elsewhere.
  */
 
 /* ==== Application Includes ================================================ */
@@ -8,7 +9,7 @@
 
 #include "../irq/chip.h"
 #include "../irq/sleep_hold.h"
-#include "stm32_family.h"
+#include "stm32_power_family.h"
 
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/system.h>
@@ -26,8 +27,6 @@
 #define MEASURE_AGAIN                                                          \
     300000U /**< In ms: the LSI drifts with the temperature. */
 #define MAX_LOOPS 1000000U
-#define WAKEUP_LINE                                                            \
-    (1UL << 22U) /**< EXTI's line for the wake-up timer (p. 205). */
 #define WAKEUP_PRIO 0U
 
 /* ==== Static Variables ==================================================== */
@@ -129,7 +128,7 @@ embrHalStm32RtcArm
 
     s_unlock();
     CLEAR_BIT(RTC->CR, RTC_CR_WUTE);
-    const bool bReady = s_waitFor(&RTC->ISR, RTC_ISR_WUTWF);
+    const bool bReady = s_waitFor(&EMBR_HAL_STM32_RTC_STATE, EMBR_HAL_STM32_RTC_WUTWF);
     if (bReady)
     {
         RTC->WUTR = (counts == 0U) ? 0U : counts - 1U;
@@ -137,14 +136,14 @@ embrHalStm32RtcArm
             RTC->CR, RTC_CR_WUCKSEL,
             bFine ? (RTC_CR_WUCKSEL_0 | RTC_CR_WUCKSEL_1) : 0U
         );
-        RTC->ISR = ~(RTC_ISR_WUTF | RTC_ISR_INIT);
+        embrHalStm32RtcForget();
         SET_BIT(RTC->CR, RTC_CR_WUTIE | RTC_CR_WUTE);
     }
     s_lock();
 
-    SET_BIT(EMBR_HAL_STM32_EXTI_RISING, WAKEUP_LINE);
-    EMBR_HAL_STM32_EXTI_PENDING = WAKEUP_LINE;
-    SET_BIT(EMBR_HAL_STM32_EXTI_MASK, WAKEUP_LINE);
+    SET_BIT(EMBR_HAL_STM32_EXTI_RISING, EMBR_HAL_STM32_RTC_LINE);
+    EMBR_HAL_STM32_EXTI_PENDING = EMBR_HAL_STM32_RTC_LINE;
+    SET_BIT(EMBR_HAL_STM32_EXTI_MASK, EMBR_HAL_STM32_RTC_LINE);
     HAL_NVIC_ClearPendingIRQ(RTC_WKUP_IRQn);
     HAL_NVIC_SetPriority(RTC_WKUP_IRQn, WAKEUP_PRIO, 0U);
     HAL_NVIC_EnableIRQ(RTC_WKUP_IRQn);
@@ -157,14 +156,14 @@ embrHalStm32RtcDisarm
     void
 )
 {
-    const bool bOver = (RTC->ISR & RTC_ISR_WUTF) != 0U;
+    const bool bOver = embrHalStm32RtcIsOver();
     s_unlock();
     CLEAR_BIT(RTC->CR, RTC_CR_WUTIE | RTC_CR_WUTE);
-    RTC->ISR = ~(RTC_ISR_WUTF | RTC_ISR_INIT);
+    embrHalStm32RtcForget();
     s_lock();
     // The program has no handler for it: nothing of it may be left.
-    CLEAR_BIT(EMBR_HAL_STM32_EXTI_MASK, WAKEUP_LINE);
-    EMBR_HAL_STM32_EXTI_PENDING = WAKEUP_LINE;
+    CLEAR_BIT(EMBR_HAL_STM32_EXTI_MASK, EMBR_HAL_STM32_RTC_LINE);
+    EMBR_HAL_STM32_EXTI_PENDING = EMBR_HAL_STM32_RTC_LINE;
     HAL_NVIC_DisableIRQ(RTC_WKUP_IRQn);
     HAL_NVIC_ClearPendingIRQ(RTC_WKUP_IRQn);
     return bOver;
@@ -178,9 +177,7 @@ s_startClock
     void
 )
 {
-    __HAL_RCC_PWR_CLK_ENABLE();
-    SET_BIT(PWR->CR, PWR_CR_DBP);
-    (void)READ_REG(PWR->CR); // It takes until the next read (p. 87)
+    embrHalStm32BackupUnlock();
 
     uint32_t source = RCC->BDCR & RCC_BDCR_RTCSEL;
     if (source == RCC_BDCR_RTCSEL)
@@ -218,14 +215,14 @@ s_setPrescalers
     bool bDone = true;
     if (RTC->PRER != PRESCALERS)
     {
-        SET_BIT(RTC->ISR, RTC_ISR_INIT);
-        bDone = s_waitFor(&RTC->ISR, RTC_ISR_INITF);
+        SET_BIT(EMBR_HAL_STM32_RTC_STATE, EMBR_HAL_STM32_RTC_INIT);
+        bDone = s_waitFor(&EMBR_HAL_STM32_RTC_STATE, EMBR_HAL_STM32_RTC_INITF);
         if (bDone)
         {
             RTC->PRER = PRESCALERS; // Two writes, one for each (p. 435)
             RTC->PRER = PRESCALERS;
         }
-        CLEAR_BIT(RTC->ISR, RTC_ISR_INIT);
+        CLEAR_BIT(EMBR_HAL_STM32_RTC_STATE, EMBR_HAL_STM32_RTC_INIT);
     }
     s_lock();
     return bDone;

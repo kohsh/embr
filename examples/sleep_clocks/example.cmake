@@ -1,4 +1,4 @@
-# The STM32F411 is the first whose clocks the HAL can stop.
-if(NOT EMBR_HAL_BACKEND STREQUAL "stm32f4")
+# The STM32s are the first whose clocks the HAL can stop.
+if(NOT EMBR_HAL_BACKEND MATCHES "^stm32")
   set(EMBR_EXAMPLE_SKIP TRUE)
 endif()

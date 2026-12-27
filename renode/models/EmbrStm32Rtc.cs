@@ -1,5 +1,5 @@
 //
-// Embr STM32F411 twin: the RTC as far as a sleep uses it (RM0383 17): the calendar's time and
+// Embr STM32F411 and STM32G474 twins: the RTC as far as a sleep uses it (RM0383 17, RM0440 37): the calendar's time and
 // sub-seconds, and the wake-up timer, on an LSI whose real rate the test picks (17 to 47 kHz
 // on real chips, DS10314 table 40).
 //
@@ -7,7 +7,9 @@
 // prescalers outside of the initialisation, or to a wake-up timer that is on, is an error in
 // Renode's log and changes nothing.
 //
-// Output 0 is the wake-up timer, for EXTI line 22.
+// The G4 has some registers elsewhere: Map() turns them into the F4's.
+//
+// WakeupIRQ is the wake-up timer, for EXTI line 22 on the F4 and 20 on the G4.
 //
 using System;
 using Antmicro.Renode.Core;
@@ -17,10 +19,11 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    public class EmbrStm32F4Rtc : IDoubleWordPeripheral, IKnownSize
+    public class EmbrStm32Rtc : IDoubleWordPeripheral, IKnownSize
     {
-        public EmbrStm32F4Rtc(IMachine machine, uint lsiHz = 32000)
+        public EmbrStm32Rtc(IMachine machine, uint lsiHz = 32000, bool g4 = false)
         {
+            this.g4 = g4;
             this.machine = machine;
             LsiHz = lsiHz;
             WakeupIRQ = new GPIO();
@@ -47,7 +50,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public uint ReadDoubleWord(long offset)
         {
             var ticks = Ticks;
-            switch(offset)
+            if(g4 && offset == G4Status)
+            {
+                return wutf ? 1U << 2 : 0;
+            }
+            switch(Map(offset))
             {
             case TR:
                 var second = (uint)(ticks / Second % 86400);
@@ -65,6 +72,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void WriteDoubleWord(long offset, uint value)
         {
+            if(g4 && offset == G4Clear)
+            {
+                // A 1 clears, and needs no key; the F4 wants a 0 in ISR.
+                offset = ISR;
+                value = (value & (1U << 2)) != 0 ? ~(Wutf | 0x80U) : ~0x80U;
+            }
+            else
+            {
+                offset = Map(offset);
+                if(g4 && offset == ISR)
+                {
+                    value |= Wutf; // ICSR hasn't got the flag
+                }
+            }
             if((machine.SystemBus.ReadDoubleWord(PwrCr) & 0x100) == 0)
             {
                 this.Log(LogLevel.Error, "WRONG, a write to 0x{0:X} without PWR's DBP", offset);
@@ -152,12 +173,30 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private static uint Bcd(uint value) => value / 10 << 4 | value % 10;
 
+        // The G4's SSR, ICSR, CR and WUTR as the F4's.
+        private long Map(long offset)
+        {
+            if(!g4)
+            {
+                return offset;
+            }
+            switch(offset)
+            {
+            case 0x08: return SSR;
+            case 0x18: return CR;
+            case SSR: return -1;
+            default: return offset;
+            }
+        }
+
+        private const long G4Status = 0x50, G4Clear = 0x5C;
         private const long TR = 0x00, CR = 0x08, ISR = 0x0C, PRER = 0x10, WUTR = 0x14, WPR = 0x24, SSR = 0x28;
         private const uint Wute = 1U << 10, Wutie = 1U << 14, Wutf = 1U << 10, Wutwf = 1U << 2;
         private const ulong Second = 32768; // What Embr sets the prescalers to
         private const ulong PwrCr = 0x40007000;
 
         private readonly IMachine machine;
+        private readonly bool g4;
         private uint cr, wutr = 0xFFFF, prer = 0x7F00FF, generation, starts;
         private ulong writableAt;
         private int unlocked;

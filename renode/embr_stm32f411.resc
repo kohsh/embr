@@ -22,8 +22,8 @@ include @renode/models/EmbrStm32Spi.cs
 include @renode/models/EmbrStm32F4Adc.cs
 include @renode/models/EmbrUartLine.cs
 include @renode/models/EmbrStm32Uart.cs
-include @renode/models/EmbrStm32F4Rtc.cs
-include @renode/models/EmbrStm32F4Pwr.cs
+include @renode/models/EmbrStm32Rtc.cs
+include @renode/models/EmbrStm32Pwr.cs
 
 machine LoadPlatformDescription @renode/boards/stm32f411ce_blackpill.repl
 
@@ -66,10 +66,10 @@ adc1: Miscellaneous.EmbrStm32F4Adc @ sysbus 0x40012000
 dwt: Miscellaneous.DWT @ sysbus 0xE0001000
     frequency: 96000000
 
-slow_clock: Miscellaneous.EmbrStm32F4Rtc @ sysbus 0x40002800
+slow_clock: Miscellaneous.EmbrStm32Rtc @ sysbus 0x40002800
     WakeupIRQ -> exti@22
 
-power: Miscellaneous.EmbrStm32F4Pwr @ sysbus 0x40007000
+power: Miscellaneous.EmbrStm32Pwr @ sysbus 0x40007000
 
 nvic:
     InDeepSleep -> power@0

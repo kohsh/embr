@@ -27,7 +27,7 @@ constexpr std::size_t kStack = 4096U;
 /** @brief A value without a constructor that takes nothing. */
 struct Reading
 {
-    explicit Reading(
+    constexpr explicit Reading(
         int number
     )
     : value(number)
@@ -36,7 +36,9 @@ struct Reading
     int value;
 };
 
-enum class Flag : std::uint32_t
+constexpr Reading kNone(-1);
+
+enum class Flag : std::uint8_t
 {
     Red   = 1U,
     Green = 2U,
@@ -89,7 +91,8 @@ TEST(
     };
     {
         const std::scoped_lock held(first, second);
-        const std::scoped_lock again(second);
+        const std::unique_lock again(second, std::try_to_lock);
+        EXPECT_TRUE(again.owns_lock());
         ASSERT_EQ(other.start({.pName = "other"}, body), EMBR_OS_OK);
         ASSERT_EQ(other.join(5s), EMBR_OS_OK);
         EXPECT_EQ(tried, 2);
@@ -126,9 +129,9 @@ TEST(
     EXPECT_EQ(queue.send(Reading(8), 1ms), EMBR_OS_TIMEOUT);
     EXPECT_EQ(queue.count(), 2U);
     EXPECT_EQ(queue.room(), 0U);
-    EXPECT_EQ(queue.peek()->value, 6);
-    EXPECT_EQ(queue.receive()->value, 6);
-    EXPECT_EQ(queue.receive()->value, 7);
+    EXPECT_EQ(queue.peek().value_or(kNone).value, 6);
+    EXPECT_EQ(queue.receive().value_or(kNone).value, 6);
+    EXPECT_EQ(queue.receive().value_or(kNone).value, 7);
 
     Reading into(0);
     EXPECT_EQ(queue.receive(into, 1ms), EMBR_OS_TIMEOUT);

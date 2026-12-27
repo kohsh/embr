@@ -20,5 +20,7 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/os/kernel.h> // IWYU pragma: export
+#include <embr/os/mutex.h>  // IWYU pragma: export
 #include <embr/os/status.h> // IWYU pragma: export
+#include <embr/os/task.h>   // IWYU pragma: export
 #include <embr/os/time.h>   // IWYU pragma: export

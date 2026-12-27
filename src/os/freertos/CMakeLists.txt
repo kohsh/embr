@@ -131,10 +131,19 @@ set(EMBR_FREERTOS_TARGET ${_embr_freertos_target} CACHE INTERNAL "")
 
 # ==== Target Definition =======================================================
 
-add_library(embr_os_freertos STATIC os_freertos.c)
+add_library(embr_os_freertos STATIC
+  ../common/status.c
+  ../kernel/kernel.c
+  ../kernel/mutex.c
+  ../kernel/task.c
+  os_freertos.c
+  port.c
+)
 add_library(embr::os_freertos ALIAS embr_os_freertos)
 
 target_include_directories(embr_os_freertos
+  PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
   PRIVATE
     ${EMBR_FREERTOS_CONFIG_DIR}
 )
@@ -164,7 +173,7 @@ endif()
 
 target_compile_features(embr_os_freertos PUBLIC c_std_11)
 if(EMBR_HAL_BACKEND STREQUAL "rp2350")
-  embr_enable_strict_c_warnings_on_sources(os_freertos.c)
+  embr_enable_strict_c_warnings_on_sources(../common/status.c ../kernel/kernel.c ../kernel/mutex.c ../kernel/task.c os_freertos.c port.c)
   embr_enable_fatal_link_warnings(embr_os_freertos)
 else()
   embr_enable_strict_c_warnings(embr_os_freertos)

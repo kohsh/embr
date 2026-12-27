@@ -1,0 +1,397 @@
+/**
+ * @file task_cases.c
+ * @brief What `task.h` promises.
+ */
+
+/* ==== Application Includes ================================================ */
+#include "contract.h"
+
+/* ==== Library Includes ==================================================== */
+#include <embr/os/os.h>
+
+/* ==== Standard Library Includes =========================================== */
+#include <string.h>
+
+/* ==== Constants =========================================================== */
+
+#define STACK_BYTES 2048U
+#define SOON_MS     2000U /**< Long, for a computer that is busy. */
+
+/* ==== Static Variables ==================================================== */
+
+static embrOsTaskObj_t   s_task;
+static embrOsTaskRef_t   s_caller = NULL;
+static volatile uint32_t s_seen   = 0U;
+static embrOsStatus_t    s_status = EMBR_OS_OK; /**< Read after the join. */
+EMBR_OS_STACK(s_stack, STACK_BYTES);
+
+/* ==== Static Function Implementations: Helpers ============================ */
+
+static embrOsStatus_t
+s_start
+(
+    embrOsTaskEntry_t entry,
+    void             *pArg,
+    uint8_t           priority
+)
+{
+    s_caller                        = embrOsTaskSelf();
+    const embrOsTaskConfig_t config = {.pName    = "contract",
+                                       .entry    = entry,
+                                       .pArg     = pArg,
+                                       .priority = priority};
+    return embrOsTaskStart(&s_task, &config, s_stack, sizeof s_stack);
+}
+
+static void
+s_count
+(
+    void *pArg
+)
+{
+    uint32_t *pCount  = (uint32_t *)pArg;
+    *pCount          += 1U;
+}
+
+static void
+s_sleepLong
+(
+    void *pArg
+)
+{
+    (void)pArg;
+    (void)embrOsTaskSignal(s_caller, 1U);
+    s_status = embrOsSleepMs(EMBR_OS_WAIT_FOREVER);
+}
+
+static void
+s_waitLong
+(
+    void *pArg
+)
+{
+    (void)pArg;
+    (void)embrOsTaskSignal(s_caller, 1U);
+    uint32_t bits = 7U;
+    s_status      = embrOsTaskWaitSignal(1U, &bits, EMBR_OS_WAIT_FOREVER);
+    s_seen        = bits;
+}
+
+/** @brief Asks before it waits, so that the request has come by then. */
+static void
+s_waitLate
+(
+    void *pArg
+)
+{
+    (void)pArg;
+    while (!embrOsTaskShouldStop())
+    {
+        embrOsTaskYield();
+    }
+    s_status = embrOsSleepMs(EMBR_OS_WAIT_FOREVER);
+}
+
+/* ==== Static Function Implementations: Start and End ====================== */
+
+/** For the bug where a task's memory is still used after it is said to have ended. */
+static void
+s_memoryIsFreeAfterTheJoin
+(
+    void
+)
+{
+    uint32_t count = 0U;
+    for (uint32_t i = 0U; i < 200U; ++i)
+    {
+        const uint8_t priority =
+            (i % 2U) != 0U ? EMBR_OS_PRIORITY_HIGH : EMBR_OS_PRIORITY_LOW;
+        CONTRACT_STATUS(s_start(s_count, &count, priority), EMBR_OS_OK);
+        CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+        CONTRACT_REQUIRE(count == i + 1U);
+        // Whoever still uses it crashes the kernel.
+        (void)memset(s_stack, 0xA5, sizeof s_stack);
+        (void)memset(&s_task, 0xA5, sizeof s_task);
+        (void)memset(&s_task, 0, sizeof s_task);
+    }
+}
+
+static void
+s_aJoinTimesOutAndLeavesNothing
+(
+    void
+)
+{
+    CONTRACT_STATUS(
+        s_start(s_sleepLong, NULL, EMBR_OS_PRIORITY_NORMAL), EMBR_OS_OK
+    );
+    CONTRACT_STATUS(embrOsTaskWaitSignal(1U, NULL, SOON_MS), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, 5U), EMBR_OS_TIMEOUT);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, EMBR_OS_NO_WAIT), EMBR_OS_TIMEOUT);
+    CONTRACT_STATUS(
+        s_start(s_sleepLong, NULL, EMBR_OS_PRIORITY_NORMAL), EMBR_OS_INVALID
+    );
+    CONTRACT_STATUS(embrOsTaskRequestStop(embrOsTaskRef(&s_task)), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+    CONTRACT_REQUIRE(s_status == EMBR_OS_DELETED);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_INVALID);
+    CONTRACT_REQUIRE(embrOsTaskRef(&s_task) == NULL);
+}
+
+static void
+s_whatCantWorkIsRefused
+(
+    void
+)
+{
+    uint32_t           count  = 0U;
+    embrOsTaskConfig_t config = {
+        .entry = s_count, .pArg = &count, .priority = EMBR_OS_PRIORITY_NORMAL};
+    CONTRACT_STATUS(
+        embrOsTaskStart(NULL, &config, s_stack, sizeof s_stack), EMBR_OS_INVALID
+    );
+    CONTRACT_STATUS(
+        embrOsTaskStart(&s_task, NULL, s_stack, sizeof s_stack), EMBR_OS_INVALID
+    );
+    CONTRACT_STATUS(
+        embrOsTaskStart(&s_task, &config, NULL, sizeof s_stack), EMBR_OS_INVALID
+    );
+    CONTRACT_STATUS(
+        embrOsTaskStart(&s_task, &config, s_stack, 64U), EMBR_OS_NO_MEMORY
+    );
+    config.priority = 200U;
+    CONTRACT_STATUS(
+        embrOsTaskStart(&s_task, &config, s_stack, sizeof s_stack),
+        EMBR_OS_INVALID
+    );
+    config.priority = EMBR_OS_PRIORITY_NORMAL;
+    config.core     = EMBR_OS_CORE(7);
+    CONTRACT_STATUS(
+        embrOsTaskStart(&s_task, &config, s_stack, sizeof s_stack),
+        EMBR_OS_UNSUPPORTED
+    );
+    config.core  = EMBR_OS_ANY_CORE;
+    config.entry = NULL;
+    CONTRACT_STATUS(
+        embrOsTaskStart(&s_task, &config, s_stack, sizeof s_stack),
+        EMBR_OS_INVALID
+    );
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, 0U), EMBR_OS_INVALID);
+    CONTRACT_STATUS(embrOsTaskSignal(NULL, 1U), EMBR_OS_INVALID);
+    CONTRACT_STATUS(embrOsTaskSignal(embrOsTaskSelf(), 0U), EMBR_OS_INVALID);
+    CONTRACT_STATUS(
+        embrOsTaskSignal(embrOsTaskSelf(), 1UL << 31U), EMBR_OS_INVALID
+    );
+    CONTRACT_STATUS(embrOsTaskWaitSignal(0U, NULL, 0U), EMBR_OS_INVALID);
+    CONTRACT_REQUIRE(count == 0U);
+}
+
+/* ==== Static Function Implementations: Stopping =========================== */
+
+static void
+s_aRequestToStopEndsAWait
+(
+    void
+)
+{
+    CONTRACT_STATUS(
+        s_start(s_waitLong, NULL, EMBR_OS_PRIORITY_NORMAL), EMBR_OS_OK
+    );
+    CONTRACT_STATUS(embrOsTaskWaitSignal(1U, NULL, SOON_MS), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsSleepMs(2U), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskRequestStop(embrOsTaskRef(&s_task)), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+    CONTRACT_REQUIRE(s_status == EMBR_OS_DELETED && s_seen == 0U);
+}
+
+/** For the bug where a request that comes before the wait is lost. */
+static void
+s_aRequestBeforeTheWaitCounts
+(
+    void
+)
+{
+    for (uint32_t i = 0U; i < 50U; ++i)
+    {
+        CONTRACT_STATUS(
+            s_start(s_waitLate, NULL, EMBR_OS_PRIORITY_LOW), EMBR_OS_OK
+        );
+        CONTRACT_STATUS(
+            embrOsTaskRequestStop(embrOsTaskRef(&s_task)), EMBR_OS_OK
+        );
+        CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+        CONTRACT_REQUIRE(s_status == EMBR_OS_DELETED);
+    }
+    CONTRACT_REQUIRE(!embrOsTaskShouldStop());
+}
+
+/* ==== Static Function Implementations: Signals ============================ */
+
+static void
+s_signalFromInterrupt
+(
+    void *pCtx
+)
+{
+    *(embrOsStatus_t *)pCtx = embrOsTaskSignal(s_caller, 0x40000000U);
+}
+
+static void
+s_signalsStayUntilTaken
+(
+    void
+)
+{
+    s_caller            = embrOsTaskSelf();
+    uint32_t       bits = 0U;
+    embrOsStatus_t sent = EMBR_OS_INVALID;
+    CONTRACT_STATUS(embrOsTaskSignal(s_caller, 0x5U), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskSignal(s_caller, 0x2U), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskWaitSignal(0x8U, &bits, 3U), EMBR_OS_TIMEOUT);
+    CONTRACT_REQUIRE(bits == 0U);
+    CONTRACT_STATUS(embrOsTaskWaitSignal(0x6U, &bits, 0U), EMBR_OS_OK);
+    CONTRACT_REQUIRE(bits == 0x6U);
+    // A sleep in between takes none.
+    CONTRACT_STATUS(embrOsSleepMs(2U), EMBR_OS_OK);
+    CONTRACT_STATUS(
+        embrOsTaskWaitSignal(EMBR_OS_SIGNALS_ALL, &bits, 0U), EMBR_OS_OK
+    );
+    CONTRACT_REQUIRE(bits == 0x1U);
+    embrOsContractInterrupt(s_signalFromInterrupt, &sent);
+    CONTRACT_REQUIRE(sent == EMBR_OS_OK);
+    CONTRACT_STATUS(
+        embrOsTaskWaitSignal(0x40000000U, &bits, SOON_MS), EMBR_OS_OK
+    );
+    CONTRACT_STATUS(
+        embrOsTaskWaitSignal(EMBR_OS_SIGNALS_ALL, &bits, 0U), EMBR_OS_TIMEOUT
+    );
+}
+
+/** For the bug where signals to a sleeping task shorten its sleep. */
+static void
+s_signalWhileAsleep
+(
+    void *pArg
+)
+{
+    (void)pArg;
+    for (uint32_t i = 0U; i < 5U; ++i)
+    {
+        (void)embrOsTaskSignal(s_caller, (uint32_t)1U << i);
+        (void)embrOsSleepMs(1U);
+    }
+}
+
+static void
+s_aSignalDoesntShortenASleep
+(
+    void
+)
+{
+    CONTRACT_STATUS(
+        s_start(s_signalWhileAsleep, NULL, EMBR_OS_PRIORITY_HIGH), EMBR_OS_OK
+    );
+    const uint64_t startUs = embrOsContractNowUs();
+    CONTRACT_STATUS(embrOsSleepMs(30U), EMBR_OS_OK);
+    CONTRACT_REQUIRE(embrOsContractNowUs() - startUs >= 30000U);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+    uint32_t bits = 0U;
+    CONTRACT_STATUS(
+        embrOsTaskWaitSignal(EMBR_OS_SIGNALS_ALL, &bits, 0U), EMBR_OS_OK
+    );
+    CONTRACT_REQUIRE(bits == 0x1FU);
+}
+
+/** @brief Sends the signal back, until it is asked to stop. */
+static void
+s_echo
+(
+    void *pArg
+)
+{
+    (void)pArg;
+    while (embrOsTaskWaitSignal(1U, NULL, EMBR_OS_WAIT_FOREVER) == EMBR_OS_OK)
+    {
+        (void)embrOsTaskSignal(s_caller, 2U);
+    }
+}
+
+static void
+s_noSignalIsLostInTwoThousand
+(
+    void
+)
+{
+    CONTRACT_STATUS(s_start(s_echo, NULL, EMBR_OS_PRIORITY_NORMAL), EMBR_OS_OK);
+    for (uint32_t i = 0U; i < 2000U; ++i)
+    {
+        CONTRACT_STATUS(
+            embrOsTaskSignal(embrOsTaskRef(&s_task), 1U), EMBR_OS_OK
+        );
+        CONTRACT_STATUS(embrOsTaskWaitSignal(2U, NULL, SOON_MS), EMBR_OS_OK);
+    }
+    CONTRACT_STATUS(embrOsTaskRequestStop(embrOsTaskRef(&s_task)), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+}
+
+/* ==== Static Function Implementations: Priority =========================== */
+
+static void
+s_theHigherPriorityRunsFirst
+(
+    void
+)
+{
+    uint32_t count = 0U;
+    CONTRACT_STATUS(s_start(s_count, &count, EMBR_OS_PRIORITY_LOW), EMBR_OS_OK);
+    CONTRACT_REQUIRE(count == 0U);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+    CONTRACT_STATUS(
+        s_start(s_count, &count, EMBR_OS_PRIORITY_REALTIME), EMBR_OS_OK
+    );
+    CONTRACT_REQUIRE(count == 2U);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+}
+
+static void
+s_prioritiesCanChange
+(
+    void
+)
+{
+    const embrOsTaskRef_t self = embrOsTaskSelf();
+    const uint8_t         mine = embrOsTaskPriority(self);
+    CONTRACT_STATUS(
+        embrOsTaskSetPriority(self, EMBR_OS_PRIORITY_HIGH), EMBR_OS_OK
+    );
+    CONTRACT_REQUIRE(embrOsTaskPriority(self) == EMBR_OS_PRIORITY_HIGH);
+    CONTRACT_STATUS(embrOsTaskSetPriority(self, mine), EMBR_OS_OK);
+    CONTRACT_REQUIRE(embrOsTaskPriority(self) == mine);
+    CONTRACT_STATUS(embrOsTaskSetPriority(self, 200U), EMBR_OS_INVALID);
+    CONTRACT_STATUS(embrOsTaskSetPriority(NULL, 1U), EMBR_OS_INVALID);
+}
+
+/* ==== Function Implementations ============================================ */
+
+const embrOsContractCase_t *
+embrOsContractTaskCases
+(
+    size_t *pCount
+)
+{
+    static const embrOsContractCase_t kCases[] = {
+        {"MemoryIsFreeAfterTheJoin", s_memoryIsFreeAfterTheJoin, false},
+        {"AJoinTimesOutAndLeavesNothing", s_aJoinTimesOutAndLeavesNothing,
+         false},
+        {"WhatCantWorkIsRefused", s_whatCantWorkIsRefused, false},
+        {"ARequestToStopEndsAWait", s_aRequestToStopEndsAWait, false},
+        {"ARequestBeforeTheWaitCounts", s_aRequestBeforeTheWaitCounts, false},
+        {"SignalsStayUntilTaken", s_signalsStayUntilTaken, false},
+        {"ASignalDoesntShortenASleep", s_aSignalDoesntShortenASleep, false},
+        {"NoSignalIsLostInTwoThousand", s_noSignalIsLostInTwoThousand, false},
+        {"TheHigherPriorityRunsFirst", s_theHigherPriorityRunsFirst, true},
+        {"PrioritiesCanChange", s_prioritiesCanChange, false},
+    };
+    *pCount = sizeof kCases / sizeof kCases[0];
+    return kCases;
+}

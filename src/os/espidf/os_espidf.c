@@ -14,6 +14,7 @@
 /* ==== Application Includes ================================================ */
 #include "../common/ticks.h"
 
+#include <embr/os/kernel.h>
 #include <embr/os/legacy.h>
 
 /* ==== System Includes ===================================================== */
@@ -39,6 +40,7 @@ typedef struct taskStart
 
 /* ==== Forward Declarations ================================================ */
 
+static void       s_onFatal(void *pCtx, const char *pReason, const char *pTask);
 static void       s_runTask(void *pArg);
 static TickType_t s_toTicks(uint32_t timeoutMs);
 static bool       s_osIsSchedulerRunning(void *pCtx);
@@ -147,36 +149,30 @@ embrOsCreate
         s_osConfig = (embrOsConfig_t){0};
     }
 
+    embrOsOnFatal(s_osConfig.onFatal != NULL ? s_onFatal : NULL, &s_osConfig);
     embrOs_t os = {.pOps = &espIdfOsOps, .pCtx = &s_osConfig};
     return os;
 }
 
-// NOLINTBEGIN(readability-identifier-naming)
+/* ==== Static Function Implementations ===================================== */
 
-/** @brief In place of ESP-IDF's weak one: the program hears of it before the restart. */
-void
-vApplicationStackOverflowHook
+/** @brief For the older `onFatal`, which gets one line. */
+static void
+s_onFatal
 (
-    TaskHandle_t pTask,
-    char        *pTaskName
+    void       *pCtx,
+    const char *pReason,
+    const char *pTask
 )
 {
-    (void)pTask;
-    char msg[64];
+    const embrOsConfig_t *pCfg = (const embrOsConfig_t *)pCtx;
+    char                  msg[96];
     (void)snprintf(
-        msg, sizeof msg, "Stack overflow in task: %s",
-        (pTaskName != NULL) ? pTaskName : "?"
+        msg, sizeof msg, "%s%s%s", pReason,
+        pTask[0] != '\0' ? " in task: " : "", pTask
     );
-    if (s_osConfig.onFatal != NULL)
-    {
-        s_osConfig.onFatal(s_osConfig.pFatalCtx, msg);
-    }
-    esp_system_abort(msg);
+    pCfg->onFatal(pCfg->pFatalCtx, msg);
 }
-
-// NOLINTEND(readability-identifier-naming)
-
-/* ==== Static Function Implementations ===================================== */
 
 static TickType_t
 s_toTicks

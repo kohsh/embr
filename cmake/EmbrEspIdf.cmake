@@ -277,6 +277,8 @@ function(_embr_espidf_process)
       "CONFIG_PARTITION_TABLE_CUSTOM=y\n"
       "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"${EMBR_ESPIDF_PARTITIONS_CSV}\"\n")
   endif()
+  # One slot for the application, one for embr::os's signals.
+  string(APPEND _text "CONFIG_FREERTOS_TASK_NOTIFICATION_ARRAY_ENTRIES=2\n")
   if(EMBR_OS_TICK_HZ)
     string(APPEND _text "CONFIG_FREERTOS_HZ=${EMBR_OS_TICK_HZ}\n")
   endif()
@@ -285,6 +287,26 @@ function(_embr_espidf_process)
   foreach(_d IN LISTS EMBR_ESPIDF_SDKCONFIG_DEFAULTS)
     list(APPEND _defaults "${_d}")
   endforeach()
+
+  # ESP-IDF only reads the defaults when there is no sdkconfig yet. Changed ones, after an
+  # update of Embr for example, would go unnoticed in a build directory that exists.
+  set(_digest "")
+  foreach(_d IN LISTS _defaults)
+    file(SHA256 "${_d}" _one)
+    string(APPEND _digest "${_one}\n")
+  endforeach()
+  set(_digest_file "${CMAKE_BINARY_DIR}/embr_sdkconfig.sha256")
+  set(_old_digest "")
+  if(EXISTS "${_digest_file}")
+    file(READ "${_digest_file}" _old_digest)
+  endif()
+  if(NOT _digest STREQUAL _old_digest)
+    if(EXISTS "${CMAKE_BINARY_DIR}/sdkconfig")
+      message(STATUS "Embr: the sdkconfig defaults have changed; making sdkconfig anew")
+      file(REMOVE "${CMAKE_BINARY_DIR}/sdkconfig")
+    endif()
+    file(WRITE "${_digest_file}" "${_digest}")
+  endif()
 
   # The bootloader subproject finds its component overrides in
   # ${PROJECT_SOURCE_DIR}/bootloader_components, and its compilers through

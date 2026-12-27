@@ -905,6 +905,7 @@ the weekly soak (`S-03`) runs each target for 1 h with corpus caching.
 | H-20 | The updater over any Embr Link transport (`LinkByteTransport`): replies split and buffered, the link dropping, a link that never connects or fails to | Bytes in order, then `TransportClosed` with the reason; a failed open throws at once |
 | H-21 | An older bootloader resumes an upload it can't finish | The host starts afresh, once, with "erase anyway" |
 | H-22 | The same version again after its three trials were used up (power-cycled before it confirmed) | The bootloader erases instead of resuming, and the host asks an older one to; the version runs |
+| H-23 | A device that takes longer over `FINISH` than one wait | The answer to an earlier try counts; the update succeeds |
 
 ### 7.7 Compatibility (the stable interface): `C-*`
 

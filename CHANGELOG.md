@@ -36,6 +36,9 @@ here. The rest is tested in Renode and on the host.
   backends do.
 - **hal_espidf 3.0.0:** A peripheral may be created again: it gives its interrupt back
   first. The second `embrHalUartCreate()` for a UART failed.
+- **boot_update 1.3.2:** An update of a slow device succeeds. If checking the image took
+  longer than one wait, 5 s, the host asked again and threw away the answer to the first
+  try, each time: the update was reported as failed, although the device had installed it.
 - The two clock fixes of 2.6.8.
 
 ### Added
@@ -118,7 +121,7 @@ here. The rest is tested in Renode and on the host.
 | `board_stm32f411ce_blackpill` | 2.0.2 |
 | `boot_app`, `boot_core`, `boot_port_stm32f4` | 2.0.1 |
 | `boot_app_stm32f4`, `boot_contract`, `drv_backlight`, `os_espidf` | 2.0.0 |
-| `boot_update` | 1.3.1 |
+| `boot_update` | 1.3.2 |
 | `drv_serial_usb` | 1.1.1 |
 | `boot_bench`, `sim_panel` | 1.1.0 |
 | `board_rp2350_pico2`, `board_stm32g474ce_weact`, `boot_port_rp2350`, `lite_dwc2`, `lite_stm32f4` | 1.0.2 |

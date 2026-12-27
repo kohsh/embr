@@ -88,7 +88,10 @@ struct ClientOptions
 {
     /** @brief How long to wait for a response. */
     std::chrono::milliseconds responseTimeout{500};
-    /** @brief How long to wait for `FINISH` (it hashes the whole slot). */
+    /**
+     * @brief How long to wait for `FINISH` (it hashes the whole slot). At least
+     *        @ref responseTimeout, whatever this says.
+     */
     std::chrono::milliseconds finishTimeout{5000};
     /** @brief Attempts for idempotent requests. */
     int attempts = 5;

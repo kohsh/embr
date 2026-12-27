@@ -153,6 +153,22 @@ vApplicationStackOverflowHook
     s_reportFatal(msg);
 }
 
+#if configUSE_IDLE_HOOK == 1
+/**
+ * @brief Stops the core until the next interrupt: the idle task has nothing else to do.
+ *        A program that needs the hook for itself defines it, and this one goes.
+ */
+__attribute__((weak)) void
+vApplicationIdleHook
+(
+    void
+)
+{
+    __sync_synchronize();
+    __asm volatile("wfi"); // The same word on Arm and RISC-V
+}
+#endif
+
 void
 vApplicationMallocFailedHook
 (

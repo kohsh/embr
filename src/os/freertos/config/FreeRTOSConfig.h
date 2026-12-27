@@ -54,7 +54,8 @@ extern uint32_t SystemCoreClock;
 #define configAPPLICATION_ALLOCATED_HEAP        0
 
 /* ==== Hook Functions & Safety Checks ===================================== */
-#define configUSE_IDLE_HOOK                     0
+/* embr::os_freertos stops the core there, unless the program has a hook of its own. */
+#define configUSE_IDLE_HOOK                     1
 #define configUSE_TICK_HOOK                     0
 #define configCHECK_FOR_STACK_OVERFLOW          2
 #define configUSE_MALLOC_FAILED_HOOK            1

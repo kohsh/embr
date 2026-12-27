@@ -63,7 +63,7 @@ include(FetchContent)
 FetchContent_Declare(
   embr
   GIT_REPOSITORY https://github.com/kohsh/embr.git
-  GIT_TAG        v3.0.1
+  GIT_TAG        v3.1.0
 )
 set(EMBR_MODULES codec drv_st7789)  # what you use; Embr adds what those need
 FetchContent_MakeAvailable(embr)

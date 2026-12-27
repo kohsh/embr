@@ -28,7 +28,8 @@
 #define SPI_MAX_HZ  (1000000U)
 #define SPI_IRQ_PRIO                                                           \
     (6U) /**< >= FreeRTOS configMAX_SYSCALL_INTERRUPT_PRIORITY (5). */
-#define STACK_WORDS      (512U)
+#define STACK_WORDS                                                            \
+    1024U /**< ESP-IDF prints from the task, which takes 2 KB alone. */
 #define COUNTER_PRIORITY (1U)
 #define WAITER_PRIORITY  (2U)
 #define BASELINE_MS      (100U)

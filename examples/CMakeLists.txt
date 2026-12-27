@@ -46,6 +46,8 @@ endfunction()
 #   no update is installed.
 function(embr_add_example name)
   set(target embr_example_${name})
+  embr_enable_strict_c_warnings_on_sources("${CMAKE_CURRENT_SOURCE_DIR}/${name}/main.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/support/sweep.c")
   add_executable(${target} ${name}/main.c ${_embr_example_sources})
   target_include_directories(${target}
     PRIVATE

@@ -4,7 +4,7 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 3.0.0 - Unreleased
+## 3.0.0 - 2026-12-26
 
 The HAL covers what a board usually needs, the same way on five chips: timers, pin
 interrupts, I2C, SPI both ways, background UARTs, ADC, DAC, CAN, flash, watchdog, random

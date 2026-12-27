@@ -20,6 +20,7 @@ struct HostTask
     static constexpr std::uint32_t kStop = 1U << 31U;
 
     std::uint32_t signals = 0U;
+    bool          bWoken  = false; /**< Ends its next embrOsPortAwait(). */
     std::uint8_t  base    = EMBR_OS_PRIORITY_NORMAL; /**< As configured. */
     std::uint8_t  priority =
         EMBR_OS_PRIORITY_NORMAL; /**< With what a mutex lent it. */

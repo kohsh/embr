@@ -19,8 +19,11 @@
 #define EMBR_OS_OS_H
 
 /* ==== Library Includes ==================================================== */
-#include <embr/os/kernel.h> // IWYU pragma: export
-#include <embr/os/mutex.h>  // IWYU pragma: export
-#include <embr/os/status.h> // IWYU pragma: export
-#include <embr/os/task.h>   // IWYU pragma: export
-#include <embr/os/time.h>   // IWYU pragma: export
+#include <embr/os/event.h>     // IWYU pragma: export
+#include <embr/os/kernel.h>    // IWYU pragma: export
+#include <embr/os/mutex.h>     // IWYU pragma: export
+#include <embr/os/queue.h>     // IWYU pragma: export
+#include <embr/os/semaphore.h> // IWYU pragma: export
+#include <embr/os/status.h>    // IWYU pragma: export
+#include <embr/os/task.h>      // IWYU pragma: export
+#include <embr/os/time.h>      // IWYU pragma: export

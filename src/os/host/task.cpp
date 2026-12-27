@@ -194,6 +194,7 @@ embrOsTaskRequestStop
     HostKernel &kernel             = HostKernel::instance();
     const auto  held               = kernel.lock();
     HostTask::from(task)->signals |= HostTask::kStop;
+    HostTask::from(task)->bWoken   = true;
     kernel.changed();
     return EMBR_OS_OK;
 }
@@ -245,6 +246,7 @@ embrOsTaskSignal
     HostKernel &kernel             = HostKernel::instance();
     const auto  held               = kernel.lock();
     HostTask::from(task)->signals |= bits;
+    HostTask::from(task)->bWoken   = true;
     kernel.changed();
     return EMBR_OS_OK;
 }

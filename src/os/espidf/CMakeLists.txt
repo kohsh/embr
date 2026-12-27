@@ -10,7 +10,12 @@ if(NOT EMBR_HAL_BACKEND STREQUAL "espidf")
 endif()
 
 set(embr_os_espidf_sources
+  ../common/event.c
+  ../common/queue.c
+  ../common/semaphore.c
   ../common/status.c
+  ../common/wait_list.c
+  ../kernel/wait.c
   ../kernel/kernel.c
   ../kernel/mutex.c
   ../kernel/task.c

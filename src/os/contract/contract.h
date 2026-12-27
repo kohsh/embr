@@ -50,6 +50,7 @@ typedef struct embrOsContractCase
 const embrOsContractCase_t *embrOsContractTimeCases(size_t *pCount);
 const embrOsContractCase_t *embrOsContractTaskCases(size_t *pCount);
 const embrOsContractCase_t *embrOsContractMutexCases(size_t *pCount);
+const embrOsContractCase_t *embrOsContractObjectCases(size_t *pCount);
 
 /* ==== Function Prototypes: The Runner Provides ============================ */
 

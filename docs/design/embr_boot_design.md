@@ -1,4 +1,4 @@
-<!-- Copied from kohsh/vmx-deck (docs/future_work/usb_bootloader_plan.md) when Embr Boot moved here. -->
+<!-- Copied from kohsh/vmx-deck (docs/agent_archive/2026-12-12_usb_bootloader_plan.md) when Embr Boot moved here. -->
 
 > **Embr Boot's design record.** Embr Boot was built from this plan, written for
 > the VMX Deck, its first product. The code refers to its decisions (D1-D12),

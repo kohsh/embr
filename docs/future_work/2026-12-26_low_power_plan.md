@@ -47,7 +47,7 @@ the core's share and nothing else.
 | Measuring current | Not planned. Everything is tested in Renode and on the host, and the documentation says that no saving has been confirmed |
 | Default when an OS is idle | `CORE`: only the processor stops. Stopping the clocks is one call |
 | Embr Boot's check after waking from `OFF` | Each product chooses at build time. The full check is the default |
-| Order | The faults in `embr::os` (stage 1 of the [OS interface plan](os_interface_plan.md)), then stages 0 to 3 here, then stages 2 to 5 there, then the rest |
+| Order | The faults in `embr::os` (stage 1 of the [OS interface plan](2026-12-26_os_interface_plan.md)), then stages 0 to 3 here, then stages 2 to 5 there, then the rest |
 
 ## Goals
 

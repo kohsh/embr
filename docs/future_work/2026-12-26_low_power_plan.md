@@ -409,7 +409,7 @@ with the page in a comment.
 | 3 | `CLOCKS` on the STM32F411, with PWR, RTC and RCC in the twin | done, in the twin |
 | 4 | `CLOCKS` on the STM32G474 and RP2350 | done, in the twins |
 | 5 | `CLOCKS` on the ESP32s | done, in the twins, under ESP-IDF's own sleep code |
-| 6 | Tickless idle through `embr::os_hal`, and `esp_pm` | the OS test above on six twins |
+| 6 | Tickless idle through `embr::os_hal`, and `esp_pm` | done: `embrOsHalPowerStart()`, `examples/os_sleep` on six twins. The clocks stand still 80 to 95 % of the time |
 | 7 | `OFF`, retained memory, the reset cause | twin tests with scrambled RAM |
 | 8 | Embr Boot across `OFF`, `EMBR_BOOT_WAKE_CHECK` | ten thousand wake-ups and the power-cut tests pass with both values |
 | 9 | UART as a wake source, where the chip can | the first byte's fate is documented and tested |

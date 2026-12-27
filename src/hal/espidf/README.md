@@ -25,9 +25,9 @@ ESP-IDF (`v5.4`) drivers for the ESP32-P4 (dual-core RISC-V) and ESP32-S3
 - `watchdog.c`: the RTC watchdog, which resets the whole chip. ESP-IDF's own watchdogs are
   apart from it.
 - `intr.h`: a peripheral's interrupt, given back when it is created again.
-- `timebase.c`: a periodic `esp_timer` tick (ESP-IDF owns the hardware
-  timers).
-- `clock.c`: the microsecond clock on a `gptimer` that counts the crystal.
+- `timebase.c`: the tick, worked out from `esp_timer` when somebody asks. No interrupt.
+- `clock.c`: the microsecond clock on `esp_timer`, with callbacks in its interrupt
+  (`CONFIG_ESP_TIMER_SUPPORTS_ISR_DISPATCH_METHOD`, among Embr's defaults).
 - `power.c`: `embrHalSleep()`. `EMBR_HAL_SLEEP_CLOCKS` is ESP-IDF's light sleep, which stops
   the other core, too, and measures the slow clock and its own overhead each time. It refuses
   what is shorter than that, some 5 to 8 ms, and the HAL stays at the core then. `esp_timer`,

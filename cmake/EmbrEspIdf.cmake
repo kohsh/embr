@@ -215,6 +215,7 @@ option(EMBR_ESPIDF_EMBR_BOOTLOADER
   "Build ESP-IDF's 2nd-stage bootloader with Embr Boot's boot decision" ON)
 set(EMBR_ESPIDF_BOARD_SDKCONFIG "" CACHE FILEPATH "The board's sdkconfig defaults")
 set(EMBR_ESPIDF_SDKCONFIG_DEFAULTS "" CACHE STRING "More sdkconfig defaults files (a list), applied last")
+option(EMBR_ESPIDF_AUTO_SLEEP "Configure ESP-IDF for embrOsHalPowerStart() (cmake/espidf/sdkconfig.power)" ${_embr_top_level})
 set(EMBR_ESPIDF_PARTITIONS_CSV "" CACHE FILEPATH "The partition table (CSV)")
 # The product's part of Embr Boot's 2nd-stage bootloader: the definition of
 # embrBootEspidfConfigure() (embr/boot/port/espidf/bootloader.h) and what it
@@ -233,13 +234,13 @@ function(_embr_espidf_components out)
   embr_select_modules("${_EMBR_ESPIDF_CMAKE_DIR}/../src")
   # Not in the cache: a build folder must not keep an older Embr's list.
   set(_list
-    freertos esp_system esp_hw_support esp_timer esp_common log newlib
-    esp_driver_gpio esp_driver_gptimer esp_driver_ledc esp_driver_pcnt esp_driver_spi esp_driver_uart esp_mm usb
+    freertos esp_system esp_hw_support esp_timer esp_pm esp_common log newlib
+    esp_driver_gpio esp_driver_ledc esp_driver_pcnt esp_driver_spi esp_driver_uart esp_mm usb
     spi_flash esp_partition app_update efuse bootloader_support
     bootloader partition_table esptool_py
   )
   embr_module_selected(_boot "boot_.*")
-  foreach(_pair timer=esp_driver_gptimer pwm=esp_driver_ledc quad_timer=esp_driver_pcnt spi=esp_driver_spi uart=esp_driver_uart usb_pcd=usb)
+  foreach(_pair pwm=esp_driver_ledc quad_timer=esp_driver_pcnt spi=esp_driver_spi uart=esp_driver_uart usb_pcd=usb)
     string(REPLACE "=" ";" _pair "${_pair}")
     list(GET _pair 0 _peripheral)
     list(GET _pair 1 _component)
@@ -268,6 +269,9 @@ function(_embr_espidf_process)
   set(_defaults "${_EMBR_ESPIDF_CMAKE_DIR}/espidf/sdkconfig.defaults")
   if(EMBR_ESPIDF_BOARD_SDKCONFIG)
     list(APPEND _defaults "${EMBR_ESPIDF_BOARD_SDKCONFIG}")
+  endif()
+  if(EMBR_ESPIDF_AUTO_SLEEP)
+    list(APPEND _defaults "${_EMBR_ESPIDF_CMAKE_DIR}/espidf/sdkconfig.power")
   endif()
   # Paths only known at configure time.
   set(_gen "${CMAKE_BINARY_DIR}/embr_sdkconfig.defaults")

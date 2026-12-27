@@ -30,6 +30,12 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
   board: the STM32G474's Stop mode, the RP2350's DORMANT state, ESP-IDF's light sleep. In
   Renode only, as on the STM32F411: neither the current nor the time to wake has been
   measured.
+- **os_hal 2.0.0:** `embrOsHalPowerStart()` stops the chip's clocks whenever no task has
+  anything to do, the kernel's tick included, until the next one is due or a pin wakes it.
+  Tasks stay punctual to a tick (on the ESP32s, whose sleep is ESP-IDF's, to some
+  milliseconds). A `FreeRTOSConfig.h` of your own needs `configUSE_TICKLESS_IDLE` 2 and
+  `portSUPPRESS_TICKS_AND_SLEEP()` as in Embr's; ESP-IDF needs `EMBR_ESPIDF_AUTO_SLEEP=ON`.
+  In Renode only; the current hasn't been measured.
 - **hal 3.2.0:** `embrHalSleepConfig_t` has `isOver`, a question that `embrHalSleep()` asks
   with interrupts off right before it stops. Without it, an interrupt between the program's
   own look and the call was only noticed at the end of the sleep.
@@ -48,10 +54,17 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
 - **examples:** `os_cpp`, tasks and a queue in C++. `os_parts`, what each part promises, case by case. The same cases run on a
   computer under ThreadSanitizer.
 
+### Changed
+
+- **hal_espidf 3.2.0:** The HAL's clock, timers and tick are on `esp_timer`. The tick has no
+  interrupt any more: an idle ESP32 runs 1 to 2 % of the time, not 5.
+
 ### Fixed
 
 - **os_freertos 2.0.0:** Interrupts stay on when a program makes a task or a mutex before
   `embrOsKernelRun()`. FreeRTOS leaves them off, so the HAL's tick stood still until then.
+- **hal 3.2.0:** `embrHalSleep()` slept up to 1 % too long, and in rare cases never came
+  back: milliseconds that turned over between two of its waits weren't counted.
 - **hal_stm32f4 3.2.0:** A tick that fell due just before `embrHalSleep()` stopped the clocks
   ended the sleep at once.
 - **ESP-IDF builds:** A build directory notices when Embr's sdkconfig defaults change.

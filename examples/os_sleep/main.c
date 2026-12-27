@@ -19,11 +19,17 @@
 /* ==== Constants =========================================================== */
 
 #define TASKS       3U
-#define STACK_BYTES 2048U
+#define STACK_BYTES 4096U // ESP-IDF logs what embrOsHalPowerStart() sets
 #define WATCH_MS    4000U
 #define A_MS        90U /**< The LED, on and off. */
 #define B_MS        70U
 #define SIGNAL_PIN  1UL
+#if defined(EMBR_EXAMPLE_BOARD_ESP32P4_PICO) ||                                \
+    defined(EMBR_EXAMPLE_BOARD_ESP32S3_FEATHER)
+#define MOST_LATE_US 10000U /**< ESP-IDF has to learn what waking up takes. */
+#else
+#define MOST_LATE_US 4000U
+#endif
 
 /* ==== Static Variables ==================================================== */
 
@@ -142,7 +148,7 @@ s_mainTask
         "a task missed a turn"
     );
     embrExampleRequire(
-        s_late[0] < 4000U && s_late[1] < 4000U, "a task was late"
+        s_late[0] < MOST_LATE_US && s_late[1] < MOST_LATE_US, "a task was late"
     );
     embrExamplePrintValue("woken by a pin, times", pins);
     embrExampleRequire(pins >= 3U, "the pin woke nobody");

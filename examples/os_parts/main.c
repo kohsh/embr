@@ -107,7 +107,8 @@ s_run
     (void)pArg;
     static const embrOsContractCase_t *(*const kParts[])(size_t *) = {
         embrOsContractTimeCases, embrOsContractTaskCases,
-        embrOsContractMutexCases, embrOsContractObjectCases};
+        embrOsContractMutexCases, embrOsContractObjectCases,
+        embrOsContractLaterCases};
     uint32_t cases = 0U;
     for (size_t part = 0U; part < sizeof kParts / sizeof kParts[0]; ++part)
     {

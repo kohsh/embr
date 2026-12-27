@@ -3,6 +3,7 @@ if(EMBR_OS_BACKEND STREQUAL "none")
 endif()
 set(EMBR_EXAMPLE_LIBRARIES embr::os_backend)
 set(EMBR_EXAMPLE_SOURCES
+  ../../src/os/contract/later_cases.c
   ../../src/os/contract/mutex_cases.c
   ../../src/os/contract/object_cases.c
   ../../src/os/contract/task_cases.c

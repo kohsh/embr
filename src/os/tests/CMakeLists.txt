@@ -5,6 +5,7 @@ add_executable(embr_os_tests
   ContractTest.cpp
   TicksTest.cpp
   TimeTest.cpp
+  ../contract/later_cases.c
   ../contract/mutex_cases.c
   ../contract/object_cases.c
   ../contract/task_cases.c

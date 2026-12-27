@@ -133,10 +133,14 @@ set(EMBR_FREERTOS_TARGET ${_embr_freertos_target} CACHE INTERNAL "")
 
 add_library(embr_os_freertos STATIC
   ../common/event.c
+  ../common/pool.c
   ../common/queue.c
   ../common/semaphore.c
   ../common/status.c
+  ../common/stream.c
+  ../common/timer.c
   ../common/wait_list.c
+  ../common/work.c
   ../kernel/wait.c
   ../kernel/kernel.c
   ../kernel/mutex.c
@@ -178,7 +182,7 @@ endif()
 
 target_compile_features(embr_os_freertos PUBLIC c_std_11)
 if(EMBR_HAL_BACKEND STREQUAL "rp2350")
-  embr_enable_strict_c_warnings_on_sources(../common/event.c ../common/queue.c ../common/semaphore.c ../common/status.c ../common/wait_list.c ../kernel/wait.c ../kernel/kernel.c ../kernel/mutex.c ../kernel/task.c os_freertos.c port.c)
+  embr_enable_strict_c_warnings_on_sources(../common/event.c ../common/queue.c ../common/semaphore.c ../common/status.c ../common/wait_list.c ../kernel/wait.c ../kernel/kernel.c ../kernel/mutex.c ../kernel/task.c os_freertos.c port.c ../common/pool.c ../common/stream.c ../common/timer.c ../common/work.c)
   embr_enable_fatal_link_warnings(embr_os_freertos)
 else()
   embr_enable_strict_c_warnings(embr_os_freertos)

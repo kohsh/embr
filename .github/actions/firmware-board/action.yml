@@ -246,6 +246,11 @@ runs:
       shell: bash
       run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --thread-safe --no-color
 
+    - name: Run the OS contract at 100 Hz
+      if: inputs.run_renode == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_contract --tick-hz 100 --no-color
+
     - name: Run Embr Boot's end-to-end suite
       if: inputs.run_renode == 'true'
       shell: bash

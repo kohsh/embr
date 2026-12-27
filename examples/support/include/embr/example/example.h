@@ -41,6 +41,12 @@ void embrExamplePrintValue(const char *pLabel, uint32_t value);
  */
 void embrExampleRequire(bool bOk, const char *pReason);
 
+/**
+ * @brief From an OS's fatal handler, before anything else here: printing takes no lock from
+ *        now on, as whoever holds it won't run again.
+ */
+void embrExampleFatal(void);
+
 /** @brief Ends the example with `PASS`. Doesn't return. */
 _Noreturn void embrExamplePass(void);
 

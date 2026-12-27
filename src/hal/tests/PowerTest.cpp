@@ -55,7 +55,10 @@ struct Chip
     int      coreStops  = 0;
     uint64_t lateUs = 0U; /**< How much longer than it says a wake-up takes. */
     uint64_t latencyUs = kLatencyUs;
-    int holdAtKick = 0; /**< An interrupt starts a transfer before this one. */
+    uint64_t irqPhaseUs =
+        0U; /**< When in a millisecond the tick's interrupt comes. */
+    uint64_t kickUs = 0U; /**< What the program needs between two waits. */
+    int holdAtKick  = 0; /**< An interrupt starts a transfer before this one. */
     uint64_t              offForUs = 0U;
     std::vector<uint64_t> clockStops;
 };
@@ -136,7 +139,15 @@ constexpr embrHalPowerPort_t embrHalChipPowerPort = {
     {
         EXPECT_TRUE(chip.bLocked);
         chip.coreStops++;
-        const uint64_t tick = ((chip.us / 1000U) + 1U) * 1000U;
+        if (chip.kickUs != 0U && chip.coreStops > 1000)
+        {
+            ADD_FAILURE() << "it never gets on";
+            nowMs += 1000000U;
+            return;
+        }
+        const uint64_t tick =
+            (((chip.us + 1000U - chip.irqPhaseUs) / 1000U) * 1000U) +
+            chip.irqPhaseUs;
         runTo(std::max(chip.us, std::min({tick, chip.irqAt, chip.pinAt})));
         if (chip.us >= chip.irqAt)
         {
@@ -175,6 +186,7 @@ constexpr embrHalPowerPort_t embrHalChipPowerPort = {
         []
     {
         chip.kicks++;
+        runTo(chip.us + chip.kickUs);
         if (chip.kicks == chip.holdAtKick)
         {
             embrHalSleepAllowAtMost(EMBR_HAL_SLEEP_CORE);
@@ -378,6 +390,22 @@ TEST_F(
     EXPECT_GE(result.sleptMs, 250U);
     EXPECT_GE(program.asked, 2);
     EXPECT_EQ(program.askedUnlocked, 0);
+}
+
+/** For the bug where a sleep never ends, as each millisecond turns over between two waits. */
+TEST_F(
+    HalPowerTest,
+    MillisecondsBetweenTheWaitsCount
+)
+{
+    chip.latencyUs  = 20000U; // So much is left for the core alone
+    chip.irqPhaseUs = 300U;
+    chip.kickUs     = 800U;
+    const embrHalSleepResult_t result = sleep(250U);
+    EXPECT_EQ(result.wokenBy, EMBR_HAL_WAKE_TIME);
+    EXPECT_GT(chip.coreStops, 5);
+    EXPECT_GE(chip.us, 250000U);
+    EXPECT_LE(chip.us, 253000U);
 }
 
 /** For the bug where a chip turns itself off although its button is still pressed. */

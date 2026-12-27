@@ -1,51 +1,27 @@
 /**
  * @file timebase.c
- * @brief ESP-IDF `esp_timer` periodic tick timebase implementation.
+ * @brief The tick on ESP-IDF, worked out from `esp_timer` when somebody asks.
  *
- * ESP-IDF owns the hardware timers (SYSTIMER behind `esp_timer`), so the
- * bound timebase is a periodic `esp_timer` at `tickHz`; `unit` is
- * ignored. Each period runs embrHalTimebaseIrqHandler(), which advances the
- * millisecond tick. Unbound, the tick reads `esp_timer_get_time()`.
+ * ESP-IDF owns the hardware timers, so `unit` is ignored, and there is no interrupt: one
+ * per millisecond would keep the chip from sleeping. Unbound, the tick is a millisecond.
  */
 
-/* ==== Application Includes ================================================ */
-#include <embr/hal/atomic.h>
+/* ==== Library Includes ==================================================== */
 #include <embr/hal/timebase.h>
 
 /* ==== System Includes ===================================================== */
 #include <esp_timer.h>
 
 /* ==== Standard Library Includes =========================================== */
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-/* ==== Internal Types ====================================================== */
-
-typedef struct espIdfTimebase
-{
-    esp_timer_handle_t timer;
-    uint64_t           periodUs;
-    volatile uint32_t  tickMs;
-    volatile bool      bActive;
-} espIdfTimebase_t;
-
-_Static_assert(
-    sizeof(espIdfTimebase_t) <= EMBR_HAL_TIMEBASE_STORAGE_SIZE,
-    "EMBR_HAL_TIMEBASE_STORAGE_SIZE is too small"
-);
-_Static_assert(
-    _Alignof(espIdfTimebase_t) <= 8U,
-    "espIdfTimebase_t alignment exceeds storage alignment"
-);
-
 /* ==== Private Variables =================================================== */
 
-static embrHalTimebaseObj_t   *s_pTimebaseObj = NULL;
-static embrHalTimebaseConfig_t s_timebaseCfg  = {0};
-
-/* ==== Forward Declarations ================================================ */
-
-static void s_timerCb(void *pArg);
+static embrHalTimebaseObj_t *s_pTimebaseObj = NULL;
+static uint32_t              s_tickHz       = 1000U;
+static int64_t               s_startUs      = 0;
 
 /* ==== Internal Accessor (used by system.c) ================================ */
 
@@ -62,14 +38,9 @@ embrHalTimebaseBind
 )
 {
     s_pTimebaseObj = pObj;
-    if (pCfg != NULL)
-    {
-        s_timebaseCfg = *pCfg;
-    }
-    else
-    {
-        s_timebaseCfg = (embrHalTimebaseConfig_t){0};
-    }
+    s_tickHz       = (pObj != NULL && pCfg != NULL && pCfg->tickHz != 0U)
+                         ? pCfg->tickHz
+                         : 1000U;
 }
 
 void
@@ -78,16 +49,7 @@ embrHalTimebaseIrqHandler
     embrHalTimebaseObj_t *pObj
 )
 {
-    if (pObj == NULL)
-    {
-        return;
-    }
-    espIdfTimebase_t *pTb = (espIdfTimebase_t *)(void *)pObj->storage;
-    if (embrHalAtomicLoadBoolAcq(&pTb->bActive))
-    {
-        const uint32_t next = embrHalAtomicLoadU32Acq(&pTb->tickMs) + 1U;
-        embrHalAtomicStoreU32Rel(&pTb->tickMs, next);
-    }
+    (void)pObj; // There is no interrupt
 }
 
 /* ==== Internal Helper Implementations ===================================== */
@@ -98,41 +60,9 @@ embrEspIdfTimebaseStart
     void
 )
 {
-    if (s_pTimebaseObj == NULL || s_timebaseCfg.tickHz == 0U)
+    if (s_pTimebaseObj != NULL)
     {
-        return true; /* Unbound timebase falls back to esp_timer_get_time() */
-    }
-
-    espIdfTimebase_t *pTb = (espIdfTimebase_t *)(void *)s_pTimebaseObj->storage;
-    if (pTb->bActive)
-    {
-        return true;
-    }
-    pTb->periodUs = 1000000ULL / s_timebaseCfg.tickHz;
-    if (pTb->periodUs == 0U)
-    {
-        pTb->periodUs = 1000U;
-    }
-    pTb->tickMs = 0U;
-
-    const esp_timer_create_args_t args = {
-        .callback              = s_timerCb,
-        .arg                   = s_pTimebaseObj,
-        .dispatch_method       = ESP_TIMER_TASK,
-        .name                  = "embr_tick",
-        .skip_unhandled_events = false,
-    };
-    if (esp_timer_create(&args, &pTb->timer) != ESP_OK)
-    {
-        return false;
-    }
-    embrHalAtomicStoreBoolRel(&pTb->bActive, true);
-    if (esp_timer_start_periodic(pTb->timer, pTb->periodUs) != ESP_OK)
-    {
-        embrHalAtomicStoreBoolRel(&pTb->bActive, false);
-        (void)esp_timer_delete(pTb->timer);
-        pTb->timer = NULL;
-        return false;
+        s_startUs = esp_timer_get_time();
     }
     return true;
 }
@@ -143,25 +73,7 @@ embrEspIdfTimebaseGetTickMs
     void
 )
 {
-    if (s_pTimebaseObj != NULL)
-    {
-        const espIdfTimebase_t *pTb =
-            (const espIdfTimebase_t *)(void *)s_pTimebaseObj->storage;
-        if (embrHalAtomicLoadBoolAcq(&pTb->bActive))
-        {
-            return embrHalAtomicLoadU32Acq(&pTb->tickMs);
-        }
-    }
-    return (uint32_t)((uint64_t)esp_timer_get_time() / 1000ULL);
-}
-
-/* ==== Static Function Implementations ===================================== */
-
-static void
-s_timerCb
-(
-    void *pArg
-)
-{
-    embrHalTimebaseIrqHandler((embrHalTimebaseObj_t *)pArg);
+    return (uint32_t)(((uint64_t)(esp_timer_get_time() - s_startUs) *
+                       s_tickHz) /
+                      1000000ULL);
 }

@@ -95,7 +95,7 @@ typedef struct embrOsTaskConfig
 EMBR_OS_MUST_CHECK embrOsStatus_t embrOsTaskStart(
     embrOsTaskObj_t          *pTask,
     const embrOsTaskConfig_t *pCfg,
-    void                     *pStack,
+    void const               *pStack,
     size_t                    stackBytes
 );
 

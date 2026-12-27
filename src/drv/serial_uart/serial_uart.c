@@ -255,7 +255,7 @@ embrDrvSerialUartOnRxByteIsr
     if (byte == pDev->rxWakeByte || ((head - tail) & 63U) == 0U)
     {
         const embrOsSpinState_t state  = embrOsSpinLockTake(&pDev->rxLock);
-        const embrOsTaskRef_t   task   = pDev->rxTask;
+        embrOsTaskRef_t         task   = pDev->rxTask;
         const uint32_t          signal = pDev->rxSignal;
         embrOsSpinLockGive(&pDev->rxLock, state);
         if (task != NULL)

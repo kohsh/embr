@@ -31,10 +31,10 @@ struct Waiter
 
 struct MutexStorage
 {
-    embrOsMutexKind_t kind; /**< 0 when it isn't set up. */
-    std::uint32_t     depth;
-    HostTask         *pOwner;
-    Waiter           *pWaiters; /**< In the order they came. */
+    std::uint32_t kind; /**< An embrOsMutexKind_t; 0 when it isn't set up. */
+    std::uint32_t depth;
+    HostTask     *pOwner;
+    Waiter       *pWaiters; /**< In the order they came. */
 };
 static_assert(sizeof(MutexStorage) <= EMBR_OS_MUTEX_STORAGE_SIZE);
 
@@ -99,7 +99,12 @@ embrOsMutexInit
         return EMBR_OS_CONTEXT;
     }
     const auto held   = HostKernel::instance().lock();
-    storageOf(pMutex) = MutexStorage{kind, 0U, nullptr, nullptr};
+    storageOf(pMutex) = MutexStorage{
+        .kind     = static_cast<std::uint32_t>(kind),
+        .depth    = 0U,
+        .pOwner   = nullptr,
+        .pWaiters = nullptr,
+    };
     return EMBR_OS_OK;
 }
 
@@ -127,7 +132,7 @@ embrOsMutexDeinit
     {
         return EMBR_OS_INVALID;
     }
-    mutex = MutexStorage{};
+    mutex.kind = 0U; // Not set up any more
     return EMBR_OS_OK;
 }
 
@@ -165,7 +170,7 @@ embrOsMutexLock
         ++mutex.depth;
         return EMBR_OS_OK;
     }
-    Waiter   waiter{self.priority, nullptr};
+    Waiter   waiter{.priority = self.priority, .pNext = nullptr};
     Waiter **ppAt = &mutex.pWaiters;
     while (*ppAt != nullptr)
     {

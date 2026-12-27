@@ -224,9 +224,12 @@ s_theHighestPriorityGetsItFirst
 )
 {
     static const uint8_t kPriorities[TASKS] = {
-        EMBR_OS_PRIORITY_LOW, EMBR_OS_PRIORITY_REALTIME, EMBR_OS_PRIORITY_HIGH};
-    const embrOsTaskRef_t self = embrOsTaskSelf();
-    const uint8_t         mine = embrOsTaskPriority(self);
+        EMBR_OS_PRIORITY_LOW,
+        EMBR_OS_PRIORITY_REALTIME,
+        EMBR_OS_PRIORITY_HIGH,
+    };
+    embrOsTaskRef_t self = embrOsTaskSelf();
+    const uint8_t   mine = embrOsTaskPriority(self);
     CONTRACT_STATUS(embrOsMutexInit(&s_mutex, EMBR_OS_MUTEX_PLAIN), EMBR_OS_OK);
     CONTRACT_STATUS(embrOsMutexLock(&s_mutex, 0U), EMBR_OS_OK);
     s_ordered = 0U;
@@ -352,8 +355,11 @@ embrOsContractMutexCases
         {"OneAtATime", s_oneAtATime, false},
         {"MisuseIsReported", s_misuseIsReported, false},
         {"ARecursiveOneCounts", s_aRecursiveOneCounts, false},
-        {"TheHighestPriorityGetsItFirst", s_theHighestPriorityGetsItFirst,
-         false},
+        {
+            "TheHighestPriorityGetsItFirst",
+            s_theHighestPriorityGetsItFirst,
+            false,
+        },
         {"AnInterruptCantLock", s_anInterruptCantLock, false},
         {"ASpinLockKeepsInterruptsOut", s_aSpinLockKeepsInterruptsOut, false},
     };

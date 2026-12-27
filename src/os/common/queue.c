@@ -120,9 +120,12 @@ embrOsQueueReceive
     {
         return EMBR_OS_CONTEXT;
     }
-    const embrOsTaskRef_t self   = embrOsTaskSelf();
-    embrOsWaiter_t        waiter = {
-        .task = self, .priority = embrOsTaskPriority(self), .pData = pItem};
+    embrOsTaskRef_t self   = embrOsTaskSelf();
+    embrOsWaiter_t  waiter = {
+        .task     = self,
+        .priority = embrOsTaskPriority(self),
+        .pData    = pItem,
+    };
     const embrOsSpinState_t state = embrOsSpinLockTake(&pQueue->lock);
     if (pQueue->count > 0U)
     {
@@ -228,8 +231,8 @@ s_send
     {
         return EMBR_OS_CONTEXT;
     }
-    const embrOsTaskRef_t self   = embrOsTaskSelf();
-    embrOsWaiter_t        waiter = {
+    embrOsTaskRef_t self   = embrOsTaskSelf();
+    embrOsWaiter_t  waiter = {
         .task     = self,
         .priority = embrOsTaskPriority(self),
         .pData    = (void *)(uintptr_t)pItem, // Only read

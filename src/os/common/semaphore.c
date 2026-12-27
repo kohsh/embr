@@ -82,10 +82,12 @@ embrOsSemaphoreTake
     {
         return EMBR_OS_CONTEXT;
     }
-    const embrOsTaskRef_t   self   = embrOsTaskSelf();
-    embrOsWaiter_t          waiter = {.task     = self,
-                                      .priority = embrOsTaskPriority(self)};
-    const embrOsSpinState_t state  = embrOsSpinLockTake(&pSem->lock);
+    embrOsTaskRef_t self   = embrOsTaskSelf();
+    embrOsWaiter_t  waiter = {
+        .task     = self,
+        .priority = embrOsTaskPriority(self),
+    };
+    const embrOsSpinState_t state = embrOsSpinLockTake(&pSem->lock);
     if (pSem->count > 0U)
     {
         --pSem->count;

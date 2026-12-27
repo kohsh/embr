@@ -45,7 +45,7 @@ s_pointsInTimeDontDrift
         CONTRACT_STATUS(embrOsSleepUntilNext(&next, 7U), EMBR_OS_OK);
         CONTRACT_REQUIRE(embrOsNowMs64() >= next);
     }
-    CONTRACT_REQUIRE(next == startMs + (40U * 7U));
+    CONTRACT_REQUIRE(next == startMs + (40ULL * 7U));
 }
 
 static void

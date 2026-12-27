@@ -25,8 +25,8 @@ constexpr std::uint8_t kPriorities =
     7U; /**< As in Embr's FreeRTOS configuration. */
 constexpr std::size_t kMinStackBytes = 256U;
 
-thread_local HostTask  t_ownTask;
-thread_local HostTask *t_pTask = nullptr;
+thread_local HostTask  ownTask;
+thread_local HostTask *pCurrentTask = nullptr;
 
 /** @brief What an embrOsTaskObj_t holds. All zero when it isn't started. */
 struct Started
@@ -58,7 +58,7 @@ storageOf
 HostTask &
 HostTask::self()
 {
-    return t_pTask != nullptr ? *t_pTask : t_ownTask;
+    return pCurrentTask != nullptr ? *pCurrentTask : ownTask;
 }
 
 void
@@ -67,7 +67,7 @@ HostTask::adopt
     HostTask &task
 )
 {
-    t_pTask = &task;
+    pCurrentTask = &task;
 }
 
 embrOsTaskRef_t
@@ -96,12 +96,13 @@ using embr::os::host::storageOf;
 
 /* ==== Function Implementations: Start and End ============================= */
 
+// NOLINTNEXTLINE(misc-const-correctness): the stack is the kernel's to write to
 embrOsStatus_t
 embrOsTaskStart
 (
     embrOsTaskObj_t          *pTask,
     const embrOsTaskConfig_t *pCfg,
-    void                     *pStack,
+    void const               *pStack,
     std::size_t               stackBytes
 )
 {

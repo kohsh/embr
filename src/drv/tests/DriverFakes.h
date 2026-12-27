@@ -70,7 +70,7 @@ class FakeOs
     {
         const bool bRunning = embrOsCanWait();
         embrOsHostSetRunning(true);
-        const embrOsTaskRef_t self = embrOsTaskSelf();
+        embrOsTaskRef_t self = embrOsTaskSelf();
         embrOsHostSetRunning(bRunning);
         return self;
     }

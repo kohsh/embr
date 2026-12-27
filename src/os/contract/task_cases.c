@@ -36,10 +36,12 @@ s_start
 )
 {
     s_caller                        = embrOsTaskSelf();
-    const embrOsTaskConfig_t config = {.pName    = "contract",
-                                       .entry    = entry,
-                                       .pArg     = pArg,
-                                       .priority = priority};
+    const embrOsTaskConfig_t config = {
+        .pName    = "contract",
+        .entry    = entry,
+        .pArg     = pArg,
+        .priority = priority,
+    };
     return embrOsTaskStart(&s_task, &config, s_stack, sizeof s_stack);
 }
 
@@ -146,7 +148,10 @@ s_whatCantWorkIsRefused
 {
     uint32_t           count  = 0U;
     embrOsTaskConfig_t config = {
-        .entry = s_count, .pArg = &count, .priority = EMBR_OS_PRIORITY_NORMAL};
+        .entry    = s_count,
+        .pArg     = &count,
+        .priority = EMBR_OS_PRIORITY_NORMAL,
+    };
     CONTRACT_STATUS(
         embrOsTaskStart(NULL, &config, s_stack, sizeof s_stack), EMBR_OS_INVALID
     );
@@ -359,8 +364,8 @@ s_prioritiesCanChange
     void
 )
 {
-    const embrOsTaskRef_t self = embrOsTaskSelf();
-    const uint8_t         mine = embrOsTaskPriority(self);
+    embrOsTaskRef_t self = embrOsTaskSelf();
+    const uint8_t   mine = embrOsTaskPriority(self);
     CONTRACT_STATUS(
         embrOsTaskSetPriority(self, EMBR_OS_PRIORITY_HIGH), EMBR_OS_OK
     );
@@ -425,8 +430,11 @@ embrOsContractTaskCases
 {
     static const embrOsContractCase_t kCases[] = {
         {"MemoryIsFreeAfterTheJoin", s_memoryIsFreeAfterTheJoin, false},
-        {"AJoinTimesOutAndLeavesNothing", s_aJoinTimesOutAndLeavesNothing,
-         false},
+        {
+            "AJoinTimesOutAndLeavesNothing",
+            s_aJoinTimesOutAndLeavesNothing,
+            false,
+        },
         {"WhatCantWorkIsRefused", s_whatCantWorkIsRefused, false},
         {"ARequestToStopEndsAWait", s_aRequestToStopEndsAWait, false},
         {"ARequestBeforeTheWaitCounts", s_aRequestBeforeTheWaitCounts, false},

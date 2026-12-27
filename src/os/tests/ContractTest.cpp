@@ -13,7 +13,6 @@
 /* ==== Standard Library Includes =========================================== */
 #include <chrono>
 #include <cstddef>
-#include <ostream>
 #include <string>
 #include <vector>
 
@@ -51,16 +50,6 @@ embrOsContractInterrupt
     embrOsHostInterruptEnd();
 }
 
-void
-PrintTo
-(
-    const embrOsContractCase_t &one,
-    std::ostream               *pOut
-)
-{
-    *pOut << one.pName;
-}
-
 namespace
 {
 
@@ -68,10 +57,13 @@ std::vector<embrOsContractCase_t>
 allCases()
 {
     std::vector<embrOsContractCase_t> all;
-    for (const auto part :
-         {&embrOsContractTimeCases, &embrOsContractTaskCases,
-          &embrOsContractMutexCases, &embrOsContractObjectCases,
-          &embrOsContractLaterCases})
+    for (const auto part : {
+             &embrOsContractTimeCases,
+             &embrOsContractTaskCases,
+             &embrOsContractMutexCases,
+             &embrOsContractObjectCases,
+             &embrOsContractLaterCases,
+         })
     {
         std::size_t                 count  = 0U;
         const embrOsContractCase_t *pCases = part(&count);

@@ -209,11 +209,11 @@ TEST(
     St7789InitSequenceByteSwapAndDmaLifecycle
 )
 {
-    FakeGpio cs;
-    FakeGpio dc;
-    FakeGpio rst;
-    FakeSpi  spi{.pCs = &cs, .pDc = &dc, .bDmaOk = true, .transfers = {}};
-    FakeOs   os(true);
+    FakeGpio     cs;
+    FakeGpio     dc;
+    FakeGpio     rst;
+    FakeSpi      spi{.pCs = &cs, .pDc = &dc, .bDmaOk = true, .transfers = {}};
+    FakeOs const os(true);
 
     embrDrvSt7789Dev_t          lcd{};
     const embrDrvSt7789Config_t cfg = {
@@ -298,7 +298,7 @@ TEST(
         FakeGpio dc;
         FakeGpio rst;
         FakeSpi  spi{.pCs = &cs, .pDc = &dc, .bDmaOk = true, .transfers = {}};
-        FakeOs   os;
+        FakeOs const os;
 
         embrDrvSt7789Dev_t          lcd{};
         const embrDrvSt7789Config_t cfg = {
@@ -327,11 +327,11 @@ TEST(
     St7789InitRejectsMissingOrUnknownOrientationAndPixelFormat
 )
 {
-    FakeGpio cs;
-    FakeGpio dc;
-    FakeGpio rst;
-    FakeSpi  spi{.pCs = &cs, .pDc = &dc, .bDmaOk = true, .transfers = {}};
-    FakeOs   os;
+    FakeGpio     cs;
+    FakeGpio     dc;
+    FakeGpio     rst;
+    FakeSpi      spi{.pCs = &cs, .pDc = &dc, .bDmaOk = true, .transfers = {}};
+    FakeOs const os;
 
     const embrDrvSt7789Config_t validCfg = {
         .pSpiCfg     = nullptr,
@@ -423,7 +423,7 @@ TEST(
 {
     FakeUsbPcd pcd;
     pcd.bPresent = false;
-    FakeOs os;
+    FakeOs const os;
 
     embrDrvSerialUsbDev_t          dev{};
     const embrDrvSerialUsbConfig_t cfg = {
@@ -448,8 +448,8 @@ TEST(
     SerialUsbInitRejectsMissingOrInvalidDescriptorStrings
 )
 {
-    FakeUsbPcd pcd;
-    FakeOs     os;
+    FakeUsbPcd   pcd;
+    FakeOs const os;
 
     const embrDrvSerialUsbConfig_t validCfg = {
         .pPcdCfg       = nullptr,
@@ -744,8 +744,8 @@ TEST(
     SerialUsbControlStallSuspendDisconnectAndLineCoding
 )
 {
-    FakeUsbPcd pcd;
-    FakeOs     os(true);
+    FakeUsbPcd   pcd;
+    FakeOs const os(true);
 
     embrDrvSerialUsbDev_t          dev{};
     const embrDrvSerialUsbConfig_t cfg = {

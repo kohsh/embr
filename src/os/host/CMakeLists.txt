@@ -8,10 +8,14 @@ find_package(Threads REQUIRED)
 
 add_library(embr_os_host STATIC
   ../common/event.c
+  ../common/pool.c
   ../common/queue.c
   ../common/semaphore.c
   ../common/status.c
+  ../common/stream.c
+  ../common/timer.c
   ../common/wait_list.c
+  ../common/work.c
   wait.cpp
   HostKernel.cpp
   kernel.cpp

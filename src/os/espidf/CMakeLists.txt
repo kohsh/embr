@@ -11,10 +11,14 @@ endif()
 
 set(embr_os_espidf_sources
   ../common/event.c
+  ../common/pool.c
   ../common/queue.c
   ../common/semaphore.c
   ../common/status.c
+  ../common/stream.c
+  ../common/timer.c
   ../common/wait_list.c
+  ../common/work.c
   ../kernel/wait.c
   ../kernel/kernel.c
   ../kernel/mutex.c

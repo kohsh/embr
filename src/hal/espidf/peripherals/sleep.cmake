@@ -1,0 +1,5 @@
+if(IDF_TARGET STREQUAL "esp32s3")
+  embr_hal_peripheral(sleep SOURCES ../irq/sleep.c sleep_xtensa.c)
+else()
+  embr_hal_peripheral(sleep SOURCES ../irq/sleep.c sleep_riscv.c)
+endif()

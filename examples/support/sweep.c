@@ -79,7 +79,7 @@ embrExampleSweepRun
     s_pSweep                        = pSweep;
     embrExamplePrint(pSweep->pName);
     bool bInside = true;
-    while (bInside)
+    while (bInside && (pSweep->rounds == 0U || result.rounds < pSweep->rounds))
     {
         embrExampleRequire(result.rounds < MAX_ROUNDS, "the sweep doesn't end");
         if (pSweep->prepare != NULL)

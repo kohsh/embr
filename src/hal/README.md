@@ -32,6 +32,7 @@ USB device controller (PCD), I2C, CAN, flash, the watchdog, random numbers and t
 | `flash.h` | The program flash, a region at a time | An object can't touch anything outside its region |
 | `watchdog.h` | The watchdog | Up to 32 s on STM32, 16 s on the RP2350, 1 h on the ESP32s |
 | `system.h`, `timebase.h` | Clocks, the tick and delays, why the chip was reset, its number | |
+| `sleep.h` | Stops the core until an interrupt or a time | Clocks and peripherals go on. For programs without an OS |
 | `status.h` | `embrHalStatus_t`, for calls that fail in more than one way | |
 
 A chip without one of them still has the header: `Create()` returns false and calls

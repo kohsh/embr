@@ -7,6 +7,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "FakeChip.h"
+#include "FakeTick.h"
 
 extern "C"
 {
@@ -28,21 +29,6 @@ extern "C"
 #include <functional>
 #include <utility>
 #include <vector>
-
-namespace
-{
-
-/** @brief The time in ms, which only conversions take. */
-uint32_t nowMs = 0U;
-
-} // namespace
-
-/** @brief The tick that the engine measures by, on that time. */
-uint32_t
-embrHalSystemGetTickMs()
-{
-    return nowMs;
-}
 
 namespace
 {
@@ -115,11 +101,11 @@ class FakeAdc
         const FakeAdc &adc = self(pHw);
         if (adc.msPerConversion > timeoutMs)
         {
-            nowMs += timeoutMs;
+            embr::hal::test::nowMs += timeoutMs;
             return EMBR_HAL_TIMEOUT;
         }
-        nowMs += adc.msPerConversion;
-        *pRaw  = adc.raw.at(index);
+        embr::hal::test::nowMs += adc.msPerConversion;
+        *pRaw                   = adc.raw.at(index);
         return EMBR_HAL_OK;
     }
 
@@ -425,11 +411,11 @@ TEST(
     adc.msPerConversion = 4U;
     std::array<uint16_t, 3> all{};
     EXPECT_EQ(embrHalAdcScan(&adc.obj.iface, all.data(), 12U), EMBR_HAL_OK);
-    const uint32_t start = nowMs;
+    const uint32_t start = embr::hal::test::nowMs;
     EXPECT_EQ(
         embrHalAdcScan(&adc.obj.iface, all.data(), 11U), EMBR_HAL_TIMEOUT
     );
-    EXPECT_EQ(nowMs - start, 11U);
+    EXPECT_EQ(embr::hal::test::nowMs - start, 11U);
     EXPECT_EQ(
         embrHalAdcScan(&adc.obj.iface, all.data(), EMBR_HAL_WAIT_FOREVER),
         EMBR_HAL_OK

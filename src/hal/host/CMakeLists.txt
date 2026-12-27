@@ -6,7 +6,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 #   give them fakes. C11.
 
 file(GLOB _embr_hal_host_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.c")
-add_library(embr_hal_host STATIC ${_embr_hal_host_sources})
+add_library(embr_hal_host STATIC ${_embr_hal_host_sources} ../irq/sleep.c)
 add_library(embr::hal_host ALIAS embr_hal_host)
 
 target_link_libraries(embr_hal_host PUBLIC embr::hal)

@@ -114,12 +114,14 @@ class Edge:
     high: bool
     #: Emulated time in microseconds.
     at: int
+    #: What the first core had run by then.
+    instructions: int
 
 
 def edges(result: Result, pin: int) -> list[Edge]:
     """Every edge the probe saw on its input @p pin."""
-    found = re.findall(rf"probe: pin {pin} (high|low) at (\d+) us", result.log)
-    return [Edge(level == "high", int(at)) for level, at in found]
+    found = re.findall(rf"probe: pin {pin} (high|low) at (\d+) us, (\d+) instructions", result.log)
+    return [Edge(level == "high", int(at), int(run)) for level, at, run in found]
 
 
 #: The interrupt that comes at every instruction (examples/support/include/embr/example/sweep.h).

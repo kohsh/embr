@@ -11,8 +11,8 @@ INCLUDES = ("renode/models/EmbrEspNoiseProbe.cs",)
 
 # The ADC's CTRL2 register and the generator's: the model, and the offset in it.
 _NOISE = {
-    "esp32p4_pico": (("peri1c", 0x6004), ("lpaon", 0x1A4)),
-    "esp32s3_feather": (("peri5b", 0x4), ("peri4c", 0x907C)),
+    "esp32p4_pico": (("adc", 0x4), ("lpaon", 0x1A4)),
+    "esp32s3_feather": (("adc", 0x4), ("peri4c", 0x907C)),
 }
 
 # main.c fills 3 buffers, then 8 more.

@@ -6,6 +6,7 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 
 | Example | Shows | Checked from outside the chip |
 | :-- | :-- | :-- |
+| [`adc`](adc/main.c) | One pin, three pins, a thousand scans in the background, batches that follow each other, cancelling | The voltages: 2.5 V, 0.3 V and one that rises |
 | [`bme280`](bme280/main.c) | The BME280 driver at its slowest setting | The sensor's twin measures 23.45 °C, 1013.25 hPa and 55.2 %, and takes 113 ms for it |
 | [`blink`](blink/main.c) | GPIO output, the tick and delays | The LED lights ten times, for 50 ms each |
 | [`can`](can/main.c) | CAN and, on the STM32G4, CAN FD: both ways, filters, lost frames, bus-off and recovery | Another node on the bus sends, answers and disturbs |
@@ -21,6 +22,7 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 | [`spi`](spi/main.c) | All four modes, 70 KB both ways by DMA, cancelling, a chain of transfers from the callback | Modes and lengths on the wire |
 | [`spi_nor`](spi_nor/main.c) | The NOR flash driver: pages, sectors, blocks, protection | The flash refuses what a real one refuses |
 | [`timer`](timer/main.c) | The microsecond clock, a periodic timer and one-shots | The LED turns over 100 times, 1 ms apart, without drifting |
+| [`uart_dma`](uart_dma/main.c) | 64 KB at 115200 baud and at 1 Mbaud without a gap, sending meanwhile, short bursts, an overrun, cancelling | Somebody who sends at their own baud rate, ready or not, and checks what comes back and how fast |
 
 Each prints to the board's UART at 115200 baud and ends with one line, `PASS` or
 `FAIL: <reason>`.

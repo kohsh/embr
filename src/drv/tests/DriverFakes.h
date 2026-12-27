@@ -421,6 +421,12 @@ struct FakeUart
             .setTxIrq         = &FakeUart::setTxIrq,
             .transmitBlocking = &FakeUart::transmitBlocking,
             .writeByteIsr     = &FakeUart::writeByteIsr,
+            .startTransmit    = nullptr,
+            .cancelTransmit   = nullptr,
+            .startReceive     = nullptr,
+            .receive          = nullptr,
+            .takeOverrun      = nullptr,
+            .stopReceive      = nullptr,
         };
         return embrHalUart_t{.pOps = &kOps, .pCtx = this};
     }

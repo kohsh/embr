@@ -1,1 +1,1 @@
-embr_hal_peripheral(uart SOURCES ../stm32_common/stm32_uart.c LIBRARIES HAL::STM32::F4::UART)
+embr_hal_peripheral(uart SOURCES ../irq/async_op.c ../irq/uart_engine.c ../stm32_common/stm32_uart.c LIBRARIES HAL::STM32::F4::UART)

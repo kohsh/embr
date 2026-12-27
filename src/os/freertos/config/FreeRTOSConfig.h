@@ -24,7 +24,13 @@ extern uint32_t SystemCoreClock;
 #define configCPU_CLOCK_HZ                      ( SystemCoreClock )
 #define configMINIMAL_STACK_SIZE                ( ( uint16_t ) 128 )
 #endif
-#define configUSE_TICKLESS_IDLE                 0
+/* Only sleeps after embrOsHalPowerStart() (embr/os_hal/power.h). */
+#define configUSE_TICKLESS_IDLE                 2
+#define configEXPECTED_IDLE_TIME_BEFORE_SLEEP   2
+#ifndef __ASSEMBLER__
+extern void embrOsFreertosSuppressTicks( unsigned long idleTicks );
+#endif
+#define portSUPPRESS_TICKS_AND_SLEEP( idleTicks )  embrOsFreertosSuppressTicks( idleTicks )
 /* EMBR_OS_TICK_HZ (CMake): the contract example also runs at 100 Hz. */
 #ifndef EMBR_OS_TICK_HZ
 #define EMBR_OS_TICK_HZ 1000

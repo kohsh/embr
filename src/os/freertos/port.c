@@ -73,6 +73,18 @@ vApplicationIdleHook
 }
 #endif
 
+#if configUSE_TICKLESS_IDLE == 2
+/** @brief Without embrOsHalPowerStart(), which brings its own, the tick goes on. */
+__attribute__((weak)) void
+embrOsFreertosSuppressTicks
+(
+    unsigned long idleTicks
+)
+{
+    (void)idleTicks;
+}
+#endif
+
 void
 vApplicationMallocFailedHook
 (

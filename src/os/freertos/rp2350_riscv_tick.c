@@ -32,6 +32,7 @@
 #include <hardware/riscv_platform_timer.h>
 
 /* ==== Standard Library Includes =========================================== */
+#include <stdbool.h>
 #include <stdint.h>
 
 /* ==== Public Function Declarations ======================================== */
@@ -41,6 +42,15 @@ extern const uint8_t embrOsFreertosRp2350RiscvTickAnchor;
 
 /** @brief FreeRTOS hook: start the tick interrupt (replaces the weak one). */
 void vPortSetupTimerInterrupt(void);
+
+/** @brief For `embr::os_hal`'s sleep: no more ticks. False if one is due already. */
+bool embrOsFreertosRiscvTickStop(void);
+
+/** @brief After a stop: as if nothing had been. */
+void embrOsFreertosRiscvTickResume(void);
+
+/** @brief The next one comes after @p usToNext, and then they follow as before. */
+void embrOsFreertosRiscvTickStart(uint32_t usToNext);
 
 /* ==== Private Variables =================================================== */
 
@@ -69,6 +79,46 @@ vPortSetupTimerInterrupt
     riscv_timer_set_mtimecmp(s_nextCompare);
 
     irq_set_exclusive_handler(SIO_IRQ_MTIMECMP, s_tickIrq);
+    irq_set_enabled(SIO_IRQ_MTIMECMP, true);
+}
+
+bool
+embrOsFreertosRiscvTickStop
+(
+    void
+)
+{
+    irq_set_enabled(SIO_IRQ_MTIMECMP, false);
+    if (riscv_timer_get_mtime() >= s_nextCompare)
+    {
+        irq_set_enabled(SIO_IRQ_MTIMECMP, true);
+        return false;
+    }
+    riscv_timer_set_mtimecmp(
+        UINT64_MAX
+    ); // Or it would wake the core, enabled or not
+    return true;
+}
+
+void
+embrOsFreertosRiscvTickResume
+(
+    void
+)
+{
+    riscv_timer_set_mtimecmp(s_nextCompare);
+    irq_set_enabled(SIO_IRQ_MTIMECMP, true);
+}
+
+void
+embrOsFreertosRiscvTickStart
+(
+    uint32_t usToNext
+)
+{
+    s_nextCompare = riscv_timer_get_mtime() +
+                    (((uint64_t)usToNext * clock_get_hz(clk_sys)) / 1000000U);
+    riscv_timer_set_mtimecmp(s_nextCompare);
     irq_set_enabled(SIO_IRQ_MTIMECMP, true);
 }
 

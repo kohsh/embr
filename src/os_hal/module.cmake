@@ -3,6 +3,6 @@
 embr_module(os_hal
   VERSION 2.0.0
   REQUIRES
-    hal 3.0
+    hal 3.2
     os 2.0
 )

@@ -61,7 +61,12 @@ main
     bOk = bOk && s_start(TASK_COUNT, "watch", s_watchTask, NULL, PRIORITY);
     embrExampleRequire(bOk, "no tasks");
     embrExampleRequire(embrOsKernelRun() == EMBR_OS_OK, "no kernel");
-    return 0; // Where it ran already, on ESP-IDF
+    // Where the kernel ran already, on ESP-IDF. That prints a line of its own when main()
+    // returns, in the middle of ours.
+    for (;;)
+    {
+        (void)embrOsSleepMs(1000U);
+    }
 }
 
 /* ==== Static Function Implementations ===================================== */

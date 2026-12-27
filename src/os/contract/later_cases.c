@@ -468,12 +468,19 @@ s_timersKeepTheirRate
     const uint64_t startMs = embrOsNowMs64();
     CONTRACT_STATUS(embrOsTimerStart(&s_timer, 7U, 7U), EMBR_OS_OK);
     CONTRACT_STATUS(embrOsSleepMs(7U * 40U), EMBR_OS_OK);
+    // A busy computer may be behind, and catches up. A period that drifts never does: it
+    // loses one in ten.
+    const embrOsDeadline_t end = embrOsDeadlineIn(SOON_MS);
+    while (s_counted() + 3U < (uint32_t)(embrOsNowMs64() - startMs) / 7U &&
+           !embrOsDeadlineIsOver(end))
+    {
+        CONTRACT_STATUS(embrOsSleepMs(1U), EMBR_OS_OK);
+    }
+    CONTRACT_REQUIRE(!embrOsDeadlineIsOver(end));
     CONTRACT_STATUS(embrOsTimerStop(&s_timer), EMBR_OS_OK);
     const uint32_t count   = s_counted();
     const uint32_t elapsed = (uint32_t)(embrOsNowMs64() - startMs);
     CONTRACT_REQUIRE(count <= elapsed / 7U);
-    // Behind by a constant at most: a period that drifts loses one in ten of them.
-    CONTRACT_REQUIRE(count + 3U >= elapsed / 7U);
     CONTRACT_STATUS(embrOsSleepMs(30U), EMBR_OS_OK);
     CONTRACT_REQUIRE(s_counted() == count);
 

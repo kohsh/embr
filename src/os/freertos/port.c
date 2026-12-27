@@ -10,6 +10,18 @@
 #include <embr/os/kernel.h>
 #include <embr/os/mutex.h>
 
+/* ==== Macros ============================================================== */
+
+/* From tasks and interrupts, and nested. A port whose interrupts don't nest (RISC-V on the
+ * RP2350) has no mask for use in them, and FreeRTOS makes up one that does nothing. */
+#if portHAS_NESTED_INTERRUPTS == 1
+#define MASK_INTERRUPTS()        portSET_INTERRUPT_MASK_FROM_ISR()
+#define UNMASK_INTERRUPTS(state) portCLEAR_INTERRUPT_MASK_FROM_ISR(state)
+#else
+#define MASK_INTERRUPTS()        portSET_INTERRUPT_MASK()
+#define UNMASK_INTERRUPTS(state) portCLEAR_INTERRUPT_MASK(state)
+#endif
+
 /* ==== Static Variables ==================================================== */
 
 static embrOsFatalFn_t s_onFatal  = NULL;
@@ -101,9 +113,9 @@ embrOsPortNowMs
     // The count and how often it has started over belong together. No interrupt that may
     // call the kernel can come between them.
     TimeOut_t         now;
-    const UBaseType_t state = taskENTER_CRITICAL_FROM_ISR();
+    const UBaseType_t state = MASK_INTERRUPTS();
     vTaskInternalSetTimeOutState(&now);
-    taskEXIT_CRITICAL_FROM_ISR(state);
+    UNMASK_INTERRUPTS(state);
     const uint64_t ticks = ((uint64_t)(uint32_t)now.xOverflowCount << 32U) |
                            (uint32_t)now.xTimeOnEntering;
     // Split, or the product passes 64 bits after some hundred years at 1 MHz.
@@ -159,7 +171,7 @@ embrOsSpinLockTake
 )
 {
     (void)pLock; // On one core, whoever has interrupts off is alone
-    return (embrOsSpinState_t)taskENTER_CRITICAL_FROM_ISR();
+    return (embrOsSpinState_t)MASK_INTERRUPTS();
 }
 
 void
@@ -170,7 +182,7 @@ embrOsSpinLockGive
 )
 {
     (void)pLock;
-    taskEXIT_CRITICAL_FROM_ISR(state);
+    UNMASK_INTERRUPTS(state);
 }
 
 /* ==== Static Function Implementations ===================================== */

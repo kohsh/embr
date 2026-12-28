@@ -19,6 +19,10 @@ Nothing in `<embr/os/os.h>` allocates. For a kernel without a heap, set
 While no task is ready, the core stops until the next interrupt, if the config has
 `configUSE_IDLE_HOOK` 1. Define `vApplicationIdleHook()` to do something else there.
 
+`EMBR_OS_CORES=2` in CMake (`embr.py --run examples --cores 2`) runs tasks on both cores of the
+RP2350, with Embr's own config; a task's `core` pins it. In an interrupt, don't call
+`xTaskGetSchedulerState()` then: it takes the kernel's lock for tasks.
+
 On RP2350 Hazard3 (`RP2350_RISC-V`) this module also supplies the tick
 (`rp2350_riscv_tick.c`): the community port's single-core tick handler never
 switches context, so its weak `vPortSetupTimerInterrupt()` is replaced by one

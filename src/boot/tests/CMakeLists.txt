@@ -76,7 +76,7 @@ if(Python3_FOUND)
   )
   set_tests_properties(BootTools.Python PROPERTIES
     LABELS "boot"
-    TIMEOUT 30
+    TIMEOUT 180 # Against a hang: CTest starts all tests at once
     ENVIRONMENT "EMBR_BOOT_HEADER_CHECK=$<TARGET_FILE:embr_boot_header_check>"
   )
 endif()

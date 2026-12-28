@@ -83,7 +83,8 @@ unlockChip
     uint32_t state
 )
 {
-    if (chip.us >= chip.timerAt)
+    // The core that sleeps has the timers, and the clock that it counts itself.
+    if (kTwoCores.core() == 0U && chip.us >= chip.timerAt)
     {
         // Its callback runs now, and nothing is due any more.
         chip.timerAt = kNever;

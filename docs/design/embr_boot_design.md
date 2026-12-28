@@ -988,7 +988,7 @@ Fixtures live in `tests/fixtures/bootloader/<protocol version>/` and are
 
 | ID | Case | Pass criterion |
 | :-- | :-- | :-- |
-| S-01 | 1,000 consecutive Renode updates alternating A and B, with a power cut in a random 30% of them | 1,000 of 1,000 end on a valid image; zero violations |
+| S-01 | 1,000 consecutive Renode updates alternating A and B, with a power cut in a random 30% of them (`boot_soak.py`, weekly) | 1,000 of 1,000 end on a valid image; zero violations |
 | S-02 | X-07 at 1,000,000 sequences | Zero failures |
 | S-03 | F-01 to F-05 for 1 h each | No findings |
 

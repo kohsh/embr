@@ -169,3 +169,43 @@ jobs:
           export EMBR_BOOT_CUT_SEED=$(( ${{ matrix.part }} * 100000 + GITHUB_RUN_NUMBER * 1000000 % 4000000000 ))
           echo "From seed $EMBR_BOOT_CUT_SEED"
           "$(find build/host-release -name embr_boot_tests -type f)" --gtest_filter='*X07*'
+
+  # S-01: whole updates of the emulated Black Pill, a third of them interrupted by a power cut.
+  updates:
+    name: updates (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ 0, 1, 2, 3 ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache Renode v1.17.1 portable runtime
+        id: cache-renode
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .renode-portable
+          key: renode-1.17.1-${{ runner.os }}-${{ runner.arch }}-portable-v1
+
+      - name: Install Renode v1.17.1 portable runtime
+        if: steps.cache-renode.outputs.cache-hit != 'true'
+        run: |
+          curl -fSL -o /tmp/renode-portable.tar.gz \
+            https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
+          mkdir -p .renode-portable
+          tar -xzf /tmp/renode-portable.tar.gz --strip-components=1 -C .renode-portable
+
+      - name: Build the bootloader, its test apps and the host's tool
+        run: |
+          cmake --preset host-release
+          cmake --build --preset host-release --target embr_boot_tool
+          cmake --preset firmware-release
+          cmake --build --preset firmware-release --target embr_reference_bootloader embr_test_app_good
+
+      - name: Update 250 times
+        run: >-
+          python3 -u python/embr/renode/boot_soak.py --updates 250
+          --seed $(( GITHUB_RUN_NUMBER * 10 + ${{ matrix.part }} ))
+          --fwtool "$(find build/host-release -name embr_boot_tool -type f)"

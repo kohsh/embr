@@ -102,3 +102,21 @@ foreach(_embr_main IN LISTS _embr_examples)
     target_sources(embr_example_${_embr_name} PRIVATE ${EMBR_EXAMPLE_SOURCES})
   endif()
 endforeach()
+
+# ==== Checks ==================================================================
+
+# A product with a FreeRTOSConfig.h of its own may leave the tickless idle out: what depends on
+# it compiles then, too.
+if(EMBR_OS_BACKEND STREQUAL "freertos")
+  add_library(embr_check_no_tickless_idle OBJECT
+    ${PROJECT_SOURCE_DIR}/src/os/freertos/port.c
+    ${PROJECT_SOURCE_DIR}/src/os_hal/power_freertos.c
+  )
+  target_compile_definitions(embr_check_no_tickless_idle PRIVATE configUSE_TICKLESS_IDLE=0)
+  target_include_directories(embr_check_no_tickless_idle
+    PRIVATE
+      ${EMBR_FREERTOS_CONFIG_DIR}
+      ${PROJECT_SOURCE_DIR}/src/os
+  )
+  target_link_libraries(embr_check_no_tickless_idle PRIVATE embr::os_hal embr::os ${EMBR_FREERTOS_TARGET})
+endif()

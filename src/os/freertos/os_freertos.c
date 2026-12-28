@@ -43,6 +43,7 @@ static void       s_onFatal(void *pCtx, const char *pReason, const char *pTask);
 static TickType_t s_toTicks(uint32_t timeoutMs);
 static bool       s_osIsSchedulerRunning(void *pCtx);
 static void       s_osStartScheduler(void *pCtx);
+static bool       s_isRunning(void);
 static uint32_t   s_osNowMs(void *pCtx);
 static void       s_osDelayMs(void *pCtx, uint32_t ms);
 static void
@@ -176,6 +177,26 @@ s_toTicks
     );
 }
 
+/** @brief Whether FreeRTOS schedules, from anywhere. */
+static bool
+s_isRunning
+(
+    void
+)
+{
+#if configNUMBER_OF_CORES > 1
+    // xTaskGetSchedulerState() takes the kernel's lock for tasks here, which an interrupt may
+    // not. A core has a current task from the kernel's start on.
+    if (embrOsContext() == EMBR_OS_CONTEXT_INTERRUPT)
+    {
+        return xTaskGetCurrentTaskHandleForCore(
+                   (BaseType_t)portGET_CORE_ID()
+               ) != NULL;
+    }
+#endif
+    return xTaskGetSchedulerState() == taskSCHEDULER_RUNNING;
+}
+
 static bool
 s_osIsSchedulerRunning
 (
@@ -183,7 +204,7 @@ s_osIsSchedulerRunning
 )
 {
     (void)pCtx;
-    return xTaskGetSchedulerState() == taskSCHEDULER_RUNNING;
+    return s_isRunning();
 }
 
 static void
@@ -202,7 +223,7 @@ s_osNowMs
     void *pCtx
 )
 {
-    if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
+    if (s_isRunning())
     {
         return embrOsTicksToMs(xTaskGetTickCount(), configTICK_RATE_HZ);
     }

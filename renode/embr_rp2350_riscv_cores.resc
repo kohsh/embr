@@ -1,0 +1,13 @@
+#
+# embr_rp2350_riscv_cores.resc - The Pico 2 (RP2350 RISC-V) with both of its Hazard3 cores, without
+# firmware. embr_rp2350_riscv.resc has the first one only, which is faster.
+#
+
+include @renode/embr_rp2350_riscv.resc
+
+machine LoadPlatformDescription @renode/boards/rp2350_core1_riscv.repl
+
+# In turn on one thread, a short while each: the models don't expect two callers at once, and a core
+# that waits for the other shouldn't wait long.
+machine SetSerialExecution true
+emulation SetGlobalQuantum "0.00001"

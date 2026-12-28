@@ -1,0 +1,69 @@
+// The Pico 2's second Hazard3, on top of rp2350_pico2_riscv.repl (renode/embr_rp2350_riscv_cores.resc).
+//
+// It waits in reset until the first core sends it off (EmbrRp2350Sio). Each core has an interrupt controller
+// of its own, and every interrupt goes to both: the program enables it on one.
+
+cpu1: CPU.RiscV32 @ sysbus
+    cpuType: "rv32imac_zicsr_zifencei_zba_zbb_zbs_zbkb_zca_zcb_zcmp"
+    privilegedArchitecture: PrivilegedArchitecture.Priv1_10
+    timeProvider: empty
+    hartId: 1
+    init:
+        IsHalted true
+    reset:
+        IsHalted true
+
+hazard3_irq1: Miscellaneous.EmbrRp2350Hazard3Irq @ sysbus 0x400E4004
+    cpu: cpu1
+
+gpio:
+    Core1: cpu1
+    Core1Irq: hazard3_irq1
+    FifoIrq -> hazard3_irq@25
+    FifoIrq1 -> hazard3_irq1@25
+    BellIrq -> hazard3_irq@26
+    BellIrq1 -> hazard3_irq1@26
+    MtimeIrq1 -> hazard3_irq1@29
+    SoftIrq1 -> cpu1@3
+
+psm:
+    Cores: gpio
+
+flash_ctl:
+    Core1: cpu1
+
+timer0:
+    [0-3] -> hazard3_irq@[0-3] | hazard3_irq1@[0-3]
+
+timer1:
+    [0-3] -> hazard3_irq@[4-7] | hazard3_irq1@[4-7]
+
+powman:
+    IRQ -> hazard3_irq@44 | hazard3_irq1@44
+
+io_bank0:
+    0 -> hazard3_irq@21 | hazard3_irq1@21
+
+dma:
+    [0-3] -> hazard3_irq@[10-13] | hazard3_irq1@[10-13]
+
+adc:
+    IRQ -> hazard3_irq@35 | hazard3_irq1@35
+
+spi0:
+    IRQ -> hazard3_irq@31 | hazard3_irq1@31
+
+spi1:
+    IRQ -> hazard3_irq@32 | hazard3_irq1@32
+
+uart0:
+    IRQ -> hazard3_irq@33 | hazard3_irq1@33
+
+uart1:
+    IRQ -> hazard3_irq@34 | hazard3_irq1@34
+
+i2c0:
+    IRQ -> hazard3_irq@36 | hazard3_irq1@36
+
+i2c1:
+    IRQ -> hazard3_irq@37 | hazard3_irq1@37

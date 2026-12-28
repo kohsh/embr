@@ -355,6 +355,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint gpioInExternal = 0xFFFFFFFFU;
         private uint levels = 0xFFFFFFFFU;
         private uint spinlocks;
+        // A bit for each core.
         private uint riscvSoftIrq;
         // By the core that reads it.
         private const int MailboxDepth = 4;
@@ -372,8 +373,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const double MtimeTickHz = 1000000.0;
         private ulong mtimeAnchorValue;
         private double mtimeAnchorSeconds;
-        private ulong mtimeCmp = ulong.MaxValue;
-        private ulong mtimeGen;
+        // One count for both cores, and by core what it is compared with.
+        private readonly ulong[] mtimeCmp = { ulong.MaxValue, ulong.MaxValue };
+        private readonly ulong[] mtimeGen = new ulong[2];
 
         public EmbrRp2350Sio(IMachine machine)
         {
@@ -383,7 +385,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 connections[i] = new GPIO();
             }
             MtimeIrq = new GPIO();
+            MtimeIrq1 = new GPIO();
             SoftIrq = new GPIO();
+            SoftIrq1 = new GPIO();
             FifoIrq = new GPIO();
             FifoIrq1 = new GPIO();
             BellIrq = new GPIO();
@@ -392,8 +396,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         public IReadOnlyDictionary<int, IGPIO> Connections => connections;
+
+        // Interrupt 29 of each core, and a RISC-V core's own software interrupt.
         public GPIO MtimeIrq { get; }
+        public GPIO MtimeIrq1 { get; }
         public GPIO SoftIrq { get; }
+        public GPIO SoftIrq1 { get; }
 
         // Interrupts 25 and 26 of each core.
         public GPIO FifoIrq { get; }
@@ -401,7 +409,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public GPIO BellIrq { get; }
         public GPIO BellIrq1 { get; }
 
-        /// <summary>The second core, if the machine has it (renode/boards/rp2350_core1_arm.repl).</summary>
+        /// <summary>The second core, if the machine has it (renode/boards/rp2350_core1_*.repl).</summary>
         public ICPU Core1 { get; set; }
 
         /// <summary>Its interrupt controller, which is part of the core and goes into reset with it.</summary>
@@ -464,16 +472,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 mtimeCtrl = 0x0000000DU;
                 mtimeAnchorValue = 0;
                 mtimeAnchorSeconds = NowSeconds();
-                mtimeCmp = ulong.MaxValue;
-                mtimeGen++;
-                MtimeIrq.Set(false);
-                SoftIrq.Set(false);
                 for (int core = 0; core < 2; core++)
                 {
+                    mtimeCmp[core] = ulong.MaxValue;
+                    mtimeGen[core]++;
                     mailbox[core].Clear();
                     mailboxErrors[core] = 0;
                     doorbells[core] = 0;
                 }
+                MtimeIrq.Set(false);
+                MtimeIrq1.Set(false);
                 core1Runs = false;
                 launchStep = 0;
                 UpdateCoreIrqs();
@@ -543,12 +551,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     case 0x05C: return spinlocks;
                     case 0x180: case 0x184: return doorbells[1 - me];
                     case 0x188: case 0x18C: return doorbells[me];
-                    case 0x1A0: return riscvSoftIrq;
+                    case 0x1A0: return riscvSoftIrq | (riscvSoftIrq << 8);
                     case 0x1A4: return mtimeCtrl;
                     case 0x1B0: return (uint)(ReadMtime() & 0xFFFFFFFFUL);
                     case 0x1B4: return (uint)(ReadMtime() >> 32);
-                    case 0x1B8: return (uint)(mtimeCmp & 0xFFFFFFFFUL);
-                    case 0x1BC: return (uint)(mtimeCmp >> 32);
+                    case 0x1B8: return (uint)(mtimeCmp[me] & 0xFFFFFFFFUL);
+                    case 0x1BC: return (uint)(mtimeCmp[me] >> 32);
                     default: return 0U;
                 }
             }
@@ -583,21 +591,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     case 0x040: gpioOe &= ~value; UpdateOutputs(); return;
                     case 0x048: gpioOe ^= value; UpdateOutputs(); return;
                     case 0x1A0:
-                        if ((value & 1U) != 0) riscvSoftIrq |= 1U;
-                        if ((value & 0x100U) != 0) riscvSoftIrq &= ~1U;
-                        SoftIrq.Set((riscvSoftIrq & 1U) != 0);
+                        // Bits 0 and 1 set the cores' interrupts, 8 and 9 clear them; setting wins.
+                        riscvSoftIrq = ((riscvSoftIrq & ~(value >> 8)) | value) & 3U;
+                        UpdateCoreIrqs();
                         return;
                     case 0x1A4:
                         ReanchorMtime(ReadMtime());
                         mtimeCtrl = value;
-                        ScheduleMtime();
+                        ScheduleMtimes();
                         return;
                     case 0x1B0:
                         {
                             ulong cur = ReadMtime();
                             ulong next = (cur & 0xFFFFFFFF00000000UL) | value;
                             ReanchorMtime(next);
-                            ScheduleMtime();
+                            ScheduleMtimes();
                             return;
                         }
                     case 0x1B4:
@@ -605,16 +613,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                             ulong cur = ReadMtime();
                             ulong next = (cur & 0x00000000FFFFFFFFUL) | ((ulong)value << 32);
                             ReanchorMtime(next);
-                            ScheduleMtime();
+                            ScheduleMtimes();
                             return;
                         }
                     case 0x1B8:
-                        mtimeCmp = (mtimeCmp & 0xFFFFFFFF00000000UL) | value;
-                        ScheduleMtime();
+                        mtimeCmp[me] = (mtimeCmp[me] & 0xFFFFFFFF00000000UL) | value;
+                        ScheduleMtime(me);
                         return;
                     case 0x1BC:
-                        mtimeCmp = (mtimeCmp & 0x00000000FFFFFFFFUL) | ((ulong)value << 32);
-                        ScheduleMtime();
+                        mtimeCmp[me] = (mtimeCmp[me] & 0x00000000FFFFFFFFUL) | ((ulong)value << 32);
+                        ScheduleMtime(me);
                         return;
                 }
             }
@@ -671,7 +679,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     if (hold)
                     {
                         Core1.Reset(); // Or it would still sleep, if it did
-                        Core1Irq?.Reset();
+                        if (Core1Irq is EmbrRp2350Hazard3Irq hazard3)
+                        {
+                            hazard3.ResetWithCore();
+                        }
+                        else
+                        {
+                            Core1Irq?.Reset();
+                        }
                         Core1.IsHalted = true;
                         (Core1 as BaseCPU)?.Resume(); // Which a reset has paused; halted it stays
                     }
@@ -753,6 +768,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             FifoIrq1.Set(mailbox[1].Count > 0 || mailboxErrors[1] != 0);
             BellIrq.Set(doorbells[0] != 0);
             BellIrq1.Set(doorbells[1] != 0);
+            SoftIrq.Set((riscvSoftIrq & 1U) != 0);
+            SoftIrq1.Set((riscvSoftIrq & 2U) != 0);
         }
 
         private void UpdateOutputs()
@@ -798,28 +815,34 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             mtimeAnchorSeconds = NowSeconds();
         }
 
-        private void ScheduleMtime()
+        private void ScheduleMtimes()
         {
-            mtimeGen++;
-            ulong gen = mtimeGen;
+            ScheduleMtime(0);
+            ScheduleMtime(1);
+        }
+
+        private void ScheduleMtime(int core)
+        {
+            GPIO irq = core == 0 ? MtimeIrq : MtimeIrq1;
+            ulong gen = ++mtimeGen[core];
             if ((mtimeCtrl & 1U) == 0)
             {
-                MtimeIrq.Set(false);
+                irq.Set(false);
                 return;
             }
             ulong now = ReadMtime();
-            if (now >= mtimeCmp)
+            if (now >= mtimeCmp[core])
             {
-                MtimeIrq.Set(true);
+                irq.Set(true);
                 return;
             }
-            MtimeIrq.Set(false);
+            irq.Set(false);
             double hz = MtimeHz();
-            if (hz <= 0.0)
+            if (hz <= 0.0 || mtimeCmp[core] == ulong.MaxValue)
             {
-                return; // Stopped: a write to MTIME_CTRL reschedules.
+                return; // Stopped, or never due: a write to MTIME_CTRL or MTIMECMP reschedules.
             }
-            ulong delta = (ulong)Math.Ceiling((mtimeCmp - now) * 1000000.0 / hz);
+            ulong delta = (ulong)Math.Ceiling((mtimeCmp[core] - now) * 1000000.0 / hz);
             if (delta < 1UL)
             {
                 delta = 1UL;
@@ -832,8 +855,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 lock (sync)
                 {
-                    if (gen != mtimeGen) return;
-                    ScheduleMtime();
+                    if (gen != mtimeGen[core]) return;
+                    ScheduleMtime(core);
                 }
             });
         }
@@ -2381,9 +2404,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             lock (sync)
             {
+                Array.Clear(meipa, 0, meipa.Length);
+                ResetWithCore();
+            }
+        }
+
+        /// <summary>The core alone is reset: what peripherals ask for stays.</summary>
+        public void ResetWithCore()
+        {
+            lock (sync)
+            {
                 Array.Clear(meiea, 0, meiea.Length);
                 Array.Clear(meifa, 0, meifa.Length);
-                Array.Clear(meipa, 0, meipa.Length);
                 Array.Clear(meipra, 0, meipra.Length);
                 meicontext = 0x00008000U;
                 pmpcfgm0 = 0;
@@ -2737,6 +2769,8 @@ namespace Antmicro.Renode.Peripherals.MTD
         private readonly MappedMemory rom;
         // The core whose hook runs. The two take turns on one thread, so there is one at a time.
         private ICPU cpu;
+        // The one that the boot ROM starts the program on.
+        private readonly ICPU core0;
         private readonly EmbrRp2350Sio sio;
         private readonly object sync = new object();
 
@@ -2771,6 +2805,7 @@ namespace Antmicro.Renode.Peripherals.MTD
             this.flash = flash ?? throw new ArgumentNullException(nameof(flash));
             this.rom = rom ?? throw new ArgumentNullException(nameof(rom));
             this.cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
+            core0 = cpu;
             this.sio = sio;
 
             FillFlashErased();
@@ -2804,7 +2839,7 @@ namespace Antmicro.Renode.Peripherals.MTD
                 spiCmd = 0;
                 armFaults.Clear();
             }
-            if (cpu is RiscV32 rv)
+            if (core0 is RiscV32 rv)
             {
                 rv.PC = RegisterValue.Create(RomRiscvEntry, 32);
             }
@@ -3080,7 +3115,7 @@ namespace Antmicro.Renode.Peripherals.MTD
                 }
             }
 
-            var rv = (RiscV32)cpu;
+            var rv = (RiscV32)c;
             rv.SetRegisterUnsafe(2, RegisterValue.Create(sp, 32));
             rv.SetRegisterUnsafe(10, RegisterValue.Create(entry, 32));
         }

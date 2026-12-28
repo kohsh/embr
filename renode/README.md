@@ -11,8 +11,8 @@ firmware that writes flash, survives resets or talks USB.
 | :-- | :-- | :-- | :-- |
 | WeAct Black Pill (`stm32f411ce_blackpill`) | STM32F411CE (Cortex-M4F) | `boards/stm32f411ce_blackpill.repl` | `embr_stm32f411.resc`, `embr_stm32f411_usb.resc` |
 | WeAct STM32G474CE (`stm32g474ce_weact`) | STM32G474CE (Cortex-M4F) | `boards/stm32g474ce_weact.repl` | `embr_stm32g474.resc`, `embr_stm32g474_usb.resc` |
-| Raspberry Pi Pico 2, ARM (`rp2350_pico2_arm`) | RP2350 (Cortex-M33) | `boards/rp2350_pico2_arm.repl` | `embr_rp2350_arm.resc`, `embr_rp2350_arm_usb.resc` |
-| Raspberry Pi Pico 2, RISC-V (`rp2350_pico2_riscv`) | RP2350 (Hazard3 RISC-V) | `boards/rp2350_pico2_riscv.repl` | `embr_rp2350_riscv.resc`, `embr_rp2350_riscv_usb.resc` |
+| Raspberry Pi Pico 2, ARM (`rp2350_pico2_arm`) | RP2350 (Cortex-M33) | `boards/rp2350_pico2_arm.repl` | `embr_rp2350_arm.resc`, `embr_rp2350_arm_cores.resc`, `embr_rp2350_arm_usb.resc` |
+| Raspberry Pi Pico 2, RISC-V (`rp2350_pico2_riscv`) | RP2350 (Hazard3 RISC-V) | `boards/rp2350_pico2_riscv.repl` | `embr_rp2350_riscv.resc`, `embr_rp2350_riscv_cores.resc`, `embr_rp2350_riscv_usb.resc` |
 | Waveshare ESP32-P4-Pico (`esp32p4_pico`) | ESP32-P4 (dual-core RISC-V) | `boards/esp32p4_pico.repl` | `embr_esp32p4.resc`, `embr_esp32p4_usb.resc` |
 | Adafruit ESP32-S3 Feather (`esp32s3_feather`) | ESP32-S3 (dual-core Xtensa LX7) | `boards/esp32s3_feather.repl` | `embr_esp32s3.resc`, `embr_esp32s3_usb.resc` |
 
@@ -36,6 +36,7 @@ firmware that writes flash, survives resets or talks USB.
 | `embr_stm32g474.resc` | `embr::board_stm32g474ce_weact` | — | the G474CE board with dual-bank strict-ECC flash, RM0440 reset causes, option bytes (`BOR_LEV=3`, `WRP1AR`), and UID |
 | `embr_rp2350_arm.resc` | `embr::board_rp2350_pico2` | — | Pico 2 ARM Cortex-M33 with QSPI XIP flash, BootROM, and RP2350 SoC peripherals |
 | `embr_rp2350_riscv.resc` | `embr::board_rp2350_pico2` | — | Pico 2 Hazard3 RISC-V with QSPI XIP flash, BootROM, and RP2350 SoC peripherals |
+| `embr_rp2350_arm_cores.resc`, `embr_rp2350_riscv_cores.resc` | `embr::board_rp2350_pico2` | — | the same with both cores, in serial like the ESP32-P4's, and slower: `boards/rp2350_core1_arm.repl` or `boards/rp2350_core1_riscv.repl` on top. The second core waits until the program starts it, as the boot ROM has it |
 | `embr_esp_models.resc` | — | — | the models both ESP32 twins load (each machine adds its chip's own) |
 | `embr_esp32p4.resc` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | ESP32-P4 running its real ECO5 mask ROM (`$rom`, `$romelf` from `python3 -m embr.renode.esp_rom`), then the ESP-IDF bootloader and app from `spiflash LoadImage`; runs its two harts in serial (`machine SetSerialExecution true`), since Renode's CLIC is not safe against a write from the other hart's thread |
 | `embr_esp32s3.resc` | `embr::hal_espidf` / `embr::boot_port_espidf` | — | ESP32-S3 running its real mask ROM (`$rom`, `$drom`, `$romelf` from `python3 -m embr.renode.esp_rom --chip esp32s3`), then the ESP-IDF bootloader and app from `spiflash LoadImage`; two cores in serial, like the ESP32-P4 |

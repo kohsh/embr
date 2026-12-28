@@ -584,6 +584,82 @@ s_idleTimeIsNoLongerThanTheTimeThatPasses
     }
 }
 
+/** @brief Counts on, without waiting, until it is asked to stop. */
+static void
+s_countOn
+(
+    void *pArg
+)
+{
+    volatile uint32_t *pCount = (volatile uint32_t *)pArg;
+    while (!embrOsTaskShouldStop())
+    {
+        // Mostly work of its own: both cores share the kernel, and wait for each other there.
+        for (uint32_t i = 0U; i < 1000U; ++i)
+        {
+            *pCount = *pCount + 1U;
+        }
+    }
+}
+
+/** @brief A task that counts on @p core, below everything that this file starts otherwise. */
+static embrOsStatus_t
+s_startCounting
+(
+    embrOsTaskObj_t   *pTask,
+    uint8_t           *pStack,
+    volatile uint32_t *pCount,
+    uint8_t            core
+)
+{
+    const embrOsTaskConfig_t config = {
+        .pName    = "count",
+        .entry    = s_countOn,
+        .pArg     = (void *)(uintptr_t)pCount,
+        .priority = EMBR_OS_PRIORITY_LOW,
+        .core     = core,
+    };
+    *pCount = 0U;
+    return embrOsTaskStart(pTask, &config, pStack, STACK_BYTES);
+}
+
+static void
+s_twoCoresWorkAtOnce
+(
+    void
+)
+{
+    static embrOsTaskObj_t   sSecond;
+    static volatile uint32_t sCounts[2];
+    EMBR_OS_STACK(sSecondStack, STACK_BYTES);
+
+    const embrOsStatus_t status =
+        s_startCounting(&sSecond, sSecondStack, &sCounts[1], EMBR_OS_CORE(1));
+    if (status == EMBR_OS_UNSUPPORTED)
+    {
+        return; // There is one core
+    }
+    CONTRACT_REQUIRE(status == EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsSleepMs(50U), EMBR_OS_OK);
+    const uint32_t alone = sCounts[1];
+    CONTRACT_STATUS(
+        s_startCounting(&s_task, s_stack, &sCounts[0], EMBR_OS_CORE(0)),
+        EMBR_OS_OK
+    );
+    const uint32_t before = sCounts[1];
+    CONTRACT_STATUS(embrOsSleepMs(50U), EMBR_OS_OK);
+    const uint32_t first  = sCounts[0];
+    const uint32_t second = sCounts[1] - before;
+    CONTRACT_STATUS(embrOsTaskRequestStop(embrOsTaskRef(&s_task)), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskRequestStop(embrOsTaskRef(&sSecond)), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskJoin(&sSecond, SOON_MS), EMBR_OS_OK);
+    // On one core each would get half as far.
+    CONTRACT_REQUIRE(alone > 0U);
+    CONTRACT_REQUIRE(second > (alone / 4U) * 3U);
+    CONTRACT_REQUIRE(first > (alone / 4U) * 3U);
+}
+
 /* ==== Function Implementations ============================================ */
 
 const embrOsContractCase_t *
@@ -608,6 +684,7 @@ embrOsContractTaskCases
         {"TheHigherPriorityRunsFirst", s_theHigherPriorityRunsFirst, true},
         {"PrioritiesCanChange", s_prioritiesCanChange, false},
         {"TheStackLeftIsInBytes", s_theStackLeftIsInBytes, false},
+        {"TwoCoresWorkAtOnce", s_twoCoresWorkAtOnce, false},
         {"TheListKnowsWhatATaskDoes", s_theListKnowsWhatATaskDoes, false},
         {"TheListKnowsWhoHadTheTime", s_theListKnowsWhoHadTheTime, false},
         {

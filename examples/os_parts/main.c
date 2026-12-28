@@ -131,7 +131,7 @@ s_run
         const embrOsContractCase_t *pCases = kParts[part](&count);
         for (size_t i = 0U; i < count; ++i)
         {
-#if defined(ESP_PLATFORM)
+#if defined(ESP_PLATFORM) || (defined(EMBR_OS_CORES) && EMBR_OS_CORES > 1)
             if (pCases[i].bOneCore)
             {
                 continue; // It has two

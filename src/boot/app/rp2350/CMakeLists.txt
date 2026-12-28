@@ -2,7 +2,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 
 # Targets:
 # - embr_boot_app_rp2350 (`embr::boot_app_rp2350`): embrBootAppPort_t on
-#   Pico SDK hardware_flash (SRAM-resident 256-byte page programming) and
+#   Pico SDK hardware_flash (256-byte pages, by flash_safe_execute()) and
 #   hardware_watchdog. C11, firmware only.
 
 # ==== Sources =================================================================
@@ -33,8 +33,8 @@ target_link_libraries(embr_boot_app_rp2350
 embr_target_link_pico_sdk(embr_boot_app_rp2350
   pico_stdlib
   hardware_flash
-  hardware_sync
   hardware_watchdog
+  pico_flash
 )
 
 # ==== Compile Features & Options ==============================================

@@ -33,6 +33,22 @@ Transfers, a running PWM, encoders and USB need their clock and keep the chip at
 `EMBR_HAL_SLEEP_CORE` for as long as they do. A driver of your own says the same with
 `embrHalSleepAllowAtMost()` and `embrHalSleepRelease()`.
 
+### Waking by a UART
+
+List the UART's RX pin, with `bHigh` false: the first bit of a byte wakes the chip.
+
+```c
+embrHalUartStopReceive(&uart.iface);              /* A UART that receives keeps the clocks */
+embrHalSleep(&kSleepWithRxPin, &result);
+embrHalUartStartReceive(&uart.iface, ring, sizeof ring);
+```
+
+**The byte that wakes is lost or wrong**, and so is what follows it until the clocks are back:
+`embrHalSleepGetLimits()` says how long that is at most. So the other end sends one byte, waits
+for that long, and then says what it has to say. [`sleep_uart`](../../examples/sleep_uart/main.c)
+does it. When the chip is off, a UART pin can wake it only if it is one of the wake-up pins in the
+table below, and the program then starts anew.
+
 ## With FreeRTOS
 
 `embrOsHalPowerStart()` stops the clocks whenever no task has anything to do, and wakes in time

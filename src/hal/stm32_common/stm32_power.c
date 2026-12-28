@@ -29,7 +29,8 @@
  *  and the slow clock's setting up: 6 ticks. */
 #define LATENCY_US 700U
 /** Out of Standby to the program: the reset and the start of its clocks. */
-#define OFF_LATENCY_US 5000U
+#define OFF_LATENCY_US  5000U
+#define MODER_ALTERNATE 2U
 /** From arming the RTC to WFI it takes microseconds; 2 ms on the fastest LSI. */
 #define OFF_LEAST_TICKS 100U
 /** A crystal takes 2 ms, and that is only typical (table 37). */
@@ -382,9 +383,13 @@ s_preparePin
                                            : EMBR_HAL_STM32_EXTI_FALLING;
         return port == embrHalPinPort(pPin->pin) && (edges & line) != 0U;
     }
-    uint16_t         mask  = 0U;
-    GPIO_TypeDef    *pPort = embrHalStm32PinOpen(pPin->pin, &mask);
-    GPIO_InitTypeDef init  = {
+    uint16_t      mask  = 0U;
+    GPIO_TypeDef *pPort = embrHalStm32PinOpen(pPin->pin, &mask);
+    if (((pPort->MODER >> (number * 2U)) & 0x3U) == MODER_ALTERNATE)
+    {
+        return true; // A peripheral's: its level can be read, and wakes, all the same
+    }
+    GPIO_InitTypeDef init = {
         .Pin  = mask,
         .Mode = GPIO_MODE_INPUT,
         .Pull = GPIO_NOPULL,

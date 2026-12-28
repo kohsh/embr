@@ -4,6 +4,23 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 4.0.1 - Unreleased
+
+### Fixed
+
+- **hal_stm32f4, hal_stm32g4, hal_rp2350 3.2.1:** `embrHalSleep()` leaves a wake-up pin with the
+  peripheral that receives on it. It made a plain input of it, so a UART whose RX pin had woken
+  the chip received nothing any more. A UART can now wake every board:
+  [Low Power](docs/topics/low_power.md) says how.
+
+### Added
+
+- **examples:** `sleep_uart`, a chip that one byte wakes for the message after it.
+
+### Modules
+
+`hal`, `hal_stm32f4`, `hal_stm32g4` and `hal_rp2350` 3.2.1. All others are as in 4.0.0.
+
 ## 4.0.0 - 2026-12-28
 
 The OS interface is complete enough not to reach past it, the same on every kernel, and

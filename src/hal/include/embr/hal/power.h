@@ -53,7 +53,19 @@ typedef enum embrHalSleepLevel
     EMBR_HAL_SLEEP_OFF,
 } embrHalSleepLevel_t;
 
-/** @brief A pin that ends a sleep. @since hal 3.1.0 */
+/**
+ * @brief A pin that ends a sleep.
+ *
+ * A pin that a peripheral receives on stays with it, at #EMBR_HAL_SLEEP_CLOCKS. So a UART's RX
+ * pin wakes the chip by the first bit of a byte, with `bHigh` false. A UART that receives keeps
+ * the clocks: call embrHalUartStopReceive() before the sleep and embrHalUartStartReceive()
+ * after it. The byte that wakes is lost or wrong, as is what follows it within
+ * embrHalSleepLimits_t::latencyUs, so the other end sends one byte, waits, and then says what it
+ * has to say. The line may be high again by the time the program runs: the sleep then ends with
+ * #EMBR_HAL_WAKE_IRQ.
+ *
+ * @since hal 3.1.0
+ */
 typedef struct embrHalWakePin
 {
     embrHalPin_t      pin;

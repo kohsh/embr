@@ -1,7 +1,7 @@
 # HAL and Module Selection Plan
 
 **Status:** done (2026-12-26). Embr 3.0.0 and VMX Deck 0.7.3 have all of it. What
-comes next is in the [low-power plan](../future_work/2026-12-26_low_power_plan.md) and the
+comes next is in the [low-power plan](2026-12-26_low_power_plan.md) and the
 [OS interface plan](../future_work/2026-12-26_os_interface_plan.md).
 
 Two goals:

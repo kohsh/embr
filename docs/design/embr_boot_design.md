@@ -706,7 +706,7 @@ Each line names the case, the design's answer, and the tests that prove it.
 | :-- | :-- | :-- | :-- |
 | L1 | Unit tests of `firmware_image`, `bootloader_protocol` and `bootloader_core` | Ubuntu, macOS, Windows CI; wasm for the shared C | `unit` |
 | L2 | The **crash-consistency simulator** (§6.2) | Ubuntu, macOS, Windows CI (bounded); the soak (deep) | `bootsim` |
-| L3 | **Branch coverage** of `bootloader_core`: 100% of lines and branches, or a written exclusion in the source | Ubuntu CI (gcovr) | `coverage` |
+| L3 | **Branch coverage** of `bootloader_core`: 100% of the branches, or an exclusion with its reason in `python/embr/boot/coverage.py` | Ubuntu CI (`embr.py --run boot-coverage`) | `coverage` |
 | L4 | **Fuzzing** (libFuzzer with ASan and UBSan): 60 s per target in CI, 1 h in the soak | Ubuntu CI (Clang) | `fuzz` |
 | L5 | **Renode full-ELF**: the real bootloader and app binaries, strict flash and reset models, the real host updater | Ubuntu and macOS CI | `e2e` |
 | L6 | **Compatibility fixtures**: recorded transcripts and packages from every release | All CI | `unit` |
@@ -860,6 +860,20 @@ emulation.
 | B-47 | The knob is down when the chip wakes | The app starts; at any other reset, update mode |
 | B-48 | Which starts check the body, with `full` and `header`; a damaged mark, and none | All but a wake-up with `header` and the right mark |
 | B-49 | Update mode, then another image, with the old mark still there | No mark in update mode; the old one doesn't vouch for the new image |
+| B-50 | A body whose vectors point outside the RAM or the body, or that is too short to have any | Never jumps |
+| B-51 | A header that has changed since the update | Update mode, "corrupt app" |
+| B-52 | The knob is let go before its second is over | The app starts |
+| B-53 | `EMBR_BOOT_WAKE_CHECK=header` on a port that can't keep the mark | The body is checked |
+| M-01 | Messages that are too short, out of range or out of place, and what follows `REBOOT` | Refused with the reason, or not heard |
+| M-02 | `ABORT` in each step of the erase | Idle after the step; the next `BEGIN` goes through |
+| M-03 | `BEGIN`, `WRITE` and `FINISH` while the brown-out level is too low | `ERR_UNSAFE_POWER`, nothing written |
+| M-04 | The header, the consent or the first line changes before `FINISH`; a wrong hash with a right CRC | Refused; never starts |
+| M-05, M-06 | Writes in any order that don't fill a page; the same again; other data again | Kept, accepted, `ERR_NOT_ERASED` |
+| M-07 | Consent with the knob held since before the question; again after an abort, and after the flash lost the answer | Only a new press counts; asked again only if it is lost |
+| M-08, M-09 | Idle after the knob; more than 255 crashes | Back to the app; 255 |
+| M-10, M-11 | Layouts with every page size and place for the state words | The update goes through |
+| M-12 | A state word that is torn, in strict flash | Not written over |
+| M-13 | A configuration with more keys than there is room for | Reads no further than the last |
 
 ### 7.4 Power cuts and crash consistency (fake flash): `X-*`
 

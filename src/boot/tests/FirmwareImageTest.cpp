@@ -138,6 +138,7 @@ TEST(
         embrBootImageCrc32Word(EMBR_BOOT_IMAGE_CRC32_INIT, 0x12345678U),
         0xDF8A8A2BU
     );
+    EXPECT_EQ(embrBootImageCrc32Update(5U, nullptr, 4U), 5U) << "of nothing";
 }
 
 TEST(

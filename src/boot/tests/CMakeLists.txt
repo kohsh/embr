@@ -17,6 +17,7 @@ set(embr_boot_test_sources
   LinkByteTransportTest.cpp
   PowerCutTest.cpp
   ReleaseCatalogTest.cpp
+  SessionTest.cpp
   StreamTransportTest.cpp
   TestKeys.h
   UpdateFlowTest.cpp
@@ -47,6 +48,9 @@ target_link_libraries(embr_boot_tests
   PRIVATE asio_standalone
   PRIVATE GTest::gtest_main
 )
+
+# Its archive comes through embr::boot_protocol, which keeps the headers to itself.
+target_include_directories(embr_boot_tests PRIVATE $<TARGET_PROPERTY:embr::codec,INTERFACE_INCLUDE_DIRECTORIES>)
 
 # ==== Compile Features & Options ==============================================
 

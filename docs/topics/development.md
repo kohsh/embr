@@ -72,6 +72,7 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
 | `versioning` | Run `since`, `api_diff.py`, and `min_builds.py` ([Versioning](versioning.md)) |
 | `gate` | `format-check`, `build` + `ctest` (and again with Ninja, in `build/<preset>-ninja`, when it is installed), `lint`, `docs`, `notices`, `versioning` |
 | `notices` | No copied third-party code in the sources without a notice, and the theme's licence in the built docs site (run `docs` first) |
+| `boot-coverage` | Whether Embr Boot's host tests take every branch of what runs in the bootloader (needs LLVM) |
 | `fuzz` | Configure and build `host-fuzz`, then run libFuzzer targets (`--target NAME`, `--seconds N`, default 30 s) |
 | `fuzz-min` | Minimize a crash input (`--target NAME --crash FILE`) or merge a target's working corpus into `build/host-fuzz/merged/<name>/` |
 

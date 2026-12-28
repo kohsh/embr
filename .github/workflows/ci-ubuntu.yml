@@ -165,3 +165,9 @@ jobs:
         env:
           EMBR_LINT_SHARD: ${{ matrix.shard }}/2
         run: python embr.py --run lint --no-color
+
+      - name: Embr Boot's tests take every branch
+        if: matrix.shard == 1
+        run: |
+          sudo apt-get install -y -qq clang llvm
+          python embr.py --run boot-coverage --no-color

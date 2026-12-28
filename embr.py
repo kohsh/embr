@@ -185,6 +185,13 @@ def recipe_os_cost(write: bool) -> int:
     return run_cmd_live(cmd, cwd=REPO_ROOT, env=build_child_env())
 
 
+def recipe_boot_coverage() -> int:
+    """Whether the host tests take every branch of the bootloader's core (python/embr/boot/coverage.py)."""
+    set_config(CONFIG)
+    cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/boot/coverage.py")]
+    return run_cmd_live(cmd, cwd=REPO_ROOT, env=build_child_env())
+
+
 def recipe_module_builds(board: str | None) -> int:
     """Every module built alone (`EMBR_MODULES`): on the host, or on @p board, or everywhere (`all`)."""
     specs = CONFIG.boards if board == "all" else [s for s in [CONFIG.find_board(board or "")] if s]
@@ -374,6 +381,11 @@ def recipe_book() -> RecipeBook:
         "os-cost",
         "What each part of embr::os costs in flash and RAM; --write updates src/os/README.md",
         lambda a: recipe_os_cost(a.write),
+    )
+    book.add(
+        "boot-coverage",
+        "Whether Embr Boot's host tests take every branch of its core (needs LLVM)",
+        lambda _a: recipe_boot_coverage(),
     )
     book.add("notices", "Third-party notices, in the sources and the built docs (run docs first)", lambda _a: recipe_notices())
     book.add("gate", "All of the checks, in the order CI runs them", lambda a: recipe_gate(a.preset))

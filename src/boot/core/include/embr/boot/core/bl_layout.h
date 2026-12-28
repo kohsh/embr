@@ -71,7 +71,11 @@ typedef struct embrBootLayout
     uint16_t programGranuleBytes;
     /** @brief Byte stride between consecutive state words (4, 8, or 256). */
     uint16_t stateWordStride;
-    /** @brief True on strict-ECC flash (e.g. STM32G4): never re-program a non-erased line. */
+    /**
+     * @brief True on strict-ECC flash (e.g. STM32G4): never re-program a non-erased line. With
+     *        a granule of 4 or 8 bytes only: the image's magic is written last, in a line of
+     *        its own.
+     */
     bool bStrictEcc;
     /** @brief Target CPU architecture for entry validation. */
     embrBootArch_t arch;

@@ -19,6 +19,7 @@ install; Python 3.10 or later, standard library only). A product puts
 | `embr.renode.boot_e2e` | Embr Boot's end-to-end suite across all six reference boards (`python3 embr.py --run renode-boot --board <board|all>`); a product runs it on its own board with `run()` and a `BootBoard`, adding its own scenarios |
 | `embr.renode.esp_regs` | Generates `renode/boards/esp32{p4,s3}_regs.resc` status-bit presets from ESP-IDF register headers |
 | `embr.renode.esp_rom` | Fetches and SHA-256 verifies pinned ESP32-P4 and ESP32-S3 mask ROM images into `.espidf/rom/` |
+| `embr.zephyr` | What `embr::os` promises, in a Zephyr application in QEMU (`python3 embr.py --run zephyr`), and the versions of Zephyr and its modules |
 | `embr.docs.build_graph` | The drawing and checking engine behind a repository's build graph; the repository keeps its layout |
 | `embr.docs.md_filter` | Doxygen's filter for Markdown written for GitHub; `configure()` for a product's repository |
 | `embr.format_code` | clang-format plus the function-definition rule; `configure()` for a product's roots |

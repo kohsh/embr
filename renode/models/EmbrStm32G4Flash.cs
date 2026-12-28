@@ -26,6 +26,8 @@ namespace Antmicro.Renode.Peripherals.MTD
             this.cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
 
             FillErased();
+            optionsLoaded = OptionRegisters();
+            optionsInFlash = OptionRegisters();
             ResetVolatile();
         }
 
@@ -39,6 +41,19 @@ namespace Antmicro.Renode.Peripherals.MTD
             {
                 ResetVolatile();
                 shadowSynced = false;
+            }
+        }
+
+        /// <summary>
+        /// What a power-on reset or CR.OBL_LAUNCH does: the option bytes in flash take effect (RM0440
+        /// 3.4.2). Until then the registers only show what was written, and any reset takes them back.
+        /// </summary>
+        public void LoadOptionBytes()
+        {
+            lock (sync)
+            {
+                optionsLoaded = (uint[])optionsInFlash.Clone();
+                RestoreOptionRegisters();
             }
         }
 
@@ -227,6 +242,30 @@ namespace Antmicro.Renode.Peripherals.MTD
             memoryHookDisarmGen++;
             memoryHookDisarmScheduled = false;
             SetMemoryAccessHook(false);
+            RestoreOptionRegisters();
+        }
+
+        private uint[] OptionRegisters()
+        {
+            return new[]
+            {
+                optr, pcrop1Sr, pcrop1Er, wrp1Ar, wrp1Br, pcrop2Sr, pcrop2Er, wrp2Ar, wrp2Br, sec1R, sec2R,
+            };
+        }
+
+        private void RestoreOptionRegisters()
+        {
+            optr = optionsLoaded[0];
+            pcrop1Sr = optionsLoaded[1];
+            pcrop1Er = optionsLoaded[2];
+            wrp1Ar = optionsLoaded[3];
+            wrp1Br = optionsLoaded[4];
+            pcrop2Sr = optionsLoaded[5];
+            pcrop2Er = optionsLoaded[6];
+            wrp2Ar = optionsLoaded[7];
+            wrp2Br = optionsLoaded[8];
+            sec1R = optionsLoaded[9];
+            sec2R = optionsLoaded[10];
         }
 
         private void UpdateMemoryAccessHook()
@@ -361,11 +400,23 @@ namespace Antmicro.Renode.Peripherals.MTD
                 }
                 else
                 {
+                    optionsInFlash = OptionRegisters();
                     this.Log(LogLevel.Info,
                         "Option bytes committed: OPTR=0x{0:X8} WRP1AR=0x{1:X8} WRP2AR=0x{2:X8}",
                         optr, wrp1Ar, wrp2Ar);
                 }
                 cr &= ~CrOptStrt;
+            }
+
+            if ((cr & CrOblLaunch) != 0)
+            {
+                cr &= ~CrOblLaunch;
+                if ((cr & CrOptLock) == 0)
+                {
+                    LoadOptionBytes();
+                    machine.RequestReset();
+                    return;
+                }
             }
 
             if ((cr & CrStrt) == 0)
@@ -396,6 +447,13 @@ namespace Antmicro.Renode.Peripherals.MTD
             }
             else if ((cr & (CrMer1 | CrMer2)) != 0)
             {
+                if (IsAnyPageWriteProtected((cr & CrMer1) != 0, (cr & CrMer2) != 0))
+                {
+                    this.Log(LogLevel.Warning, "Mass erase refused: a page is write-protected");
+                    sr |= SrWrperr;
+                    cr &= ~CrStrt;
+                    return;
+                }
                 if ((cr & CrMer1) != 0)
                 {
                     for (int p = 0; p < PagesPerBank; p++)
@@ -462,10 +520,22 @@ namespace Antmicro.Renode.Peripherals.MTD
         {
             if (globalPage < PagesPerBank)
             {
-                return InWrpRange(globalPage, wrp1Ar) || InWrpRange(globalPage, wrp1Br);
+                return InWrpRange(globalPage, optionsLoaded[3]) || InWrpRange(globalPage, optionsLoaded[4]);
             }
             int bank2Page = globalPage - PagesPerBank;
-            return InWrpRange(bank2Page, wrp2Ar) || InWrpRange(bank2Page, wrp2Br);
+            return InWrpRange(bank2Page, optionsLoaded[7]) || InWrpRange(bank2Page, optionsLoaded[8]);
+        }
+
+        private bool IsAnyPageWriteProtected(bool bank1, bool bank2)
+        {
+            for (int page = 0; page < TotalPages; page++)
+            {
+                if ((page < PagesPerBank ? bank1 : bank2) && IsPageWriteProtected(page))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static bool InWrpRange(int pageInBank, uint wrpReg)
@@ -743,6 +813,7 @@ namespace Antmicro.Renode.Peripherals.MTD
         private const uint CrStrt = 1U << 16;
         private const uint CrOptStrt = 1U << 17;
         private const uint CrEopie = 1U << 24;
+        private const uint CrOblLaunch = 1U << 27;
         private const uint CrOptLock = 1U << 30;
         private const uint CrLock = 1U << 31;
 
@@ -751,6 +822,10 @@ namespace Antmicro.Renode.Peripherals.MTD
         private readonly CortexM cpu;
         private readonly object sync = new object();
         private readonly byte[] shadow = new byte[FlashSize];
+
+        // OptionRegisters(): what is in force, and what the next load brings.
+        private uint[] optionsLoaded;
+        private uint[] optionsInFlash;
 
         private uint acr;
         private uint sr;

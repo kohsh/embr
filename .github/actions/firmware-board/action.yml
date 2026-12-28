@@ -288,3 +288,8 @@ runs:
         case "${{ inputs.board }}" in
           stm32*|rp2350*) $PY python/embr/renode/boot_stack.py --board "${{ inputs.board }}" --firmware-dir "$fw" --fwtool "$tool" ;;
         esac
+        # The one-time install with a debug probe: OpenOCD itself runs the installer's script.
+        if [[ "$RUNNER_OS" == Linux && "${{ inputs.board }}" == stm32* ]]; then
+          command -v openocd >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq openocd; }
+          $PY python/embr/renode/boot_install.py --board "${{ inputs.board }}" --firmware-dir "$fw" --fwtool "$tool"
+        fi

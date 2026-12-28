@@ -71,7 +71,9 @@ sysbus WriteDoubleWord 0x4002200C 0x08192A3B
 sysbus WriteDoubleWord 0x4002200C 0x4C5D6E7F
 sysbus WriteDoubleWord 0x40022020 0xFFEFFBAA
 sysbus WriteDoubleWord 0x4002202C 0x00170000
-sysbus WriteDoubleWord 0x40022014 0xC0020000
+sysbus WriteDoubleWord 0x40022014 0x00020000
+sysbus WriteDoubleWord 0x40022014 0xC0000000
+sysbus.flash_ctl LoadOptionBytes
 
 # Simulated STM32G474CE 96-bit Unique Device ID at UID_BASE (0x1FFF7590).
 sysbus WriteDoubleWord 0x1FFF7590 0x00474001

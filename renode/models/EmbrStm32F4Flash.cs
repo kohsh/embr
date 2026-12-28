@@ -54,6 +54,8 @@ namespace Antmicro.Renode.Peripherals.MTD
             (0x10000, 0x10000), (0x20000, 0x20000), (0x40000, 0x20000), (0x60000, 0x20000),
         };
 
+        private const int AllSectors = 99;
+
         private readonly MappedMemory flash;
         private uint acr, sr, cr = CrLock, optcr = OptReset, optcrPending = OptReset;
         private int keyStep, optKeyStep;
@@ -69,6 +71,9 @@ namespace Antmicro.Renode.Peripherals.MTD
 
         /// <summary>Status reads an erase stays busy for.</summary>
         public int ErasePolls { get; set; }
+
+        /// <summary>Whether a mass erase works: for a debugger only, no firmware does one.</summary>
+        public bool AllowMassErase { get; set; }
 
         /// <summary>Sectors erased since the last reset of the counter.</summary>
         public int ErasesDone { get; private set; }
@@ -169,8 +174,20 @@ namespace Antmicro.Renode.Peripherals.MTD
             }
             if((value & CrMer) != 0)
             {
-                this.Log(LogLevel.Error, "Mass erase requested: refused (never used)");
-                sr |= SrPgserr;
+                if(!AllowMassErase)
+                {
+                    this.Log(LogLevel.Error, "Mass erase requested: refused (never used)");
+                    sr |= SrPgserr;
+                    return;
+                }
+                if(((optcr >> 16) & 0xFF) != 0xFF)
+                {
+                    this.Log(LogLevel.Warning, "Mass erase refused: a sector is write-protected");
+                    sr |= SrWrperr;
+                    return;
+                }
+                pendingSector = AllSectors;
+                busyPolls = Math.Max(1, ErasePolls);
                 return;
             }
             if((value & CrSer) == 0 || (value & CrPg) != 0)
@@ -217,7 +234,7 @@ namespace Antmicro.Renode.Peripherals.MTD
 
         private void CompleteErase()
         {
-            var (offset, size) = Sectors[pendingSector];
+            var (offset, size) = pendingSector == AllSectors ? (0L, 0x80000) : Sectors[pendingSector];
             flash.WriteBytes(offset, Enumerable.Repeat((byte)0xFF, size).ToArray(), 0, size);
             this.Log(LogLevel.Info, "Erased sector {0}", pendingSector);
             pendingSector = -1;

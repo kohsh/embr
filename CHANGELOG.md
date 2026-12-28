@@ -19,6 +19,11 @@ first; the source archives are on
   does it for the reference boards, also in CI.
 - **docs:** The page of the OS interface is readable again. The table of what each part costs stood
   between all of its lines.
+- **install_bootloader (STM32G4):** The new option bytes take effect at once. The G4 goes on with
+  its old ones until they are loaded, which the install left to the next power cycle: until then
+  the bootloader had no write protection and refused every update, and an install over a protected
+  one failed at the erase. The flash twin applied them at once, which hid it; it now has
+  `LoadOptionBytes`, for scripts that set option bytes of their own.
 
 ### Added
 
@@ -34,6 +39,10 @@ first; the source archives are on
   Renode and cuts the power at a random moment in about a third of them. Each must end with the
   new firmware running. CI does it every week. The STM32F411's flash twin now also reports a
   write or an erase that it refuses; its messages were hidden.
+- **install_bootloader (STM32F4, STM32G4):** `embr.py --run boot-install` rehearses the one-time
+  install in Renode, also in CI. OpenOCD runs the installer's own script; only the probe is
+  emulated. It installs over an old firmware and over itself, loses the cable after the erase,
+  and refuses a chip with read protection.
 
 ### Modules
 

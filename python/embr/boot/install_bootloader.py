@@ -86,6 +86,9 @@ G4_WRP1AR_UNPROTECTED = 0x0000007F
 #: WRP1AR protecting pages 0..23 (48 KB bootloader: STRT=0, END=23).
 G4_WRP1AR_INSTALLED = (23 << 16) | 0
 G4_WRP1AR_MASK = 0x007F007F
+#: Unlike the F4, the G4 goes on with its old option bytes until a power-on reset or this. It also
+#: resets the chip, so halt it again.
+G4_LOAD_OPTIONS = ("stm32l4x option_load 0", "reset halt")
 
 
 def program_options(value: int, *, wait_proc: str = "embr_wait_flash") -> list[str]:
@@ -106,17 +109,18 @@ def program_g4_options(
     *,
     wait_proc: str = "embr_wait_flash",
 ) -> list[str]:
-    """OpenOCD commands that commit STM32G4 OPTR and WRP1AR, wait, and lock."""
+    """OpenOCD commands that commit STM32G4 OPTR and WRP1AR, wait, lock, and make them take effect."""
     return [
         f"mww 0x{G4_FLASH_KEYR:08X} 0x{G4_FLASH_KEYS[0]:08X}",
         f"mww 0x{G4_FLASH_KEYR:08X} 0x{G4_FLASH_KEYS[1]:08X}",
-        f"mww 0x{FLASH_OPTKEYR - FLASH_OPTKEYR + G4_FLASH_OPTKEYR:08X} 0x{OPT_KEYS[0]:08X}",
+        f"mww 0x{G4_FLASH_OPTKEYR:08X} 0x{OPT_KEYS[0]:08X}",
         f"mww 0x{G4_FLASH_OPTKEYR:08X} 0x{OPT_KEYS[1]:08X}",
         f"mww 0x{G4_FLASH_OPTR:08X} 0x{optr:08X}",
         f"mww 0x{G4_FLASH_WRP1AR:08X} 0x{wrp1ar:08X}",
         f"mww 0x{G4_FLASH_CR:08X} 0x{G4_CR_OPTSTRT:08X}",
         wait_proc,
         f"mww 0x{G4_FLASH_CR:08X} 0x{G4_CR_OPTLOCK | G4_CR_LOCK:08X}",
+        *G4_LOAD_OPTIONS,
     ]
 
 
@@ -351,7 +355,7 @@ def main(
                 file=sys.stderr,
             )
             return 2
-        print(f"Installing {image.name} with esptool (download mode). Don't unplug the {device_label}.")
+        print(f"Installing {image.name} with esptool (download mode). Don't unplug the {device_label}.", flush=True)
         if subprocess.run(cmd).returncode != 0:
             print(
                 "install_bootloader: esptool failed; nothing is lost: put the "
@@ -378,7 +382,7 @@ def main(
                     file=sys.stderr,
                 )
                 return 2
-            print(f"Installing {image.name} with picotool (BOOTSEL). Don't unplug the {device_label}.")
+            print(f"Installing {image.name} with picotool (BOOTSEL). Don't unplug the {device_label}.", flush=True)
             result = subprocess.run(cmd)
             if result.returncode != 0:
                 print("install_bootloader: picotool failed.", file=sys.stderr)
@@ -421,7 +425,7 @@ def main(
                 file=sys.stderr,
             )
             return 2
-        print(f"Installing {image.name} with a {args.probe} probe. Don't unplug the {device_label}.")
+        print(f"Installing {image.name} with a {args.probe} probe. Don't unplug the {device_label}.", flush=True)
         result = subprocess.run(command)
     if result.returncode != 0:
         print(

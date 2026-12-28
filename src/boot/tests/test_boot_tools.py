@@ -325,6 +325,8 @@ class InstallBootloaderTest(unittest.TestCase):
             script.index(s)
             for s in (
                 "0x0000007F",
+                # The old option bytes stay in force until they are loaded.
+                "stm32l4x option_load 0",
                 "stm32l4x mass_erase 0",
                 f"program {{{image.resolve().as_posix()}}} verify",
                 "0x00170000",
@@ -333,6 +335,8 @@ class InstallBootloaderTest(unittest.TestCase):
             )
         ]
         self.assertEqual(order, sorted(order))
+        self.assertEqual(script.count("stm32l4x option_load 0"), 2)
+        self.assertGreater(script.rindex("stm32l4x option_load 0"), script.index("0x00170000"))
         self.assertLess(script.index("read protection"), script.index("0x45670123"))
 
         optr = install_bootloader.G4_OPTR_INSTALLED

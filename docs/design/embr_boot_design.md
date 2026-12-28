@@ -767,7 +767,8 @@ Hardware work (§9) starts only when all of these hold on `main`:
 7. The bootloader is under 44 KB, and its worst-case stack fits with 50%
    headroom (`embr.py --run boot-stack`, in CI: 3 KB of 6 or 7).
 8. The one-time install has been rehearsed in Renode from a v0.4.0 flash
-   image.
+   image (`embr.py --run boot-install` for the reference boards, in CI; the
+   deck's own starts from its v0.4.0).
 
 ## 7. Test Cases
 

@@ -1,0 +1,81 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "computer",
+      "displayName": "This computer",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "BOARD": "computer",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "blackpill",
+      "displayName": "WeAct Black Pill, STM32F411",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "BOARD": "stm32f411ce_blackpill",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "weact-g474",
+      "displayName": "WeAct STM32G474",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "BOARD": "stm32g474ce_weact",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "pico2",
+      "displayName": "Raspberry Pi Pico 2",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "BOARD": "rp2350_pico2_arm",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "pico2-riscv",
+      "displayName": "Raspberry Pi Pico 2, RISC-V",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "BOARD": "rp2350_pico2_riscv",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "computer",
+      "configurePreset": "computer"
+    },
+    {
+      "name": "blackpill",
+      "configurePreset": "blackpill"
+    },
+    {
+      "name": "weact-g474",
+      "configurePreset": "weact-g474"
+    },
+    {
+      "name": "pico2",
+      "configurePreset": "pico2"
+    },
+    {
+      "name": "pico2-riscv",
+      "configurePreset": "pico2-riscv"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "computer",
+      "configurePreset": "computer",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

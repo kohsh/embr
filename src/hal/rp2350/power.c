@@ -15,6 +15,7 @@
 #include <embr/hal/pin.h>
 #include <embr/hal/system.h>
 #include <hardware/gpio.h>
+#include <hardware/irq.h>
 #include <hardware/powman.h>
 #include <hardware/structs/watchdog.h>
 #include <hardware/structs/xosc.h>
@@ -307,11 +308,22 @@ s_turnOff
             i, embrHalPinNumber(pCfg->pPins[i].pin), false, pCfg->pPins[i].bHigh
         );
     }
+    // A wake-up from here to WFI calls the way down off, and only this ends WFI then. No
+    // handler sees it: the lock is held until it is disabled again.
+    hw_set_bits(&powman_hw->inte, POWMAN_INTE_PWRUP_WHILE_WAITING_BITS);
+    irq_set_enabled(POWMAN_IRQ_POW, true);
     const int status = powman_set_power_state(off);
     if (status == PICO_OK)
     {
         s_stopCore();
     }
+    irq_set_enabled(POWMAN_IRQ_POW, false);
+    hw_clear_bits(&powman_hw->inte, POWMAN_INTE_PWRUP_WHILE_WAITING_BITS);
+    powman_clear_bits(
+        &powman_hw->state,
+        POWMAN_STATE_PWRUP_WHILE_WAITING_BITS | POWMAN_STATE_REQ_IGNORED_BITS
+    );
+    irq_clear(POWMAN_IRQ_POW);
 
     // Still here: an interrupt is pending, or a pin was faster. As if nothing had been.
     (void)powman_set_power_state(on);
@@ -322,7 +334,7 @@ s_turnOff
         embrHalSleepClock->resume(0U);
     }
     embrRp2350TimebaseResume(0U);
-    return status == PICO_OK || status == PICO_ERROR_PRECONDITION_NOT_MET;
+    return status != PICO_ERROR_INVALID_ARG; // Else a wake-up was faster
 }
 
 static bool

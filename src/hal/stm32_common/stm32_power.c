@@ -308,19 +308,17 @@ s_turnOff
         );
     }
     // Only edges wake it. One that came before the flags were cleared is lost with them, but
-    // its level is still there; one that comes later leaves a flag, and WFI does nothing.
+    // its level is still there. One that comes later pends the pin's interrupt as well, with
+    // which WFI does nothing: what Standby does with a flag that is set, no manual says.
+    const armedPins_t armed = s_armPins(pCfg);
     embrHalStm32ForgetWakeups();
-    bool bActive = false;
-    for (uint8_t i = 0U; i < pCfg->pinCount; ++i)
-    {
-        bActive = bActive || s_isPinActive(&pCfg->pPins[i]);
-    }
-    if (bArmed && !bActive && !embrHalStm32RtcIsOver())
+    if (bArmed && !s_isAnyActive(pCfg) && !embrHalStm32RtcIsOver())
     {
         embrHalStm32Standby();
     }
 
     // Still here: an interrupt is pending, or a pin was faster. As if nothing had been.
+    s_disarmPins(armed);
     embrHalStm32DisarmWakeupPins();
     (void)embrHalStm32RtcDisarm();
     return bArmed;

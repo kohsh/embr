@@ -12,6 +12,8 @@
 
 /* ==== Standard Library Includes =========================================== */
 #include <gtest/gtest.h>
+#include <string_view>
+#include <vector>
 
 using namespace embr::boot::test;
 
@@ -357,4 +359,135 @@ TEST(
     device.wakeMark() = old;
     device.reset(EMBR_BOOT_RESET_WAKE);
     EXPECT_EQ(device.lastBoot().reason, EMBR_BOOT_REASON_CORRUPT);
+}
+
+/** The header and the CRC are right: only the vectors say that this is no program. */
+TEST(
+    BootDecision,
+    B50_VectorsThatPointNowhere
+)
+{
+    constexpr uint32_t kBody = EMBR_REF_APP_LOAD_ADDRESS;
+    struct Case
+    {
+        const char *pWhat;
+        uint32_t    stack;
+        uint32_t    entry;
+    };
+    constexpr uint32_t kStack = EMBR_REF_RAM_START + 0x8000U;
+    const auto boots = [](const std::vector<uint8_t> &body, embrBootArch_t arch)
+    {
+        embrBootLayout_t layout = *embrRefBlackPillBoardLayout();
+        layout.arch             = arch;
+        fu::PackageInfo info;
+        info.boardId     = EMBR_REF_BOARD_ID;
+        info.loadAddress = kBody;
+        SimDevice device(deviceOptions(1U, &layout));
+        device.install(
+            fu::PackageBuilder::build(body, info, testKey(), 0).bytes()
+        );
+        device.powerOn();
+        return device.mode() == SimDevice::Mode::App;
+    };
+    for (const Case &one : {
+             Case{
+                 .pWhat = "good",
+                 .stack = kStack,
+                 .entry = kBody + 0x101U,
+             },
+             Case{
+                 .pWhat = "stack below the RAM",
+                 .stack = 0x1000U,
+                 .entry = kBody + 0x101U,
+             },
+             Case{
+                 .pWhat = "no Thumb code",
+                 .stack = kStack,
+                 .entry = kBody + 0x100U,
+             },
+             Case{
+                 .pWhat = "before the body",
+                 .stack = kStack,
+                 .entry = kBody - 0xFFU,
+             },
+             Case{
+                 .pWhat = "behind the body",
+                 .stack = kStack,
+                 .entry = kBody + 0x801U,
+             },
+         })
+    {
+        auto body = makeAppBody(2048U, AppKind::Good);
+        embrBootImageWriteU32(body.data(), one.stack);
+        embrBootImageWriteU32(&body[4], one.entry);
+        EXPECT_EQ(
+            boots(body, EMBR_BOOT_ARCH_ARM_CORTEX_M),
+            std::string_view(one.pWhat) == "good"
+        ) << one.pWhat;
+    }
+    EXPECT_FALSE(
+        boots(std::vector<uint8_t>(4U, 0xE9U), EMBR_BOOT_ARCH_ARM_CORTEX_M)
+    );
+    EXPECT_FALSE(
+        boots(std::vector<uint8_t>(20U, 0xE9U), EMBR_BOOT_ARCH_XTENSA)
+    );
+}
+
+TEST(
+    BootDecision,
+    B51_ADamagedHeaderIsNotStarted
+)
+{
+    SimDevice device(deviceOptions());
+    device.install(makePackage(AppKind::Good, 0x01000000U).bytes());
+    device.flash().poke(
+        EMBR_REF_SLOT_ADDRESS + EMBR_BOOT_IMAGE_OFF_VERSION + 3U, {0x00U}
+    );
+    device.powerOn();
+    EXPECT_EQ(device.lastBoot().reason, EMBR_BOOT_REASON_CORRUPT);
+}
+
+TEST(
+    BootDecision,
+    B52_ABriefPressIsNoRequest
+)
+{
+    SimDevice device(deviceOptions());
+    installed(device, makePackage(AppKind::Good, 1U));
+    static int looks;
+    looks                   = 0;
+    device.hal().buttonDown = +[](void *)
+    {
+        return ++looks < 5;
+    };
+    device.reset(EMBR_BOOT_RESET_PIN);
+    EXPECT_EQ(device.mode(), SimDevice::Mode::App);
+    EXPECT_EQ(looks, 5);
+}
+
+/** A port that can't keep a mark: every start checks the body, whatever the option says. */
+TEST(
+    BootDecision,
+    B53_WithoutAPlaceForTheMarkTheBodyIsChecked
+)
+{
+    for (const bool bCanRead : {false, true})
+    {
+        auto options            = deviceOptions();
+        options.bWakeHeaderOnly = true;
+        SimDevice device(options);
+        if (bCanRead)
+        {
+            device.hal().wakeMarkWrite = nullptr;
+        }
+        else
+        {
+            device.hal().wakeMarkRead = nullptr;
+        }
+        installed(device, makePackage(AppKind::Good, 1U));
+        const uint64_t before = device.checkedBytes();
+        device.sleepAndWake();
+        EXPECT_EQ(device.mode(), SimDevice::Mode::App);
+        EXPECT_GT(device.checkedBytes(), before);
+    }
 }

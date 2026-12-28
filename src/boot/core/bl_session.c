@@ -342,12 +342,9 @@ sessionWriteHeader
 
     if (granule > 8U)
     {
-        /* 256-byte page flash: program [0xFF..0xFF, header[4..255]] (or
-         * [0xFF x 8, header[8..255]] if strict ECC). */
+        /* 256-byte page flash, never strict: program [0xFF x 4, header[4..255]]. */
         uint8_t        buf[256];
-        const uint32_t keepOff = pLayout->bStrictEcc
-                                     ? SessionStrictHeaderStart
-                                     : EMBR_BOOT_IMAGE_CRC_BEGIN;
+        const uint32_t keepOff = EMBR_BOOT_IMAGE_CRC_BEGIN;
         (void)memcpy(buf, pSession->header, EMBR_BOOT_IMAGE_HEADER_SIZE);
         (void)memset(buf, 0xFF, keepOff);
         if (!pHal->flashProgram(

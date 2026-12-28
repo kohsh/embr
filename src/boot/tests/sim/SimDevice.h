@@ -182,6 +182,12 @@ class SimDevice
         return m_session;
     }
 
+    /** @brief What the core calls: a test may replace a function. */
+    embrBootHal_t &hal()
+    {
+        return m_hal;
+    }
+
     FakeFlash &flash()
     {
         return m_flash;

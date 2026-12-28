@@ -17,9 +17,16 @@ first; the source archives are on
 
 - **examples:** `sleep_uart`, a chip that one byte wakes for the message after it.
 
+### Tested
+
+- **boot_core 2.1.1:** The host tests take every branch of what runs in the bootloader, but for
+  11 that only guard against what an earlier check has refused. `embr.py --run boot-coverage`
+  checks it, also in CI. No fault turned up. The layout's documentation now says that strict
+  flash can't have pages of 256 bytes.
+
 ### Modules
 
-`hal`, `hal_stm32f4`, `hal_stm32g4` and `hal_rp2350` 3.2.1. All others are as in 4.0.0.
+`hal`, `hal_stm32f4`, `hal_stm32g4` and `hal_rp2350` 3.2.1, `boot_core` 2.1.1. All others are as in 4.0.0.
 
 ## 4.0.0 - 2026-12-28
 

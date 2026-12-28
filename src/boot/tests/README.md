@@ -10,6 +10,8 @@ flash maps and parameterized across flash geometries:
   [Embr Boot Update](../update/README.md) on a
   simulated device (`sim/SimDevice`) whose flash (`sim/FakeFlash`) only
   clears bits, takes time to erase and can lose power at any operation
+- `SessionTest` (M01-M13): the update session, message by message: what no
+  well-behaved host sends, and what a flash or a board can do in between.
 - `PowerCutTest` (X01-X04): a power cut at every flash operation of an
   update, parameterized across STM32F4 (4 B word), STM32G4 (8 B strict ECC),
   and QSPI (256 B page + dedicated state sector) geometries; the device must
@@ -30,3 +32,7 @@ flash maps and parameterized across flash geometries:
 
 `keys/test_signing_seed.hex` is the test-only signing key: it signs nothing
 that ships.
+
+`python3 embr.py --run boot-coverage` checks that these tests take every branch of the core, the
+image format, the protocol and the contract. The few that none can take are listed in
+`python/embr/boot/coverage.py`, each with the reason.

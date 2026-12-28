@@ -4,13 +4,17 @@
  *        and the frozen wire constants.
  */
 
+#include <embr/boot/contract/info_block.h>
 #include <embr/boot/protocol/bl_frame.h>
 #include <embr/boot/protocol/bl_info.h>
 #include <embr/boot/protocol/bl_protocol.h>
+#include <embr/codec/cobs.h>
+#include <embr/codec/crc16.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
@@ -464,3 +468,107 @@ static_assert(EMBR_BOOT_ERR_NOT_ERASED == 10);
 static_assert(EMBR_BOOT_INFO_PREFIX_SIZE == 64U);
 static_assert(EMBR_BOOT_INFO_OPTION_BYTES == 60U);
 static_assert(EMBR_BOOT_HEADER_SIZE == 8U);
+
+// Frames whose CRC is right, but that aren't what a bootloader sends.
+TEST(
+    BootloaderFrame,
+    ValidCrcAroundNonsenseIsDropped
+)
+{
+    const auto framed = [](std::vector<uint8_t> raw)
+    {
+        const uint16_t crc = embrCrc16(raw.data(), raw.size());
+        raw.push_back(static_cast<uint8_t>(crc & 0xFFU));
+        raw.push_back(static_cast<uint8_t>(crc >> 8U));
+        std::vector<uint8_t> out(raw.size() + 32U);
+        size_t               length = 0U;
+        EXPECT_TRUE(embrCobsEncode(
+            raw.data(), raw.size(), out.data(), out.size(), &length
+        ));
+        out.resize(length);
+        out.push_back(0U);
+        return out;
+    };
+    const auto header = [](uint8_t sync1, uint16_t payloadLen)
+    {
+        return std::vector<uint8_t>{
+            EMBR_BOOT_SYNC0,
+            sync1,
+            EMBR_BOOT_PROTOCOL_MAJOR,
+            EMBR_BOOT_CMD_STATUS,
+            1U,
+            0U,
+            static_cast<uint8_t>(payloadLen & 0xFFU),
+            static_cast<uint8_t>(payloadLen >> 8U),
+        };
+    };
+    Collector c;
+    c.feed(framed({1U, 2U, 3U})); // Shorter than a header
+    c.feed(framed(header('?', 0U)));
+    c.feed(framed(header(EMBR_BOOT_SYNC1, 5U))); // And no payload
+    auto tooLong = header(EMBR_BOOT_SYNC1, EMBR_BOOT_MAX_PAYLOAD + 1U);
+    tooLong.resize(tooLong.size() + EMBR_BOOT_MAX_PAYLOAD + 1U, 0x55U);
+    c.feed(framed(tooLong));
+    EXPECT_TRUE(c.frames.empty());
+    c.feed(framed(header(EMBR_BOOT_SYNC1, 0U)));
+    EXPECT_EQ(c.frames.size(), 1U) << "and the next good one arrives";
+}
+
+TEST(
+    BootloaderFrame,
+    NothingIsEncodedWithoutAPlaceForIt
+)
+{
+    std::array<uint8_t, 64U> out{};
+    const uint8_t            data   = 1U;
+    size_t                   length = 0U;
+    EXPECT_FALSE(embrBootFrameEncode(
+        1U, 1U, nullptr, 1U, out.data(), out.size(), &length
+    ));
+    EXPECT_FALSE(
+        embrBootFrameEncode(1U, 1U, &data, 1U, nullptr, out.size(), &length)
+    );
+    EXPECT_FALSE(
+        embrBootFrameEncode(1U, 1U, &data, 1U, out.data(), out.size(), nullptr)
+    );
+    EXPECT_FALSE(
+        embrBootFrameEncode(1U, 1U, &data, 1U, out.data(), 0U, &length)
+    );
+    EXPECT_TRUE(embrBootFrameEncode(
+        1U, 1U, nullptr, 0U, out.data(), out.size(), &length
+    ));
+}
+
+TEST(
+    BootloaderInfo,
+    TlvsNeedAWholePrefixThatFits
+)
+{
+    std::array<uint8_t, 100U> data{};
+    const auto                ignore = [](uint8_t, const uint8_t *, uint8_t, void *) {};
+    EXPECT_FALSE(embrBootInfoForEachTlv(data.data(), 10U, ignore, nullptr));
+    data[EMBR_BOOT_INFO_PREFIX_LENGTH] = 200U; // Longer than all there is
+    EXPECT_FALSE(
+        embrBootInfoForEachTlv(data.data(), data.size(), ignore, nullptr)
+    );
+    size_t length = data.size() + 1U; // Past the end already
+    EXPECT_FALSE(embrBootInfoAppendTlv(
+        data.data(), data.size(), &length, 1U, data.data(), 1U
+    ));
+}
+
+TEST(
+    BootloaderInfo,
+    ABlockWithoutItsMagicIsNone
+)
+{
+    embrBootInfoBlock_t block{};
+    block.magic = EMBR_BOOT_INFO_BLOCK_MAGIC + 1U;
+    block.crc   = embrBootInfoBlockComputeCrc(&block);
+    EXPECT_FALSE(embrBootInfoBlockIsValid(&block));
+    block.magic = EMBR_BOOT_INFO_BLOCK_MAGIC;
+    EXPECT_FALSE(embrBootInfoBlockIsValid(&block))
+        << "nor is one with another CRC";
+    block.crc = embrBootInfoBlockComputeCrc(&block);
+    EXPECT_TRUE(embrBootInfoBlockIsValid(&block));
+}

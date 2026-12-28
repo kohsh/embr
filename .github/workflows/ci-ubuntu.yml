@@ -102,6 +102,45 @@ jobs:
       - name: Every module builds alone (host)
         run: python embr.py --run module-builds --no-color
 
+  # embr::os as a module of a Zephyr application, in QEMU. Zephyr's version and its Python
+  # packages' are in python/embr/zephyr.py.
+  zephyr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Cache Zephyr and the Arm GNU Toolchain
+        id: cache-zephyr
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .zephyr
+            .tools/arm-gcc
+          key: zephyr-${{ hashFiles('python/embr/zephyr.py') }}-arm-13.2.rel1-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Install the Arm GNU Toolchain 13.2.Rel1
+        if: steps.cache-zephyr.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/arm-gcc.tar.xz" \
+            https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-arm-none-eabi.tar.xz
+          echo "6cd1bbc1d9ae57312bcd169ae283153a9572bd6a8e4eeae2fedfbc33b115fdbb  $RUNNER_TEMP/arm-gcc.tar.xz" | sha256sum --check
+          mkdir -p .tools/arm-gcc
+          tar -xJf "$RUNNER_TEMP/arm-gcc.tar.xz" -C .tools/arm-gcc --strip-components 1
+
+      - name: Install QEMU, dtc and Ninja
+        run: |
+          echo "$PWD/.tools/arm-gcc/bin" >> "$GITHUB_PATH"
+          sudo apt-get update -qq || echo "::warning::apt-get update failed; installing from the cached package lists"
+          sudo apt-get install -y -qq device-tree-compiler ninja-build qemu-system-arm
+
+      - name: What embr::os promises, on Zephyr
+        run: python embr.py --run zephyr --install --no-color
+
   # The code-quality half of the gate: clang-format and clang-tidy, pinned to
   # LLVM 23 (the version used locally) through their PyPI wheels. Two shards
   # stay well under the board critical path while saving a full Clang build.

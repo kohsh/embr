@@ -4,7 +4,7 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 4.0.0 - Unreleased
+## 4.0.0 - 2026-12-28
 
 The OS interface is complete enough not to reach past it, the same on every kernel, and
 needs no heap. What a program doesn't call isn't linked. The same programs run on a
@@ -85,9 +85,15 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
 
 ### Modules
 
-`os`, `os_freertos`, `os_hal`, `drv_serial_uart`, `drv_serial_usb` and `drv_st7789` 2.0.0,
-`os_espidf` 3.0.0, `os_host` 1.0.0, `hal`, `hal_stm32f4`, `hal_stm32g4`, `hal_rp2350` and
-`hal_espidf` 3.2.0. All others are as in 3.1.0.
+- 3.2.0: `hal`, `hal_stm32f4`, `hal_stm32g4`, `hal_rp2350`, `hal_espidf`
+- 3.0.0: `os_espidf`
+- 2.1.0: `boot_core`, `boot_contract`, `boot_port_stm32f4`
+- 2.0.0: `os`, `os_freertos`, `os_hal`, `drv_serial_uart`, `drv_serial_usb`, `drv_st7789`
+- 1.1.0: `boot_protocol`, `boot_port_stm32g4`, `boot_port_rp2350`, `boot_port_espidf`,
+  `lite_stm32f4`, `lite_stm32g4`
+- 1.0.0, new: `os_host`
+
+All others are as in 3.1.0.
 
 ## 3.1.0 - 2026-12-27
 

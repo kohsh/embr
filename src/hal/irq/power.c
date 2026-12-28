@@ -115,9 +115,15 @@ embrHalSleep
         switch (s_chooseLevel(pCfg, us))
         {
             case EMBR_HAL_SLEEP_OFF:
-                pPort->turnOff(pCfg, leftUs);
-                pPort->pIrq->unlock(state);
-                return EMBR_HAL_ERROR; // It is still here
+            {
+                const bool bAgain = pPort->turnOff(pCfg, leftUs);
+                pPort->pIrq->unlock(state); // What was faster runs here
+                if (!bAgain)
+                {
+                    return EMBR_HAL_ERROR;
+                }
+                break;
+            }
 
             case EMBR_HAL_SLEEP_CLOCKS:
             {
@@ -163,6 +169,27 @@ embrHalSleep
         *pResult = result;
     }
     return EMBR_HAL_OK;
+}
+
+bool
+embrHalSleepLastWake
+(
+    const embrHalSleepConfig_t *pCfg,
+    embrHalSleepResult_t       *pResult
+)
+{
+    const embrHalPowerPort_t *pPort = &embrHalChipPowerPort;
+    if (pResult == NULL || pPort->lastWake == NULL)
+    {
+        return false;
+    }
+    embrHalSleepResult_t result = {.level = EMBR_HAL_SLEEP_OFF};
+    if (!pPort->lastWake(pCfg, &result))
+    {
+        return false;
+    }
+    *pResult = result;
+    return true;
 }
 
 bool

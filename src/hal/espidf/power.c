@@ -44,7 +44,7 @@ static uint64_t
 s_stopClocks(const embrHalSleepConfig_t *pCfg, uint64_t us, bool *pTimeUp);
 static uint64_t s_nextTimerUs(void);
 static void     s_kick(void);
-static void     s_turnOff(const embrHalSleepConfig_t *pCfg, uint64_t us);
+static bool     s_turnOff(const embrHalSleepConfig_t *pCfg, uint64_t us);
 static void     s_armPins(const embrHalSleepConfig_t *pCfg, bool bArmed);
 
 /* ==== Static Variables ==================================================== */
@@ -232,7 +232,7 @@ s_kick
 }
 
 /** @brief Deep sleep is still to come; s_limits() says so. */
-static void
+static bool
 s_turnOff
 (
     const embrHalSleepConfig_t *pCfg,
@@ -241,6 +241,7 @@ s_turnOff
 {
     (void)pCfg;
     (void)us;
+    return false;
 }
 
 /* ==== Static Function Implementations: What Wakes ========================= */

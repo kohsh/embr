@@ -16,8 +16,7 @@
 
 /* ==== Constants =========================================================== */
 
-/** What the calendar takes for a second. With the LSE it is one. */
-#define SECOND_TICKS 32768U
+#define SECOND_TICKS EMBR_HAL_STM32_RTC_SECOND
 #define DAY_TICKS    (86400U * SECOND_TICKS)
 /** The first prescaler divides by 1, so that the sub-seconds count every tick (p. 432). */
 #define PRESCALERS (SECOND_TICKS - 1U)
@@ -118,13 +117,30 @@ embrHalStm32RtcTicksBetween
 bool
 embrHalStm32RtcArm
 (
-    uint32_t ticks
+    uint64_t ticks
 )
 {
-    // It counts every second tick, or, for longer, every sixteenth (p. 451).
-    const bool     bFine   = ticks <= 0x10000U * 2U;
-    const uint32_t divider = bFine ? 2U : 16U;
-    const uint32_t counts  = ticks / divider; // Rather early than late
+    // It counts every second tick, or, for longer, every sixteenth, or seconds (p. 451).
+    uint32_t select = RTC_CR_WUCKSEL_0 | RTC_CR_WUCKSEL_1;
+    uint64_t counts = ticks / 2U; // Rather early than late
+    if (counts > 0x10000U)
+    {
+        select = 0U;
+        counts = ticks / 16U;
+    }
+    if (counts > 0x10000U)
+    {
+        select = RTC_CR_WUCKSEL_2;
+        counts = (ticks + SECOND_TICKS - 1U) / SECOND_TICKS;
+        counts = counts < EMBR_HAL_STM32_RTC_MAX_SECONDS
+                     ? counts
+                     : EMBR_HAL_STM32_RTC_MAX_SECONDS;
+        if (counts > 0x10000U)
+        {
+            select |= RTC_CR_WUCKSEL_1; // It adds 0x10000 by itself
+            counts -= 0x10000U;
+        }
+    }
 
     s_unlock();
     CLEAR_BIT(RTC->CR, RTC_CR_WUTE);
@@ -132,11 +148,8 @@ embrHalStm32RtcArm
         s_waitFor(&EMBR_HAL_STM32_RTC_STATE, EMBR_HAL_STM32_RTC_WUTWF);
     if (bReady)
     {
-        RTC->WUTR = (counts == 0U) ? 0U : counts - 1U;
-        MODIFY_REG(
-            RTC->CR, RTC_CR_WUCKSEL,
-            bFine ? (RTC_CR_WUCKSEL_0 | RTC_CR_WUCKSEL_1) : 0U
-        );
+        RTC->WUTR = (counts == 0U) ? 0U : (uint32_t)counts - 1U;
+        MODIFY_REG(RTC->CR, RTC_CR_WUCKSEL, select);
         embrHalStm32RtcForget();
         SET_BIT(RTC->CR, RTC_CR_WUTIE | RTC_CR_WUTE);
     }

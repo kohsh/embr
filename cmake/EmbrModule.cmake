@@ -94,6 +94,7 @@ set(EMBR_HAL_PERIPHERALS
   gpio
   i2c
   power
+  retained
   pwm
   quad_timer
   rng

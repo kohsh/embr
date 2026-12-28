@@ -62,6 +62,8 @@ typedef enum embrHalResetCause
     EMBR_HAL_RESET_SOFTWARE,
     /** The watchdog ran out. */
     EMBR_HAL_RESET_WATCHDOG,
+    /** It was off (#EMBR_HAL_SLEEP_OFF), and embrHalSleepLastWake() knows why it no longer is. @since hal 3.2.0 */
+    EMBR_HAL_RESET_WAKE,
 } embrHalResetCause_t;
 
 /* ==== Public Function Declarations ======================================== */

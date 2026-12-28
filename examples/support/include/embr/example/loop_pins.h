@@ -24,6 +24,8 @@
 #define EMBR_EXAMPLE_PIN_PWM EMBR_HAL_STM32_PIN_AF(B, 4, 2)
 /** @brief A pin that shares its interrupt line with EMBR_EXAMPLE_PIN_IN. */
 #define EMBR_EXAMPLE_PIN_SAME_LINE EMBR_HAL_STM32_PIN(A, 5)
+/** @brief A pin that can turn the chip on again: PA0. */
+#define EMBR_EXAMPLE_PIN_WAKE EMBR_HAL_STM32_PIN(A, 0)
 #elif defined(EMBR_EXAMPLE_BOARD_RP2350_PICO2_ARM) ||                          \
     defined(EMBR_EXAMPLE_BOARD_RP2350_PICO2_RISCV)
 #define EMBR_EXAMPLE_PIN_OUT EMBR_HAL_PIN(3) /**< GP3 */

@@ -12,8 +12,12 @@
 
 /* ==== Constants =========================================================== */
 
-/** @brief The most ticks that the wake-up timer takes. */
+/** @brief The most ticks that the wake-up timer takes to within a few of them. */
 #define EMBR_HAL_STM32_RTC_MAX_TICKS (0x10000U * 16U)
+/** @brief The most that it takes at all, in seconds of the calendar: later by up to one. */
+#define EMBR_HAL_STM32_RTC_MAX_SECONDS 0x20000U
+/** @brief What the calendar takes for a second. With the LSE it is one. */
+#define EMBR_HAL_STM32_RTC_SECOND 32768U
 
 /* ==== Function Prototypes ================================================= */
 
@@ -38,8 +42,11 @@ uint32_t embrHalStm32RtcTicks(void);
 /** @brief The ticks from @p start to @p end, which are less than a day apart. */
 uint32_t embrHalStm32RtcTicksBetween(uint32_t start, uint32_t end);
 
-/** @brief Lock held: pends the RTC's interrupt in @p ticks, or up to 15 sooner. */
-bool embrHalStm32RtcArm(uint32_t ticks);
+/**
+ * @brief Lock held: pends the RTC's interrupt in @p ticks, or up to 15 sooner. More than
+ *        #EMBR_HAL_STM32_RTC_MAX_TICKS are rounded up to seconds.
+ */
+bool embrHalStm32RtcArm(uint64_t ticks);
 
 /** @brief Lock held: no more interrupt. True if the time was over. */
 bool embrHalStm32RtcDisarm(void);

@@ -9,6 +9,11 @@
 /* ==== Application Includes ================================================ */
 #include "stm32_family.h"
 
+/* ==== Library Includes ==================================================== */
+#include <embr/hal/gpio.h>
+#include <embr/hal/pin.h>
+#include <embr/hal/power.h>
+
 /* ==== Standard Library Includes =========================================== */
 #include <stdbool.h>
 #include <stdint.h>
@@ -27,6 +32,10 @@
 #define EMBR_HAL_STM32_RTC_INIT  RTC_ISR_INIT
 #define EMBR_HAL_STM32_RTC_INITF RTC_ISR_INITF
 #define EMBR_HAL_STM32_RTC_WUTWF RTC_ISR_WUTWF
+
+/** @brief The backup registers. */
+#define EMBR_HAL_STM32_BACKUP_FIRST RTC->BKP0R
+#define EMBR_HAL_STM32_BACKUP_COUNT 20U
 
 /** @brief Set in the UART's status once the last bit is out. */
 #define EMBR_HAL_STM32_UART_SENT USART_SR_TC
@@ -87,4 +96,88 @@ embrHalStm32SelectClock(
 )
 {
     MODIFY_REG(RCC->CFGR, RCC_CFGR_SW, config & RCC_CFGR_SW);
+}
+
+/** @brief The number of the wake-up pin that @p pin is, from 1; 0: none, or not at that level. */
+static inline uint32_t
+embrHalStm32WakeupPin(
+    embrHalPin_t pin,
+    bool         bHigh
+)
+{
+    return (embrHalPinPort(pin) == 0U && embrHalPinNumber(pin) == 0U && bHigh)
+               ? 1U
+               : 0U; // PA0 is the only one, and only rising (p. 77)
+}
+
+/** @brief Lets wake-up pin @p number end Standby. It has a pull-down by itself then. */
+static inline void
+embrHalStm32ArmWakeupPin(
+    uint32_t                number,
+    const embrHalWakePin_t *pPin
+)
+{
+    (void)number;
+    (void)pPin;
+    SET_BIT(PWR->CSR, PWR_CSR_EWUP);
+}
+
+/** @brief As before embrHalStm32ArmWakeupPin(). */
+static inline void
+embrHalStm32DisarmWakeupPins(
+    void
+)
+{
+    CLEAR_BIT(PWR->CSR, PWR_CSR_EWUP);
+}
+
+/** @brief Clears the wake-up flag, with which there is no Standby. */
+static inline void
+embrHalStm32ForgetWakeups(
+    void
+)
+{
+    SET_BIT(PWR->CR, PWR_CR_CWUF);
+    // It takes two cycles (p. 88): the reads are longer
+    (void)READ_REG(PWR->CR);
+    (void)READ_REG(PWR->CSR);
+}
+
+/** @brief Standby. Returns at once if an interrupt is pending or a wake-up on record. */
+static inline void
+embrHalStm32Standby(
+    void
+)
+{
+    SET_BIT(PWR->CR, PWR_CR_PDDS);
+    SET_BIT(SCB->SCR, SCB_SCR_SLEEPDEEP_Msk);
+    __DSB();
+    __WFI();
+    CLEAR_BIT(SCB->SCR, SCB_SCR_SLEEPDEEP_Msk);
+    CLEAR_BIT(PWR->CR, PWR_CR_PDDS); // Or the next Stop is a Standby
+}
+
+/**
+ * @brief Whether a pin or the time ended a Standby; only true once. The flag for that is there
+ *        too when the reset pin or the watchdog did (table 19).
+ */
+static inline bool
+embrHalStm32TakeStandbyWake(
+    void
+)
+{
+    __HAL_RCC_PWR_CLK_ENABLE();
+    const uint32_t flags = PWR->CSR;
+    SET_BIT(PWR->CR, PWR_CR_CSBF);
+    return (flags & PWR_CSR_SBF) != 0U &&
+           ((flags & PWR_CSR_WUF) != 0U || embrHalStm32RtcIsOver());
+}
+
+/** @brief Bit n - 1: wake-up pin n was it. Here the flag also stands for the RTC. */
+static inline uint32_t
+embrHalStm32WokenByPins(
+    bool bByTime
+)
+{
+    return ((PWR->CSR & PWR_CSR_WUF) != 0U && !bByTime) ? 1U : 0U;
 }

@@ -56,8 +56,17 @@ typedef struct embrHalPowerPort
     uint64_t (*nextTimerUs)(void); // NOLINT(modernize-redundant-void-arg): C
     /** Feeds the watchdog, if it runs. */
     void (*kick)(void); // NOLINT(modernize-redundant-void-arg): C
-    /** Lock held: turns the chip off for @p us. Only returns if it couldn't. */
-    void (*turnOff)(const embrHalSleepConfig_t *pCfg, uint64_t us);
+    /**
+     * Lock held: turns the chip off for @p us.
+     * @return Only if it is still on. True: an interrupt or a pin was faster, look again;
+     *         false: it can't.
+     */
+    bool (*turnOff)(const embrHalSleepConfig_t *pCfg, uint64_t us);
+    /** embrHalSleepLastWake(); NULL on a chip that can't be turned off yet. */
+    bool (*lastWake)(
+        const embrHalSleepConfig_t *pCfg,
+        embrHalSleepResult_t       *pResult
+    );
 } embrHalPowerPort_t;
 
 /* ==== Global Variables ==================================================== */

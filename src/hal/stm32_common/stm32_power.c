@@ -15,6 +15,7 @@
 #include "stm32_timer.h"
 
 /* ==== Library Includes ==================================================== */
+#include <embr/hal/system.h>
 #include <embr/hal/uart.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -27,6 +28,10 @@
 /** 33 us from Stop with the slow regulator (DS10314 table 34), 300 for the PLL (table 41),
  *  and the slow clock's setting up: 6 ticks. */
 #define LATENCY_US 700U
+/** Out of Standby to the program: the reset and the start of its clocks. */
+#define OFF_LATENCY_US 5000U
+/** From arming the RTC to WFI it takes microseconds; 2 ms on the fastest LSI. */
+#define OFF_LEAST_TICKS 100U
 /** A crystal takes 2 ms, and that is only typical (table 37). */
 #define CRYSTAL_US 3300U
 /** Less than this on top isn't worth the way down and back. */
@@ -60,9 +65,11 @@ static bool     s_isPinActive(const embrHalWakePin_t *pPin);
 static void     s_stopCore(void);
 static uint64_t
 s_stopClocks(const embrHalSleepConfig_t *pCfg, uint64_t us, bool *pTimeUp);
-static uint64_t    s_nextTimerUs(void);
-static void        s_kick(void);
-static void        s_turnOff(const embrHalSleepConfig_t *pCfg, uint64_t us);
+static uint64_t s_nextTimerUs(void);
+static void     s_kick(void);
+static bool     s_turnOff(const embrHalSleepConfig_t *pCfg, uint64_t us);
+static bool
+s_lastWake(const embrHalSleepConfig_t *pCfg, embrHalSleepResult_t *pResult);
 static bool        s_preparePin(const embrHalWakePin_t *pPin);
 static armedPins_t s_armPins(const embrHalSleepConfig_t *pCfg);
 static void        s_disarmPins(armedPins_t armed);
@@ -87,6 +94,7 @@ const embrHalPowerPort_t embrHalChipPowerPort = {
     .nextTimerUs = s_nextTimerUs,
     .kick        = s_kick,
     .turnOff     = s_turnOff,
+    .lastWake    = s_lastWake,
 };
 
 /* ==== Static Function Implementations: The Port =========================== */
@@ -99,8 +107,9 @@ s_pinCanWake
 )
 {
     uint16_t mask = 0U;
-    return level != EMBR_HAL_SLEEP_OFF &&
-           embrHalStm32PinOpen(pPin->pin, &mask) != NULL;
+    return embrHalStm32PinOpen(pPin->pin, &mask) != NULL &&
+           (level != EMBR_HAL_SLEEP_OFF ||
+            embrHalStm32WakeupPin(pPin->pin, pPin->bHigh) != 0U);
 }
 
 static bool
@@ -115,9 +124,13 @@ s_limits
         *pLimits = (embrHalSleepLimits_t){.latencyUs = 1U};
         return true;
     }
-    if (level != EMBR_HAL_SLEEP_CLOCKS)
+    if (level == EMBR_HAL_SLEEP_OFF)
     {
-        return false;
+        *pLimits = (embrHalSleepLimits_t){
+            .latencyUs          = OFF_LATENCY_US,
+            .clockErrorPermille = LSI_ERROR_PERMILLE,
+        };
+        return true;
     }
     const bool     bCrystal  = (RCC->CR & RCC_CR_HSEON) != 0U;
     const uint32_t latencyUs = LATENCY_US + (bCrystal ? CRYSTAL_US : 0U);
@@ -170,6 +183,10 @@ s_prepare
         }
         lines |= line;
     }
+    embrHalSleepResult_t last = {0};
+    (void)s_lastWake(
+        NULL, &last
+    ); // Before this sleep clears what it is told by
     return pCfg->deepest == EMBR_HAL_SLEEP_CORE || embrHalStm32RtcStart();
 }
 
@@ -215,8 +232,8 @@ s_stopClocks
     const uint32_t    start = embrHalStm32RtcTicks();
     const armedPins_t armed = s_armPins(pCfg);
     // The edges are looked for from here on; a level from before has none.
-    if (embrHalStm32RtcArm((uint32_t)((us * hz) / 1000000U)) &&
-        !s_isAnyActive(pCfg) && s_nextTimerUs() != 0U)
+    if (embrHalStm32RtcArm((us * hz) / 1000000U) && !s_isAnyActive(pCfg) &&
+        s_nextTimerUs() != 0U)
     {
         __DSB();
         embrHalStm32Stop();
@@ -255,16 +272,85 @@ s_kick
     IWDG->KR = 0xAAAAU; // Does nothing unless it runs
 }
 
-/** @brief Standby is still to come; s_limits() says so. */
-static void
+/** @brief Standby. All that is left are the RTC, its registers and the wake-up pins. */
+static bool
 s_turnOff
 (
     const embrHalSleepConfig_t *pCfg,
     uint64_t                    us
 )
 {
-    (void)pCfg;
-    (void)us;
+    (void)
+        embrHalSystemResetCause(); // Or the next start takes an old flag for its cause
+    s_awaitLastBits();             // Takes long: before the time runs
+    for (uint8_t i = 0U; i < pCfg->pinCount; ++i)
+    {
+        const embrHalWakePin_t *pPin = &pCfg->pPins[i];
+        embrHalStm32ArmWakeupPin(
+            embrHalStm32WakeupPin(pPin->pin, pPin->bHigh), pPin
+        );
+    }
+    bool bArmed = true;
+    if (us != EMBR_HAL_POWER_NO_TIME)
+    {
+        const uint64_t ticks = (us * embrHalStm32RtcHz()) / 1000000U;
+        bArmed               = embrHalStm32RtcArm(
+            ticks > OFF_LEAST_TICKS ? ticks : OFF_LEAST_TICKS
+        );
+    }
+    // Only edges wake it. One that came before the flags were cleared is lost with them, but
+    // its level is still there; one that comes later leaves a flag, and WFI does nothing.
+    embrHalStm32ForgetWakeups();
+    bool bActive = false;
+    for (uint8_t i = 0U; i < pCfg->pinCount; ++i)
+    {
+        bActive = bActive || s_isPinActive(&pCfg->pPins[i]);
+    }
+    if (bArmed && !bActive && !embrHalStm32RtcIsOver())
+    {
+        embrHalStm32Standby();
+    }
+
+    // Still here: an interrupt is pending, or a pin was faster. As if nothing had been.
+    embrHalStm32DisarmWakeupPins();
+    (void)embrHalStm32RtcDisarm();
+    return bArmed;
+}
+
+static bool
+s_lastWake
+(
+    const embrHalSleepConfig_t *pCfg,
+    embrHalSleepResult_t       *pResult
+)
+{
+    static bool     s_bAsked = false;
+    static bool     s_bTime  = false;
+    static uint32_t s_pins   = 0U;
+    if (embrHalSystemResetCause() != EMBR_HAL_RESET_WAKE)
+    {
+        return false;
+    }
+    if (!s_bAsked)
+    {
+        // The next sleep clears it all. The RTC would go on, too.
+        embrHalStm32BackupUnlock();
+        s_bTime  = embrHalStm32RtcDisarm();
+        s_pins   = embrHalStm32WokenByPins(s_bTime);
+        s_bAsked = true;
+    }
+    pResult->wokenBy = (s_bTime ? EMBR_HAL_WAKE_TIME : 0U) |
+                       (s_pins != 0U ? EMBR_HAL_WAKE_PIN : 0U);
+    for (uint8_t i = 0U; pCfg != NULL && i < pCfg->pinCount; ++i)
+    {
+        const embrHalWakePin_t *pPin = &pCfg->pPins[i];
+        const uint32_t number = embrHalStm32WakeupPin(pPin->pin, pPin->bHigh);
+        if (number != 0U && (s_pins & (1UL << (number - 1U))) != 0U)
+        {
+            pResult->pins |= 1UL << i;
+        }
+    }
+    return true;
 }
 
 /* ==== Static Function Implementations: Pins =============================== */

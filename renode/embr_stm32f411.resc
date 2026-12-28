@@ -67,12 +67,15 @@ dwt: Miscellaneous.DWT @ sysbus 0xE0001000
     frequency: 96000000
 
 slow_clock: Miscellaneous.EmbrStm32Rtc @ sysbus 0x40002800
-    WakeupIRQ -> exti@22
+    WakeupIRQ -> exti@22 | power@1
 
 power: Miscellaneous.EmbrStm32Pwr @ sysbus 0x40007000
 
 nvic:
     InDeepSleep -> power@0
+
+gpioPortA:
+    0 -> syscfg@0 | power@2
 
 usart2: Miscellaneous.EmbrStm32Uart @ sysbus 0x40004400
     f4: true

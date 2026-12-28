@@ -16,6 +16,7 @@
 
 #define STACK_BYTES 2048U
 #define SOON_MS     2000U /**< Long, for a computer that is busy. */
+#define TASKS       20U
 
 /* ==== Static Variables ==================================================== */
 
@@ -23,6 +24,9 @@ static embrOsTaskObj_t   s_task;
 static embrOsTaskRef_t   s_caller = NULL;
 static volatile uint32_t s_seen   = 0U;
 static embrOsStatus_t    s_status = EMBR_OS_OK; /**< Read after the join. */
+static embrOsTaskInfo_t  s_list[TASKS];
+static embrOsTaskWork_t  s_listWork[TASKS];
+static size_t            s_listCount = 0U;
 EMBR_OS_STACK(s_stack, STACK_BYTES);
 
 /* ==== Static Function Implementations: Helpers ============================ */
@@ -420,6 +424,135 @@ s_theStackLeftIsInBytes
     );
 }
 
+/** @brief Where @p task is in s_list; NULL if it isn't. */
+static const embrOsTaskInfo_t *
+s_listed
+(
+    embrOsTaskRef_t task
+)
+{
+    for (size_t i = 0U; i < s_listCount; ++i)
+    {
+        if (s_list[i].task == task)
+        {
+            return &s_list[i];
+        }
+    }
+    return NULL;
+}
+
+/** @brief Works until it is asked to stop, without ever waiting. */
+static void
+s_work
+(
+    void *pArg
+)
+{
+    (void)pArg;
+    while (!embrOsTaskShouldStop())
+    {
+        s_seen = s_seen + 1U;
+    }
+}
+
+static void
+s_theListKnowsWhatATaskDoes
+(
+    void
+)
+{
+    s_listCount = 0U;
+    const embrOsStatus_t status =
+        embrOsTaskList(s_list, s_listWork, TASKS, &s_listCount);
+    if (status == EMBR_OS_UNSUPPORTED)
+    {
+        CONTRACT_REQUIRE(s_listCount == 0U);
+        return;
+    }
+    CONTRACT_REQUIRE(status == EMBR_OS_OK);
+    const embrOsTaskRef_t   self  = embrOsTaskSelf();
+    const embrOsTaskInfo_t *pSelf = s_listed(self);
+    CONTRACT_REQUIRE(pSelf != NULL && pSelf->state == EMBR_OS_TASK_RUNNING);
+    CONTRACT_REQUIRE(pSelf->priority == embrOsTaskPriority(self));
+
+    CONTRACT_STATUS(
+        s_start(s_sleepLong, NULL, EMBR_OS_PRIORITY_NORMAL), EMBR_OS_OK
+    );
+    CONTRACT_STATUS(embrOsTaskWaitSignal(1U, NULL, SOON_MS), EMBR_OS_OK);
+    embrOsContractUntilWaiting(1U);
+    const embrOsTaskRef_t other = embrOsTaskRef(&s_task);
+    CONTRACT_STATUS(
+        embrOsTaskList(s_list, s_listWork, TASKS, &s_listCount), EMBR_OS_OK
+    );
+    const embrOsTaskInfo_t *pOther = s_listed(other);
+    CONTRACT_REQUIRE(pOther != NULL && pOther->state == EMBR_OS_TASK_WAITING);
+    CONTRACT_REQUIRE(strcmp(pOther->name, "contract") == 0);
+    CONTRACT_REQUIRE(pOther->priority == EMBR_OS_PRIORITY_NORMAL);
+    CONTRACT_REQUIRE(pOther->stackLeftBytes > 0U);
+
+    CONTRACT_STATUS(embrOsTaskRequestStop(other), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+    CONTRACT_STATUS(
+        embrOsTaskList(s_list, s_listWork, TASKS, &s_listCount), EMBR_OS_OK
+    );
+    CONTRACT_REQUIRE(s_listed(other) == NULL);
+
+    size_t none = 0U;
+    CONTRACT_STATUS(
+        embrOsTaskList(s_list, s_listWork, 0U, &none), EMBR_OS_NO_MEMORY
+    );
+    CONTRACT_REQUIRE(none == 0U);
+    none = 1U;
+    CONTRACT_STATUS(
+        embrOsTaskList(s_list, s_listWork, 0U, &none), EMBR_OS_INVALID
+    );
+}
+
+static void
+s_theListKnowsWhoHadTheTime
+(
+    void
+)
+{
+    s_listCount = 0U;
+    const bool bKnown =
+        embrOsTaskList(s_list, s_listWork, TASKS, &s_listCount) == EMBR_OS_OK &&
+        s_list[0].cpuPermille != EMBR_OS_CPU_UNKNOWN;
+#ifdef EMBR_OS_CPU_STATS
+    CONTRACT_REQUIRE(bKnown);
+#endif
+    if (!bKnown)
+    {
+        return; // Not on this kernel
+    }
+    CONTRACT_STATUS(s_start(s_work, NULL, EMBR_OS_PRIORITY_LOW), EMBR_OS_OK);
+    const embrOsTaskRef_t other = embrOsTaskRef(&s_task);
+    CONTRACT_STATUS(
+        embrOsTaskList(s_list, s_listWork, TASKS, &s_listCount), EMBR_OS_OK
+    );
+    // It has all the time while this one sleeps, and none while this one works.
+    CONTRACT_STATUS(embrOsSleepMs(100U), EMBR_OS_OK);
+    CONTRACT_STATUS(
+        embrOsTaskList(s_list, s_listWork, TASKS, &s_listCount), EMBR_OS_OK
+    );
+    const embrOsTaskInfo_t *pOther = s_listed(other);
+    CONTRACT_REQUIRE(pOther != NULL && pOther->cpuPermille > 900U);
+    CONTRACT_REQUIRE(s_listed(embrOsTaskSelf())->cpuPermille < 100U);
+    CONTRACT_STATUS(embrOsTaskRequestStop(other), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsTaskJoin(&s_task, SOON_MS), EMBR_OS_OK);
+    const uint64_t start = embrOsContractNowUs();
+    CONTRACT_STATUS(
+        embrOsTaskList(s_list, s_listWork, TASKS, &s_listCount), EMBR_OS_OK
+    );
+    while (embrOsContractNowUs() - start < 50000U)
+    {
+    }
+    CONTRACT_STATUS(
+        embrOsTaskList(s_list, s_listWork, TASKS, &s_listCount), EMBR_OS_OK
+    );
+    CONTRACT_REQUIRE(s_listed(embrOsTaskSelf())->cpuPermille > 900U);
+}
+
 /* ==== Function Implementations ============================================ */
 
 const embrOsContractCase_t *
@@ -444,6 +577,8 @@ embrOsContractTaskCases
         {"TheHigherPriorityRunsFirst", s_theHigherPriorityRunsFirst, true},
         {"PrioritiesCanChange", s_prioritiesCanChange, false},
         {"TheStackLeftIsInBytes", s_theStackLeftIsInBytes, false},
+        {"TheListKnowsWhatATaskDoes", s_theListKnowsWhatATaskDoes, false},
+        {"TheListKnowsWhoHadTheTime", s_theListKnowsWhoHadTheTime, false},
     };
     *pCount = sizeof kCases / sizeof kCases[0];
     return kCases;

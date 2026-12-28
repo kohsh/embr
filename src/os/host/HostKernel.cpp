@@ -5,6 +5,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "HostKernel.h"
+#include "HostTask.h"
 
 /* ==== Library Includes ==================================================== */
 #include <embr/os/time.h>
@@ -57,7 +58,8 @@ HostKernel::wait
 )
 {
     ++m_waiting;
-    bool bDone = isDone();
+    HostTask::self().bWaiting = true;
+    bool bDone                = isDone();
     while (!bDone && nowMs() < untilMs)
     {
         if (m_isMoved || untilMs == UINT64_MAX)
@@ -73,6 +75,7 @@ HostKernel::wait
         bDone = isDone();
     }
     --m_waiting;
+    HostTask::self().bWaiting = false;
     return bDone;
 }
 

@@ -81,7 +81,18 @@ extern void embrOsFreertosSuppressTicks( unsigned long idleTicks );
 #define configTIMER_TASK_STACK_DEPTH            ( 256 )
 
 /* ==== Diagnostics / Trace ================================================ */
+/* EMBR_OS_CPU_STATS (CMake): embrOsTaskList() then knows each task's share of the time. */
+#ifdef EMBR_OS_CPU_STATS
+#define configGENERATE_RUN_TIME_STATS           1
+#define configRUN_TIME_COUNTER_TYPE             uint64_t
+#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS()
+#define portGET_RUN_TIME_COUNTER_VALUE()        embrOsFreertosRunTime()
+#ifndef __ASSEMBLER__
+extern uint64_t embrOsFreertosRunTime( void );
+#endif
+#else
 #define configGENERATE_RUN_TIME_STATS           0
+#endif
 #define configUSE_TRACE_FACILITY                1
 #define configUSE_STATS_FORMATTING_FUNCTIONS    0
 
@@ -166,4 +177,10 @@ extern void embrOsFreertosSuppressTicks( unsigned long idleTicks );
 #define vPortSVCHandler     SVC_Handler
 #define xPortPendSVHandler  PendSV_Handler
 #define xPortSysTickHandler SysTick_Handler
+#endif
+
+/* ==== Trace Hooks ========================================================= */
+/* EMBR_OS_TRACE_HEADER (CMake): a recorder's definitions of FreeRTOS's trace macros. */
+#if !defined(__ASSEMBLER__) && __has_include(<embr_os_trace_header.h>)
+#include <embr_os_trace_header.h>
 #endif

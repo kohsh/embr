@@ -45,7 +45,7 @@ s_run
 | do something every so often | a timer | `timer.h` |
 | have memory come and go without a heap | a pool | `pool.h` |
 | wait several times, but not longer than so much | a deadline | `time.h` |
-| know how much stack and heap is left | | `info.h` |
+| know what the tasks do, and how much stack and heap is left | the task list, below | `info.h` |
 | write it in C++ | [the same in C++](include/embr/os/os.hpp) | `os.hpp` |
 
 `embrOsTimer_t` counts milliseconds in a task and may wait. For microseconds, in an
@@ -66,6 +66,37 @@ while (const auto reading = readings.receive(1s)) { ... }
 
 It uses neither the heap nor exceptions, and compiles to the same code as the C calls. Only
 `receive()` that returns an `optional` copies the item once more; `receive(item)` doesn't.
+
+## What the tasks do
+
+embrOsTaskList() finds every task, the kernel's own, too: its state, priority, the stack that
+it has left, and its share of the time since the last call.
+
+```c
+static embrOsTaskInfo_t s_tasks[8];
+static embrOsTaskWork_t s_work[8];
+static size_t           s_count = 0U;
+
+if (embrOsTaskList(s_tasks, s_work, 8U, &s_count) == EMBR_OS_OK)
+{
+    for (size_t i = 0U; i < s_count; ++i)
+    {
+        print(s_tasks[i].name, s_tasks[i].cpuPermille, s_tasks[i].stackLeftBytes);
+    }
+}
+```
+
+The share is of one core, so on two the shares add up to 2000. It takes a kernel that measures
+it: `EMBR_OS_CPU_STATS=ON` in CMake does that for Embr's own configuration, and on ESP-IDF, where
+the list itself needs it, too. It costs a look at a timer at each switch. A program with
+a FreeRTOSConfig.h of its own sets `configUSE_TRACE_FACILITY` for the list, and
+`configGENERATE_RUN_TIME_STATS` for the shares, with `embrOsFreertosRunTime()` as the clock if it
+likes; it needs no timer of its own.
+
+**A recorder,** such as SEGGER SystemView or Percepio Tracealyzer, hooks into the kernel's own
+macros. `EMBR_OS_TRACE_HEADER=<file>` has Embr's FreeRTOSConfig.h include the header that defines
+them (for SystemView `SEGGER_SYSVIEW_FreeRTOS.h`); the recorder's sources are your program's.
+ESP-IDF brings SystemView support of its own.
 
 ## What it costs
 

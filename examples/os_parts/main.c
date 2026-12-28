@@ -8,6 +8,7 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/example/example.h>
+#include <embr/example/switch_count.h>
 #include <embr/hal/atomic.h>
 #include <embr/hal/timer.h>
 #include <embr/os/os.h>
@@ -15,6 +16,10 @@
 /* ==== Constants =========================================================== */
 
 #define STACK_BYTES 4096U
+
+/* ==== Global Variables ==================================================== */
+
+volatile uint32_t embrExampleSwitches = 0U;
 
 /* ==== Static Variables ==================================================== */
 
@@ -139,6 +144,11 @@ s_run
     }
     embrExamplePrintValue("cases", cases);
     embrExampleRequire(s_failures == 0U, "a promise is broken");
+#if defined(EMBR_OS_CPU_STATS) && !defined(ESP_PLATFORM)
+    // embr.py --insight builds the kernel with switch_count.h.
+    embrExamplePrintValue("switches", embrExampleSwitches);
+    embrExampleRequire(embrExampleSwitches > cases, "the kernel isn't traced");
+#endif
     embrExamplePass();
 }
 

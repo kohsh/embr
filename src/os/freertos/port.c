@@ -27,6 +27,9 @@
 #define SYSTICK_VALUE  (*(volatile const uint32_t *)0xE000E018UL)
 #define SCB_ICSR       (*(volatile const uint32_t *)0xE000ED04UL)
 #define ICSR_PENDSTSET (1UL << 26U)
+#define NVIC_ISER      ((volatile const uint32_t *)0xE000E100UL)
+#define NVIC_ISPR      ((volatile const uint32_t *)0xE000E200UL)
+#define NVIC_WORDS 8U /**< 256 interrupts; those that a chip lacks read as 0. */
 
 /* ==== Function Prototypes ================================================= */
 
@@ -81,6 +84,35 @@ s_releaseInterrupts
 #endif
 }
 
+/** @brief Whether an interrupt that is held back would run now. */
+static inline bool
+s_isInterruptDue
+(
+    void
+)
+{
+#if defined(__riscv)
+    uint32_t due     = 0U;
+    uint32_t enabled = 0U;
+    __asm volatile("csrr %0, mip" : "=r"(due));
+    __asm volatile("csrr %0, mie" : "=r"(enabled));
+    return (due & enabled) != 0U;
+#else
+    if ((SCB_ICSR & ICSR_PENDSTSET) != 0U)
+    {
+        return true;
+    }
+    for (uint32_t i = 0U; i < NVIC_WORDS; ++i)
+    {
+        if ((NVIC_ISPR[i] & NVIC_ISER[i]) != 0U)
+        {
+            return true;
+        }
+    }
+    return false;
+#endif
+}
+
 /* ==== Function Implementations: What Can't Go On ========================== */
 
 void
@@ -126,7 +158,8 @@ vApplicationIdleHook
     const uint64_t start = embrOsFreertosRunTime();
     __asm volatile("wfi");
     s_asleepUs += embrOsFreertosRunTime() - start;
-    ++s_wakeUps;
+    // It may also end for nothing, and does in an emulator.
+    s_wakeUps += s_isInterruptDue() ? 1U : 0U;
     s_releaseInterrupts(state);
 #else
     __asm volatile("wfi"); // The same word on Arm and RISC-V

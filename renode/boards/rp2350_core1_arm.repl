@@ -1,0 +1,70 @@
+// The Pico 2's second Cortex-M33, on top of rp2350_pico2_arm.repl (renode/embr_rp2350_arm_cores.resc).
+//
+// It waits in reset until the first core sends it off (EmbrRp2350Sio). Each core has an NVIC of its own, and
+// every interrupt goes to both: the program enables it on one.
+
+nvic1: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+        address: 0xE000E000;
+        cpu: cpu1
+    }
+    priorityMask: 0xF0
+    systickFrequency: 150000000
+    IRQ -> cpu1@0
+
+cpu1: CPU.CortexM @ sysbus
+    cpuType: "cortex-m33"
+    nvic: nvic1
+    cpuId: 1
+    init:
+        IsHalted true
+    reset:
+        IsHalted true
+
+gpio:
+    Core1: cpu1
+    FifoIrq -> nvic@25
+    FifoIrq1 -> nvic1@25
+    BellIrq -> nvic@26
+    BellIrq1 -> nvic1@26
+
+psm:
+    Cores: gpio
+
+flash_ctl:
+    Core1: cpu1
+
+timer0:
+    [0-3] -> nvic@[0-3] | nvic1@[0-3]
+
+timer1:
+    [0-3] -> nvic@[4-7] | nvic1@[4-7]
+
+powman:
+    IRQ -> nvic@44 | nvic1@44
+
+io_bank0:
+    0 -> nvic@21 | nvic1@21
+
+dma:
+    [0-3] -> nvic@[10-13] | nvic1@[10-13]
+
+adc:
+    IRQ -> nvic@35 | nvic1@35
+
+spi0:
+    IRQ -> nvic@31 | nvic1@31
+
+spi1:
+    IRQ -> nvic@32 | nvic1@32
+
+uart0:
+    IRQ -> nvic@33 | nvic1@33
+
+uart1:
+    IRQ -> nvic@34 | nvic1@34
+
+i2c0:
+    IRQ -> nvic@36 | nvic1@36
+
+i2c1:
+    IRQ -> nvic@37 | nvic1@37

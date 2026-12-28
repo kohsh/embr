@@ -60,11 +60,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly Dictionary<long, uint> regs = new Dictionary<long, uint>();
         private readonly object sync = new object();
 
+        private const long PsmForceOff = 0x04;
+        private const uint PsmProc1 = 1U << 24;
+
         public EmbrRp2350RegBlock(string kind = "generic")
         {
             this.kind = kind ?? "generic";
             Reset();
         }
+
+        /// <summary>For the PSM on a machine with both cores: whom to tell that core 1 is held in reset.</summary>
+        public EmbrRp2350Sio Cores { get; set; }
 
         public long Size => 0x4000;
 
@@ -149,6 +155,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 uint cur = regs.TryGetValue(regOff, out uint existing) ? existing : 0U;
                 uint next = Rp2350BusAlias.ApplyWrite(cur, offset, value, out _);
                 regs[regOff] = next;
+                if (Cores != null && regOff == PsmForceOff && ((cur ^ next) & PsmProc1) != 0)
+                {
+                    Cores.HoldCore1((next & PsmProc1) != 0);
+                }
             }
         }
 
@@ -346,6 +356,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint levels = 0xFFFFFFFFU;
         private uint spinlocks;
         private uint riscvSoftIrq;
+        // By the core that reads it.
+        private const int MailboxDepth = 4;
+        private readonly Queue<uint>[] mailbox = { new Queue<uint>(), new Queue<uint>() };
+        private readonly uint[] mailboxErrors = new uint[2];
+        private readonly uint[] doorbells = new uint[2];
+        private readonly uint[] launchWords = new uint[3];
+        private int launchStep;
+        private bool core1Runs;
         private uint mtimeCtrl = 0x0000000DU;
         // MTIME counts from mtimeAnchorValue at mtimeAnchorSeconds of virtual
         // time, at 1 MHz (the tick generator) or, with MTIME_CTRL.FULLSPEED,
@@ -366,12 +384,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             MtimeIrq = new GPIO();
             SoftIrq = new GPIO();
+            FifoIrq = new GPIO();
+            FifoIrq1 = new GPIO();
+            BellIrq = new GPIO();
+            BellIrq1 = new GPIO();
             Reset();
         }
 
         public IReadOnlyDictionary<int, IGPIO> Connections => connections;
         public GPIO MtimeIrq { get; }
         public GPIO SoftIrq { get; }
+
+        // Interrupts 25 and 26 of each core.
+        public GPIO FifoIrq { get; }
+        public GPIO FifoIrq1 { get; }
+        public GPIO BellIrq { get; }
+        public GPIO BellIrq1 { get; }
+
+        /// <summary>The second core, if the machine has it (renode/boards/rp2350_core1_arm.repl).</summary>
+        public ICPU Core1 { get; set; }
         public long Size => 0x1000;
 
         /// <summary>A pin's level has changed, driven by the chip or from outside.</summary>
@@ -433,6 +464,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 mtimeGen++;
                 MtimeIrq.Set(false);
                 SoftIrq.Set(false);
+                for (int core = 0; core < 2; core++)
+                {
+                    mailbox[core].Clear();
+                    mailboxErrors[core] = 0;
+                    doorbells[core] = 0;
+                }
+                core1Runs = false;
+                launchStep = 0;
+                UpdateCoreIrqs();
                 UpdateOutputs();
             }
         }
@@ -473,14 +513,32 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     return bit;
                 }
 
+                int me = CurrentCore();
                 switch (offset)
                 {
-                    case 0x000: return 0U;
+                    case 0x000: return (uint)me;
                     case 0x004: return (gpioOut & gpioOe) | (gpioInExternal & ~gpioOe);
                     case 0x008: return 0U;
                     case 0x010: return gpioOut;
                     case 0x030: return gpioOe;
+                    case 0x050: // FIFO_ST: VLD, RDY, WOF, ROE
+                        return (mailbox[me].Count > 0 ? 1U : 0U) |
+                               (mailbox[1 - me].Count < MailboxDepth ? 2U : 0U) | mailboxErrors[me];
+                    case 0x058:
+                        {
+                            if (mailbox[me].Count == 0)
+                            {
+                                mailboxErrors[me] |= 8U;
+                                UpdateCoreIrqs();
+                                return 0U;
+                            }
+                            uint word = mailbox[me].Dequeue();
+                            UpdateCoreIrqs();
+                            return word;
+                        }
                     case 0x05C: return spinlocks;
+                    case 0x180: case 0x184: return doorbells[1 - me];
+                    case 0x188: case 0x18C: return doorbells[me];
                     case 0x1A0: return riscvSoftIrq;
                     case 0x1A4: return mtimeCtrl;
                     case 0x1B0: return (uint)(ReadMtime() & 0xFFFFFFFFUL);
@@ -503,8 +561,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     return;
                 }
 
+                int me = CurrentCore();
                 switch (offset)
                 {
+                    case 0x050: mailboxErrors[me] &= ~value; UpdateCoreIrqs(); return;
+                    case 0x054: Post(me, value); return;
+                    case 0x180: doorbells[1 - me] |= value & 0xFFU; UpdateCoreIrqs(); return;
+                    case 0x184: doorbells[1 - me] &= ~value; UpdateCoreIrqs(); return;
+                    case 0x188: doorbells[me] |= value & 0xFFU; UpdateCoreIrqs(); return;
+                    case 0x18C: doorbells[me] &= ~value; UpdateCoreIrqs(); return;
                     case 0x010: gpioOut = value; UpdateOutputs(); return;
                     case 0x018: gpioOut |= value; UpdateOutputs(); return;
                     case 0x020: gpioOut &= ~value; UpdateOutputs(); return;
@@ -577,6 +642,112 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             int shift = (int)((offset & 3L) * 8);
             uint mask = 0xFFU << shift;
             WriteDoubleWord(offset & ~3L, (cur & ~mask) | ((uint)value << shift));
+        }
+
+        /// <summary>PSM_FRCE_OFF.PROC1: the second core is held in reset, or let go.</summary>
+        public void HoldCore1(bool hold)
+        {
+            lock (sync)
+            {
+                if (Core1 == null)
+                {
+                    return;
+                }
+                core1Runs = false;
+                launchStep = 0;
+                mailbox[1].Clear();
+                Core1.IsHalted = true;
+                UpdateCoreIrqs();
+            }
+            // A core can't be reset in the middle of what the other one does.
+            machine.ScheduleAction(TimeInterval.FromMicroseconds(1), _ =>
+            {
+                lock (sync)
+                {
+                    if (hold)
+                    {
+                        Core1.Reset(); // Or it would still sleep, if it did
+                        Core1.IsHalted = true;
+                        (Core1 as BaseCPU)?.Resume(); // Which a reset has paused; halted it stays
+                    }
+                    else
+                    {
+                        // The boot ROM says that it is ready, and "sev", as the first core may wait.
+                        mailbox[0].Enqueue(0U);
+                        UpdateCoreIrqs();
+                        foreach (var cpu in machine.SystemBus.GetCPUs())
+                        {
+                            if (cpu != Core1 && cpu is CortexM first)
+                            {
+                                first.SetEventFlag();
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        private int CurrentCore()
+        {
+            return Core1 != null && machine.SystemBus.TryGetCurrentCPU(out var cpu) && cpu == Core1 ? 1 : 0;
+        }
+
+        private void Post(int from, uint value)
+        {
+            if (from == 0 && Core1 != null && !core1Runs)
+            {
+                Launch(value);
+            }
+            else if (mailbox[1 - from].Count >= MailboxDepth)
+            {
+                mailboxErrors[from] |= 4U;
+            }
+            else
+            {
+                mailbox[1 - from].Enqueue(value);
+            }
+            UpdateCoreIrqs();
+        }
+
+        // What the boot ROM does with the second core (RP2350 datasheet 5.3): it repeats each word, and
+        // after 0, 0, 1, vector table, stack and entry it goes there.
+        private void Launch(uint value)
+        {
+            mailbox[0].Enqueue(value);
+            if (launchStep < 3)
+            {
+                launchStep = value == (launchStep == 2 ? 1U : 0U) ? launchStep + 1 : value == 0U ? 1 : 0;
+                return;
+            }
+            launchWords[launchStep++ - 3] = value;
+            if (launchStep < 6)
+            {
+                return;
+            }
+            launchStep = 0;
+            core1Runs = true;
+            mailbox[1].Clear();
+            if (Core1 is CortexM arm)
+            {
+                arm.VectorTableOffset = launchWords[0];
+                arm.SP = RegisterValue.Create(launchWords[1], 32);
+                arm.PC = RegisterValue.Create(launchWords[2], 32);
+            }
+            else if (Core1 is RiscV32 riscv)
+            {
+                riscv.MTVEC = RegisterValue.Create(launchWords[0], 32);
+                riscv.SetRegisterUnsafe(2, RegisterValue.Create(launchWords[1], 32));
+                riscv.PC = RegisterValue.Create(launchWords[2], 32);
+            }
+            Core1.IsHalted = false;
+        }
+
+        private void UpdateCoreIrqs()
+        {
+            FifoIrq.Set(mailbox[0].Count > 0 || mailboxErrors[0] != 0);
+            FifoIrq1.Set(mailbox[1].Count > 0 || mailboxErrors[1] != 0);
+            BellIrq.Set(doorbells[0] != 0);
+            BellIrq1.Set(doorbells[1] != 0);
         }
 
         private void UpdateOutputs()
@@ -2559,7 +2730,8 @@ namespace Antmicro.Renode.Peripherals.MTD
         private readonly IMachine machine;
         private readonly MappedMemory flash;
         private readonly MappedMemory rom;
-        private readonly ICPU cpu;
+        // The core whose hook runs. The two take turns on one thread, so there is one at a time.
+        private ICPU cpu;
         private readonly EmbrRp2350Sio sio;
         private readonly object sync = new object();
 
@@ -2578,11 +2750,10 @@ namespace Antmicro.Renode.Peripherals.MTD
 
         // tlib's Cortex-M register index of the current-security PSP.
         private const int ArmPspCurrRegister = 108;
-        private readonly HashSet<ulong> hookedArmFaults = new HashSet<ulong>();
-        private bool armPendingFault;
-        private ulong armFaultPc;
-        private uint armFaultHw0;
-        private uint armFaultHw1;
+        private readonly HashSet<(ICPU, ulong)> hookedArmFaults = new HashSet<(ICPU, ulong)>();
+        // By core: the instruction that has faulted, until the fault handler begins.
+        private readonly Dictionary<ICPU, (ulong Pc, uint Hw0, uint Hw1)> armFaults =
+            new Dictionary<ICPU, (ulong, uint, uint)>();
 
         public EmbrRp2350Flash(
             IMachine machine,
@@ -2599,7 +2770,13 @@ namespace Antmicro.Renode.Peripherals.MTD
 
             FillFlashErased();
             PopulateBootRom();
-            InstallCpuHooks();
+            InstallCpuHooks(cpu);
+        }
+
+        /// <summary>The second core calls the same boot ROM, and traps the same instructions.</summary>
+        public ICPU Core1
+        {
+            set { InstallCpuHooks(value); }
         }
 
         public long Size => 0x4000;
@@ -2620,7 +2797,7 @@ namespace Antmicro.Renode.Peripherals.MTD
                 directRx.Clear();
                 spiByteIndex = 0;
                 spiCmd = 0;
-                armPendingFault = false;
+                armFaults.Clear();
             }
             if (cpu is RiscV32 rv)
             {
@@ -2833,26 +3010,26 @@ namespace Antmicro.Renode.Peripherals.MTD
             }
         }
 
-        private void InstallCpuHooks()
+        private void InstallCpuHooks(ICPU core)
         {
-            if (cpu is CortexM arm)
+            if (core is CortexM arm)
             {
                 arm.AddHook(RomLookupAddr, OnRomLookup);
                 for (uint i = 0; i < 11; i++)
                 {
                     uint idx = i;
-                    arm.AddHook(RomFuncBase + idx * 4U, (c, addr) => OnRomFunc(idx));
+                    arm.AddHook(RomFuncBase + idx * 4U, (c, addr) => { cpu = c; OnRomFunc(idx); });
                 }
-                arm.AddHookAtInterruptBegin(OnArmInterruptBegin);
+                arm.AddHookAtInterruptBegin(idx => { cpu = arm; OnArmInterruptBegin(idx); });
             }
-            else if (cpu is RiscV32 rv)
+            else if (core is RiscV32 rv)
             {
                 rv.AddHook(RomRiscvEntry, OnRiscvBootEntry);
                 rv.AddHook(RomLookupAddr, OnRomLookup);
                 for (uint i = 0; i < 11; i++)
                 {
                     uint idx = i;
-                    rv.AddHook(RomFuncBase + idx * 4U, (c, addr) => OnRomFunc(idx));
+                    rv.AddHook(RomFuncBase + idx * 4U, (c, addr) => { cpu = c; OnRomFunc(idx); });
                 }
             }
         }
@@ -2905,6 +3082,7 @@ namespace Antmicro.Renode.Peripherals.MTD
 
         private void OnRomLookup(ICPU c, ulong addr)
         {
+            cpu = c;
             uint code = ReadArg(0) & 0xFFFFU;
             uint mask = ReadArg(1);
             uint res = 0;
@@ -3117,7 +3295,7 @@ namespace Antmicro.Renode.Peripherals.MTD
             {
                 return;
             }
-            uint cfsr = machine.SystemBus.ReadDoubleWord(0xE000ED28U);
+            uint cfsr = machine.SystemBus.ReadDoubleWord(0xE000ED28U, arm);
             if ((cfsr & 0x00090000U) == 0)
             {
                 return;
@@ -3135,15 +3313,11 @@ namespace Antmicro.Renode.Peripherals.MTD
             ulong hfAddr = machine.SystemBus.ReadDoubleWord(vtor + 12U) & ~1UL;
             lock (sync)
             {
-                if (!hookedArmFaults.Contains(hfAddr))
+                if (hookedArmFaults.Add((arm, hfAddr)))
                 {
-                    hookedArmFaults.Add(hfAddr);
                     arm.AddHook(hfAddr, OnArmCoprocTrap);
                 }
-                armPendingFault = true;
-                armFaultPc = pc;
-                armFaultHw0 = hw0;
-                armFaultHw1 = hw1;
+                armFaults[arm] = (pc, hw0, hw1);
             }
         }
 
@@ -3171,20 +3345,18 @@ namespace Antmicro.Renode.Peripherals.MTD
             uint hw1;
             lock (sync)
             {
-                if (!armPendingFault)
+                if (!armFaults.Remove(c, out var fault))
                 {
                     return;
                 }
-                armPendingFault = false;
-                pc = armFaultPc;
-                hw0 = armFaultHw0;
-                hw1 = armFaultHw1;
+                (pc, hw0, hw1) = fault;
             }
 
-            var arm = (CortexM)cpu;
-            uint cfsr = machine.SystemBus.ReadDoubleWord(0xE000ED28U);
-            machine.SystemBus.WriteDoubleWord(0xE000ED28U, cfsr & 0x00090000U);
-            machine.SystemBus.WriteDoubleWord(0xE000ED2CU, 0x40000000U);
+            cpu = c;
+            var arm = (CortexM)c;
+            uint cfsr = machine.SystemBus.ReadDoubleWord(0xE000ED28U, arm);
+            machine.SystemBus.WriteDoubleWord(0xE000ED28U, cfsr & 0x00090000U, arm);
+            machine.SystemBus.WriteDoubleWord(0xE000ED2CU, 0x40000000U, arm);
 
             // The exception frame sits on the stack the faulting code used:
             // EXC_RETURN bit 2 selects the process stack (FreeRTOS tasks run

@@ -273,6 +273,16 @@ runs:
       shell: bash
       run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_parts --insight --no-color
 
+    # The twin with both of the RP2350's cores is slower: only what they change.
+    - name: Run tasks on both cores
+      if: inputs.run_renode == 'true' && runner.os == 'Linux' && startsWith(inputs.board, 'rp2350')
+      shell: bash
+      run: |
+        $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_parts --cores 2 --no-color
+        $PY -B embr.py --run examples --board "${{ inputs.board }}" --example shared_flash --cores 2 --no-color
+        $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_parts --cores 2 --thread-safe --no-color
+        $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_parts --cores 2 --insight --no-color
+
     - name: Sleep between the tasks
       if: inputs.run_renode == 'true' && runner.os == 'Linux' && startsWith(inputs.board, 'esp32')
       shell: bash

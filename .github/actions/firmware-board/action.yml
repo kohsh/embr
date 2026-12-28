@@ -284,3 +284,7 @@ runs:
         test -n "$tool"
         if [[ "$RUNNER_OS" != Windows ]]; then chmod +x "$tool"; fi
         $PY python/embr/renode/boot_e2e.py --board "${{ inputs.board }}" --firmware-dir "$fw" --fwtool "$tool"
+        # Half of the bootloader's stack has to be left. The ESP32s' runs as an ESP-IDF app.
+        case "${{ inputs.board }}" in
+          stm32*|rp2350*) $PY python/embr/renode/boot_stack.py --board "${{ inputs.board }}" --firmware-dir "$fw" --fwtool "$tool" ;;
+        esac

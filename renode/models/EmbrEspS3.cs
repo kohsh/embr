@@ -30,7 +30,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     public class EmbrEspS3RtcCntl : EmbrEspRtcDomain
     {
         public EmbrEspS3RtcCntl(IMachine machine, Xtensa cpu0, Xtensa cpu1, uint slowClockHz = 136000)
-            : base(machine, cpu0, cpu1, slowClockHz, 0x400, 1U << 3, 1U << 2, new EmbrEspRwdtRegisters
+            : base(machine, cpu0, cpu1, slowClockHz, 0x400, new EmbrEspSleepParts
+            {
+                TimerBit = 1U << 3, PinBit = 1U << 2, ExtBit = 1U << 1, ExtSelect = ExtSelect, ExtLevel = ExtConfig, IsOneLevel = true, ExtStatus = ExtStatus,
+                Ram = new ulong[] { 0x40370000, 0x8000, 0x40378000, 0x68000, 0x3FCF0000, 0x10000 },
+            }, new EmbrEspRwdtRegisters
             {
                 Config0 = WdtConfig0, Feed = WdtFeed, Wprotect = WdtWprotect, ProtectEnd = WdtFeed + 1,
                 IntEna = IntEna, IntRaw = IntRaw, IntClr = IntClr, IntSt = IntSt, WdtInt = WdtInt,
@@ -105,6 +109,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case SwCpuStall:
                 UpdateStall();
                 return;
+            case ExtSelect:
+                Poke(ExtSelect, value & ExtPins); // Its other bit clears the status
+                if((value & ~ExtPins) != 0)
+                {
+                    Poke(ExtStatus, 0);
+                }
+                return;
             case SleepTimer0:
             case SleepTimer1:
                 var high = Peek(SleepTimer1);
@@ -119,7 +130,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if((value & SleepEnable) != 0)
                 {
                     var reject = Peek(RejectConfig);
-                    Sleep.Request(Peek(WakeState) >> 15, (reject & (1U << 30)) != 0 ? (reject >> 12) & 0x3FFFF : 0U);
+                    Sleep.Request(Peek(WakeState) >> 15, (reject & (1U << 30)) != 0 ? (reject >> 12) & 0x3FFFF : 0U,
+                                  (Peek(DigitalPower) & CoreOff) != 0);
                 }
                 return;
             }
@@ -153,6 +165,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint SwSysRst = 1U << 31, SwProcpuRst = 1U << 5, SwAppcpuRst = 1U << 4;
         private const uint WdtInt = 1U << 3;
         private const long SleepTimer0 = 0x04, SleepTimer1 = 0x08, State0 = 0x18, WakeState = 0x3C, RejectConfig = 0x68;
+        private const long ExtConfig = 0x64, DigitalPower = 0x90, ExtSelect = 0xE0, ExtStatus = 0xE4;
+        private const uint ExtPins = 0x3FFFFF, CoreOff = 1U << 31;
         private const long RejectCause = 0x128, WakeCause = 0x130;
         private const uint SleepEnable = 1U << 31, RejectCauseClear = 1U << 1, SleepWakeInt = 1U << 0, SleepRejectInt = 1U << 1;
     }

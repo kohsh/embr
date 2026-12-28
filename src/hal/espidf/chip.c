@@ -32,6 +32,7 @@ embrHalSystemResetCause
         case ESP_RST_INT_WDT:
         case ESP_RST_TASK_WDT:
         case ESP_RST_WDT: return EMBR_HAL_RESET_WATCHDOG;
+        case ESP_RST_DEEPSLEEP: return EMBR_HAL_RESET_WAKE;
         default: return EMBR_HAL_RESET_UNKNOWN; // A panic, for one
     }
 }

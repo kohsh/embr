@@ -34,13 +34,17 @@
 /** @brief A pin that can turn the chip on again: GP5. */
 #define EMBR_EXAMPLE_PIN_WAKE EMBR_HAL_PIN(5)
 #elif defined(EMBR_EXAMPLE_BOARD_ESP32P4_PICO)
-#define EMBR_EXAMPLE_PIN_OUT EMBR_HAL_PIN(21) /**< GPIO21 */
-#define EMBR_EXAMPLE_PIN_IN  EMBR_HAL_PIN(20) /**< GPIO20 */
-#define EMBR_EXAMPLE_PIN_PWM EMBR_HAL_PIN(22) /**< GPIO22 */
+#define EMBR_EXAMPLE_PIN_OUT  EMBR_HAL_PIN(21) /**< GPIO21 */
+#define EMBR_EXAMPLE_PIN_IN   EMBR_HAL_PIN(20) /**< GPIO20 */
+#define EMBR_EXAMPLE_PIN_PWM  EMBR_HAL_PIN(22) /**< GPIO22 */
+/** @brief A pin that can turn the chip on again: GPIO4. */
+#define EMBR_EXAMPLE_PIN_WAKE EMBR_HAL_PIN(4)
 #elif defined(EMBR_EXAMPLE_BOARD_ESP32S3_FEATHER)
-#define EMBR_EXAMPLE_PIN_OUT EMBR_HAL_PIN(6) /**< GPIO6 */
-#define EMBR_EXAMPLE_PIN_IN  EMBR_HAL_PIN(5) /**< GPIO5 */
-#define EMBR_EXAMPLE_PIN_PWM EMBR_HAL_PIN(9) /**< GPIO9 */
+#define EMBR_EXAMPLE_PIN_OUT  EMBR_HAL_PIN(6) /**< GPIO6 */
+#define EMBR_EXAMPLE_PIN_IN   EMBR_HAL_PIN(5) /**< GPIO5 */
+#define EMBR_EXAMPLE_PIN_PWM  EMBR_HAL_PIN(9) /**< GPIO9 */
+/** @brief A pin that can turn the chip on again: GPIO10. */
+#define EMBR_EXAMPLE_PIN_WAKE EMBR_HAL_PIN(10)
 #else
 #error "no such board"
 #endif

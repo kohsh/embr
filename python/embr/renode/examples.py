@@ -87,7 +87,7 @@ TWINS: dict[str, Twin] = {
 
 
 #: The machines with both of the RP2350's cores: slower, so only for a program that uses them.
-BOTH_CORES = {"rp2350_pico2_arm": "embr_rp2350_arm_cores"}
+BOTH_CORES = {"rp2350_pico2_arm": "embr_rp2350_arm_cores", "rp2350_pico2_riscv": "embr_rp2350_riscv_cores"}
 
 #: The output and the input of examples/support/include/embr/example/loop_pins.h, each a GPIO port and its pin.
 LOOP_PINS: dict[str, tuple[tuple[str, int], tuple[str, int]]] = {

@@ -170,6 +170,27 @@ halOptionBytes
     return embrLiteChipOptionBytes();
 }
 
+static uint32_t
+halWakeMarkRead
+(
+    void *pCtx
+)
+{
+    (void)pCtx;
+    return embrLiteChipKeptWord();
+}
+
+static void
+halWakeMarkWrite
+(
+    void    *pCtx,
+    uint32_t mark
+)
+{
+    (void)pCtx;
+    embrLiteChipKeepWord(mark);
+}
+
 /* ==== Public Function Implementations ===================================== */
 
 const embrBootHal_t *
@@ -193,6 +214,8 @@ embrBootPortHal
         .transportWrite  = halTransportWrite,
         .display         = display,
         .optionBytes     = halOptionBytes,
+        .wakeMarkRead    = halWakeMarkRead,
+        .wakeMarkWrite   = halWakeMarkWrite,
     };
     return &s_hal;
 }

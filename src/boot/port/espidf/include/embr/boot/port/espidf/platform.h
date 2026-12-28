@@ -33,6 +33,8 @@ extern "C"
 #define EMBR_LITE_RESET_SOFTWARE 0x04UL
 #define EMBR_LITE_RESET_WATCHDOG 0x08UL
 #define EMBR_LITE_RESET_LOCKUP   0x10UL
+/** @brief It was off, and a pin or the time woke it. @since boot_port_espidf 1.1.0 */
+#define EMBR_LITE_RESET_WAKE 0x20UL
 /** @} */
 
 /** @name Portable option-byte report bits matching bl_hal.h
@@ -61,6 +63,15 @@ void embrLiteChipWatchdogKick(void);
  * @since boot_port_espidf 1.0.0
  */
 uint32_t embrLiteChipTakeResetCause(void);
+
+/** @brief The word that embrLiteChipKeepWord() has written. @since boot_port_espidf 1.1.0 */
+uint32_t embrLiteChipKeptWord(void);
+
+/**
+ * @brief Keeps @p word while the chip is off, where `embr/hal/retained.h` leaves it alone.
+ * @since boot_port_espidf 1.1.0
+ */
+void embrLiteChipKeepWord(uint32_t word);
 
 /** @brief 12 bytes of chip identity from the factory MAC (apps only). @since boot_port_espidf 1.0.0 */
 void embrLiteChipUid(uint8_t uidOut[12]);

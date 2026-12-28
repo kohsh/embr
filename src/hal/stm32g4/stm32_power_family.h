@@ -34,9 +34,9 @@
 #define EMBR_HAL_STM32_RTC_INITF RTC_ICSR_INITF
 #define EMBR_HAL_STM32_RTC_WUTWF RTC_ICSR_WUTWF
 
-/** @brief The backup registers. */
+/** @brief The backup registers, but for the last, which is Embr Boot's. */
 #define EMBR_HAL_STM32_BACKUP_FIRST TAMP->BKP0R
-#define EMBR_HAL_STM32_BACKUP_COUNT 32U
+#define EMBR_HAL_STM32_BACKUP_COUNT 31U
 
 /** @brief Set in the UART's status once the last bit is out. */
 #define EMBR_HAL_STM32_UART_SENT USART_ISR_TC
@@ -199,19 +199,21 @@ embrHalStm32Standby(
 }
 
 /**
- * @brief Whether a pin or the time ended a Standby; only true once. The flag for that is there
- *        too when the reset pin or the watchdog did (table 47).
+ * @brief Whether a pin or the time ended a Standby; only true once. The flag of the Standby is
+ *        there, too, when the reset pin or the watchdog did (table 47).
+ * @param bNoReset No flag of a reset is set: a bootloader has taken them, and that of the
+ *                 Standby. Then it has left the wake-up's only if that was it.
  */
 static inline bool
 embrHalStm32TakeStandbyWake(
-    void
+    bool bNoReset
 )
 {
     __HAL_RCC_PWR_CLK_ENABLE();
     const uint32_t flags = PWR->SR1;
     PWR->SCR             = PWR_SCR_CSBF;
-    return (flags & PWR_SR1_SBF) != 0U &&
-           (flags & (PWR_SR1_WUF | PWR_SR1_WUFI)) != 0U;
+    return (flags & (PWR_SR1_WUF | PWR_SR1_WUFI)) != 0U &&
+           ((flags & PWR_SR1_SBF) != 0U || bNoReset);
 }
 
 /** @brief Bit n - 1: wake-up pin n was it. */

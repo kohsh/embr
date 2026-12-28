@@ -59,6 +59,9 @@ embrBootConfigDefaults
     pConfig->buttonHoldMs  = 1000U;
     pConfig->idleTimeoutMs = 30000U;
     pConfig->consentTimeoutMs = 60000U;
+#ifdef EMBR_BOOT_WAKE_HEADER_ONLY
+    pConfig->bWakeHeaderOnly = true;
+#endif
 }
 
 uint32_t

@@ -45,6 +45,12 @@ extern "C"
 #define EMBR_BOOT_RESET_SOFTWARE 0x04UL
 #define EMBR_BOOT_RESET_WATCHDOG 0x08UL
 #define EMBR_BOOT_RESET_LOCKUP   0x10UL
+/**
+ * @brief The chip was off, as the app wanted, and a pin or the time woke it
+ *        (`EMBR_HAL_SLEEP_OFF`). Only ever alone: with another cause that one counts.
+ * @since boot_contract 2.1.0
+ */
+#define EMBR_BOOT_RESET_WAKE 0x20UL
 /** @} */
 
 /**
@@ -79,7 +85,7 @@ typedef struct embrBootMailbox
     uint32_t inBootloader;
     /** @brief The last update-mode entry reason, for the app. */
     uint32_t lastEntryReason;
-    /** @brief Reserved, 0. */
+    /** @brief Reserved, 0. The first keeps embrBootHal_t::wakeMarkRead()'s word on the ESP32s. */
     uint32_t reserved[6];
     /** @brief CRC-32/MPEG-2 over the words above. */
     uint32_t crc;

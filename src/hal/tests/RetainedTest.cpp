@@ -22,7 +22,7 @@ extern "C"
 namespace
 {
 
-constexpr std::uint32_t kWords = 20U; // As many as the STM32F411 has
+constexpr std::uint32_t kWords = 19U; // As many as the STM32F411 has
 
 std::array<std::uint32_t, kWords> words;
 int writesLeft = -1; // Then the reset comes; -1: never

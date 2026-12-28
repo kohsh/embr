@@ -171,6 +171,8 @@ extern "C"
 #define EMBR_BOOT_CAP_CONSENT      (1UL << 3U)
 #define EMBR_BOOT_CAP_DISPLAY      (1UL << 4U)
 #define EMBR_BOOT_CAP_CRASH_REPORT (1UL << 5U)
+/** @brief Waking from being off, it only checks the header. @since boot_protocol 1.1.0 */
+#define EMBR_BOOT_CAP_WAKE_HEADER (1UL << 6U)
 /** @} */
 
 /** @name INFO prefix offsets (64 bytes in v1.0)

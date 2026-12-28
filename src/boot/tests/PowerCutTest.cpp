@@ -249,6 +249,8 @@ struct Cut
     uint64_t op        = 0U; /**< After so many operations of this attempt. */
     bool     bKeepsRam = false; /**< A reset, not the power. */
     bool bStartsOld = false; /**< The attempt goes back to the first version. */
+    uint32_t sleeps =
+        0U; /**< So often the app that runs then is off for a while. */
 };
 
 /** @brief From the first version to the second, both small. */
@@ -281,8 +283,9 @@ cutsAndRecovery
     uint32_t                seed
 )
 {
-    auto options = scenario.options;
-    options.seed = seed;
+    auto options            = scenario.options;
+    options.seed            = seed;
+    options.bWakeHeaderOnly = (seed % 2U) == 0U;
     SimDevice device(options);
     begin(device, scenario);
     for (const Cut &cut : cuts)
@@ -301,10 +304,18 @@ cutsAndRecovery
         }
         device.run(200);
         expectSafe(device, scenario, cut.op);
+        const auto before = device.mode();
+        for (uint32_t i = 0U; i < cut.sleeps; ++i)
+        {
+            device.sleepAndWake();
+            device.run(20U);
+            expectSafe(device, scenario, cut.op);
+        }
         if (::testing::Test::HasFatalFailure())
         {
             return;
         }
+        ASSERT_EQ(device.mode(), before) << "seed " << seed << ": it slept";
     }
     enterBootloader(device);
     const auto result = runUpdate(device, scenario.v2);
@@ -560,6 +571,7 @@ TEST_P(
             cut.op         = rng() % (((rng() % 2U) == 0U) ? 12U : ops + 1U);
             cut.bKeepsRam  = (rng() % 3U) == 0U;
             cut.bStartsOld = (rng() % 4U) == 0U;
+            cut.sleeps     = rng() % 6U;
         }
         cutsAndRecovery(scenario, cuts, seed);
         if (::testing::Test::HasFailure())

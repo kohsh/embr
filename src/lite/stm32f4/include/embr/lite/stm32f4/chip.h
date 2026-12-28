@@ -26,6 +26,8 @@ extern "C"
 #define EMBR_LITE_RESET_SOFTWARE 0x04UL
 /** @brief Reset cause: a watchdog. @since lite_stm32f4 1.0.0 */
 #define EMBR_LITE_RESET_WATCHDOG 0x08UL
+/** @brief Reset cause: it was off (Standby), and a pin or the time woke it. @since lite_stm32f4 1.1.0 */
+#define EMBR_LITE_RESET_WAKE 0x20UL
 
 /*
  * The option-byte report: bits 0-7 one per write-protected sector, bits 8-9
@@ -57,6 +59,19 @@ extern "C"
  * @since lite_stm32f4 1.0.0
  */
 uint32_t embrLiteChipTakeResetCause(void);
+
+/**
+ * @brief The word that embrLiteChipKeepWord() has written; 0 after a loss of power.
+ * @since lite_stm32f4 1.1.0
+ */
+uint32_t embrLiteChipKeptWord(void);
+
+/**
+ * @brief Keeps @p word through resets and while the chip is off, in the last backup register,
+ *        which `embr/hal/retained.h` leaves alone.
+ * @since lite_stm32f4 1.1.0
+ */
+void embrLiteChipKeepWord(uint32_t word);
 
 /** @brief Copies the 96-bit unique device ID. @since lite_stm32f4 1.0.0 */
 void embrLiteChipUid(uint8_t uid[12]);

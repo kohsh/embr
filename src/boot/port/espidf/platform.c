@@ -56,6 +56,7 @@ _Static_assert(
  *  chips, the numbers do not. */
 #define ESP_RST_POWER_ON   0x01U
 #define ESP_RST_CORE_SW    0x03U
+#define ESP_RST_DEEP_SLEEP 0x05U
 #define ESP_RST_CORE_MWDT0 0x07U
 #define ESP_RST_CORE_MWDT1 0x08U
 #define ESP_RST_CORE_RWDT  0x09U
@@ -167,6 +168,7 @@ embrLiteChipTakeResetCause
         case ESP_RST_CPU_RWDT:
         case ESP_RST_SYS_RWDT:
         case ESP_RST_SUPER_WDT: cause = EMBR_LITE_RESET_WATCHDOG; break;
+        case ESP_RST_DEEP_SLEEP: cause = EMBR_LITE_RESET_WAKE; break;
         case ESP_RST_CPU_LOCKUP: cause = EMBR_LITE_RESET_LOCKUP; break;
         default: cause = EMBR_LITE_RESET_PIN; break;
     }
@@ -182,6 +184,24 @@ embrLiteChipTakeResetCause
     }
     REG_WRITE(RTC_RESET_CAUSE_REG, 0U);
     return cause;
+}
+
+uint32_t
+embrLiteChipKeptWord
+(
+    void
+)
+{
+    return embrBootEspidfHandoff()->mailbox.reserved[0];
+}
+
+void
+embrLiteChipKeepWord
+(
+    uint32_t word
+)
+{
+    embrBootEspidfHandoff()->mailbox.reserved[0] = word;
 }
 
 void

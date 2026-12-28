@@ -33,6 +33,21 @@
 /** @brief The vector table in RAM. */
 __attribute__((aligned(512))) static uint32_t s_ramVectors[CHIP_VECTOR_COUNT];
 
+/* ==== Private Function Implementations ==================================== */
+
+/** @brief Lets the backup registers be written. */
+static void
+chipOpenBackup
+(
+    void
+)
+{
+    RCC->APB1ENR |= RCC_APB1ENR_PWREN;
+    (void)RCC->APB1ENR;
+    PWR->CR |= PWR_CR_DBP;
+    (void)PWR->CR;
+}
+
 /* ==== Public Function Implementations ===================================== */
 
 uint32_t
@@ -60,8 +75,44 @@ embrLiteChipTakeResetCause
         /* Every reset also pulls NRST, so PIN alone means the pin. */
         cause |= EMBR_LITE_RESET_PIN;
     }
+    RCC->APB1ENR |= RCC_APB1ENR_PWREN;
+    (void)RCC->APB1ENR;
+    const uint32_t power  = PWR->CSR;
+    PWR->CR              |= PWR_CR_CSBF;
+    if (((power & (PWR_CSR_SBF | PWR_CSR_WUF)) ==
+         (PWR_CSR_SBF | PWR_CSR_WUF)) &&
+        ((cause & (EMBR_LITE_RESET_SOFTWARE | EMBR_LITE_RESET_WATCHDOG)) == 0U))
+    {
+        /* Waking counts as a power reset, but isn't one. The program finds the
+         * wake-up flag, and that alone, still set. */
+        cause = EMBR_LITE_RESET_WAKE;
+    }
+    else
+    {
+        PWR->CR |= PWR_CR_CWUF;
+    }
     RCC->CSR |= RCC_CSR_RMVF;
     return cause;
+}
+
+uint32_t
+embrLiteChipKeptWord
+(
+    void
+)
+{
+    chipOpenBackup();
+    return RTC->BKP19R;
+}
+
+void
+embrLiteChipKeepWord
+(
+    uint32_t word
+)
+{
+    chipOpenBackup();
+    RTC->BKP19R = word;
 }
 
 void

@@ -688,11 +688,13 @@ sessionHandleInfo
         embrBootImageReadU32(&header[EMBR_BOOT_IMAGE_OFF_MAGIC]) ==
         EMBR_BOOT_IMAGE_MAGIC;
 
-    embrBootInfo_t info    = {0};
-    info.protocolMajor     = EMBR_BOOT_PROTOCOL_MAJOR;
-    info.protocolMinor     = EMBR_BOOT_PROTOCOL_MINOR;
-    info.maxPayload        = EMBR_BOOT_MAX_PAYLOAD;
-    info.capabilities      = pConfig->capabilities;
+    embrBootInfo_t info = {0};
+    info.protocolMajor  = EMBR_BOOT_PROTOCOL_MAJOR;
+    info.protocolMinor  = EMBR_BOOT_PROTOCOL_MINOR;
+    info.maxPayload     = EMBR_BOOT_MAX_PAYLOAD;
+    info.capabilities =
+        pConfig->capabilities |
+        (pConfig->bWakeHeaderOnly ? EMBR_BOOT_CAP_WAKE_HEADER : 0U);
     info.bootloaderVersion = pConfig->bootloaderVersion;
     info.boardId           = pConfig->boardId;
     (void)memcpy(info.uid, pConfig->uid, sizeof info.uid);

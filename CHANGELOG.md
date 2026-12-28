@@ -4,6 +4,21 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 4.2.0 - Unreleased
+
+### Added
+
+- **os_zephyr 1.0.0:** `embr::os` in a Zephyr application, as a Zephyr module: tasks, locks,
+  semaphores, events, queues, streams, pools, work and timers, without a heap, and also for
+  Zephyr's own threads. Embr's HAL isn't part of it.
+  [What to set, and what differs](src/os/zephyr/README.md).
+- **embr.py:** `--run zephyr` runs what `embr::os` promises in a Zephyr application, in QEMU;
+  `--install` fetches Zephyr 4.4.3 into `.zephyr/`.
+
+### Modules
+
+`os_zephyr` 1.0.0. All others are as in 4.1.1.
+
 ## 4.1.1 - 2026-12-28
 
 ### Fixed

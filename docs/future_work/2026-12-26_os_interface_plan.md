@@ -1,8 +1,8 @@
 # OS Interface Plan
 
 **Status:** in progress (2026-12-28). Stages 1 to 7 are done, for Embr 4.0.0 and
-4.1.0. Left: documentation and a template for a first program (8), the RP2350's second core (9)
-and Zephyr (10).
+4.1.0. So is stage 10, for 4.2.0. Left: documentation and a template for a first program (8), and the
+RP2350's second core (9).
 
 `embr::os` was made for VMX Deck, and it shows. This plan turns it into an interface that
 a stranger could pick for a new product: complete enough not to reach past it, the same on
@@ -347,7 +347,7 @@ seemed to be protected may now stop, and the changelog says so.
 | 7 | The C++ header | done: 200 bytes for the same program in both (`src/os/cost/`), `examples/os_cpp` on six twins |
 | 8 | Documentation, examples, template | a newcomer's first program from the README alone, tried by somebody who didn't write it |
 | 9 | RP2350 on both cores | the suite with tasks on each core |
-| 10 | Zephyr | the suite passes in a Zephyr build |
+| 10 | Zephyr | done: `src/os/zephyr/`, a Zephyr module; the suite in QEMU on a Cortex-M3, an M4F and two RISC-V cores, `embr.py --run zephyr` |
 
 1 is released by itself. 2 to 5 stay on a branch line until 2.0.0, as the names change
 hands there. 6, 7, 9 and 10 follow in 2.x and don't depend on each other. Tickless idle belongs to the [low-power plan](../agent_archive/2026-12-26_low_power_plan.md), which needs

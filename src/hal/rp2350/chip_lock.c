@@ -10,6 +10,12 @@
 #include <hardware/sync.h>
 #include <pico/platform.h>
 
+/* ==== Constants =========================================================== */
+
+/** @brief The last of the 32: spin_lock_claim_unused() starts at 24. Not one that the SDK sets
+ *         aside for an OS, as FreeRTOS takes both when it runs on both cores. */
+#define CHIP_LOCK 31U
+
 /* ==== Constants the Shared Code Uses ====================================== */
 
 const embrHalIrqPort_t embrHalChipIrqPort = {
@@ -26,8 +32,7 @@ embrHalChipLock
     void
 )
 {
-    // One of those the SDK leaves to applications that know who else uses it.
-    return spin_lock_blocking(spin_lock_instance(PICO_SPINLOCK_ID_OS2));
+    return spin_lock_blocking(spin_lock_instance(CHIP_LOCK));
 }
 
 void
@@ -36,7 +41,7 @@ embrHalChipUnlock
     uint32_t state
 )
 {
-    spin_unlock(spin_lock_instance(PICO_SPINLOCK_ID_OS2), state);
+    spin_unlock(spin_lock_instance(CHIP_LOCK), state);
 }
 
 uint32_t

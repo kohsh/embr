@@ -261,6 +261,13 @@ runs:
       shell: bash
       run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_parts --tick-hz 100 --no-heap --no-color
 
+    - name: Build and run the starter project
+      if: inputs.run_renode == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        $PY -B embr.py --run template --board "${{ inputs.board }}" --no-color
+        $PY -B python/embr/renode/template.py --board computer
+
     - name: Look at the tasks, with CPU shares and a trace header
       if: inputs.run_renode == 'true' && runner.os == 'Linux'
       shell: bash

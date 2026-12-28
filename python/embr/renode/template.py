@@ -4,7 +4,7 @@ empty place, built with its own presets, run on this computer and on each board'
 
 Only where Embr comes from differs: this checkout, instead of a release.
 
-  python3 python/embr/renode/template.py [--preset NAME]
+  python3 python/embr/renode/template.py [--board BOARD]
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     presets = {p["name"]: p["cacheVariables"]["BOARD"]
                for p in json.loads((TEMPLATE / "CMakePresets.json").read_text())["configurePresets"]}
-    parser.add_argument("--preset", choices=[*presets, "all"], default="all")
+    parser.add_argument("--board", choices=[*presets.values(), "all"], default="all")
     args = parser.parse_args()
 
     failed = 0
@@ -70,7 +70,7 @@ def main() -> int:
         project = Path(folder) / "my_product"
         shutil.copytree(TEMPLATE, project, ignore=shutil.ignore_patterns("build"))
         for preset, board in presets.items():
-            if args.preset in (preset, "all"):
+            if args.board in (board, "all"):
                 problem = problem_on(preset, board, project)
                 print(f"  {'ok  ' if problem is None else 'FAIL'} {preset}{': ' + problem if problem else ''}", flush=True)
                 failed += problem is not None

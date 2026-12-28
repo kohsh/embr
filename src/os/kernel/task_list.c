@@ -168,6 +168,20 @@ s_addUp
         // Runs in a task of the highest priority there.
         (void)esp_ipc_call_blocking(core, s_nothing, NULL);
     }
+#elif configGENERATE_RUN_TIME_STATS == 1 && configNUMBER_OF_CORES > 1
+    for (BaseType_t core = 0; core < (BaseType_t)configNUMBER_OF_CORES; ++core)
+    {
+        if (core != (BaseType_t)portGET_CORE_ID())
+        {
+            portYIELD_CORE(core);
+        }
+    }
+    // The other one does it at its next interrupt, some instructions from now.
+    const configRUN_TIME_COUNTER_TYPE asked = portGET_RUN_TIME_COUNTER_VALUE();
+    while ((configRUN_TIME_COUNTER_TYPE)(portGET_RUN_TIME_COUNTER_VALUE() -
+                                         asked) < 20U)
+    {
+    }
 #endif
     taskYIELD();
 }

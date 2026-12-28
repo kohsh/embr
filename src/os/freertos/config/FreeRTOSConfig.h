@@ -26,7 +26,11 @@ extern uint32_t SystemCoreClock;
 #endif
 /* Only sleeps after embrOsHalPowerStart() (embr/os_hal/power.h). */
 #ifndef configUSE_TICKLESS_IDLE
+#if defined(EMBR_OS_CORES) && EMBR_OS_CORES > 1
+#define configUSE_TICKLESS_IDLE                 0 /* Not on several cores. */
+#else
 #define configUSE_TICKLESS_IDLE                 2
+#endif
 #endif
 #define configEXPECTED_IDLE_TIME_BEFORE_SLEEP   2
 #ifndef __ASSEMBLER__
@@ -118,9 +122,21 @@ extern uint64_t embrOsFreertosRunTime( void );
 
 #if defined(PICO_RP2350)
 /* ==== RP2350 SMP & Architecture Settings ================================= */
-#define configNUMBER_OF_CORES                   1
+/* EMBR_OS_CORES (CMake): 2 for tasks on both cores. */
+#ifndef EMBR_OS_CORES
+#define EMBR_OS_CORES 1
+#endif
+#define configNUMBER_OF_CORES                   EMBR_OS_CORES
+#if EMBR_OS_CORES > 1
+#define configUSE_CORE_AFFINITY                 1
+#define configUSE_PASSIVE_IDLE_HOOK             1
+#define configRUN_MULTIPLE_PRIORITIES           1
+#define configSMP_SPINLOCK_0                    PICO_SPINLOCK_ID_OS1
+#define configSMP_SPINLOCK_1                    PICO_SPINLOCK_ID_OS2
+#else
 #define configUSE_CORE_AFFINITY                 0
 #define configUSE_PASSIVE_IDLE_HOOK             0
+#endif
 #define configTICK_CORE                         0
 #if !defined(__riscv)
 #define configENABLE_MPU                        0

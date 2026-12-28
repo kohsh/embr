@@ -1,6 +1,6 @@
 /**
  * @file port.c
- * @brief `kernel/port.h` on FreeRTOS, one core.
+ * @brief `kernel/port.h` on FreeRTOS, on one core or on both of the RP2350.
  */
 
 /* ==== Application Includes ================================================ */
@@ -10,6 +10,7 @@
 #include <embr/os/info.h>
 #include <embr/os/kernel.h>
 #include <embr/os/mutex.h>
+#include <embr/os/task.h>
 
 /* ==== Macros ============================================================== */
 
@@ -24,11 +25,14 @@
 #endif
 
 /* The timer of the tick, on every Cortex-M. */
-#define SYSTICK_VALUE  (*(volatile const uint32_t *)0xE000E018UL)
-#define SCB_ICSR       (*(volatile const uint32_t *)0xE000ED04UL)
-#define ICSR_PENDSTSET (1UL << 26U)
-#define NVIC_ISER      ((volatile const uint32_t *)0xE000E100UL)
-#define NVIC_ISPR      ((volatile const uint32_t *)0xE000E200UL)
+/* The RP2350's TIMER0, in microseconds. */
+#define RP2350_TIMERAWH (*(volatile const uint32_t *)0x400B0024UL)
+#define RP2350_TIMERAWL (*(volatile const uint32_t *)0x400B0028UL)
+#define SYSTICK_VALUE   (*(volatile const uint32_t *)0xE000E018UL)
+#define SCB_ICSR        (*(volatile const uint32_t *)0xE000ED04UL)
+#define ICSR_PENDSTSET  (1UL << 26U)
+#define NVIC_ISER       ((volatile const uint32_t *)0xE000E100UL)
+#define NVIC_ISPR       ((volatile const uint32_t *)0xE000E200UL)
 #define NVIC_WORDS 8U /**< 256 interrupts; those that a chip lacks read as 0. */
 
 /* ==== Function Prototypes ================================================= */
@@ -45,9 +49,9 @@ uint64_t embrOsFreertosRunTime(void);
 
 static embrOsFatalFn_t s_onFatal  = NULL;
 static void           *s_pOnFatal = NULL;
-/* Written by the idle task, with interrupts held back. */
-static uint64_t s_asleepUs = 0U;
-static uint32_t s_wakeUps  = 0U;
+/* By core, written by its idle task alone, with interrupts held back. */
+static volatile uint64_t s_asleepUs[configNUMBER_OF_CORES];
+static volatile uint32_t s_wakeUps[configNUMBER_OF_CORES];
 
 /* ==== Forward Declarations ================================================ */
 
@@ -157,14 +161,30 @@ vApplicationIdleHook
     const uint32_t state = s_holdInterrupts();
     const uint64_t start = embrOsFreertosRunTime();
     __asm volatile("wfi");
-    s_asleepUs += embrOsFreertosRunTime() - start;
+    const uint64_t slept = embrOsFreertosRunTime() - start;
+    const uint32_t core  = (uint32_t)portGET_CORE_ID();
+    s_asleepUs[core]     = s_asleepUs[core] + slept;
     // It may also end for nothing, and does in an emulator.
-    s_wakeUps += s_isInterruptDue() ? 1U : 0U;
+    s_wakeUps[core] = s_wakeUps[core] + (s_isInterruptDue() ? 1U : 0U);
     s_releaseInterrupts(state);
 #else
     __asm volatile("wfi"); // The same word on Arm and RISC-V
 #endif
 }
+
+#if configUSE_PASSIVE_IDLE_HOOK == 1
+void vApplicationPassiveIdleHook(void);
+
+/** @brief The same on the cores that don't have the tick. */
+__attribute__((weak)) void
+vApplicationPassiveIdleHook
+(
+    void
+)
+{
+    vApplicationIdleHook();
+}
+#endif
 #endif
 
 #if configUSE_TICKLESS_IDLE == 2
@@ -202,12 +222,18 @@ embrOsIdleInfo
     {
         return EMBR_OS_INVALID;
     }
-    const uint32_t state = s_holdInterrupts();
-    *pInfo               = (embrOsIdleInfo_t){
-        .wakeUps  = s_wakeUps,
-        .asleepUs = s_asleepUs,
-    };
-    s_releaseInterrupts(state);
+    *pInfo = (embrOsIdleInfo_t){0};
+    for (uint32_t core = 0U; core < (uint32_t)configNUMBER_OF_CORES; ++core)
+    {
+        // Its idle task may add to it in between, which takes two writes.
+        uint64_t asleepUs = 0U;
+        do
+        {
+            asleepUs = s_asleepUs[core];
+        } while (asleepUs != s_asleepUs[core]);
+        pInfo->asleepUs += asleepUs;
+        pInfo->wakeUps  += s_wakeUps[core];
+    }
     return configGENERATE_RUN_TIME_STATS == 1 && configUSE_IDLE_HOOK == 1
                ? EMBR_OS_OK
                : EMBR_OS_UNSUPPORTED;
@@ -241,10 +267,16 @@ embrOsPortNowMs
 {
     // The count and how often it has started over belong together. No interrupt that may
     // call the kernel can come between them.
-    TimeOut_t         now;
-    const UBaseType_t state = MASK_INTERRUPTS();
-    vTaskInternalSetTimeOutState(&now);
-    UNMASK_INTERRUPTS(state);
+    TimeOut_t now;
+    TimeOut_t again;
+    do
+    {
+        const UBaseType_t state = MASK_INTERRUPTS();
+        vTaskInternalSetTimeOutState(&now);
+        vTaskInternalSetTimeOutState(&again);
+        UNMASK_INTERRUPTS(state);
+        // Another core may count meanwhile.
+    } while (now.xOverflowCount != again.xOverflowCount);
     const uint64_t ticks = ((uint64_t)(uint32_t)now.xOverflowCount << 32U) |
                            (uint32_t)now.xTimeOnEntering;
     // Split, or the product passes 64 bits after some hundred years at 1 MHz.
@@ -261,7 +293,27 @@ embrOsPortRun
     vTaskStartScheduler();
 }
 
-#if !defined(__riscv) // rp2350_riscv_tick.c has the other
+#if configNUMBER_OF_CORES > 1
+/** @brief By the chip's timer: the tick's own belongs to one of the cores. */
+uint64_t
+embrOsFreertosRunTime
+(
+    void
+)
+{
+    uint32_t high = RP2350_TIMERAWH;
+    for (;;)
+    {
+        const uint32_t low  = RP2350_TIMERAWL;
+        const uint32_t then = RP2350_TIMERAWH;
+        if (then == high)
+        {
+            return ((uint64_t)high << 32U) | low;
+        }
+        high = then;
+    }
+}
+#elif !defined(__riscv) // rp2350_riscv_tick.c has the other
 uint64_t
 embrOsFreertosRunTime
 (
@@ -301,12 +353,22 @@ embrOsPortCreateTask
     uint8_t        core
 )
 {
+#if configNUMBER_OF_CORES > 1
+    return xTaskCreateStaticAffinitySet(
+        entry, pName,
+        (configSTACK_DEPTH_TYPE)(stackBytes / sizeof(StackType_t)), pArg,
+        priority, (StackType_t *)pStack, pTcb,
+        core == EMBR_OS_ANY_CORE ? tskNO_AFFINITY
+                                 : (UBaseType_t)1U << (core - 1U)
+    );
+#else
     (void)core; // There is one
     return xTaskCreateStatic(
         entry, pName,
         (configSTACK_DEPTH_TYPE)(stackBytes / sizeof(StackType_t)), pArg,
         priority, (StackType_t *)pStack, pTcb
     );
+#endif
 }
 
 uint32_t
@@ -349,8 +411,16 @@ embrOsSpinLockTake
     embrOsSpinLock_t *pLock
 )
 {
-    (void)pLock; // On one core, whoever has interrupts off is alone
-    return (embrOsSpinState_t)MASK_INTERRUPTS();
+    // On one core, whoever has interrupts off is alone.
+    const embrOsSpinState_t state = (embrOsSpinState_t)MASK_INTERRUPTS();
+#if configNUMBER_OF_CORES > 1
+    while (__atomic_exchange_n(&pLock->storage[0], 1U, __ATOMIC_ACQUIRE) != 0U)
+    {
+    }
+#else
+    (void)pLock;
+#endif
+    return state;
 }
 
 void
@@ -360,7 +430,11 @@ embrOsSpinLockGive
     embrOsSpinState_t state
 )
 {
+#if configNUMBER_OF_CORES > 1
+    __atomic_store_n(&pLock->storage[0], 0U, __ATOMIC_RELEASE);
+#else
     (void)pLock;
+#endif
     UNMASK_INTERRUPTS(state);
 }
 

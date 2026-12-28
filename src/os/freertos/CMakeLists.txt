@@ -199,6 +199,15 @@ if(EMBR_FREERTOS_PORT STREQUAL "RP2350_RISC-V")
   embr_enable_strict_c_warnings_on_sources(rp2350_riscv_tick.c)
 endif()
 
+if(EMBR_OS_CORES STREQUAL "2")
+  # Flash writes with tasks on both cores. The anchor makes the linker take this file, so that
+  # its helper replaces the SDK's weak one, whichever library comes first.
+  target_sources(embr_os_freertos PRIVATE rp2350_flash_safety.c)
+  embr_target_link_pico_sdk(embr_os_freertos hardware_sync pico_flash)
+  target_link_options(embr_os_freertos INTERFACE "LINKER:--undefined=embrOsFreertosRp2350FlashSafetyAnchor")
+  embr_enable_strict_c_warnings_on_sources(rp2350_flash_safety.c)
+endif()
+
 target_compile_features(embr_os_freertos PUBLIC c_std_11)
 if(EMBR_HAL_BACKEND STREQUAL "rp2350")
   embr_enable_strict_c_warnings_on_sources(../common/event.c ../common/queue.c ../common/semaphore.c ../common/status.c ../common/wait_list.c ../kernel/wait.c ../kernel/info.c ../kernel/kernel.c ../kernel/mutex.c ../kernel/task.c ../kernel/task_list.c os_freertos.c port.c ../common/pool.c ../common/stream.c ../common/timer.c ../common/work.c)

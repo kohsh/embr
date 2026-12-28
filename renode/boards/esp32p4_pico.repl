@@ -123,6 +123,7 @@ peri1: Miscellaneous.EmbrEspRegs @ sysbus 0x500CC000
 
 spi2: Miscellaneous.EmbrEspGpspi @ sysbus 0x500D0000
     dma: axidma
+    clockControl: 0x500E6080
     gpio: gpio
     IRQ -> intmatrix@25
 

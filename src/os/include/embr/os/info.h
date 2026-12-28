@@ -67,7 +67,8 @@ typedef struct embrOsTaskInfo
 /** @brief What the cores do while no task has anything to do. @since os 2.1.0 */
 typedef struct embrOsIdle
 {
-    /** How often a core has stood still and gone on, all cores together. Starts over at 2^32. */
+    /** How often an interrupt has ended such a wait, all cores together; on ESP-IDF, how often a
+     *  core has begun one. Starts over at 2^32. */
     uint32_t wakeUps;
     /** How long it stood still, without the interrupts that woke it; or
      *  #EMBR_OS_ASLEEP_UNKNOWN. */

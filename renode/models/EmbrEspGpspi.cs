@@ -29,8 +29,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     public class EmbrEspGpspi : NullRegistrationPointPeripheralContainer<ISPIPeripheral>, IDoubleWordPeripheral, IKnownSize
     {
         public EmbrEspGpspi(IMachine machine, EmbrEspGdma dma = null, EmbrEspP4Gpio gpio = null,
-                            int dmaPeripheral = 1, int csSignal = 62, int clkSignal = 53) : base(machine)
+                            int dmaPeripheral = 1, int csSignal = 62, int clkSignal = 53,
+                            long clockControl = 0) : base(machine)
         {
+            this.machine = machine;
+            this.clockControl = clockControl;
             this.dma = dma;
             this.gpio = gpio;
             this.dmaPeripheral = dmaPeripheral;
@@ -134,16 +137,29 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // The S3 has 80 MHz from the APB. The P4 chooses between three clocks, and divides them twice, in
+        // HP_SYS_CLKRST_PERI_CLK_CTRL116.
+        private ulong SourceHz()
+        {
+            if(clockControl == 0)
+            {
+                return 80000000UL;
+            }
+            var control = machine.SystemBus.ReadDoubleWord((ulong)clockControl);
+            var source = (control & 0x7U) == 0U ? 40000000UL : (control & 0x7U) == 4U ? 480000000UL : 20000000UL;
+            return source / (((control >> 4) & 0xFFU) + 1UL) / (((control >> 12) & 0xFFU) + 1UL);
+        }
+
         private ulong SpiClockHz()
         {
             var clk = regs[Clock / 4];
             if((clk & (1U << 31)) != 0U)
             {
-                return 80000000UL;
+                return SourceHz();
             }
             var pre = ((clk >> 18) & 0xFU) + 1UL;
             var n = ((clk >> 12) & 0x3FU) + 1UL;
-            return Math.Max(1000UL, 80000000UL / (pre * n));
+            return Math.Max(1000UL, SourceHz() / (pre * n));
         }
 
         private void StartTransaction()
@@ -364,6 +380,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly int dmaPeripheral;
         private readonly int csSignal;
         private readonly int clkSignal;
+        private readonly IMachine machine;
+        private readonly long clockControl;
         private readonly LimitTimer dmaTimer;
         private bool dmaInFlight;
         private bool dmaLsbFirstTx;

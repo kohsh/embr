@@ -32,6 +32,9 @@ FLASH = 0x08000000
 #: KEYR takes these to unlock CR, OPTKEYR the others to unlock the option bytes.
 KEYS, OPTION_KEYS = (0x45670123, 0xCDEF89AB), (0x08192A3B, 0x4C5D6E7F)
 
+#: One of Renode's log messages, with its colour and the end of its line.
+LOG_MESSAGE = re.compile(r"(?:\x1b\[\d+m)?\[\d\d:\d\d:\d\d\.\d+\] \[\w+\][^\n]*\n?")
+
 #: What replaces OpenOCD's hardware commands. Each sends itself and gets "ok <result>" or "error <why>".
 TCL = """
 proc embr_probe {args} {
@@ -173,10 +176,11 @@ class Probe:
         self.renode.monitor(f'echo "{mark}"')
         deadline = time.time() + 30
         while time.time() < deadline:
-            lines = self.renode.log[start:]
-            # The monitor may print its own input, too.
-            if any(mark in line and "echo" not in line for line in lines):
-                return "".join(lines)
+            # Another thread of Renode's logs, and may do so in the middle of an answer.
+            said = LOG_MESSAGE.sub("", "".join(self.renode.log[start:]))
+            # Alone on its line: the monitor also prints its input.
+            if re.search(rf"^\s*{mark}\s*$", said, re.M):
+                return said
             time.sleep(0.001)
         raise ProbeError(f"Renode didn't answer: {command}")
 
@@ -185,7 +189,6 @@ class Probe:
         values = re.findall(r"^\s*(?:\(\w+\)\s*)?(0x[0-9A-Fa-f]{8})\s*$", reply, re.M)
         if not values:
             raise ProbeError(f"can't read 0x{address:08X}: {reply.strip()}")
-        # The last one: a log message can split the monitor's echo of the command before the address.
         return int(values[-1], 16)
 
     def write(self, address: int, value: int) -> None:

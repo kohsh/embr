@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "python"))
 from embr.boot import full_image, install_bootloader, validate_images  # noqa: E402
+from embr.renode import openocd_probe  # noqa: E402
 
 
 def read_intel_hex(text: str) -> dict[int, int]:
@@ -623,6 +624,37 @@ class ImageToolsPropertyTest(unittest.TestCase):
             self.assertEqual(py_v, cpp_v, f"mismatch at case {idx}")
             seen_verdicts.add(py_v)
         self.assertEqual(seen_verdicts, set(range(12)))
+
+
+class OpenocdProbeTest(unittest.TestCase):
+    """The stand-in for a debug probe reads its answers from Renode's console."""
+
+    def test_a_log_message_in_the_middle_of_an_answer(self) -> None:
+        prompt = "\x1b[33m(embr_stm32f411) \x1b[0m"
+        message = "[11:54:34.4726] [INFO] flash_ctl: Erased sector 99\n"
+        answers = (
+            f"0x0{message}0010001\n",
+            f"0x00010001{message}\n",
+            f"{message}0x00010001\n",
+            f"0x0001\x1b[33m[11:54:34.4726] [WARNING] usb: no such thing\n0001\n",
+        )
+
+        class Renode:
+            def __init__(self, answer: str) -> None:
+                self.log: list[str] = []
+                self.answer = answer
+
+            def monitor(self, command: str) -> None:
+                said = command.split('"')[1] + "\n" if command.startswith("echo") else self.answer
+                self.log += f"{prompt}{command}\n\n{said}\n".splitlines(keepends=True)
+
+        for answer in answers:
+            with self.subTest(answer):
+                probe = openocd_probe.Probe(Renode(answer), "stm32f4", ("0", "0"))  # type: ignore[arg-type]
+                try:
+                    self.assertEqual(probe.read(0x40023C0C), 0x00010001)
+                finally:
+                    probe.close()
 
 
 if __name__ == "__main__":

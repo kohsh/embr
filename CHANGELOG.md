@@ -30,6 +30,10 @@ first; the source archives are on
   11 that only guard against what an earlier check has refused. `embr.py --run boot-coverage`
   checks it, also in CI. No fault turned up. The layout's documentation now says that strict
   flash can't have pages of 256 bytes.
+- **reference bootloader:** `python/embr/renode/boot_soak.py` installs one update after another in
+  Renode and cuts the power at a random moment in about a third of them. Each must end with the
+  new firmware running. CI does it every week. The STM32F411's flash twin now also reports a
+  write or an erase that it refuses; its messages were hidden.
 
 ### Modules
 

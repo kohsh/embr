@@ -10,3 +10,6 @@ __pycache__/
 
 # ESP-IDF and its tools, installed by the workbench (embr.workbench)
 .espidf/
+
+# Zephyr and what its build needs (embr.py --run zephyr --install)
+.zephyr/

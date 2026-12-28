@@ -11,6 +11,7 @@
 | Raspberry Pi `picotool` | `firmware-pico2-arm-*` and `firmware-pico2-riscv-*` presets | UF2 generation, inspection (`validate_images`) and BOOTSEL flashing; `embr.py --menu` installs into `.tools/picotool/` |
 | Ninja | `firmware-esp32p4-*`, `firmware-esp32s3-*`, and Ninja parity in `gate` | required for ESP-IDF presets on every host |
 | ESP-IDF v5.4.5 | `firmware-esp32p4-*` and `firmware-esp32s3-*` presets | in `.espidf/` (`python3 embr.py --menu` / `embr.workbench.tools` installs it); export its environment (`IDF_PATH`, `IDF_TOOLS_PATH` and `idf_tools.py export`) before configuring; see `cmake/EmbrEspIdf.cmake` |
+| Zephyr 4.4.3 | `zephyr` | in `.zephyr/` (`python3 embr.py --run zephyr --install` puts it there, about 500 MB; `EMBR_ZEPHYR_DIR` names another folder); beside it `dtc`, Ninja, `qemu-system-arm` and the Arm GNU Toolchain; macOS and Linux |
 | Renode 1.17+ | `renode-boot` (all six reference boards) | optional; `embr.py --menu` / `embr.workbench.tools` can install a portable copy into `.renode-portable/` |
 | clang-format and clang-tidy 23 | `format`, `lint` | CI's versions: `pip install clang-format==23.1.5 clang-tidy==23.1.6` (in a virtual environment, then point `EMBR_CLANG_FORMAT` and `EMBR_CLANG_TIDY` at its binaries; otherwise Homebrew's `llvm` comes first on macOS) |
 | Doxygen 1.18 and Graphviz | `docs` | |
@@ -75,6 +76,7 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
 | `boot-coverage` | Whether Embr Boot's host tests take every branch of what runs in the bootloader (needs LLVM) |
 | `boot-stack` | Whether half of the bootloader's stack is left at the worst, in Renode (`--board NAME` or `all`) |
 | `template` | The starter project as a stranger would use it: copied elsewhere, built with its own presets, run here and in Renode (`--board NAME`, or everywhere) |
+| `zephyr` | `embr::os` in a Zephyr application, in QEMU (`--install` fetches Zephyr first, `--variant NAME` runs one of them). Two cores need `riscv-none-elf-gcc` and `qemu-system-riscv64`, too, and are left out without |
 | `boot-install` | The one-time install with a debug probe, rehearsed in Renode: OpenOCD runs the installer's own script (`--board NAME` of an STM32; needs OpenOCD) |
 | `fuzz` | Configure and build `host-fuzz`, then run libFuzzer targets (`--target NAME`, `--seconds N`, default 30 s) |
 | `fuzz-min` | Minimize a crash input (`--target NAME --crash FILE`) or merge a target's working corpus into `build/host-fuzz/merged/<name>/` |
@@ -122,7 +124,7 @@ target that starts threads in slices of about ten minutes.
 
 - **Ubuntu CI** (`ci-ubuntu.yml`): host-debug (Makefiles and Ninja),
   host-asan, host-tsan, host-release, firmware and `renode-boot` for every
-  reference board, `versioning`, and `format-check` plus `clang-tidy` in
+  reference board, `versioning`, `embr::os` on Zephyr, and `format-check` plus `clang-tidy` in
   three shards.
 - **Ubuntu Fuzz CI** (`fuzz-pr.yml`, `fuzz-soak.yml`): pull requests touching
   `src/` run all 24 libFuzzer targets (`f01_boot_frame`..`f24_sealed_blocks`,

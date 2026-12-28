@@ -10,6 +10,7 @@
   python3 embr.py --run renode-boot    # reference firmware + Embr Boot's e2e suite in Renode
   python3 embr.py --run since          # every public symbol's @since, and REQUIRES covering each use
   python3 embr.py --run versioning     # ...plus the API diff and the minimum builds
+  python3 embr.py --run zephyr         # embr::os in a Zephyr application, in QEMU
   python3 embr.py --run gate           # format-check, test, lint, docs and versioning, as CI runs them
   python3 embr.py --menu               # open the interactive TUI workbench
   python3 embr.py --check              # print prerequisite status table
@@ -219,6 +220,14 @@ def recipe_template(board: str | None) -> int:
     return run_cmd_live(cmd, cwd=REPO_ROOT, env=env)
 
 
+def recipe_zephyr(install: bool, variant: str | None) -> int:
+    """`embr::os` in a Zephyr application, on emulated boards (python/embr/zephyr.py)."""
+    set_config(CONFIG)
+    cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/zephyr.py"), *(["--install"] if install else []),
+           *(["--variant", variant] if variant else [])]
+    return run_cmd_live(cmd, cwd=REPO_ROOT, env=build_child_env())
+
+
 def recipe_module_builds(board: str | None) -> int:
     """Every module built alone (`EMBR_MODULES`): on the host, or on @p board, or everywhere (`all`)."""
     specs = CONFIG.boards if board == "all" else [s for s in [CONFIG.find_board(board or "")] if s]
@@ -426,6 +435,11 @@ def recipe_book() -> RecipeBook:
         lambda a: recipe_template(a.board if "--board" in sys.argv else None),
     )
     book.add(
+        "zephyr",
+        "embr::os in a Zephyr application, in QEMU (--install fetches Zephyr into .zephyr/, --variant NAME)",
+        lambda a: recipe_zephyr(a.install, a.variant),
+    )
+    book.add(
         "boot-install",
         "The one-time install with a debug probe, rehearsed in Renode (--board NAME of an STM32; needs OpenOCD)",
         lambda a: recipe_boot_install(a.board),
@@ -616,6 +630,8 @@ def workbench_app() -> WorkbenchApp:
                             help="Build --run examples with EMBR_OS_CPU_STATS and a trace header, for os_parts")
         parser.add_argument("--auto-sleep", action="store_true",
                             help="Build --run examples with ESP-IDF's automatic light sleep, for os_sleep")
+        parser.add_argument("--install", action="store_true", help="Fetch Zephyr first for --run zephyr")
+        parser.add_argument("--variant", default=None, help="Only this variant for --run zephyr")
         parser.add_argument("--write", action="store_true", help="Update the table for --run os-cost")
         parser.add_argument("--seconds", type=int, default=30, help="Seconds per target for --run fuzz (default: 30)")
         parser.add_argument("--crash", default=None, help="Crash input file to minimize with --run fuzz-min")

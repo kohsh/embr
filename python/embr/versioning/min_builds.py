@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from embr.versioning import releases  # noqa: E402
 from embr.versioning.modules import Module, load, owner  # noqa: E402
 
-_SKIP = {".git", "build", ".cache"}
+_SKIP = {".git", "build", ".cache", ".zephyr"}
 
 
 def owned_files(mod: Module, modules: dict[str, Module]) -> list[Path]:

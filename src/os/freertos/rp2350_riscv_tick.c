@@ -6,9 +6,11 @@
  *
  * The community `RP2350_RISC-V` port's assembly tick handler
  * (`freertos_risc_v_mtimer_interrupt_handler`) loses the result of
- * `xTaskIncrementTick()` when built for one core: it reloads `a0` from the
- * value `callTaskEnterCriticalFromISR()` returned (always 0 on one core)
- * before testing it, so the tick never switches context. Tasks a tick wakes
+ * `xTaskIncrementTick()`: it reloads `a0` from the value
+ * `callTaskEnterCriticalFromISR()` returned (always 0) and leaves the
+ * critical section before testing it. On one core the tick then never
+ * switches context; on two, what `a0` holds has nothing to do with the
+ * result. Tasks a tick wakes
  * stay ready while the idle task keeps running, and nothing that waits with a
  * timeout or delays ever resumes. This file sets the same SIO machine timer
  * up as the port does, but with an interrupt handler that switches context
@@ -125,6 +127,7 @@ embrOsFreertosRiscvTickStart
     irq_set_enabled(SIO_IRQ_MTIMECMP, true);
 }
 
+#if configNUMBER_OF_CORES == 1 /* port.c has the one for two. */
 uint64_t
 embrOsFreertosRunTime
 (
@@ -133,6 +136,7 @@ embrOsFreertosRunTime
 {
     return riscv_timer_get_mtime() / (clock_get_hz(clk_sys) / 1000000U);
 }
+#endif
 
 /* ==== Static Function Implementations ===================================== */
 
@@ -146,8 +150,10 @@ s_tickIrq
     s_nextCompare += s_ticksPerTick;
     riscv_timer_set_mtimecmp(s_nextCompare);
 
-    if (xTaskIncrementTick() != pdFALSE)
-    {
-        vTaskSwitchContext();
-    }
+    /* Nothing on one core. On two, the other one may be in the kernel; if it
+     * has to switch, the kernel rings its doorbell. */
+    const UBaseType_t state   = taskENTER_CRITICAL_FROM_ISR();
+    const BaseType_t  bSwitch = xTaskIncrementTick();
+    taskEXIT_CRITICAL_FROM_ISR(state);
+    portYIELD_FROM_ISR(bSwitch);
 }

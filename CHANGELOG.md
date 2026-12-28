@@ -17,6 +17,8 @@ first; the source archives are on
   that memory. **If your bootloader's linker script comes from this one, take the change over**
   (`reference/boot/bootloader/bootloader_rp2350.ld`), and measure it: `embr.py --run boot-stack`
   does it for the reference boards, also in CI.
+- **docs:** The page of the OS interface is readable again. The table of what each part costs stood
+  between all of its lines.
 
 ### Added
 

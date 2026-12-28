@@ -109,9 +109,10 @@ def main() -> int:
     print(f"\nThe same program: {c} bytes in C, {cpp} in C++.")
 
     text = README.read_text(encoding="utf-8")
-    before = text.split(BEGIN)[1].split(END)[0]
+    head, rest = text.split(BEGIN)
+    before, tail = rest.split(END)
     if args.write:
-        README.write_text(text.replace(before, f"\n{now}\n"), encoding="utf-8")
+        README.write_text(f"{head}{BEGIN}\n{now}\n{END}{tail}", encoding="utf-8")
         return 0
     problems = grown(before, now) + ([f"C++ needs {cpp - c} bytes more than C"] if cpp > c else [])
     for problem in problems:

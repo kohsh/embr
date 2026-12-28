@@ -93,6 +93,9 @@ a FreeRTOSConfig.h of its own sets `configUSE_TRACE_FACILITY` for the list, and
 `configGENERATE_RUN_TIME_STATS` for the shares, with `embrOsFreertosRunTime()` as the clock if it
 likes; it needs no timer of its own.
 
+embrOsIdleInfo() tells what the cores do in the rest of the time: how often they wake up, and how
+long they stand still.
+
 **A recorder,** such as SEGGER SystemView or Percepio Tracealyzer, hooks into the kernel's own
 macros. `EMBR_OS_TRACE_HEADER=<file>` has Embr's FreeRTOSConfig.h include the header that defines
 them (for SystemView `SEGGER_SYSVIEW_FreeRTOS.h`); the recorder's sources are your program's.

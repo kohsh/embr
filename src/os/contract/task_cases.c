@@ -553,6 +553,37 @@ s_theListKnowsWhoHadTheTime
     CONTRACT_REQUIRE(s_listed(embrOsTaskSelf())->cpuPermille > 900U);
 }
 
+static void
+s_idleTimeIsNoLongerThanTheTimeThatPasses
+(
+    void
+)
+{
+    embrOsIdleInfo_t before;
+    embrOsIdleInfo_t after;
+    CONTRACT_STATUS(embrOsIdleInfo(NULL), EMBR_OS_INVALID);
+    const embrOsStatus_t status = embrOsIdleInfo(&before);
+#ifdef EMBR_OS_CPU_STATS
+    CONTRACT_REQUIRE(status == EMBR_OS_OK);
+#endif
+    if (status != EMBR_OS_OK)
+    {
+        CONTRACT_REQUIRE(status == EMBR_OS_UNSUPPORTED && before.wakeUps == 0U);
+        return;
+    }
+    const uint64_t start = embrOsContractNowUs();
+    CONTRACT_STATUS(embrOsSleepMs(100U), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsIdleInfo(&after), EMBR_OS_OK);
+    const uint64_t passed = embrOsContractNowUs() - start;
+    CONTRACT_REQUIRE(after.wakeUps != before.wakeUps);
+    if (after.asleepUs != EMBR_OS_ASLEEP_UNKNOWN)
+    {
+        // Two clocks: a little more for that.
+        CONTRACT_REQUIRE(after.asleepUs - before.asleepUs <= passed + 1000U);
+        CONTRACT_REQUIRE(after.asleepUs - before.asleepUs > passed / 2U);
+    }
+}
+
 /* ==== Function Implementations ============================================ */
 
 const embrOsContractCase_t *
@@ -579,6 +610,11 @@ embrOsContractTaskCases
         {"TheStackLeftIsInBytes", s_theStackLeftIsInBytes, false},
         {"TheListKnowsWhatATaskDoes", s_theListKnowsWhatATaskDoes, false},
         {"TheListKnowsWhoHadTheTime", s_theListKnowsWhoHadTheTime, false},
+        {
+            "IdleTimeIsNoLongerThanTheTimeThatPasses",
+            s_idleTimeIsNoLongerThanTheTimeThatPasses,
+            false,
+        },
     };
     *pCount = sizeof kCases / sizeof kCases[0];
     return kCases;

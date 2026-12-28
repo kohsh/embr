@@ -7,6 +7,7 @@
 #include "../kernel/port.h"
 
 /* ==== Library Includes ==================================================== */
+#include <embr/os/info.h>
 #include <embr/os/kernel.h>
 #include <embr/os/mutex.h>
 
@@ -41,10 +42,44 @@ uint64_t embrOsFreertosRunTime(void);
 
 static embrOsFatalFn_t s_onFatal  = NULL;
 static void           *s_pOnFatal = NULL;
+/* Written by the idle task, with interrupts held back. */
+static uint64_t s_asleepUs = 0U;
+static uint32_t s_wakeUps  = 0U;
 
 /* ==== Forward Declarations ================================================ */
 
 static void s_fatal(const char *pReason, const char *pTask);
+
+/* ==== Inline Functions ==================================================== */
+
+/** @brief Holds back every interrupt; "wfi" still sees them. What s_releaseInterrupts() needs. */
+static inline uint32_t
+s_holdInterrupts
+(
+    void
+)
+{
+    uint32_t state = 0U;
+#if defined(__riscv)
+    __asm volatile("csrrci %0, mstatus, 8" : "=r"(state)::"memory");
+#else
+    __asm volatile("mrs %0, primask\n cpsid i" : "=r"(state)::"memory");
+#endif
+    return state;
+}
+
+static inline void
+s_releaseInterrupts
+(
+    uint32_t state
+)
+{
+#if defined(__riscv)
+    __asm volatile("csrs mstatus, %0" ::"r"(state & 8U) : "memory");
+#else
+    __asm volatile("msr primask, %0" ::"r"(state) : "memory");
+#endif
+}
 
 /* ==== Function Implementations: What Can't Go On ========================== */
 
@@ -84,7 +119,18 @@ vApplicationIdleHook
 )
 {
     __sync_synchronize();
+#if configGENERATE_RUN_TIME_STATS == 1
+    // An interrupt ends the wait also while it is held back, and runs after the second look at
+    // the clock: only the time in which nothing runs counts.
+    const uint32_t state = s_holdInterrupts();
+    const uint64_t start = embrOsFreertosRunTime();
+    __asm volatile("wfi");
+    s_asleepUs += embrOsFreertosRunTime() - start;
+    ++s_wakeUps;
+    s_releaseInterrupts(state);
+#else
     __asm volatile("wfi"); // The same word on Arm and RISC-V
+#endif
 }
 #endif
 
@@ -110,6 +156,29 @@ vApplicationMallocFailedHook
 }
 
 // NOLINTEND(readability-identifier-naming)
+
+/* ==== Function Implementations: Idle ====================================== */
+
+embrOsStatus_t
+embrOsIdleInfo
+(
+    embrOsIdleInfo_t *pInfo
+)
+{
+    if (pInfo == NULL)
+    {
+        return EMBR_OS_INVALID;
+    }
+    const uint32_t state = s_holdInterrupts();
+    *pInfo               = (embrOsIdleInfo_t){
+        .wakeUps  = s_wakeUps,
+        .asleepUs = s_asleepUs,
+    };
+    s_releaseInterrupts(state);
+    return configGENERATE_RUN_TIME_STATS == 1 && configUSE_IDLE_HOOK == 1
+               ? EMBR_OS_OK
+               : EMBR_OS_UNSUPPORTED;
+}
 
 /* ==== Function Implementations: The Port ================================== */
 

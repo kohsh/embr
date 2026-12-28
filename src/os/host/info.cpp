@@ -112,3 +112,17 @@ embrOsTaskList
     }
     return EMBR_OS_OK;
 }
+
+embrOsStatus_t
+embrOsIdleInfo
+(
+    embrOsIdleInfo_t *pInfo
+)
+{
+    if (pInfo == nullptr)
+    {
+        return EMBR_OS_INVALID;
+    }
+    *pInfo = embrOsIdleInfo_t{};
+    return EMBR_OS_UNSUPPORTED;
+}

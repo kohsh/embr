@@ -163,6 +163,17 @@ if(EMBR_OS_TICK_HZ)
   string(APPEND CMAKE_C_FLAGS " -DEMBR_OS_TICK_HZ=${EMBR_OS_TICK_HZ}")
   string(APPEND CMAKE_CXX_FLAGS " -DEMBR_OS_TICK_HZ=${EMBR_OS_TICK_HZ}")
 endif()
+set(EMBR_OS_CORES "1" CACHE STRING
+  "On how many cores Embr's FreeRTOS configuration runs tasks (2: the RP2350 only)")
+if(NOT EMBR_OS_CORES STREQUAL "1")
+  if(NOT EMBR_OS_CORES STREQUAL "2" OR NOT EMBR_HAL_BACKEND STREQUAL "rp2350")
+    message(FATAL_ERROR "EMBR_OS_CORES is 1, or 2 on the RP2350 (got '${EMBR_OS_CORES}'). "
+      "On the ESP32s ESP-IDF's kernel has both cores anyway.")
+  endif()
+  string(APPEND CMAKE_C_FLAGS " -DEMBR_OS_CORES=${EMBR_OS_CORES}")
+  string(APPEND CMAKE_CXX_FLAGS " -DEMBR_OS_CORES=${EMBR_OS_CORES}")
+  string(APPEND CMAKE_ASM_FLAGS " -DEMBR_OS_CORES=${EMBR_OS_CORES}")
+endif()
 option(EMBR_OS_CPU_STATS
   "embrOsTaskList() knows each task's share of the time (costs a little at each switch)" OFF)
 if(EMBR_OS_CPU_STATS)

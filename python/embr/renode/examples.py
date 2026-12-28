@@ -86,6 +86,9 @@ TWINS: dict[str, Twin] = {
 }
 
 
+#: The machines with both of the RP2350's cores: slower, so only for a program that uses them.
+BOTH_CORES = {"rp2350_pico2_arm": "embr_rp2350_arm_cores"}
+
 #: The output and the input of examples/support/include/embr/example/loop_pins.h, each a GPIO port and its pin.
 LOOP_PINS: dict[str, tuple[tuple[str, int], tuple[str, int]]] = {
     "stm32f411ce_blackpill": (("gpioPortB", 12), ("gpioPortB", 5)),
@@ -281,6 +284,7 @@ def main() -> int:
     parser.add_argument("--board", required=True, choices=[*TWINS])
     parser.add_argument("--example", action="append", default=[], help="only this one")
     parser.add_argument("--firmware-dir", type=Path, help="holds embr_example_*.elf (default: the release build's)")
+    parser.add_argument("--cores", type=int, choices=(1, 2), default=1, help="the twin with both of the RP2350's cores")
     args = parser.parse_args()
 
     renode = find_renode(ROOT)
@@ -297,7 +301,8 @@ def main() -> int:
         outside = twin_file(name)
         # An example may want another machine, such as the one with both of the RP2350's cores.
         twin = TWINS[args.board]
-        twin = replace(twin, script=getattr(outside, "SCRIPTS", {}).get(args.board, twin.script))
+        twin = replace(twin, script=(BOTH_CORES if args.cores == 2 else getattr(outside, "SCRIPTS", {})).get(
+            args.board, twin.script))
         for variant in getattr(outside, "VARIANTS", ("",)):
             started = time.monotonic()
             title = f"{name} {variant}".rstrip()

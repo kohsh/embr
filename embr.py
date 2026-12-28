@@ -146,7 +146,8 @@ def recipe_versioning(step: str = "all") -> int:
 
 
 def recipe_examples(board: str | None, example: str | None, thread_safe: bool, tick_hz: int | None = None,
-                    no_heap: bool = False, auto_sleep: bool = False, insight: bool = False) -> int:
+                    no_heap: bool = False, auto_sleep: bool = False, insight: bool = False,
+                    cores: int = 1) -> int:
     """Builds a board's firmware and runs the examples on its Renode twin."""
     set_config(CONFIG)
     env = build_child_env()
@@ -158,7 +159,7 @@ def recipe_examples(board: str | None, example: str | None, thread_safe: bool, t
         preset = str(spec.firmware_release_preset)
         variant = ("-thread-safe" if thread_safe else "") + (f"-{tick_hz}hz" if tick_hz else "")
         variant += ("-no-heap" if no_heap else "") + ("-auto-sleep" if auto_sleep else "")
-        variant += "-insight" if insight else ""
+        variant += ("-insight" if insight else "") + ("-cores" if cores > 1 else "")
         build = REPO_ROOT / "build" / f"{preset}{variant}"
         # On the ESP32s the runner needs the whole flash image.
         flash = "_full" if preset.startswith("firmware-esp32") else ""
@@ -167,7 +168,7 @@ def recipe_examples(board: str | None, example: str | None, thread_safe: bool, t
             ["cmake", "--preset", preset, "-B", str(build), f"-DEMBR_HAL_THREAD_SAFE={'ON' if thread_safe else 'OFF'}",
              f"-DEMBR_OS_TICK_HZ={tick_hz or ''}", f"-DEMBR_FREERTOS_HEAP={'OFF' if no_heap else 'ON'}",
              f"-DEMBR_ESPIDF_AUTO_SLEEP={'ON' if auto_sleep else 'OFF'}",
-             f"-DEMBR_OS_CPU_STATS={'ON' if insight else 'OFF'}",
+             f"-DEMBR_OS_CPU_STATS={'ON' if insight else 'OFF'}", f"-DEMBR_OS_CORES={cores}",
              f"-DEMBR_OS_TRACE_HEADER={REPO_ROOT / 'examples/support/include/embr/example/switch_count.h' if insight else ''}"],
             ["cmake", "--build", str(build), *parallel_args(), *target],
         ):
@@ -176,6 +177,7 @@ def recipe_examples(board: str | None, example: str | None, thread_safe: bool, t
                 return rc
         cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/renode/examples.py"), "--board", spec.name,
                "--firmware-dir", str(build / "examples")]
+        cmd += ["--cores", str(cores)] if cores > 1 else []
         rc = run_cmd_live(cmd + (["--example", example] if example else []), cwd=REPO_ROOT, env=env)
         if rc != 0:
             return rc
@@ -407,7 +409,7 @@ def recipe_book() -> RecipeBook:
         "examples",
         "The example apps in Renode (--board BOARD or all, --example NAME, --thread-safe)",
         lambda a: recipe_examples(getattr(a, "board", None), a.example, a.thread_safe, a.tick_hz, a.no_heap, a.auto_sleep,
-                                  a.insight),
+                                  a.insight, a.cores),
     )
     book.add(
         "module-builds",
@@ -626,6 +628,8 @@ def workbench_app() -> WorkbenchApp:
         parser.add_argument("--thread-safe", action="store_true", help="Build --run examples with EMBR_HAL_THREAD_SAFE")
         parser.add_argument("--tick-hz", type=int, help="Build --run examples with this kernel tick rate (default 1000)")
         parser.add_argument("--no-heap", action="store_true", help="Build --run examples with a FreeRTOS without a heap")
+        parser.add_argument("--cores", type=int, choices=(1, 2), default=1,
+                            help="Build --run examples with a kernel on both cores (the Pico 2)")
         parser.add_argument("--insight", action="store_true",
                             help="Build --run examples with EMBR_OS_CPU_STATS and a trace header, for os_parts")
         parser.add_argument("--auto-sleep", action="store_true",

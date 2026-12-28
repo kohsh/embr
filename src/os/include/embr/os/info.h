@@ -25,6 +25,8 @@ extern "C"
 #define EMBR_OS_CPU_UNKNOWN (UINT16_MAX)
 /** @brief An embrOsTaskInfo_t::stackLeftBytes that the kernel can't tell. @since os 2.1.0 */
 #define EMBR_OS_STACK_UNKNOWN (UINT32_MAX)
+/** @brief An embrOsIdleInfo_t::asleepUs that the kernel can't tell. @since os 2.1.0 */
+#define EMBR_OS_ASLEEP_UNKNOWN (UINT64_MAX)
 /** @brief The longest name in an embrOsTaskInfo_t, with its end. @since os 2.1.0 */
 #define EMBR_OS_TASK_NAME_SIZE (16U)
 
@@ -62,6 +64,16 @@ typedef struct embrOsTaskInfo
     uint64_t asked;          /**< Embr's own, for the next call. */
 } embrOsTaskInfo_t;
 
+/** @brief What the cores do while no task has anything to do. @since os 2.1.0 */
+typedef struct embrOsIdle
+{
+    /** How often a core has stood still and gone on, all cores together. Starts over at 2^32. */
+    uint32_t wakeUps;
+    /** How long it stood still, without the interrupts that woke it; or
+     *  #EMBR_OS_ASLEEP_UNKNOWN. */
+    uint64_t asleepUs;
+} embrOsIdleInfo_t;
+
 /** @brief What embrOsTaskList() needs for each task while it works. @since os 2.1.0 */
 typedef struct embrOsTaskWork
 {
@@ -77,6 +89,18 @@ embrOsStatus_t embrOsHeapInfo(embrOsHeapInfo_t *pInfo);
 /** @brief The least that @p task has ever had left of its stack, in bytes. From a task.
  *  @return #EMBR_OS_UNSUPPORTED, and 0, on a kernel that can't tell. @since os 2.0.0 */
 embrOsStatus_t embrOsTaskStackLeft(embrOsTaskRef_t task, uint32_t *pBytes);
+
+/**
+ * @brief How often and how long the idle task has stopped the core, since the start; on ESP-IDF
+ *        since the first call. For a rate, take the difference between two calls. From a task.
+ *
+ * The clocks run meanwhile: a sleep of embrOsHalPowerStart()'s isn't in it. Nor is anything if
+ * the program has an idle hook of its own.
+ *
+ * @return #EMBR_OS_UNSUPPORTED, and 0, on a kernel that is built without CPU statistics.
+ * @since os 2.1.0
+ */
+embrOsStatus_t embrOsIdleInfo(embrOsIdleInfo_t *pInfo);
 
 /**
  * @brief Lists all tasks, the kernel's own, too. From a task.

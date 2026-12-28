@@ -10,6 +10,8 @@ first; the source archives are on
 
 - **os 2.1.0:** `embrOsTaskList()` finds every task: its name, state, priority, the stack that it
   has left, and its share of the time since the last call. It needs no heap.
+- **os 2.1.0:** `embrOsIdleInfo()` tells how often the idle task has stopped the core and, but for
+  ESP-IDF, for how long.
 - **os_freertos 2.1.0, os_espidf 3.1.0:** `EMBR_OS_CPU_STATS=ON` has the kernel measure those
   shares, without a timer of its own; on ESP-IDF the list needs it, too.
 - **os_freertos 2.1.0:** `EMBR_OS_TRACE_HEADER` names a header with FreeRTOS's trace macros, for a

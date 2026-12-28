@@ -28,6 +28,9 @@ first; the source archives are on
 - **hal_rp2350 3.2.2, boot_app_rp2350 1.0.2:** Flash writes go through the Pico SDK's
   `flash_safe_execute()`, which keeps the other core out of the flash if the program or its OS
   has said how.
+- **reference:** The KEY button of the WeAct G474 connects its pin to 3.3 V, not to ground. The
+  reference board had it the wrong way round, and so had its twin: on a real board the button
+  did nothing.
 
 ### Modules
 

@@ -353,6 +353,20 @@ seemed to be protected may now stop, and the changelog says so.
 hands there. 6, 7, 9 and 10 follow in 2.x and don't depend on each other. Tickless idle belongs to the [low-power plan](../agent_archive/2026-12-26_low_power_plan.md), which needs
 stage 1 here.
 
+### Stage 9 in steps
+
+Renode is the only place to test this, and Embr's RP2350 has one core there. So:
+
+| Step | What | Done when |
+| :-- | :-- | :-- |
+| a | **The twin, Arm.** A second Cortex-M33, halted, with an NVIC of its own. SIO by core: `CPUID`, the two mailboxes, the doorbells with their interrupt (26), the spin locks as they are. The start as the boot ROM does it: core 1 answers `0, 0, 1, vector table, stack, entry` over the mailbox and goes. The two take turns on one thread, as on the ESP32-P4 | an example starts the second core with the SDK's call, and both count under a spin lock |
+| b | **The twin, RISC-V.** The same with a second Hazard3, its external interrupts and its `MTIMECMP` | the same example |
+| c | **The kernel.** `EMBR_OS_CORES=2` sets `configNUMBER_OF_CORES`, core affinity and the passive idle hook. `embrOsSpinLock_t` gets a real lock; `embrOsTaskConfig_t::core` pins a task; both idle tasks stop their core; `embrOsIdleInfo()` adds both up | `os_parts` passes on Arm with 1 and 2 cores, with the cases that hold for one core left out as on the ESP32s |
+| d | **The tick on RISC-V.** The port's handler loses a switch when it is built for one core; whether for two as well has to be seen. Embr's own has to serve the core that has the tick, and leave the other to the doorbell | the same on RISC-V |
+| e | **What shares data.** `embr::hal` with `EMBR_HAL_THREAD_SAFE` on two cores: a lock where one core only masks interrupts. Flash writes: the other core may not run from flash meanwhile | `shared_uart` and `flash` with tasks on both cores |
+
+One core stays the default: it needs less memory, and nobody has to think of the other.
+
 ## Left out on purpose
 
 | | Why |

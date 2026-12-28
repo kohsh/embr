@@ -881,10 +881,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
             };
             sio.PinChanged += sequencer.OnPin;
+            IRQ = new GPIO();
+            sequencer.SetInterrupt = IRQ.Set;
         }
 
         private readonly EmbrRp2350AonTimer aonTimer;
         private readonly EmbrRp2350Sequencer sequencer;
+
+        // POWMAN_IRQ_POW
+        public GPIO IRQ { get; }
 
         // How long after the chip is off somebody presses the first wake-up pin; 0: nobody.
         public uint PressUs

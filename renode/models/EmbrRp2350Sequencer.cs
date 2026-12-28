@@ -32,6 +32,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public Func<int, bool> GetPin { get; set; }
         public Action<int, bool> SetPin { get; set; }
         public Action PowersUp { get; set; }
+        public Action<bool> SetInterrupt { get; set; }
 
         // How long after it is off somebody presses the pin of PWRUP0 for a moment; 0: nobody.
         public uint PressUs { get; set; }
@@ -42,6 +43,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             waiting.Clear();
             state = 0;
             off = false;
+            UpdateInterrupt();
             foreach(var cpu in halted)
             {
                 cpu.IsHalted = false; // A reset alone doesn't do that for a RISC-V core
@@ -49,13 +51,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             halted.Clear();
         }
 
-        public static bool Has(long reg) => reg == SeqCfg || reg == State || reg >= Pwrup0 && reg <= Last
+        public static bool Has(long reg) => reg == SeqCfg || reg == State || reg == Inte || reg >= Pwrup0 && reg <= Last
                                             || IsScratch(reg);
 
-        public static bool IsScratch(long reg) => reg >= Scratch0 && reg < Scratch0 + 4 * 12; // With BOOT0..3
+        // With BOOT0..3 behind them, and INTE: the registers without a password.
+        public static bool IsScratch(long reg) => reg >= Scratch0 && reg < Scratch0 + 4 * 12 || reg == Inte;
 
         public uint Read(long reg)
         {
+            if(reg == Inte)
+            {
+                return inte;
+            }
             if(IsScratch(reg))
             {
                 return scratch[(reg - Scratch0) / 4];
@@ -74,6 +81,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // was written before that, for the bits that a 1 clears.
         public void Write(long reg, uint value, uint ones)
         {
+            if(reg == Inte)
+            {
+                inte = value;
+                UpdateInterrupt();
+                return;
+            }
             if(IsScratch(reg))
             {
                 scratch[(reg - Scratch0) / 4] = value;
@@ -86,6 +99,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case Last: return;
             case State:
                 state &= ~(ones & (Ignored | WhileWaiting));
+                UpdateInterrupt();
                 if((value & 0xF0) != (state & 0xF0) || (ones & 0xF0) != 0)
                 {
                     Ask(value & 0xF0);
@@ -195,6 +209,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     state = (state & ~Waiting) | WhileWaiting | Ignored;
                     waiting.Clear();
+                    UpdateInterrupt();
                 }
                 return;
             }
@@ -204,6 +219,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             PowersUp?.Invoke();
             machine.RequestReset();
         }
+
+        // Only the one that says that a wake-up was faster than the way down.
+        private void UpdateInterrupt() => SetInterrupt?.Invoke((inte & 8) != 0 && (state & WhileWaiting) != 0);
 
         private bool Level(long reg)
         {
@@ -231,7 +249,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private ulong NowUs => (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds;
 
-        private const long SeqCfg = 0x34, State = 0x38, Pwrup0 = 0x8C, Request = 0x9C, Last = 0xA0, Scratch0 = 0xB0;
+        private const long SeqCfg = 0x34, State = 0x38, Pwrup0 = 0x8C, Request = 0x9C, Last = 0xA0, Scratch0 = 0xB0, Inte = 0xE4;
         private const uint CoreOff = 0x80, Ignored = 1U << 8, WhileWaiting = 1U << 9, BadRequest = 1U << 10, Waiting = 1U << 12;
         private const uint Enable = 1U << 6, High = 1U << 7, ModeEdge = 1U << 8, RawStatus = 1U << 10;
         private const uint OnAlarm = 1U << 1 | 1U << 4 | 1U << 5, AlarmFlag = 1U << 6;
@@ -245,7 +263,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly HashSet<TranslationCPU> waiting = new HashSet<TranslationCPU>();
         private readonly HashSet<TranslationCPU> hooked = new HashSet<TranslationCPU>();
         private readonly List<BaseCPU> halted = new List<BaseCPU>();
-        private uint state, seqCfg = 0x1011F0, last, offs;
+        private uint state, seqCfg = 0x1011F0, last, offs, inte;
         private bool off;
     }
 }

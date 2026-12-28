@@ -43,6 +43,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // How many instructions later each round is.
         public uint Step { get; set; } = 1;
 
+        // Whether a reset of the chip leaves the count alone, for code that ends in one.
+        public bool OutlivesResets { get; set; }
+
         public void OnGPIO(int number, bool value)
         {
             if(value == open)
@@ -83,7 +86,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void Reset()
         {
             open = fired = false;
-            window = round = 0;
+            if(!OutlivesResets)
+            {
+                window = round = 0;
+            }
             delay.Reset();
             Stimulus.Set(false);
         }

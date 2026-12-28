@@ -14,8 +14,10 @@ RP2350_RATES = {"slow": 26215, "usual": 32768, "fast": 39321}
 ESP32_RATES = {"slow": 100000, "usual": 136000, "fast": 180000}
 #: The pin comes this many ms after the chip is off: too late for all but the long sleep.
 PRESS_MS = 700.0
-#: Off for so long, in ms: ten times by the time, once by the pin, once with a watchdog.
-OFF = (250.0,) * 10 + (PRESS_MS, 250.0)
+#: Off for so long, in ms: so many times by the time, once by the pin, once with a watchdog.
+TIMES = {"esp32p4_pico": 3, "esp32s3_feather": 3}
+#: An ESP32's start takes a slow computer ten seconds.
+TIMEOUT_S = 300.0
 #: What the sleep's time has begun with before the chip is off: the slow clock is measured.
 BEFORE_MS = 25.0
 #: The Black Pill's key holds PA0 high until it is pressed, here and after each reset.
@@ -38,6 +40,8 @@ def variant(board: str, name: str) -> list[str]:
 
 def check(result: Result, _twin: Twin) -> Optional[str]:
     """Real time, by the emulator's clock."""
+    board = next((name for name in TIMES if name.split("_")[0] in result.log), "")
+    meant_ms = (250.0,) * TIMES.get(board, 10) + (PRESS_MS, 250.0)
     wrong = re.search(r"WRONG, .*", result.log)
     if wrong:
         return wrong.group(0)
@@ -48,9 +52,9 @@ def check(result: Result, _twin: Twin) -> Optional[str]:
              for what in ("off", "on")}
     slept = [on - off for off, on in zip(times["off"], times["on"])]
     print("       off for " + ", ".join(f"{ms:.1f}" for ms in slept) + " ms")
-    if len(slept) != len(OFF) or len(times["off"]) != len(OFF):
-        return f"off {len(times['off'])} times, not {len(OFF)}"
-    for ms, meant in zip(slept, OFF):
+    if len(slept) != len(meant_ms) or len(times["off"]) != len(meant_ms):
+        return f"off {len(times['off'])} times, not {len(meant_ms)}"
+    for ms, meant in zip(slept, meant_ms):
         before = 0 if meant == PRESS_MS else BEFORE_MS
         if not meant * 0.98 - before <= ms <= meant * 1.02 + 1:
             return f"{ms:.1f} ms, not {meant:.0f}"

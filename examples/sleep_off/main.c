@@ -18,9 +18,14 @@
 /* ==== Constants =========================================================== */
 
 #define SLEEP_MS    250U
-#define TIMES       10U
 #define LONG_MS     5000U /**< The pin comes sooner. */
 #define WATCHDOG_MS 2000U
+
+#if defined(ESP_PLATFORM)
+#define TIMES 3U /**< Each start takes the emulator many seconds. */
+#else
+#define TIMES 10U
+#endif
 
 /* ==== Type Definitions ==================================================== */
 

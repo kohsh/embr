@@ -22,6 +22,7 @@ cpu1: CPU.CortexM @ sysbus
 
 gpio:
     Core1: cpu1
+    Core1Irq: nvic1
     FifoIrq -> nvic@25
     FifoIrq1 -> nvic1@25
     BellIrq -> nvic@26

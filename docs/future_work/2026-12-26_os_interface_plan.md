@@ -1,8 +1,7 @@
 # OS Interface Plan
 
 **Status:** in progress (2026-12-28). Stages 1 to 7 are done, for Embr 4.0.0 and
-4.1.0. So is stage 10, for 4.2.0. Left: documentation and a template for a first program (8), and the
-RP2350's second core (9).
+4.1.0, and 9 and 10 for 4.2.0. Left: somebody who didn't write it tries the first program (8).
 
 `embr::os` was made for VMX Deck, and it shows. This plan turns it into an interface that
 a stranger could pick for a new product: complete enough not to reach past it, the same on
@@ -346,7 +345,7 @@ seemed to be protected may now stop, and the changelog says so.
 | 6 | Insight, trace hooks, size check in CI | done for Embr 4.1.0: `embrOsTaskList()`, `embrOsIdleInfo()`, `EMBR_OS_CPU_STATS` and `EMBR_OS_TRACE_HEADER`, on six twins; `embr.py --run os-cost` with the generated table |
 | 7 | The C++ header | done: 200 bytes for the same program in both (`src/os/cost/`), `examples/os_cpp` on six twins |
 | 8 | Documentation, examples, template | a newcomer's first program from the README alone, tried by somebody who didn't write it |
-| 9 | RP2350 on both cores | the suite with tasks on each core |
+| 9 | RP2350 on both cores | done for Embr 4.2.0, in Renode: `EMBR_OS_CORES=2`; the suite on both Arm and both RISC-V cores, and `shared_flash` |
 | 10 | Zephyr | done: `src/os/zephyr/`, a Zephyr module; the suite in QEMU on a Cortex-M3, an M4F and two RISC-V cores, `embr.py --run zephyr` |
 
 1 is released by itself. 2 to 5 stay on a branch line until 2.0.0, as the names change

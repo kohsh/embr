@@ -656,6 +656,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             WriteDoubleWord(offset & ~3L, (cur & ~mask) | ((uint)value << shift));
         }
 
+        /// <summary>Whether the program has started the second core.</summary>
+        public bool IsCore1Running => core1Runs;
+
         /// <summary>PSM_FRCE_OFF.PROC1: the second core is held in reset, or let go.</summary>
         public void HoldCore1(bool hold)
         {
@@ -2771,6 +2774,7 @@ namespace Antmicro.Renode.Peripherals.MTD
         private ICPU cpu;
         // The one that the boot ROM starts the program on.
         private readonly ICPU core0;
+        private ICPU core1;
         private readonly EmbrRp2350Sio sio;
         private readonly object sync = new object();
 
@@ -2816,7 +2820,11 @@ namespace Antmicro.Renode.Peripherals.MTD
         /// <summary>The second core calls the same boot ROM, and traps the same instructions.</summary>
         public ICPU Core1
         {
-            set { InstallCpuHooks(value); }
+            set
+            {
+                core1 = value;
+                InstallCpuHooks(value);
+            }
         }
 
         public long Size => 0x4000;
@@ -3186,6 +3194,10 @@ namespace Antmicro.Renode.Peripherals.MTD
                                 caller);
                             return;
                         }
+                        if (IsOtherCoreInFlash("erase"))
+                        {
+                            return;
+                        }
                         EraseRange(ReadArg(0), ReadArg(1));
                         return;
                     }
@@ -3198,6 +3210,10 @@ namespace Antmicro.Renode.Peripherals.MTD
                             this.Log(LogLevel.Error,
                                 "RP2350 flash program called from XIP/non-SRAM caller=0x{0:X8} (must run from SRAM)",
                                 caller);
+                            return;
+                        }
+                        if (IsOtherCoreInFlash("program"))
+                        {
                             return;
                         }
                         ProgramRange(ReadArg(0), ReadArg(1), ReadArg(2));
@@ -3215,6 +3231,26 @@ namespace Antmicro.Renode.Peripherals.MTD
                     machine.RequestReset();
                     return;
             }
+        }
+
+        /// <summary>
+        /// On the chip, a core that fetches from the flash meanwhile reads garbage, and crashes
+        /// sooner or later. Here nothing is written, so that it shows at once.
+        /// </summary>
+        private bool IsOtherCoreInFlash(string what)
+        {
+            if (core1 == null || sio == null || !sio.IsCore1Running)
+            {
+                return false;
+            }
+            ICPU other = cpu == core0 ? core1 : core0;
+            ulong pc = other.PC.RawValue;
+            if (pc < FlashBase || pc >= FlashBase + FlashSize)
+            {
+                return false;
+            }
+            this.Log(LogLevel.Error, "RP2350 flash {0} while the other core runs from the flash at 0x{1:X8}", what, pc);
+            return true;
         }
 
         private void EraseRange(uint flashOff, uint count)

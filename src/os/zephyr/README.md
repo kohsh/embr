@@ -45,7 +45,8 @@ returns.
 - The first time that such a thread waits for one, or is signalled, it takes one of
   `CONFIG_EMBR_OS_OTHER_THREADS` places, and keeps it. If none is left, it still waits, but looks
   once in each tick, and embrOsTaskSignal() to it returns `EMBR_OS_NO_MEMORY`. A new thread in
-  the memory of an ended one has its place, and any signals that it hasn't taken.
+  the memory of an ended one has its place, with the signals that it hasn't taken and a request
+  to stop: don't ask such a thread to stop if you use its memory for another.
 - Don't call `k_thread_abort()` for a thread that waits for one of Embr's objects: it would stay
   in line. embrOsTaskRequestStop() works for each thread that has a place.
 - Threads in user mode (`CONFIG_USERSPACE`) can't call Embr.

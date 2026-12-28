@@ -234,7 +234,7 @@ TEST(
 
 TEST(
     BootDecision,
-    B13_WakingUpIsNoNewTrial
+    B45_WakingUpIsNoNewTrial
 )
 {
     for (const bool bHeaderOnly : {false, true})
@@ -266,7 +266,7 @@ TEST(
 
 TEST(
     BootDecision,
-    B14_AResetThatCallsItselfAWakeUpUsesATrial
+    B46_AResetThatCallsItselfAWakeUpUsesATrial
 )
 {
     SimDevice device(deviceOptions());
@@ -279,7 +279,7 @@ TEST(
 
 TEST(
     BootDecision,
-    B15_TheButtonThatWakesItDoesNothingElse
+    B47_TheButtonThatWakesItDoesNothingElse
 )
 {
     SimDevice device(deviceOptions());
@@ -293,7 +293,7 @@ TEST(
 
 TEST(
     BootDecision,
-    B16_TheBodyIsCheckedUnlessTheMarkVouchesForIt
+    B48_TheBodyIsCheckedUnlessTheMarkVouchesForIt
 )
 {
     const auto package = makePackage(AppKind::Good, 1);
@@ -337,7 +337,7 @@ TEST(
 /** For the bug where the mark of the old image vouches for a new one. */
 TEST(
     BootDecision,
-    B17_UpdateModeTakesTheMarkAway
+    B49_UpdateModeTakesTheMarkAway
 )
 {
     auto options            = deviceOptions();

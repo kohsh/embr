@@ -43,9 +43,9 @@ more of them.
 | ID | Invariant |
 | :-- | :-- |
 | I-1 | **Never brick.** Whatever happens (power cut at any instant, cable pull, host crash, corrupt, wrong or hostile file, a new app that hangs, crashes or breaks USB), the deck ends up running a valid app or waiting in the bootloader. The ROM bootloader and SWD are never disabled. |
-| I-2 | **Never run a bad image.** The bootloader only jumps to an image whose header and body pass their checks at that boot, and whose hash and signature policy were verified before its magic was written. |
+| I-2 | **Never run a bad image.** The bootloader only jumps to an image whose header and body pass their checks at that boot, and whose hash and signature policy were verified before its magic was written. One exception, off by default (`EMBR_BOOT_WAKE_CHECK=header`): after a sleep that turned the chip off, the body's check at the start before counts, if the header is still the same. |
 | I-3 | **Erase only for an image that will be accepted.** The bootloader erases the app only after the new header has passed every check, including the signature or the consent press. An interrupted upload leaves the deck in update mode, never running a partial image. |
-| I-4 | **Bounded trials.** A newly installed app gets at most 3 trial boots, counted in flash, across any mix of resets and power cuts. |
+| I-4 | **Bounded trials.** A newly installed app gets at most 3 trial boots, counted in flash, across any mix of resets and power cuts. Waking from a sleep that turned the chip off goes on with the same trial. |
 | I-5 | **Protected regions.** Sectors 0–2 (bootloader) and 3 (app settings) are never erased or programmed by the bootloader or by the update path. |
 | I-6 | **Converges.** After any interruption, repeating the host's update procedure finishes the update, resuming where it can. |
 | I-7 | **Stable interface.** Every future host can find, identify and update every bootloader ever shipped. Versions are negotiated with capability bits, never by assuming the other side's version. |
@@ -215,6 +215,15 @@ reset
  ├─ not confirmed → program the next TRIAL word     → JUMP (trial n of 3)
  └─ confirmed                                       → JUMP
 ```
+
+- **Waking up.** An app may turn the chip off, and waking is a reset. The port reports it as
+  `EMBR_BOOT_RESET_WAKE`, and only if no other cause is there as well. The knob is then not
+  looked at, since it may be what woke the chip, and an app that isn't confirmed goes on with
+  the trial that it slept in. The port takes the chip's flag of the sleep, and leaves the app
+  that of what woke it: so a later press of the reset button can't look like a wake-up. With
+  `EMBR_BOOT_WAKE_CHECK=header` each jump leaves a mark in memory that the sleep keeps, the
+  header's own CRC, and a wake-up with that mark skips the body's CRC. Each boot takes the
+  mark away first, so there is none in update mode, where the flash changes.
 
 - **Crash counter.** It is kept in the mailbox. It goes up on every boot of a
   confirmed app that follows a watchdog reset, a lockup, or a fault the app's
@@ -846,6 +855,11 @@ emulation.
 | B-42 | The linker map: stacks, `.noinit` and the mailbox | The mailbox lies outside every other section |
 | B-43 | Each `RCC_CSR` reset flag | Passed to the app in the mailbox; flags cleared |
 | B-44 | Sector 4 holding random bits after a cut erase (10,000 seeds) | Never jumps |
+| B-45 | An app that isn't confirmed sleeps and wakes 10,000 times, with either check | One trial, no writes to flash; each other reset is a trial as before |
+| B-46 | "Woke up" without an app that ran, or beside another cause | A trial is used |
+| B-47 | The knob is down when the chip wakes | The app starts; at any other reset, update mode |
+| B-48 | Which starts check the body, with `full` and `header`; a damaged mark, and none | All but a wake-up with `header` and the right mark |
+| B-49 | Update mode, then another image, with the old mark still there | No mark in update mode; the old one doesn't vouch for the new image |
 
 ### 7.4 Power cuts and crash consistency (fake flash): `X-*`
 
@@ -954,6 +968,7 @@ Fixtures live in `tests/fixtures/bootloader/<protocol version>/` and are
 | E-25 | IWDG at the fastest and slowest LSI | No spurious reset in any path; a hang still resets |
 | E-26 | A v0.4.0 `server` binary running while a deck is in update mode | It doesn't open the bootloader's port |
 | E-27 | Power cut mid-upload, then the host app restarted | The host finds "update not finished" and resumes by itself |
+| E-28 | An app that never confirms turns the chip off again and again (100 times; 6 on the ESP32s) | It runs in one trial, the HAL and the mailbox both say "woke up", and its request for update mode arrives |
 
 ### 7.9 Soak (weekly and on demand): `S-*`
 

@@ -187,7 +187,16 @@ s_prepare
     (void)s_lastWake(
         NULL, &last
     ); // Before this sleep clears what it is told by
-    return pCfg->deepest == EMBR_HAL_SLEEP_CORE || embrHalStm32RtcStart();
+    if (pCfg->deepest == EMBR_HAL_SLEEP_CORE)
+    {
+        return true;
+    }
+    // Off, nobody cuts a long time into pieces.
+    return embrHalStm32RtcStart() &&
+           (pCfg->deepest != EMBR_HAL_SLEEP_OFF ||
+            ((uint64_t)pCfg->wakeAfterMs * embrHalStm32RtcHz()) / 1000U <=
+                (uint64_t)EMBR_HAL_STM32_RTC_MAX_SECONDS *
+                    EMBR_HAL_STM32_RTC_SECOND);
 }
 
 static bool

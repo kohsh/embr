@@ -17,6 +17,7 @@ set(_embr_hal_libraries
   hardware_sync
   hardware_timer
   hardware_watchdog
+  pico_flash
 )
 # One file per peripheral: its sources and vendor parts.
 embr_hal_include_peripherals()

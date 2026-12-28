@@ -7,8 +7,8 @@
 #include <embr/hal/flash.h>
 #include <hardware/flash.h>
 #include <hardware/regs/addressmap.h>
-#include <hardware/sync.h>
-#include <pico/platform.h>
+#include <pico/error.h>
+#include <pico/flash.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <string.h>
@@ -17,6 +17,18 @@
 
 /** @brief The board's flash chip (the Pico SDK's board header). */
 #define CHIP_FLASH_BYTES ((uint32_t)PICO_FLASH_SIZE_BYTES)
+/** @brief How long the other core may take to get out of the flash. */
+#define OTHER_CORE_TIMEOUT_MS 100U
+
+/* ==== Internal Types ====================================================== */
+
+/** @brief What s_change() does: programs one page, or erases without one. */
+typedef struct change
+{
+    uint32_t       offset;
+    uint32_t       len;
+    const uint8_t *pPage;
+} change_t;
 
 /* ==== Forward Declarations ================================================ */
 
@@ -29,6 +41,9 @@ static embrHalStatus_t
 s_program(void *pCtx, uint32_t offset, const void *pData, uint32_t len);
 static embrHalStatus_t
 s_eraseSector(void *pCtx, const embrHalFlashSector_t *pSector);
+static void            s_change(void *pArg);
+static embrHalStatus_t s_changeSafely(change_t *pChange);
+
 /* ==== Static Constants ==================================================== */
 
 static const embrHalFlashOps_t kOps = {
@@ -108,9 +123,13 @@ s_program
         // The data may be in the flash itself, which can't be read meanwhile.
         uint8_t page[FLASH_PAGE_SIZE];
         (void)memcpy(page, &pBytes[at], sizeof page);
-        const uint32_t saved = save_and_disable_interrupts();
-        flash_range_program(offset + at, page, sizeof page);
-        restore_interrupts(saved);
+        change_t change = {
+            .offset = offset + at, .len = sizeof page, .pPage = page};
+        const embrHalStatus_t status = s_changeSafely(&change);
+        if (status != EMBR_HAL_OK)
+        {
+            return status;
+        }
         if (memcmp((const void *)(XIP_BASE + offset + at), page, sizeof page) !=
             0)
         {
@@ -128,9 +147,13 @@ s_eraseSector
 )
 {
     (void)pCtx;
-    const uint32_t saved = save_and_disable_interrupts();
-    flash_range_erase(pSector->offset, pSector->sizeBytes);
-    restore_interrupts(saved);
+    change_t change = {
+        .offset = pSector->offset, .len = pSector->sizeBytes, .pPage = NULL};
+    const embrHalStatus_t status = s_changeSafely(&change);
+    if (status != EMBR_HAL_OK)
+    {
+        return status;
+    }
     const uint32_t *pWords = (const uint32_t *)(XIP_BASE + pSector->offset);
     for (uint32_t i = 0U; i < (pSector->sizeBytes / sizeof *pWords); ++i)
     {
@@ -140,4 +163,37 @@ s_eraseSector
         }
     }
     return EMBR_HAL_OK;
+}
+
+/** @brief With interrupts off, and the other core out of the flash. */
+static void
+s_change
+(
+    void *pArg
+)
+{
+    const change_t *pChange = (const change_t *)pArg;
+    if (pChange->pPage != NULL)
+    {
+        flash_range_program(pChange->offset, pChange->pPage, pChange->len);
+    }
+    else
+    {
+        flash_range_erase(pChange->offset, pChange->len);
+    }
+}
+
+/** @brief The SDK knows who else runs: nobody, or what the OS has set up for two cores. */
+static embrHalStatus_t
+s_changeSafely
+(
+    change_t *pChange
+)
+{
+    const int rc = flash_safe_execute(s_change, pChange, OTHER_CORE_TIMEOUT_MS);
+    if (rc == PICO_OK)
+    {
+        return EMBR_HAL_OK;
+    }
+    return rc == PICO_ERROR_TIMEOUT ? EMBR_HAL_TIMEOUT : EMBR_HAL_ERROR;
 }

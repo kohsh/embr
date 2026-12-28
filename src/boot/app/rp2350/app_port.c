@@ -2,7 +2,7 @@
  * @file app_port.c
  * @ingroup embr_boot_app_rp2350
  * @brief embrBootAppPort_t on RP2350 `hardware_flash`
- *        (`__no_inline_not_in_flash_func`) and `hardware_watchdog`.
+ *        (by `flash_safe_execute()`) and `hardware_watchdog`.
  */
 
 /* ==== Application Includes ================================================ */
@@ -13,8 +13,9 @@
 
 #include <hardware/flash.h>
 #include <hardware/regs/addressmap.h>
-#include <hardware/sync.h>
 #include <hardware/watchdog.h>
+#include <pico/error.h>
+#include <pico/flash.h>
 #include <pico/platform.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -30,6 +31,9 @@ extern char __flash_binary_start[];
 
 #define RP2350_FLASH_SIZE_BYTES (4UL * 1024UL * 1024UL)
 
+/* How long the other core may take to get out of the flash. */
+#define RP2350_OTHER_CORE_TIMEOUT_MS 100U
+
 /* Where the bootloader leaves the watchdog timeout it armed, and its
  * complement (src/boot/port/rp2350/platform.c). */
 #define RP2350_WDG_TIMEOUT_SCRATCH       1U
@@ -41,20 +45,37 @@ static bool s_bWatchdogArmed = false;
 
 /* ==== Private Function Implementations ==================================== */
 
-static bool __no_inline_not_in_flash_func(portProgramSram)(
+/** @brief A page, and where it goes. */
+typedef struct pageWrite
+{
+    uint32_t flashOffset;
+    uint8_t  data[FLASH_PAGE_SIZE];
+} pageWrite_t;
+
+/** @brief With interrupts off, and the other core out of the flash. */
+static void
+portWritePage
+(
+    void *pArg
+)
+{
+    const pageWrite_t *pWrite = (const pageWrite_t *)pArg;
+    flash_range_program(pWrite->flashOffset, pWrite->data, FLASH_PAGE_SIZE);
+}
+
+static bool
+portProgramPage
+(
     uint32_t       flashOffset,
     const uint8_t *pPage
 )
 {
-    uint8_t pageBuf[FLASH_PAGE_SIZE];
-    for (size_t i = 0U; i < FLASH_PAGE_SIZE; ++i)
-    {
-        pageBuf[i] = pPage[i];
-    }
-    const uint32_t saved = save_and_disable_interrupts();
-    flash_range_program(flashOffset, pageBuf, FLASH_PAGE_SIZE);
-    restore_interrupts(saved);
-    return true;
+    /* A copy: the data may be in the flash itself. */
+    pageWrite_t write = {.flashOffset = flashOffset};
+    (void)memcpy(write.data, pPage, FLASH_PAGE_SIZE);
+    return flash_safe_execute(
+               portWritePage, &write, RP2350_OTHER_CORE_TIMEOUT_MS
+           ) == PICO_OK;
 }
 
 static bool
@@ -81,7 +102,7 @@ portProgram
     }
     for (size_t off = 0U; off < len; off += FLASH_PAGE_SIZE)
     {
-        if (!portProgramSram((uint32_t)(flashOff + off), &pData[off]))
+        if (!portProgramPage((uint32_t)(flashOff + off), &pData[off]))
         {
             return false;
         }

@@ -195,6 +195,26 @@ namespace Antmicro.Renode.Peripherals.MTD
             busyPolls = Math.Max(1, ErasePolls);
         }
 
+        /// <summary>The power goes: a sector that is being erased is left with some of its bits
+        /// set and some as they were.</summary>
+        public void LosePower(int seed)
+        {
+            if(pendingSector < 0)
+            {
+                return;
+            }
+            var (offset, size) = Sectors[pendingSector];
+            var bytes = flash.ReadBytes(offset, size);
+            var noise = new byte[size];
+            new Random(seed).NextBytes(noise);
+            for(var i = 0; i < size; i++)
+            {
+                bytes[i] |= noise[i];
+            }
+            flash.WriteBytes(offset, bytes, 0, size);
+            this.Log(LogLevel.Info, "Lost power while it erased sector {0}", pendingSector);
+        }
+
         private void CompleteErase()
         {
             var (offset, size) = Sectors[pendingSector];

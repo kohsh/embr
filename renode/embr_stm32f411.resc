@@ -87,7 +87,7 @@ usart2: Miscellaneous.EmbrStm32Uart @ sysbus 0x40004400
 """
 
 logLevel 3 sysbus.dma2
-logLevel 3 sysbus.flash_ctl
+logLevel 1 sysbus.flash_ctl
 logLevel 3 sysbus.rcc
 logLevel 3 sysbus.timer2
 

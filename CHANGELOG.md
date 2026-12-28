@@ -16,6 +16,10 @@ first; the source archives are on
   shares, without a timer of its own; on ESP-IDF the list needs it, too.
 - **os_freertos 2.1.0:** `EMBR_OS_TRACE_HEADER` names a header with FreeRTOS's trace macros, for a
   recorder such as SystemView or Tracealyzer.
+- **template/:** A starter project to copy: a small program for six boards and a computer, with
+  [a walk through it](docs/topics/first_program.md). `cmake/EmbrProject.cmake` gives a project its
+  board in two calls, `embr_select_board()` and `embr_add_program()`.
+- **docs:** [Coming from FreeRTOS, CMSIS-RTOS2 or Zephyr](docs/topics/os_from_others.md).
 - **os_host 1.1.0:** The list, without shares and stacks, which a computer can't tell.
 
 ### Fixed

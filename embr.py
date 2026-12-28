@@ -209,6 +209,16 @@ def recipe_boot_install(board: str | None) -> int:
     return run_cmd_live(cmd, cwd=REPO_ROOT, env=build_child_env())
 
 
+def recipe_template(board: str | None) -> int:
+    """The starter project, copied elsewhere, built and run (python/embr/renode/template.py)."""
+    set_config(CONFIG)
+    env = build_child_env()
+    if (REPO_ROOT / ".espidf/esp-idf").is_dir():
+        env.setdefault("IDF_PATH", str(REPO_ROOT / ".espidf/esp-idf"))
+    cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/renode/template.py"), *(["--board", board] if board else [])]
+    return run_cmd_live(cmd, cwd=REPO_ROOT, env=env)
+
+
 def recipe_module_builds(board: str | None) -> int:
     """Every module built alone (`EMBR_MODULES`): on the host, or on @p board, or everywhere (`all`)."""
     specs = CONFIG.boards if board == "all" else [s for s in [CONFIG.find_board(board or "")] if s]
@@ -409,6 +419,11 @@ def recipe_book() -> RecipeBook:
         "boot-stack",
         "Whether half of the bootloader's stack is left at the worst, in Renode (--board NAME or all)",
         lambda a: recipe_boot_stack(a.board),
+    )
+    book.add(
+        "template",
+        "The starter project (template/), built and run on this computer and the boards' twins (--board NAME)",
+        lambda a: recipe_template(a.board if "--board" in sys.argv else None),
     )
     book.add(
         "boot-install",

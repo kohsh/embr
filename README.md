@@ -56,14 +56,25 @@ for the reusable workbench framework (`embr.workbench`), bootloader packaging,
 image validation and flashing over SWD / UF2 / `esptool` (`embr.boot`),
 end-to-end Renode tests, the emulator, tours, docs, versioning and releases.
 
-## Use it
+## Start with it
+
+[`template/`](template/README.md) is a small program that runs on six boards and on your computer.
+Copy the folder, and build:
+
+```sh
+cmake --preset computer && cmake --build --preset computer
+```
+
+[Your First Program](docs/topics/first_program.md) goes through it in a quarter of an hour.
+
+## Use it in a project that you have
 
 ```cmake
 include(FetchContent)
 FetchContent_Declare(
   embr
   GIT_REPOSITORY https://github.com/kohsh/embr.git
-  GIT_TAG        v4.0.0
+  GIT_TAG        v4.1.0
 )
 set(EMBR_MODULES codec drv_st7789)  # what you use; Embr adds what those need
 FetchContent_MakeAvailable(embr)

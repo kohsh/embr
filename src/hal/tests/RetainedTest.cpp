@@ -18,7 +18,6 @@ extern "C"
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <random>
 
 namespace
 {
@@ -31,8 +30,7 @@ int writesLeft = -1; // Then the reset comes; -1: never
 using Data = std::array<std::uint8_t, 13U>;
 
 Data
-someData
-(
+someData(
     std::uint8_t first
 )
 {
@@ -49,18 +47,19 @@ class HalRetainedTest : public ::testing::Test
   protected:
     void SetUp() override
     {
-        writesLeft = -1;
-        std::mt19937 rng(1U + static_cast<std::uint32_t>(words.size()));
+        writesLeft          = -1;
+        std::uint32_t noise = 0x9E3779B9U; // As after power on
         for (auto &word : words)
         {
-            word = static_cast<std::uint32_t>(rng()); // As after power on
+            word   = noise;
+            noise *= 0x01000193U;
         }
     }
 };
 
 } // namespace
 
-const embrHalRetainedPort_t embrHalChipRetainedPort = {
+constexpr embrHalRetainedPort_t embrHalChipRetainedPort = {
     .count = kWords,
     .read  = [](std::uint32_t index) { return words.at(index); },
     .write =
@@ -92,7 +91,7 @@ TEST_F(
     }
     EXPECT_FALSE(embrHalRetainedLoad(loaded.data(), loaded.size() - 1U))
         << "another layout";
-    std::array<std::uint8_t, (kWords - 2U) * 4U> most{};
+    std::array<std::uint8_t, std::size_t{kWords - 2U} * 4U> most{};
     EXPECT_EQ(embrHalRetainedSize(), most.size());
     EXPECT_TRUE(embrHalRetainedSave(most.data(), most.size()));
     EXPECT_TRUE(embrHalRetainedLoad(most.data(), most.size()))

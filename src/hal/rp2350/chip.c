@@ -39,6 +39,10 @@ embrHalSystemResetCause
         return EMBR_HAL_RESET_SOFTWARE;
     }
     const uint32_t chip = powman_hw->chip_reset;
+    if ((chip & POWMAN_CHIP_RESET_HAD_SWCORE_PD_BITS) != 0U)
+    {
+        return EMBR_HAL_RESET_WAKE;
+    }
     if ((chip & (POWMAN_CHIP_RESET_HAD_POR_BITS |
                  POWMAN_CHIP_RESET_HAD_BOR_BITS)) != 0U)
     {

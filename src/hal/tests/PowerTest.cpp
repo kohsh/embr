@@ -365,7 +365,11 @@ TEST_F(
 )
 {
     embrHalSleepResult_t result = {
-        .level = EMBR_HAL_SLEEP_CORE, .wokenBy = 0U, .pins = 0U, .sleptMs = 7U};
+        .level   = EMBR_HAL_SLEEP_CORE,
+        .wokenBy = 0U,
+        .pins    = 0U,
+        .sleptMs = 7U,
+    };
     EXPECT_FALSE(embrHalSleepLastWake(nullptr, &result));
     EXPECT_EQ(result.sleptMs, 7U) << "it was another reset";
     chip.bWasOff = true;

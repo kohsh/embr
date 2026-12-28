@@ -25,7 +25,9 @@ extern uint32_t SystemCoreClock;
 #define configMINIMAL_STACK_SIZE                ( ( uint16_t ) 128 )
 #endif
 /* Only sleeps after embrOsHalPowerStart() (embr/os_hal/power.h). */
+#ifndef configUSE_TICKLESS_IDLE
 #define configUSE_TICKLESS_IDLE                 2
+#endif
 #define configEXPECTED_IDLE_TIME_BEFORE_SLEEP   2
 #ifndef __ASSEMBLER__
 extern void embrOsFreertosSuppressTicks( unsigned long idleTicks );

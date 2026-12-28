@@ -19,6 +19,30 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#if configUSE_TICKLESS_IDLE != 2
+
+/* ==== Function Implementations: Without It ================================ */
+
+embrOsStatus_t
+embrOsHalPowerStart
+(
+    const embrOsHalPowerPolicy_t *pPolicy
+)
+{
+    (void)pPolicy;
+    return EMBR_OS_UNSUPPORTED;
+}
+
+void
+embrOsHalPowerStop
+(
+    void
+)
+{
+}
+
+#else
+
 /* ==== Constants =========================================================== */
 
 /** The longest sleep at a time, so that no sum gets out of hand. */
@@ -68,10 +92,6 @@ embrOsHalPowerStart
     const embrOsHalPowerPolicy_t *pPolicy
 )
 {
-#if configUSE_TICKLESS_IDLE == 0
-    (void)pPolicy;
-    return EMBR_OS_UNSUPPORTED;
-#else
     if (pPolicy == NULL || pPolicy->deepest == EMBR_HAL_SLEEP_OFF ||
         embrHalClockUs() == 0U)
     {
@@ -95,7 +115,6 @@ embrOsHalPowerStart
     embrHalTimerInit(&s_timer, s_onDue, NULL);
     s_bOn = true;
     return EMBR_OS_OK;
-#endif
 }
 
 void
@@ -107,7 +126,6 @@ embrOsHalPowerStop
     s_bOn = false; // The idle task isn't in a sleep while another one runs this
 }
 
-#if configUSE_TICKLESS_IDLE != 0
 void
 embrOsFreertosSuppressTicks
 (
@@ -192,7 +210,6 @@ embrOsFreertosSuppressTicks
         s_origin.tick += (uint32_t)passed;
     }
 }
-#endif
 
 /* ==== Static Function Implementations ===================================== */
 
@@ -204,11 +221,7 @@ s_isOver
 )
 {
     (void)pCtx;
-#if configUSE_TICKLESS_IDLE != 0
     return eTaskConfirmSleepModeStatus() == eAbortSleep;
-#else
-    return true;
-#endif
 }
 
 static void
@@ -324,3 +337,5 @@ s_usSinceTick
 }
 
 #endif
+
+#endif /* configUSE_TICKLESS_IDLE */

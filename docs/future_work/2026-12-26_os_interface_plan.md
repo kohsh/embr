@@ -1,8 +1,8 @@
 # OS Interface Plan
 
-**Status:** in progress (2026-12-27). Stages 1 to 5 and 7 are done, for Embr 4.0.0. Left: task
-states, CPU shares and trace hooks (6), documentation and a template for a first program (8),
-the RP2350's second core (9) and Zephyr (10).
+**Status:** in progress (2026-12-28). Stages 1 to 7 are done, for Embr 4.0.0 and
+4.1.0. Left: documentation and a template for a first program (8), the RP2350's second core (9)
+and Zephyr (10).
 
 `embr::os` was made for VMX Deck, and it shows. This plan turns it into an interface that
 a stranger could pick for a new product: complete enough not to reach past it, the same on
@@ -343,7 +343,7 @@ seemed to be protected may now stop, and the changelog says so.
 | 3 | Tasks and locks, static, with join and spinlocks | done: `examples/os_parts` on six twins |
 | 4 | Semaphores, events, queues, streams | done, the same |
 | 5 | Timers, deferred work, pools; the legacy header, the drivers and VMX Deck on the new calls. Release `os` 2.0.0 | done with Embr 4.0.0, also at 100 Hz and with a kernel that has no heap; VMX Deck's six boards pass |
-| 6 | Insight, trace hooks, size check in CI | the size check is done (`embr.py --run os-cost`, with the generated table); states and CPU shares of tasks and the trace hooks are open |
+| 6 | Insight, trace hooks, size check in CI | done for Embr 4.1.0: `embrOsTaskList()`, `embrOsIdleInfo()`, `EMBR_OS_CPU_STATS` and `EMBR_OS_TRACE_HEADER`, on six twins; `embr.py --run os-cost` with the generated table |
 | 7 | The C++ header | done: 200 bytes for the same program in both (`src/os/cost/`), `examples/os_cpp` on six twins |
 | 8 | Documentation, examples, template | a newcomer's first program from the README alone, tried by somebody who didn't write it |
 | 9 | RP2350 on both cores | the suite with tasks on each core |

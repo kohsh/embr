@@ -18,6 +18,7 @@
 #define ROUNDS   20000U
 #define QUESTION 41U
 #define BELL     3U
+#define LAST     101U /**< This ring's interrupt never ends. */
 
 /* ==== Static Variables ==================================================== */
 
@@ -68,6 +69,11 @@ main
             }
         }
         embrExampleRequire(s_ringer == 1U, "it rang on the wrong core");
+        // Stopped in the middle of an interrupt, it has to start anew nevertheless.
+        multicore_doorbell_set_other_core(BELL);
+        while (embrHalAtomicLoadU32Acq(&s_rings) != LAST)
+        {
+        }
     }
     multicore_reset_core1();
     embrExamplePass();
@@ -103,6 +109,12 @@ s_onBell
     multicore_doorbell_clear_current_core(BELL);
     s_ringer = get_core_num();
     embrHalAtomicStoreU32Rel(&s_rings, s_rings + 1U);
+    if (s_rings == LAST)
+    {
+        for (;;)
+        {
+        }
+    }
 }
 
 /** @brief Both do this at once. */

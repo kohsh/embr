@@ -403,6 +403,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         /// <summary>The second core, if the machine has it (renode/boards/rp2350_core1_arm.repl).</summary>
         public ICPU Core1 { get; set; }
+
+        /// <summary>Its interrupt controller, which is part of the core and goes into reset with it.</summary>
+        public IPeripheral Core1Irq { get; set; }
+
         public long Size => 0x1000;
 
         /// <summary>A pin's level has changed, driven by the chip or from outside.</summary>
@@ -667,6 +671,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     if (hold)
                     {
                         Core1.Reset(); // Or it would still sleep, if it did
+                        Core1Irq?.Reset();
                         Core1.IsHalted = true;
                         (Core1 as BaseCPU)?.Resume(); // Which a reset has paused; halted it stays
                     }

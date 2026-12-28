@@ -1,0 +1,9 @@
+# The Waveshare ESP32-P4-Pico, for embr_select_board().
+CONFIG_IDF_TARGET="esp32p4"
+CONFIG_ESP32P4_SELECTS_REV_LESS_V3=n
+CONFIG_ESP32P4_REV_MIN_300=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+
+# ESP-IDF's own bootloader starts the program, and nobody feeds its watchdog.
+CONFIG_BOOTLOADER_WDT_DISABLE_IN_USER_CODE=n

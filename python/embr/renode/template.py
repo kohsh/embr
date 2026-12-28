@@ -51,7 +51,8 @@ def problem_on(preset: str, board: str, project: Path) -> Optional[str]:
         return None if tested.returncode == 0 else tested.stdout[-2000:]
     with tempfile.TemporaryDirectory(prefix="embr-template-run-") as work:
         said, result = run_example(find_renode(ROOT), board, TWINS[board], None,
-                                   project / "build" / preset / "my_product.elf", Path(work), [], judge)
+                                   project / "build" / preset / f"my_product{'-full.bin' if TWINS[board].esp else '.elf'}",
+                                   Path(work), [], judge)
     if said != "ok":
         return f"{said or 'no reports'}\n--- console\n{result.console[-2000:]}\n--- Renode\n{result.log[-2000:]}"
     return None

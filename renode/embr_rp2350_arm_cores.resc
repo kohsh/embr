@@ -1,0 +1,13 @@
+#
+# embr_rp2350_arm_cores.resc - The Pico 2 (RP2350 ARM) with both of its Cortex-M33 cores, without
+# firmware. embr_rp2350_arm.resc has the first one only, which is faster.
+#
+
+include @renode/embr_rp2350_arm.resc
+
+machine LoadPlatformDescription @renode/boards/rp2350_core1_arm.repl
+
+# In turn on one thread, a short while each: the models don't expect two callers at once, and a core
+# that waits for the other shouldn't wait long.
+machine SetSerialExecution true
+emulation SetGlobalQuantum "0.00001"

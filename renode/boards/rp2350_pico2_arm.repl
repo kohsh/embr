@@ -2,7 +2,10 @@
 
 using "renode/boards/rp2350_pico2_common.repl"
 
-nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+nvic: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+        address: 0xE000E000;
+        cpu: cpu
+    }
     priorityMask: 0xF0
     systickFrequency: 150000000
     IRQ -> cpu@0

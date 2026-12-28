@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
 from typing import Callable, Optional
@@ -293,9 +293,11 @@ def main() -> int:
         return 1
 
     failed: set[str] = set()
-    twin = TWINS[args.board]
     for name in names:
         outside = twin_file(name)
+        # An example may want another machine, such as the one with both of the RP2350's cores.
+        twin = TWINS[args.board]
+        twin = replace(twin, script=getattr(outside, "SCRIPTS", {}).get(args.board, twin.script))
         for variant in getattr(outside, "VARIANTS", ("",)):
             started = time.monotonic()
             title = f"{name} {variant}".rstrip()

@@ -48,6 +48,7 @@ _Static_assert(
 /* ==== Forward Declarations ================================================ */
 
 static void s_run(void *pArg);
+static bool s_isAsleep(TaskHandle_t handle);
 
 /* ==== Function Implementations: Start and End ============================= */
 
@@ -121,7 +122,7 @@ embrOsTaskJoin
         return EMBR_OS_TIMEOUT;
     }
     // It has said so, but may not be off its stack yet.
-    while (eTaskGetState(pHw->handle) != eSuspended)
+    while (!s_isAsleep(pHw->handle))
     {
         vTaskDelay(1U);
     }
@@ -311,4 +312,30 @@ s_run
     {
         vTaskSuspend(NULL); // Until embrOsTaskJoin() deletes it
     }
+}
+
+/** @brief Whether a task that suspends itself has done so, and its core left its stack. */
+static bool
+s_isAsleep
+(
+    TaskHandle_t handle
+)
+{
+    if (eTaskGetState(handle) != eSuspended)
+    {
+        return false;
+    }
+#if !defined(ESP_PLATFORM) && configNUMBER_OF_CORES > 1
+    // FreeRTOS says so from the call on, while another core still runs it. Deleted now, it
+    // would stay in the kernel's list of tasks to take apart, in memory that isn't its own
+    // any more. ESP-IDF's kernel says that it runs.
+    for (BaseType_t core = 0; core < (BaseType_t)configNUMBER_OF_CORES; ++core)
+    {
+        if (xTaskGetCurrentTaskHandleForCore(core) == handle)
+        {
+            return false;
+        }
+    }
+#endif
+    return true;
 }

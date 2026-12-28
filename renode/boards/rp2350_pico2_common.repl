@@ -89,6 +89,11 @@ rosc: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x400E8000
 
 powman: Miscellaneous.EmbrRp2350Powman @ sysbus 0x40100000
     aonTimer: aon_timer
+    sequencer: sequencer
+    sio: gpio
+
+sequencer: Miscellaneous.EmbrRp2350Sequencer @ none
+    aonTimer: aon_timer
 
 ticks: Miscellaneous.EmbrRp2350RegBlock @ sysbus 0x40108000
 

@@ -18,7 +18,7 @@ extern "C"
 
 /* ==== Public Function Declarations ======================================== */
 
-/** @brief How many bytes embrHalRetainedSave() takes at most. @since hal 3.2.0 */
+/** @brief How many bytes embrHalRetainedSave() takes at most: 24 on every chip, or more. @since hal 3.2.0 */
 size_t embrHalRetainedSize(void);
 
 /**

@@ -864,14 +864,34 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint HadBor = 1U << 17;
         private const uint HadRunLow = 1U << 18;
         private const uint HadWatchdogSwcore = 1U << 24;
+        private const uint HadSwcorePowerDown = 1U << 25;
 
-        // The registers of the always-on timer are a model of their own.
-        public EmbrRp2350Powman(EmbrRp2350AonTimer aonTimer = null)
+        // The registers of the always-on timer and of the sequencer are models of their own.
+        public EmbrRp2350Powman(EmbrRp2350AonTimer aonTimer, EmbrRp2350Sequencer sequencer, EmbrRp2350Sio sio)
         {
             this.aonTimer = aonTimer;
+            this.sequencer = sequencer;
+            sequencer.GetPin = sio.GetPin;
+            sequencer.SetPin = sio.OnGPIO;
+            sequencer.PowersUp = () =>
+            {
+                lock (sync)
+                {
+                    pendingChipReset = HadSwcorePowerDown;
+                }
+            };
+            sio.PinChanged += sequencer.OnPin;
         }
 
         private readonly EmbrRp2350AonTimer aonTimer;
+        private readonly EmbrRp2350Sequencer sequencer;
+
+        // How long after the chip is off somebody presses the first wake-up pin; 0: nobody.
+        public uint PressUs
+        {
+            get => sequencer.PressUs;
+            set => sequencer.PressUs = value;
+        }
 
         // What the low-power oscillator really runs at. Set it before the start.
         public uint LposcHz
@@ -907,6 +927,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Reset()
         {
+            sequencer.Reset(); // It isn't on the bus, so the machine leaves it out
             lock (sync)
             {
                 if (!firstResetDone)
@@ -934,9 +955,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public uint ReadDoubleWord(long offset)
         {
             long regOff = offset & 0xFFFL;
-            if (aonTimer != null && regOff >= EmbrRp2350AonTimer.First && regOff <= EmbrRp2350AonTimer.Control)
+            if (regOff >= EmbrRp2350AonTimer.First && regOff <= EmbrRp2350AonTimer.Control)
             {
                 return aonTimer.Read(regOff);
+            }
+            if (EmbrRp2350Sequencer.Has(regOff))
+            {
+                return sequencer.Read(regOff);
             }
             lock (sync)
             {
@@ -954,7 +979,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void WriteDoubleWord(long offset, uint value)
         {
             long regOff = offset & 0xFFFL;
-            if (aonTimer != null && regOff >= EmbrRp2350AonTimer.First && regOff <= EmbrRp2350AonTimer.Control)
+            if (EmbrRp2350Sequencer.IsScratch(regOff))
+            {
+                sequencer.Write(regOff, Rp2350BusAlias.ApplyWrite(sequencer.Read(regOff), offset, value, out _), value);
+                return;
+            }
+            bool isTimer = regOff >= EmbrRp2350AonTimer.First && regOff <= EmbrRp2350AonTimer.Control;
+            if (isTimer || EmbrRp2350Sequencer.Has(regOff))
             {
                 // A write needs the password in its upper half, also through an alias.
                 if ((value >> 16) != 0x5AFE)
@@ -963,9 +994,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     return;
                 }
                 long alias = (offset >> 12) & 0x3L;
-                uint before = aonTimer.Read(regOff) & 0xFFFFU;
+                uint before = (isTimer ? aonTimer.Read(regOff) : sequencer.Read(regOff)) & 0xFFFFU;
                 uint low = value & 0xFFFFU;
                 uint next = alias == 0 ? low : alias == 1 ? before ^ low : alias == 2 ? before | low : before & ~low;
+                if (!isTimer)
+                {
+                    sequencer.Write(regOff, next, low);
+                    return;
+                }
                 // Writing 1 clears the alarm, whatever the alias; one that is only read back doesn't.
                 if (regOff == EmbrRp2350AonTimer.Control)
                 {

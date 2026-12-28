@@ -11,6 +11,7 @@ mach create "embr_rp2350_riscv"
 include @renode/models/EmbrHazard3Zcmp.cs
 include @renode/models/EmbrUartLine.cs
 include @renode/models/EmbrRp2350AonTimer.cs
+include @renode/models/EmbrRp2350Sequencer.cs
 include @renode/models/EmbrRp2350Flash.cs
 include @renode/models/EmbrRp2350IoBank0.cs
 include @renode/models/EmbrRp2350Xosc.cs

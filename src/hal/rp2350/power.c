@@ -13,6 +13,7 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/pin.h>
+#include <embr/hal/system.h>
 #include <hardware/gpio.h>
 #include <hardware/powman.h>
 #include <hardware/structs/watchdog.h>
@@ -40,6 +41,12 @@
 #define WORTH_US 4000U
 /** After a measurement, in per mille; it drifts until the next one. */
 #define ERROR_PERMILLE 15U
+/** From off to the program: the power sequence, the boot ROM and the clocks. */
+#define OFF_LATENCY_US 20000U
+/** So many pins can turn it on (p. 405). */
+#define OFF_PINS 4U
+/** LAST_SWCORE_PWRUP has a bit for each source: a reset, the pins, the debugger, the alarm. */
+#define OFF_BY_ALARM (1UL << 6U)
 
 /* ==== Forward Declarations ================================================ */
 
@@ -59,9 +66,12 @@ s_stopClocks(const embrHalSleepConfig_t *pCfg, uint64_t us, bool *pTimeUp);
 static uint64_t s_nextTimerUs(void);
 static void     s_kick(void);
 static bool     s_turnOff(const embrHalSleepConfig_t *pCfg, uint64_t us);
-static void     s_armPins(const embrHalSleepConfig_t *pCfg, bool bArmed);
-static bool     s_isAnyActive(const embrHalSleepConfig_t *pCfg);
-static bool     s_isInterruptPending(void);
+static bool
+s_lastWake(const embrHalSleepConfig_t *pCfg, embrHalSleepResult_t *pResult);
+static void s_awaitLastBits(void);
+static void s_armPins(const embrHalSleepConfig_t *pCfg, bool bArmed);
+static bool s_isAnyActive(const embrHalSleepConfig_t *pCfg);
+static bool s_isInterruptPending(void);
 
 /* ==== Constants the Shared Code Uses ====================================== */
 
@@ -77,6 +87,7 @@ const embrHalPowerPort_t embrHalChipPowerPort = {
     .nextTimerUs = s_nextTimerUs,
     .kick        = s_kick,
     .turnOff     = s_turnOff,
+    .lastWake    = s_lastWake,
 };
 
 /* ==== Static Function Implementations: The Port =========================== */
@@ -88,7 +99,8 @@ s_pinCanWake
     embrHalSleepLevel_t     level
 )
 {
-    return level != EMBR_HAL_SLEEP_OFF && embrHalPinIsWired(pPin->pin) &&
+    (void)level;
+    return embrHalPinIsWired(pPin->pin) &&
            embrHalPinNumber(pPin->pin) < NUM_BANK0_GPIOS;
 }
 
@@ -104,9 +116,13 @@ s_limits
         *pLimits = (embrHalSleepLimits_t){.latencyUs = 1U};
         return true;
     }
-    if (level != EMBR_HAL_SLEEP_CLOCKS)
+    if (level == EMBR_HAL_SLEEP_OFF)
     {
-        return false;
+        *pLimits = (embrHalSleepLimits_t){
+            .latencyUs          = OFF_LATENCY_US,
+            .clockErrorPermille = ERROR_PERMILLE,
+        };
+        return true;
     }
     // As the SDK or the board has set it: a Pico 2's crystal gets 6 ms
     const uint32_t latencyUs =
@@ -120,7 +136,7 @@ s_limits
     return true;
 }
 
-/** @brief The watchdog stands still with the clocks. */
+/** @brief The watchdog stands still with the clocks, and is off with the chip. */
 static uint64_t
 s_mostUs
 (
@@ -137,6 +153,14 @@ s_prepare
     const embrHalSleepConfig_t *pCfg
 )
 {
+    if (pCfg->deepest == EMBR_HAL_SLEEP_OFF && pCfg->pinCount > OFF_PINS)
+    {
+        return false;
+    }
+    embrHalSleepResult_t last = {0};
+    (void)s_lastWake(
+        NULL, &last
+    ); // Before this sleep clears what it is told by
     for (uint8_t i = 0U; i < pCfg->pinCount; ++i)
     {
         const uint32_t pin = embrHalPinNumber(pCfg->pPins[i].pin);
@@ -179,15 +203,7 @@ s_stopClocks
 {
     *pTimeUp               = false;
     const uint64_t enterUs = time_us_64();
-    for (uint32_t i = 0U; i < NUM_UARTS; ++i)
-    {
-        if (uart_is_enabled(uart_get_instance(i)))
-        {
-            uart_tx_wait_blocking(
-                uart_get_instance(i)
-            ); // A cut byte is a wrong one
-        }
-    }
+    s_awaitLastBits();
 
     embrRp2350TimebasePause();
     if (embrHalSleepClock != NULL)
@@ -257,7 +273,10 @@ s_kick
     }
 }
 
-/** @brief The power states without the core are still to come; s_limits() says so. */
+/**
+ * @brief State P1.7: all that is left are the always-on timer and POWMAN's scratch registers.
+ *        The sequencer itself refuses if something wakes it on the way (p. 404).
+ */
 static bool
 s_turnOff
 (
@@ -265,9 +284,89 @@ s_turnOff
     uint64_t                    us
 )
 {
-    (void)pCfg;
-    (void)us;
-    return false;
+    s_awaitLastBits();
+    embrRp2350TimebasePause(); // Or a tick is always pending
+    if (embrHalSleepClock != NULL)
+    {
+        embrHalSleepClock->pause();
+    }
+    const powman_power_state off = POWMAN_POWER_STATE_NONE;
+    const powman_power_state on  = powman_get_power_state();
+    (void)powman_configure_wakeup_state(off, on);
+    if (us != EMBR_HAL_POWER_NO_TIME)
+    {
+        const uint64_t ticks = embrHalRp2350SlowFromUs(us);
+        uint64_t       nowUs = 0U;
+        powman_enable_alarm_wakeup_at_ms(
+            embrHalRp2350SlowEdge(&nowUs) + (ticks != 0U ? ticks : 1U)
+        );
+    }
+    for (uint8_t i = 0U; i < pCfg->pinCount; ++i)
+    {
+        powman_enable_gpio_wakeup(
+            i, embrHalPinNumber(pCfg->pPins[i].pin), false, pCfg->pPins[i].bHigh
+        );
+    }
+    const int status = powman_set_power_state(off);
+    if (status == PICO_OK)
+    {
+        s_stopCore();
+    }
+
+    // Still here: an interrupt is pending, or a pin was faster. As if nothing had been.
+    (void)powman_set_power_state(on);
+    powman_disable_all_wakeups();
+    powman_clear_alarm();
+    if (embrHalSleepClock != NULL)
+    {
+        embrHalSleepClock->resume(0U);
+    }
+    embrRp2350TimebaseResume(0U);
+    return status == PICO_OK || status == PICO_ERROR_PRECONDITION_NOT_MET;
+}
+
+static bool
+s_lastWake
+(
+    const embrHalSleepConfig_t *pCfg,
+    embrHalSleepResult_t       *pResult
+)
+{
+    static bool     s_bAsked   = false;
+    static uint32_t s_requests = 0U;
+    if (embrHalSystemResetCause() != EMBR_HAL_RESET_WAKE)
+    {
+        return false;
+    }
+    if (!s_bAsked)
+    {
+        s_requests = powman_hw->last_swcore_pwrup;
+        powman_disable_all_wakeups(); // Always on: they would still be armed
+        powman_clear_alarm();
+        s_bAsked = true;
+    }
+    const uint32_t pins = (s_requests >> 1U) & ((1UL << OFF_PINS) - 1U);
+    pResult->wokenBy =
+        ((s_requests & OFF_BY_ALARM) != 0U ? EMBR_HAL_WAKE_TIME : 0U) |
+        (pins != 0U ? EMBR_HAL_WAKE_PIN : 0U);
+    pResult->pins = pCfg != NULL ? pins & ((1UL << pCfg->pinCount) - 1U) : 0U;
+    return true;
+}
+
+/** @brief A cut byte is a wrong one. */
+static void
+s_awaitLastBits
+(
+    void
+)
+{
+    for (uint32_t i = 0U; i < NUM_UARTS; ++i)
+    {
+        if (uart_is_enabled(uart_get_instance(i)))
+        {
+            uart_tx_wait_blocking(uart_get_instance(i));
+        }
+    }
 }
 
 /* ==== Static Function Implementations: What Wakes ========================= */

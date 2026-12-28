@@ -28,9 +28,11 @@
 #define EMBR_EXAMPLE_PIN_WAKE EMBR_HAL_STM32_PIN(A, 0)
 #elif defined(EMBR_EXAMPLE_BOARD_RP2350_PICO2_ARM) ||                          \
     defined(EMBR_EXAMPLE_BOARD_RP2350_PICO2_RISCV)
-#define EMBR_EXAMPLE_PIN_OUT EMBR_HAL_PIN(3) /**< GP3 */
-#define EMBR_EXAMPLE_PIN_IN  EMBR_HAL_PIN(2) /**< GP2 */
-#define EMBR_EXAMPLE_PIN_PWM EMBR_HAL_PIN(4) /**< GP4 */
+#define EMBR_EXAMPLE_PIN_OUT  EMBR_HAL_PIN(3) /**< GP3 */
+#define EMBR_EXAMPLE_PIN_IN   EMBR_HAL_PIN(2) /**< GP2 */
+#define EMBR_EXAMPLE_PIN_PWM  EMBR_HAL_PIN(4) /**< GP4 */
+/** @brief A pin that can turn the chip on again: GP5. */
+#define EMBR_EXAMPLE_PIN_WAKE EMBR_HAL_PIN(5)
 #elif defined(EMBR_EXAMPLE_BOARD_ESP32P4_PICO)
 #define EMBR_EXAMPLE_PIN_OUT EMBR_HAL_PIN(21) /**< GPIO21 */
 #define EMBR_EXAMPLE_PIN_IN  EMBR_HAL_PIN(20) /**< GPIO20 */

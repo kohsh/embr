@@ -78,7 +78,7 @@ need the new functions:
 | Memory | The caller's only. No new function allocates |
 | Kernels | FreeRTOS, ESP-IDF and the host; Zephyr last |
 | C++ | Part of this work, after the C parts |
-| Order | Stage 1 here, then stages 0 to 3 of the [low-power plan](2026-12-26_low_power_plan.md), then stages 2 to 5 here |
+| Order | Stage 1 here, then stages 0 to 3 of the [low-power plan](../agent_archive/2026-12-26_low_power_plan.md), then stages 2 to 5 here |
 
 ## Goals
 
@@ -350,7 +350,7 @@ seemed to be protected may now stop, and the changelog says so.
 | 10 | Zephyr | the suite passes in a Zephyr build |
 
 1 is released by itself. 2 to 5 stay on a branch line until 2.0.0, as the names change
-hands there. 6, 7, 9 and 10 follow in 2.x and don't depend on each other. Tickless idle belongs to the [low-power plan](2026-12-26_low_power_plan.md), which needs
+hands there. 6, 7, 9 and 10 follow in 2.x and don't depend on each other. Tickless idle belongs to the [low-power plan](../agent_archive/2026-12-26_low_power_plan.md), which needs
 stage 1 here.
 
 ## Left out on purpose

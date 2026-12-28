@@ -26,6 +26,7 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 | [`rng`](rng/main.c) | Random bytes, and what a failing generator leaves: nothing | The generator is made to fail; on the ESP32s, that there was noise for every buffer |
 | [`sleep`](sleep/main.c) | The core stops until a timer, a pin or the time wakes it | How many instructions it ran meanwhile; the pin's interrupt comes at every instruction on the way to sleep |
 | [`sleep_clocks`](sleep_clocks/main.c) | The clocks stop too | How long it really slept, with the slow clock as slow and as fast as the datasheet allows, and with a late wake-up; that the clocks came back; a pin at every instruction on the way down |
+| [`sleep_uart`](sleep_uart/main.c) | A UART wakes the chip | That one byte does, while the clocks stand still, and that the message after it arrives whole |
 | [`sleep_off`](sleep_off/main.c) | The chip is off, and the program starts anew each time | That the time, a wake-up pin and a running watchdog's limit are kept to, that the program knows what woke it, and that only what `embr/hal/retained.h` keeps is still there: the twin overwrites the RAM with noise |
 | [`sleep_off_sweep`](sleep_off_sweep/main.c) | A pin at any instruction on the way to being off | That it always ends the sleep, or keeps it from beginning. Not on the ESP32s, where ESP-IDF does this |
 | [`spi`](spi/main.c) | All four modes, 70 KB both ways by DMA, cancelling, a chain of transfers from the callback | Modes and lengths on the wire |

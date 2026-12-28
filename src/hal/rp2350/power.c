@@ -164,7 +164,13 @@ s_prepare
     ); // Before this sleep clears what it is told by
     for (uint8_t i = 0U; i < pCfg->pinCount; ++i)
     {
-        const uint32_t pin = embrHalPinNumber(pCfg->pPins[i].pin);
+        const uint32_t        pin      = embrHalPinNumber(pCfg->pPins[i].pin);
+        const gpio_function_t function = gpio_get_function(pin);
+        if (function != GPIO_FUNC_SIO && function != GPIO_FUNC_NULL &&
+            pCfg->deepest != EMBR_HAL_SLEEP_OFF)
+        {
+            continue; // A peripheral's: its level can be read, and wakes, all the same
+        }
         gpio_set_function(pin, GPIO_FUNC_SIO);
         gpio_set_dir(pin, false);
         gpio_set_pulls(

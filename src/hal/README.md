@@ -33,7 +33,8 @@ USB device controller (PCD), I2C, CAN, flash, the watchdog, random numbers and t
 | `watchdog.h` | The watchdog | Up to 32 s on STM32, 16 s on the RP2350, 1 h on the ESP32s |
 | `system.h`, `timebase.h` | Clocks, the tick and delays, why the chip was reset, its number | |
 | `sleep.h` | Stops the core until an interrupt or a time | Clocks and peripherals go on. For programs without an OS |
-| `power.h` | Stops the clocks, too, until a time, a pin or a timer | The program goes on where it was, with its tick and timers right; transfers, PWM, encoders and USB keep the clocks. Not under an OS yet. What it saves hasn't been measured |
+| `power.h` | Stops the clocks, too, or turns the chip off, until a time, a pin or a timer | After the first the program goes on where it was, with its tick and timers right; after the second it starts anew. Transfers, PWM, encoders and USB keep the clocks. [Low Power](../../docs/topics/low_power.md); what it saves hasn't been measured |
+| `retained.h` | A few bytes that outlive resets and being off | At least 20, with a checksum. Gone without power |
 | `status.h` | `embrHalStatus_t`, for calls that fail in more than one way | |
 
 A chip without one of them still has the header: `Create()` returns false and calls

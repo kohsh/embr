@@ -2,7 +2,7 @@
 
 **Component** (C11, host and firmware). The bootloader without a platform:
 the boot decision (`embrBootBoot()`: requested, button, no app,
-unfinished, corrupt, failed trials, crash loop) and the update-mode session
+unfinished, corrupt, failed trials, crash loop, an app that slept) and the update-mode session
 (`embrBootSessionFeed()`, `embrBootSessionPoll()`) with its
 asynchronous erase, resumable uploads, consent and idle timeout. All flash,
 time and transport access goes through `embrBootHal_t`, which a board's

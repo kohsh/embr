@@ -30,6 +30,14 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
   board: the STM32G474's Stop mode, the RP2350's DORMANT state, ESP-IDF's light sleep. In
   Renode only, as on the STM32F411: neither the current nor the time to wake has been
   measured.
+- **hal 3.2.0:** `EMBR_HAL_SLEEP_OFF` works on every board: the chip is off until a time or a
+  pin, and the program starts anew. `embrHalSystemResetCause()` then says
+  `EMBR_HAL_RESET_WAKE`, `embrHalSleepLastWake()` what woke it, and `<embr/hal/retained.h>`
+  keeps a few bytes meanwhile. [Low Power](docs/topics/low_power.md) has all of it. In Renode
+  only.
+- **boot_core 2.1.0, boot_contract 2.1.0 and the ports:** An app may turn the chip off: waking
+  up uses none of its trials. With `EMBR_BOOT_WAKE_CHECK=header` the bootloader then checks
+  only the header, for a faster start.
 - **os_hal 2.0.0:** `embrOsHalPowerStart()` stops the chip's clocks whenever no task has
   anything to do, the kernel's tick included, until the next one is due or a pin wakes it.
   Tasks stay punctual to a tick (on the ESP32s, whose sleep is ESP-IDF's, to some
@@ -51,7 +59,7 @@ As before, only the STM32F411 Black Pill has been on a bench, and not with this.
 - **os_host 1.0.0:** `embr::os` on a computer, with real threads, a clock that a test moves,
   and interrupts that it plays.
 - **os_none:** `embr::os` on a chip without an OS, so that the drivers work there.
-- **examples:** `os_cpp`, tasks and a queue in C++. `os_parts`, what each part promises, case by case. The same cases run on a
+- **examples:** `sleep_off`, a chip that is off most of the time. `os_cpp`, tasks and a queue in C++. `os_parts`, what each part promises, case by case. The same cases run on a
   computer under ThreadSanitizer.
 
 ### Changed

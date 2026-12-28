@@ -53,6 +53,15 @@ def plan(root: Path, only: str | None) -> list[tuple[str, dict[str, str]]]:
                 if dep in mods and (mods[dep].version[0], mods[dep].version[1]) == minimum:
                     swaps[dep] = tag
                     break
+        # What needs more of a dependency than its minimum goes back with it: a program with
+        # the older `os` has the older `os_host`, too. Not across a major version, though.
+        past = dict(history)
+        for dep, tag in list(swaps.items()):
+            for other, needs in modules.items():
+                if (other != name and other not in swaps and other in past[tag]
+                        and past[tag][other].version[0] == needs.version[0]
+                        and needs.requires.get(dep, (0, 0)) > mod.requires[dep]):
+                    swaps[other] = tag
         if swaps:
             jobs.append((name, swaps))
     plan.tag_dir = tmp  # type: ignore[attr-defined]

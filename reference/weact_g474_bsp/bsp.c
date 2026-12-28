@@ -2,7 +2,7 @@
  * @file bsp.c
  * @ingroup embr_reference_weact_g474_board
  * @brief The bare WeAct STM32G474CE as Embr Boot's STM32G4 port needs it:
- *        its 8 MHz crystal, its KEY button (PC13, active low) and USB-C
+ *        its 8 MHz crystal, its KEY button (PC13, active high) and USB-C
  *        (`PA11`/`PA12`).
  */
 
@@ -30,8 +30,8 @@ static const embrBootBsp_t kBsp = {
             .bUseHsi48Usb = true,
             .sysclkHz     = 170000000UL,
         },
-    /* The KEY button on PC13, active low. */
-    .button = {.pin = {EMBR_LITE_PORT_C, 13U}, .bActiveLow = true},
+    /* The KEY button connects PC13 to 3.3 V, and has no resistor: the pin pulls down. */
+    .button = {.pin = {EMBR_LITE_PORT_C, 13U}, .bActiveLow = false},
     .usb =
         {
             .dm          = {EMBR_LITE_PORT_A, 11U},

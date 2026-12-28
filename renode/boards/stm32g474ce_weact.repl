@@ -1,6 +1,6 @@
 // WeAct Studio STM32G474CEU6 CoreBoard digital twin for Renode:
 // Cortex-M4F @ 170 MHz, 512 KB dual-bank flash, 128 KB SRAM,
-// RM0440 peripherals, and PC13 active-low KEY button.
+// RM0440 peripherals, and the KEY button on PC13, which connects to 3.3 V.
 
 cpu: CPU.CortexM @ sysbus
     cpuType: "cortex-m4f"
@@ -253,7 +253,6 @@ timer17: Timers.STM32_Timer @ sysbus 0x40014800
     -> nvic@26
 
 key: Miscellaneous.Button @ gpioPortC 13
-    invert: true
     -> gpioPortC@13
 
 sysbus:

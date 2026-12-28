@@ -1,0 +1,5 @@
+# What makes Embr a module of Zephyr: see src/os/zephyr/README.md.
+name: embr
+build:
+  cmake: src/os/zephyr
+  kconfig: src/os/zephyr/Kconfig

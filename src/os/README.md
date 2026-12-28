@@ -132,6 +132,7 @@ C++ costs more than C; `--write` updates the table.
 | :-- | :-- | :-- |
 | FreeRTOS | [`embr::os_freertos`](freertos/README.md) | firmware (`EMBR_OS_BACKEND=freertos`; STM32F4, STM32G4, RP2350 ARM & RISC-V) |
 | ESP-IDF | [`embr::os_espidf`](espidf/README.md) | firmware (`EMBR_OS_BACKEND=espidf`; ESP32-P4 & ESP32-S3, both cores) |
+| Zephyr | [`embr_os_zephyr`](zephyr/README.md) | a Zephyr application, as a module of its (`CONFIG_EMBR_OS=y`); Embr's own build has no part in it |
 | A computer | [`embr::os_host`](host/README.md) | host builds: real threads, and a clock that a test may move |
 | None | `embr::os_none` | firmware (`EMBR_OS_BACKEND=none`): nothing can wait; the rest works between interrupts and the program |
 

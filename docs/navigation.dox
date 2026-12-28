@@ -26,6 +26,7 @@ Every module, with its page and API. Embr Link's modules build only with
 - @subpage target_src_os
 - @subpage target_src_os_freertos
 - @subpage target_src_os_espidf
+- @subpage target_src_os_zephyr
 - @subpage target_src_os_host
 - @subpage target_src_hal
 - @subpage target_src_os_hal

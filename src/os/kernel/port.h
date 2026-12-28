@@ -68,11 +68,18 @@ embrOsPortSwitch(
     BaseType_t woken
 )
 {
+#if !defined(ESP_PLATFORM) && configNUMBER_OF_CORES > 1
+    // Asking FreeRTOS whether it runs is for tasks only here: it takes the kernel's lock, and
+    // on giving it back switches at once, in the middle of the interrupt. There is no need to:
+    // before it runs, nobody waits, and so nobody is woken.
+    portYIELD_FROM_ISR(woken);
+#else
     if (woken != pdFALSE &&
         xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
     {
         portYIELD_FROM_ISR(woken);
     }
+#endif
 }
 
 /** @brief A timeout in ticks, never too short; `EMBR_OS_WAIT_FOREVER` is for ever. */

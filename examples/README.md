@@ -22,6 +22,7 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 | [`os_sleep`](os_sleep/main.c) | The clocks stop whenever no task has anything to do; a pin wakes the chip, too | That the tasks are punctual, and how long the clocks stood still |
 | [`os_wait`](os_wait/main.c) | FreeRTOS: a task sleeps during an SPI transfer while another counts | The transfer's length |
 | [`reset`](reset/main.c) | The reset call, the watchdog, the reset cause and the chip's number | The program itself comes back up twice, and knows why |
+| [`shared_flash`](shared_flash/main.c) | Two FreeRTOS tasks that erase and program the RP2350's flash while others run from it, also with `--cores 2` | What each has written is there, and the others go on |
 | [`shared_uart`](shared_uart/main.c) | FreeRTOS tasks sharing a UART, with `EMBR_HAL_THREAD_SAFE` | All 40 lines of four tasks arrive whole |
 | [`rng`](rng/main.c) | Random bytes, and what a failing generator leaves: nothing | The generator is made to fail; on the ESP32s, that there was noise for every buffer |
 | [`sleep`](sleep/main.c) | The core stops until a timer, a pin or the time wakes it | How many instructions it ran meanwhile; the pin's interrupt comes at every instruction on the way to sleep |

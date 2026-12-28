@@ -109,7 +109,7 @@ part only the functions that it does call. The kernel itself comes on top.
 <!-- os-cost begin -->
 | Part | Flash, bytes | An object, bytes |
 | :-- | --: | --: |
-| Time, status, context | 868 | |
+| Time, status, context | 1004 | |
 | Tasks and signals | 1073 | 320 |
 | Mutexes | 348 | 112 |
 | Waiting, for all below | 548 | |
@@ -120,6 +120,7 @@ part only the functions that it does call. The kernel itself comes on top.
 | Pools | 588 | 36 |
 | Work queues | 1472 | 352 |
 | Timers, on a work queue | 348 | 64 |
+| Task list, stack and heap left | 340 | 48 |
 <!-- os-cost end -->
 
 `python3 embr.py --run os-cost` measures it and fails if a part has grown by a tenth, or if

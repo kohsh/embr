@@ -18,6 +18,13 @@ first; the source archives are on
   recorder such as SystemView or Tracealyzer.
 - **os_host 1.1.0:** The list, without shares and stacks, which a computer can't tell.
 
+### Fixed
+
+- **ESP32-P4 twin:** Its SPI runs at the speed that it is set to. The model took the ESP32-S3's
+  80 MHz for its source clock, where the P4 has 480: a display was six times too slow.
+- **versioning:** A build against a module's oldest dependencies takes back what needs a newer
+  version of them, too.
+
 ### Modules
 
 `os` 2.1.0, `os_freertos` 2.1.0, `os_espidf` 3.1.0, `os_host` 1.1.0. All others are as in 4.0.1.

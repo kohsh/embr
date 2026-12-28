@@ -80,6 +80,8 @@ class SimDevice
         std::vector<std::pair<uint8_t, std::array<uint8_t, 32>>> keys;
         /** @brief Press the knob this long after consent is asked (none: never). */
         std::optional<uint32_t> consentPressAfterMs;
+        /** @brief embrBootConfig_t::bWakeHeaderOnly. */
+        bool bWakeHeaderOnly = false;
     };
 
     explicit SimDevice(Options options);
@@ -99,6 +101,24 @@ class SimDevice
 
     /** @brief Resets with @p cause (a EMBR_BOOT_RESET_* bit); runs the boot decision. */
     void reset(uint32_t cause);
+
+    /**
+     * @brief The app turns the chip off, and something wakes it: the RAM is garbage, the mark is
+     *        not. Nothing if no app runs.
+     */
+    void sleepAndWake();
+
+    /** @brief The word that the bootloader keeps through a sleep. */
+    uint32_t &wakeMark()
+    {
+        return m_wakeMark;
+    }
+
+    /** @brief How many bytes of flash the CRC has read so far. */
+    [[nodiscard]] uint64_t checkedBytes() const
+    {
+        return m_checkedBytes;
+    }
 
     /** @brief Runs @p ms of simulated time. */
     void run(uint32_t ms);
@@ -204,6 +224,9 @@ class SimDevice
     static void     halWrite(void *pCtx, const uint8_t *pData, size_t len);
     static void     halDisplay(void *pCtx, const embrBootView_t *pView);
     static uint32_t halOptionBytes(void *pCtx);
+    static uint32_t halMarkRead(void *pCtx);
+    static void     halMarkWrite(void *pCtx, uint32_t mark);
+    void            loseRam();
 
     Options                 m_options;
     FakeFlash               m_flash;
@@ -220,10 +243,12 @@ class SimDevice
     uint32_t                m_now        = 0;
     uint32_t                m_appStartMs = 0;
     std::optional<uint32_t> m_consentSeenMs;
-    bool                    m_bBooting  = false;
-    bool                    m_bButton   = false;
-    int                     m_boots     = 0;
-    int                     m_appStarts = 0;
+    bool                    m_bBooting     = false;
+    bool                    m_bButton      = false;
+    int                     m_boots        = 0;
+    int                     m_appStarts    = 0;
+    uint32_t                m_wakeMark     = 0;
+    uint64_t                m_checkedBytes = 0;
     std::mt19937            m_rng;
 };
 

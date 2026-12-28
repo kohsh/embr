@@ -17,6 +17,8 @@
 
 #define UNIQUE_ID_BYTES 12U
 
+#define RESET_FLAGS 0xFE000000U /**< All in RCC_CSR, on both families. */
+
 /* ==== Static Variables ==================================================== */
 
 static embrHalResetCause_t s_cause   = EMBR_HAL_RESET_UNKNOWN;
@@ -35,7 +37,8 @@ embrHalSystemResetCause
         // The chip adds each reset's flag to the ones before: clear them, or a
         // later reset looks like this one. A power-on sets the pin's flag, too.
         const uint32_t flags = RCC->CSR;
-        const bool     bWoke = embrHalStm32TakeStandbyWake();
+        const bool     bWoke =
+            embrHalStm32TakeStandbyWake((flags & RESET_FLAGS) == 0U);
         if ((flags & (RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF)) != 0U &&
             (flags & EMBR_HAL_STM32_RESET_POWER) == 0U)
         {

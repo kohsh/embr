@@ -47,6 +47,7 @@ using embr::boot::test::sealHeader;
 struct FlashHalCtx
 {
     FakeFlash *pFlash = nullptr;
+    uint32_t   mark   = 0U;
 };
 
 void
@@ -371,7 +372,7 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
 
     auto protectedBefore = snapshotFlash(flash);
 
-    FlashHalCtx   halCtx{&flash};
+    FlashHalCtx   halCtx{.pFlash = &flash, .mark = 0U};
     embrBootHal_t hal{};
     hal.pCtx            = &halCtx;
     hal.flashRead       = &halRead;
@@ -384,6 +385,14 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     hal.buttonDown      = &halButton;
     hal.transportWrite  = &halWrite;
     hal.optionBytes     = &halOptionBytes;
+    hal.wakeMarkRead    = [](void *pCtx)
+    {
+        return static_cast<const FlashHalCtx *>(pCtx)->mark;
+    };
+    hal.wakeMarkWrite = [](void *pCtx, uint32_t mark)
+    {
+        static_cast<FlashHalCtx *>(pCtx)->mark = mark;
+    };
 
     embrBootConfig_t config{};
     embrBootConfigDefaults(&config, pLayout);
@@ -398,10 +407,14 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     static constexpr uint32_t kCauses[] = {
         EMBR_BOOT_RESET_POWER,    EMBR_BOOT_RESET_PIN,
         EMBR_BOOT_RESET_SOFTWARE, EMBR_BOOT_RESET_WATCHDOG,
-        EMBR_BOOT_RESET_LOCKUP,
+        EMBR_BOOT_RESET_LOCKUP,   EMBR_BOOT_RESET_WAKE,
     };
     const uint32_t resetCause  = fdp.PickValueInArray(kCauses);
     const bool     bButtonHeld = fdp.ConsumeBool();
+
+    // Any mark may be there: one that vouches for the image by chance would need its CRC.
+    config.bWakeHeaderOnly = fdp.ConsumeBool();
+    halCtx.mark            = fdp.ConsumeIntegral<uint32_t>();
 
     const bool bPreMailboxValid = oracleMailboxValid(mb);
     const bool bPreEnterReq =
@@ -438,8 +451,9 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
 
     if (result.action == EMBR_BOOT_BOOT_JUMP)
     {
-        if (bPreEnterReq || bButtonHeld || (mb.inBootloader != 0U) ||
-            (result.reason != EMBR_BOOT_REASON_NONE))
+        if (bPreEnterReq ||
+            (bButtonHeld && (resetCause != EMBR_BOOT_RESET_WAKE)) ||
+            (mb.inBootloader != 0U) || (result.reason != EMBR_BOOT_REASON_NONE))
         {
             std::abort();
         }

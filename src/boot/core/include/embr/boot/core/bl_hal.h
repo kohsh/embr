@@ -131,6 +131,14 @@ typedef struct embrBootHal
     void (*display)(void *pCtx, const embrBootView_t *pView);
     /** @brief The option-byte report for `INFO` (embrBootInfo_t::optionBytes). */
     uint32_t (*optionBytes)(void *pCtx);
+    /**
+     * @brief Optional, with wakeMarkWrite(), for embrBootConfig_t::bWakeHeaderOnly: one word
+     *        that is kept while the chip is off, and lost without power.
+     * @since boot_core 2.1.0
+     */
+    uint32_t (*wakeMarkRead)(void *pCtx);
+    /** @brief Keeps @p mark; 0 is none. @since boot_core 2.1.0 */
+    void (*wakeMarkWrite)(void *pCtx, uint32_t mark);
 } embrBootHal_t;
 
 /** @brief The bootloader's configuration. @since boot_core 1.0.0 */
@@ -162,6 +170,16 @@ typedef struct embrBootConfig
     uint32_t idleTimeoutMs;
     /** @brief How long the consent prompt waits for a press. */
     uint32_t consentTimeoutMs;
+    /**
+     * @brief Starts an app faster when the chip wakes from being off
+     *        (#EMBR_BOOT_RESET_WAKE): without the CRC of its body, if that was right at the
+     *        start before and the header is still the same. Flash that goes bad during the
+     *        sleep is then only found at the next start of another kind. embrBootConfigDefaults()
+     *        sets what the CMake option `EMBR_BOOT_WAKE_CHECK` says: `full` (default) or
+     *        `header`.
+     * @since boot_core 2.1.0
+     */
+    bool bWakeHeaderOnly;
 } embrBootConfig_t;
 
 /* ==== Public Function Declarations ======================================== */

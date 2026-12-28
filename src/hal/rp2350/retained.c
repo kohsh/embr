@@ -10,6 +10,10 @@
 /* ==== Library Includes ==================================================== */
 #include <hardware/structs/powman.h>
 
+/* ==== Constants =========================================================== */
+
+#define COUNT 7U /**< The last is Embr Boot's. */
+
 /* ==== Forward Declarations ================================================ */
 
 static uint32_t s_read(uint32_t index);
@@ -18,7 +22,7 @@ static void     s_write(uint32_t index, uint32_t value);
 /* ==== Constants the Shared Code Uses ====================================== */
 
 const embrHalRetainedPort_t embrHalChipRetainedPort = {
-    .count = sizeof powman_hw->scratch / sizeof powman_hw->scratch[0],
+    .count = COUNT,
     .read  = s_read,
     .write = s_write,
 };

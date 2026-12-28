@@ -31,6 +31,9 @@
 
 /* ==== Private Macros ====================================================== */
 
+/** @brief The last of POWMAN's scratch registers, for embrLiteChipKeepWord(). */
+#define RP2350_KEPT_SCRATCH 7U
+
 #define RP2350_RESET_SCRATCH_TAG_MASK 0xFFFF0000UL
 #define RP2350_RESET_SCRATCH_TAG_VAL  0xE3B70000UL
 /* The watchdog timeout for the app's feeds, and its complement (scratch[0]
@@ -126,11 +129,34 @@ embrLiteChipTakeResetCause
         cause |= EMBR_LITE_RESET_SOFTWARE;
     }
 
+    if ((cause == 0U) &&
+        ((chipReset & POWMAN_CHIP_RESET_HAD_SWCORE_PD_BITS) != 0U))
+    {
+        cause = EMBR_LITE_RESET_WAKE;
+    }
     if (cause == 0U)
     {
         cause = EMBR_LITE_RESET_POWER;
     }
     return cause;
+}
+
+uint32_t
+embrLiteChipKeptWord
+(
+    void
+)
+{
+    return powman_hw->scratch[RP2350_KEPT_SCRATCH];
+}
+
+void
+embrLiteChipKeepWord
+(
+    uint32_t word
+)
+{
+    powman_hw->scratch[RP2350_KEPT_SCRATCH] = word;
 }
 
 void

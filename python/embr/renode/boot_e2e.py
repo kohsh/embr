@@ -481,6 +481,18 @@ def scenarios(bench: Bench, renode: Renode) -> None:
     bench.check("E9 app runs, crash count cleared",
                 line == "kind=GOOD version=01020000 confirmed=1 crashes=0", line)
 
+    print("E10 an app that turns the chip off, again and again")
+    renode.touch()
+    wait_info(bench, renode, "requested", 90)
+    woke = renode.count(": on at ")
+    result = bench.update(bench.pack("naps", "4.0.0"))
+    bench.check("E10 update", result.get("result") == "ok", result["_text"])
+    info = wait_info(bench, renode, "requested", 400)
+    naps = renode.count(": on at ") - woke
+    bench.check("E10 it asked for update mode", info.get("reason") == "requested", info["_text"])
+    bench.check("E10 more naps than an app has trials, in one trial",
+                naps >= 6 and info.get("trials_used") == "1", f"{naps} naps, {info['_text']}")
+
 
 def _verify_stm32g4_strict_ecc(bench: Bench, renode: Renode) -> None:
     """Verify G4 dual-bank strict 64-bit ECC protection in Renode."""

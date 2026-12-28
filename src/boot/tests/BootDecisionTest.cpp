@@ -231,3 +231,130 @@ TEST(
         << "a power cycle starts the crash budget afresh";
     EXPECT_EQ(device.mode(), SimDevice::Mode::App);
 }
+
+TEST(
+    BootDecision,
+    B13_WakingUpIsNoNewTrial
+)
+{
+    for (const bool bHeaderOnly : {false, true})
+    {
+        auto options            = deviceOptions();
+        options.bWakeHeaderOnly = bHeaderOnly;
+        SimDevice device(options);
+        installed(device, makePackage(AppKind::Hang, 1), false);
+        const uint64_t ops = device.flash().ops();
+        for (int i = 0; i < 10000; ++i)
+        {
+            device.sleepAndWake();
+            ASSERT_EQ(device.mode(), SimDevice::Mode::App) << "sleep " << i;
+        }
+        EXPECT_EQ(device.lastBoot().trialsUsed, 1);
+        EXPECT_EQ(device.flash().ops(), ops) << "it wrote";
+        // Each other start is one, whatever it slept meanwhile.
+        for (int trial = 2; trial <= 3; ++trial)
+        {
+            device.reset(EMBR_BOOT_RESET_PIN);
+            device.sleepAndWake();
+            EXPECT_EQ(device.mode(), SimDevice::Mode::App);
+            EXPECT_EQ(device.lastBoot().trialsUsed, trial);
+        }
+        device.reset(EMBR_BOOT_RESET_PIN);
+        EXPECT_EQ(device.lastBoot().reason, EMBR_BOOT_REASON_FAILED_TRIALS);
+    }
+}
+
+TEST(
+    BootDecision,
+    B14_AResetThatCallsItselfAWakeUpUsesATrial
+)
+{
+    SimDevice device(deviceOptions());
+    device.install(makePackage(AppKind::Hang, 1).bytes(), false);
+    device.reset(EMBR_BOOT_RESET_WAKE); // Nothing has started yet
+    EXPECT_EQ(device.lastBoot().trialsUsed, 1);
+    device.reset(EMBR_BOOT_RESET_WAKE | EMBR_BOOT_RESET_PIN);
+    EXPECT_EQ(device.lastBoot().trialsUsed, 2) << "the other cause counts";
+}
+
+TEST(
+    BootDecision,
+    B15_TheButtonThatWakesItDoesNothingElse
+)
+{
+    SimDevice device(deviceOptions());
+    installed(device, makePackage(AppKind::Good, 1));
+    device.setButton(true);
+    device.sleepAndWake();
+    EXPECT_EQ(device.mode(), SimDevice::Mode::App);
+    device.reset(EMBR_BOOT_RESET_PIN);
+    EXPECT_EQ(device.lastBoot().reason, EMBR_BOOT_REASON_BUTTON);
+}
+
+TEST(
+    BootDecision,
+    B16_TheBodyIsCheckedUnlessTheMarkVouchesForIt
+)
+{
+    const auto package = makePackage(AppKind::Good, 1);
+    for (const bool bHeaderOnly : {false, true})
+    {
+        auto options            = deviceOptions();
+        options.bWakeHeaderOnly = bHeaderOnly;
+        SimDevice device(options);
+        installed(device, package);
+        EXPECT_EQ(device.wakeMark() != 0U, bHeaderOnly);
+
+        const auto checks = [&device](auto &&act)
+        {
+            const uint64_t before = device.checkedBytes();
+            act();
+            EXPECT_EQ(device.mode(), SimDevice::Mode::App);
+            return device.checkedBytes() != before;
+        };
+        EXPECT_EQ(checks([&] { device.sleepAndWake(); }), !bHeaderOnly);
+        EXPECT_EQ(checks([&] { device.sleepAndWake(); }), !bHeaderOnly)
+            << "and again";
+        EXPECT_TRUE(checks([&] { device.reset(EMBR_BOOT_RESET_PIN); }));
+        EXPECT_TRUE(checks([&] { device.powerOn(); }));
+        EXPECT_TRUE(checks(
+            [&]
+            {
+                device.wakeMark() ^= 0x100U;
+                device.sleepAndWake();
+            }
+        )) << "a damaged mark";
+        EXPECT_TRUE(checks(
+            [&]
+            {
+                device.wakeMark() = 0U;
+                device.sleepAndWake();
+            }
+        )) << "none";
+    }
+}
+
+/** For the bug where the mark of the old image vouches for a new one. */
+TEST(
+    BootDecision,
+    B17_UpdateModeTakesTheMarkAway
+)
+{
+    auto options            = deviceOptions();
+    options.bWakeHeaderOnly = true;
+    SimDevice device(options);
+    installed(device, makePackage(AppKind::Good, 1));
+    const uint32_t old = device.wakeMark();
+    EXPECT_NE(old, 0U);
+    device.resetWithButton();
+    ASSERT_EQ(device.mode(), SimDevice::Mode::Bootloader);
+    EXPECT_EQ(device.wakeMark(), 0U);
+
+    // Even if it were still there: another header, another mark. (A CRC over all of the header
+    // is no mark: with the header's own CRC in it, it is the same for each.)
+    device.install(makePackage(AppKind::Good, 2).bytes());
+    device.flash().poke(EMBR_REF_APP_LOAD_ADDRESS + 0x300, {0x00});
+    device.wakeMark() = old;
+    device.reset(EMBR_BOOT_RESET_WAKE);
+    EXPECT_EQ(device.lastBoot().reason, EMBR_BOOT_REASON_CORRUPT);
+}

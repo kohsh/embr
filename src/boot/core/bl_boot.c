@@ -112,6 +112,98 @@ bootSolidifyMagic
     return embrBootImageReadU32(check) == EMBR_BOOT_IMAGE_MAGIC;
 }
 
+/** @brief Whether the body's CRC may be left out after a sleep. */
+static bool
+bootUsesMark
+(
+    const embrBootHal_t    *pHal,
+    const embrBootConfig_t *pConfig
+)
+{
+    return (pConfig->bWakeHeaderOnly && (pHal->wakeMarkRead != NULL) &&
+            (pHal->wakeMarkWrite != NULL)) != 0;
+}
+
+/** @brief The mark that the start before left, which is cleared; 0: none. */
+static uint32_t
+bootTakeMark
+(
+    const embrBootHal_t    *pHal,
+    const embrBootConfig_t *pConfig
+)
+{
+    if (!bootUsesMark(pHal, pConfig))
+    {
+        return 0U;
+    }
+    const uint32_t mark = pHal->wakeMarkRead(pHal->pCtx);
+    pHal->wakeMarkWrite(pHal->pCtx, 0U);
+    return mark;
+}
+
+/**
+ * @brief For the image with @p header, which has passed its check; never 0. The header's own CRC
+ *        does: it covers the version and the body's hash. Not a CRC over all of the header:
+ *        with its own in it that is the same for every image.
+ */
+static uint32_t
+bootMarkOf
+(
+    const uint8_t header[EMBR_BOOT_IMAGE_HEADER_SIZE]
+)
+{
+    const uint32_t crc =
+        embrBootImageReadU32(&header[EMBR_BOOT_IMAGE_OFF_HEADER_CRC]);
+    return (crc != 0U) ? crc : 1U;
+}
+
+/** @brief By its CRC, or by @p mark, which the start before left; 0: none. */
+static bool
+bootBodyIsGood
+(
+    const embrBootHal_t    *pHal,
+    const embrBootConfig_t *pConfig,
+    const uint8_t           header[EMBR_BOOT_IMAGE_HEADER_SIZE],
+    uint32_t                mark
+)
+{
+    return (((mark != 0U) && (mark == bootMarkOf(header))) ||
+            embrBootSlotBodyCrcMatches(pHal, pConfig, header)) != 0;
+}
+
+/**
+ * @brief Solidifies the magic (on non-ECC flash), then burns the next trial, before the app
+ *        runs.
+ */
+static void
+bootStartTrial
+(
+    const embrBootHal_t    *pHal,
+    const embrBootConfig_t *pConfig,
+    uint8_t                 trialsUsed,
+    embrBootBootResult_t   *pResult
+)
+{
+    const bool bProgrammed =
+        (bootSolidifyMagic(pHal, pConfig) &&
+         embrBootSlotProgramState(
+             pHal, pConfig,
+             (embrBootStateIndex_t)(EMBR_BOOT_STATE_IDX_TRIAL0 + trialsUsed),
+             EMBR_BOOT_SLOT_SET_TRIAL + trialsUsed
+         )) != 0;
+    if (bProgrammed)
+    {
+        pResult->trialsUsed = (uint8_t)(trialsUsed + 1U);
+        pResult->action     = EMBR_BOOT_BOOT_JUMP;
+    }
+    else
+    {
+        bootEnterUpdateMode(
+            pResult, EMBR_BOOT_REASON_CORRUPT, EMBR_BOOT_APP_CORRUPT
+        );
+    }
+}
+
 /* ==== Public Function Implementations ===================================== */
 
 void
@@ -180,6 +272,12 @@ embrBootBoot
           (pMailbox->faultRecorded != 0U))) != 0;
     pMailbox->faultRecorded = 0U;
 
+    /* The app turned the chip off, and goes on now: that is no new start of it. */
+    const bool bWoke = pMailbox->resetCause == EMBR_BOOT_RESET_WAKE;
+    /* The mark is gone until this boot has earned it: so it is in update mode, where the
+     * flash changes. */
+    const uint32_t mark = bootTakeMark(pHal, pConfig);
+
     embrBootSlot_t slot;
     embrBootSlotRead(pHal, pConfig, &slot);
     pResult->trialsUsed = slot.trialsUsed;
@@ -202,7 +300,7 @@ embrBootBoot
         }
     }
     else if ((slot.verdict != EMBR_BOOT_IMAGE_HEADER_OK) ||
-             !embrBootSlotBodyCrcMatches(pHal, pConfig, slot.header) ||
+             !bootBodyIsGood(pHal, pConfig, slot.header, bWoke ? mark : 0U) ||
              !bootVectorsValid(pHal, pConfig, bodySize, pResult))
     {
         bootEnterUpdateMode(
@@ -237,7 +335,7 @@ embrBootBoot
         pResult->action     = EMBR_BOOT_BOOT_UPDATE_MODE;
         pResult->reason     = EMBR_BOOT_REASON_REQUESTED;
     }
-    else if (bButtonHeld)
+    else if (bButtonHeld && !bWoke) /* It may be what woke the chip */
     {
         pResult->action = EMBR_BOOT_BOOT_UPDATE_MODE;
         pResult->reason = EMBR_BOOT_REASON_BUTTON;
@@ -267,6 +365,11 @@ embrBootBoot
             pResult->action = EMBR_BOOT_BOOT_JUMP;
         }
     }
+    else if (bWoke && (slot.trialsUsed != 0U))
+    {
+        /* The trial that it slept in goes on. */
+        pResult->action = EMBR_BOOT_BOOT_JUMP;
+    }
     else if (slot.trialsUsed >= EMBR_BOOT_SLOT_TRIALS)
     {
         bootEnterUpdateMode(
@@ -277,33 +380,17 @@ embrBootBoot
     }
     else
     {
-        /* Solidify the magic (on non-ECC flash), then burn the next trial
-         * before running the app. */
-        const bool bProgrammed =
-            (bootSolidifyMagic(pHal, pConfig) &&
-             embrBootSlotProgramState(
-                 pHal, pConfig,
-                 (embrBootStateIndex_t)(EMBR_BOOT_STATE_IDX_TRIAL0 +
-                                        slot.trialsUsed),
-                 EMBR_BOOT_SLOT_SET_TRIAL + slot.trialsUsed
-             )) != 0;
-        if (bProgrammed)
-        {
-            pResult->trialsUsed = (uint8_t)(slot.trialsUsed + 1U);
-            pResult->action     = EMBR_BOOT_BOOT_JUMP;
-        }
-        else
-        {
-            bootEnterUpdateMode(
-                pResult, EMBR_BOOT_REASON_CORRUPT, EMBR_BOOT_APP_CORRUPT
-            );
-        }
+        bootStartTrial(pHal, pConfig, slot.trialsUsed, pResult);
     }
 
     if (pResult->action == EMBR_BOOT_BOOT_JUMP)
     {
         pResult->reason        = EMBR_BOOT_REASON_NONE;
         pMailbox->inBootloader = 0U;
+        if (bootUsesMark(pHal, pConfig))
+        {
+            pHal->wakeMarkWrite(pHal->pCtx, bootMarkOf(slot.header));
+        }
     }
     else
     {

@@ -103,11 +103,14 @@ SimDevice::SimDevice
     m_hal.transportWrite  = &SimDevice::halWrite;
     m_hal.display         = &SimDevice::halDisplay;
     m_hal.optionBytes     = &SimDevice::halOptionBytes;
+    m_hal.wakeMarkRead    = &SimDevice::halMarkRead;
+    m_hal.wakeMarkWrite   = &SimDevice::halMarkWrite;
 
     embrBootConfigDefaults(&m_config, resolveLayout(m_options));
     m_config.boardId           = EMBR_REF_BOARD_ID;
     m_config.bootloaderVersion = 0x01000000U;
     m_config.bRequireBor       = m_options.bRequireBor;
+    m_config.bWakeHeaderOnly   = m_options.bWakeHeaderOnly;
     for (size_t i = 0; i < sizeof m_config.uid; ++i)
     {
         m_config.uid[i] = static_cast<uint8_t>(0xA0U + i);
@@ -161,12 +164,48 @@ SimDevice::powerOn()
 {
     m_flash.powerOn();
     m_toHost.clear();
+    m_wakeMark = 0U;
+    loseRam();
+    reset(EMBR_BOOT_RESET_POWER);
+}
+
+void
+SimDevice::sleepAndWake()
+{
+    if (m_mode == Mode::App)
+    {
+        loseRam();
+        reset(EMBR_BOOT_RESET_WAKE);
+    }
+}
+
+void
+SimDevice::loseRam()
+{
     auto *pWords = reinterpret_cast<uint32_t *>(&m_mailbox);
     for (size_t i = 0; i < sizeof m_mailbox / 4U; ++i)
     {
         pWords[i] = static_cast<uint32_t>(m_rng());
     }
-    reset(EMBR_BOOT_RESET_POWER);
+}
+
+uint32_t
+SimDevice::halMarkRead
+(
+    void *pCtx
+)
+{
+    return static_cast<SimDevice *>(pCtx)->m_wakeMark;
+}
+
+void
+SimDevice::halMarkWrite
+(
+    void    *pCtx,
+    uint32_t mark
+)
+{
+    static_cast<SimDevice *>(pCtx)->m_wakeMark = mark;
 }
 
 void
@@ -432,6 +471,7 @@ SimDevice::halCrc
 )
 {
     std::vector<uint8_t> bytes(len);
+    self(pCtx).m_checkedBytes += len;
     self(pCtx).m_flash.read(address, bytes.data(), len);
     return embrBootImageCrc32Update(
         EMBR_BOOT_IMAGE_CRC32_INIT, bytes.data(), bytes.size()

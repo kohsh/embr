@@ -4,6 +4,18 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 4.1.1 - Unreleased
+
+### Fixed
+
+- **boot-install:** The rehearsal of the one-time install no longer fails when a log message of
+  Renode's lands in the middle of a number that it reads, as it does on a busy computer. The
+  installer itself is as it was.
+
+### Modules
+
+All are as in 4.1.0.
+
 ## 4.1.0 - 2026-12-28
 
 ### Added

@@ -16,7 +16,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         public EmbrEspP4Lp(IMachine machine, RiscV32 cpu0, RiscV32 cpu1, EmbrEspP4HpSystem hpSystem,
                            uint slowClockHz = 136000)
-            : base(machine, cpu0, cpu1, slowClockHz, 0x20000, 1U << 13, 1U << 2, new EmbrEspRwdtRegisters
+            : base(machine, cpu0, cpu1, slowClockHz, 0x20000, new EmbrEspSleepParts
+            {
+                TimerBit = 1U << 13, PinBit = 1U << 2, ExtBit = 1U << 12, ExtSelect = PmuExtSelect, ExtLevel = PmuExtLevel, ExtStatus = PmuExtStatus,
+                Ram = new ulong[] { 0x4FF00000, 0xC0000, 0x30100000, 0x2000 },
+            }, new EmbrEspRwdtRegisters
             {
                 Config0 = LpWdtConfig0, Feed = LpWdtFeed, Wprotect = LpWdtWprotect, ProtectEnd = LpWdtConfig0 + 0x20,
                 IntEna = LpWdtIntEna, IntRaw = LpWdtIntRaw, IntClr = LpWdtIntClr, IntSt = -1, WdtInt = LpWdtInt,
@@ -98,7 +102,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 Poke(PmuSleepRequest, value & ~(1U << 31));
                 if((value & (1U << 31)) != 0)
                 {
-                    Sleep.Request(Peek(PmuWakeEnable) & 0x7FFFFFFF, (Peek(PmuRejectEnable) >> 31) != 0 ? Peek(PmuRejectEnable) & 0x7FFFFFFF : 0U);
+                    Sleep.Request(Peek(PmuWakeEnable) & 0x7FFFFFFF, (Peek(PmuRejectEnable) >> 31) != 0 ? Peek(PmuRejectEnable) & 0x7FFFFFFF : 0U,
+                                  (Peek(PmuSleepPower) & TopOff) != 0);
+                }
+                return;
+            case PmuExtControl:
+                if((value & (1U << 30)) != 0)
+                {
+                    Poke(PmuExtStatus, 0);
                 }
                 return;
             case PmuRejectClear:
@@ -148,6 +159,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint StallCode = 0x86;
         private const long TimerTarget = 0x2000, TimerUpdate = 0x2010, TimerBuffer = 0x2014;
         private const long PmuSleepRequest = 0x5120, PmuRejectEnable = 0x5124, PmuWakeEnable = 0x5128, PmuRejectClear = 0x5130;
+        private const long PmuExtLevel = 0x51E8, PmuExtSelect = 0x51EC, PmuExtStatus = 0x51F0, PmuExtControl = 0x51F4;
+        private const long PmuSleepPower = 0x5068;       // PMU_HP_SLEEP_DIG_POWER
+        private const uint TopOff = 1U << 31;
         private const long PmuWakeCause = 0x5144, PmuRejectCause = 0x5148, PmuIntRaw = 0x5164, PmuIntClr = 0x5170;
         private const long AnalogCtrl0 = 0x14000, AnalogCtrl1 = 0x14004;   // I2C_ANA_MST_I2C0/1_CTRL
         private readonly EmbrEspAnalogBus analog = new EmbrEspAnalogBus();

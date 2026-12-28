@@ -12,8 +12,10 @@
 
 /* ==== System Includes ===================================================== */
 #include <driver/gpio.h>
+#include <driver/rtc_io.h>
 #include <esp_cpu.h>
 #include <esp_sleep.h>
+#include <esp_system.h>
 #include <esp_timer.h>
 #include <hal/wdt_hal.h>
 
@@ -24,6 +26,8 @@
 
 /** ESP-IDF wakes early by what it takes to come back, which it measures; this is what's left. */
 #define LATENCY_US 500U
+/** From off to the program, through both bootloaders and ESP-IDF's start. */
+#define OFF_LATENCY_US 500000U
 /** The least it sleeps for, to begin with; see s_leastUs. */
 #define WORTH_US 4500U
 /** By how much more than what ESP-IDF has refused. */
@@ -44,8 +48,11 @@ static uint64_t
 s_stopClocks(const embrHalSleepConfig_t *pCfg, uint64_t us, bool *pTimeUp);
 static uint64_t s_nextTimerUs(void);
 static void     s_kick(void);
-static bool     s_turnOff(const embrHalSleepConfig_t *pCfg, uint64_t us);
-static void     s_armPins(const embrHalSleepConfig_t *pCfg, bool bArmed);
+static bool
+s_lastWake(const embrHalSleepConfig_t *pCfg, embrHalSleepResult_t *pResult);
+static void s_releasePin(gpio_num_t pin);
+static bool s_turnOff(const embrHalSleepConfig_t *pCfg, uint64_t us);
+static void s_armPins(const embrHalSleepConfig_t *pCfg, bool bArmed);
 
 /* ==== Static Variables ==================================================== */
 
@@ -66,6 +73,7 @@ const embrHalPowerPort_t embrHalChipPowerPort = {
     .nextTimerUs = s_nextTimerUs,
     .kick        = s_kick,
     .turnOff     = s_turnOff,
+    .lastWake    = s_lastWake,
 };
 
 /* ==== Static Function Implementations: The Port =========================== */
@@ -77,7 +85,10 @@ s_pinCanWake
     embrHalSleepLevel_t     level
 )
 {
-    return level != EMBR_HAL_SLEEP_OFF && embrHalEspIdfPinIsValid(pPin->pin);
+    return embrHalEspIdfPinIsValid(pPin->pin) &&
+           (level != EMBR_HAL_SLEEP_OFF || esp_sleep_is_valid_wakeup_gpio((
+                                               gpio_num_t
+                                           )embrHalPinNumber(pPin->pin)));
 }
 
 static bool
@@ -92,9 +103,13 @@ s_limits
         *pLimits = (embrHalSleepLimits_t){.latencyUs = 1U};
         return true;
     }
-    if (level != EMBR_HAL_SLEEP_CLOCKS)
+    if (level == EMBR_HAL_SLEEP_OFF)
     {
-        return false;
+        *pLimits = (embrHalSleepLimits_t){
+            .latencyUs          = OFF_LATENCY_US,
+            .clockErrorPermille = ERROR_PERMILLE,
+        };
+        return true;
     }
     *pLimits = (embrHalSleepLimits_t){
         .leastUs            = s_leastUs,
@@ -125,6 +140,7 @@ s_prepare
     {
         // Not by gpio_config(), which prints a line each time
         const gpio_num_t pin = (gpio_num_t)embrHalPinNumber(pCfg->pPins[i].pin);
+        s_releasePin(pin);
         if (gpio_set_direction(pin, GPIO_MODE_INPUT) != ESP_OK ||
             !embrHalEspIdfPinTune(
                 pCfg->pPins[i].pin, pCfg->pPins[i].pull, EMBR_HAL_GPIO_SPEED_LOW
@@ -231,7 +247,7 @@ s_kick
     wdt_hal_write_protect_enable(&watchdog);
 }
 
-/** @brief Deep sleep is still to come; s_limits() says so. */
+/** @brief ESP-IDF's deep sleep, which keeps the RTC and its memory. */
 static bool
 s_turnOff
 (
@@ -239,9 +255,85 @@ s_turnOff
     uint64_t                    us
 )
 {
-    (void)pCfg;
-    (void)us;
-    return false;
+    (void)esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+    bool bArmed = us == EMBR_HAL_POWER_NO_TIME ||
+                  esp_sleep_enable_timer_wakeup(us) == ESP_OK;
+    for (uint8_t i = 0U; i < pCfg->pinCount && bArmed; ++i)
+    {
+        const embrHalWakePin_t *pPin = &pCfg->pPins[i];
+        const gpio_num_t        pin  = (gpio_num_t)embrHalPinNumber(pPin->pin);
+        // The pad's other half, with pulls of its own, which need their power
+        (void)rtc_gpio_init(pin);
+        (void)rtc_gpio_set_direction(pin, RTC_GPIO_MODE_INPUT_ONLY);
+        (void)(pPin->pull == EMBR_HAL_GPIO_PULL_UP ? rtc_gpio_pullup_en(pin)
+                                                   : rtc_gpio_pullup_dis(pin));
+        (void)(pPin->pull == EMBR_HAL_GPIO_PULL_DOWN
+                   ? rtc_gpio_pulldown_en(pin)
+                   : rtc_gpio_pulldown_dis(pin));
+        if (pPin->pull != EMBR_HAL_GPIO_PULL_NONE)
+        {
+            (void)esp_sleep_pd_config(
+                ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON
+            );
+        }
+        // The ESP32-S3 takes one level for all of them
+        bArmed =
+            esp_sleep_enable_ext1_wakeup_io(
+                1ULL << (uint32_t)pin,
+                pPin->bHigh ? ESP_EXT1_WAKEUP_ANY_HIGH : ESP_EXT1_WAKEUP_ANY_LOW
+            ) == ESP_OK;
+    }
+    if (bArmed)
+    {
+        (void)esp_deep_sleep_try_to_start(); // Refuses if a pin was faster
+    }
+    (void)esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+    for (uint8_t i = 0U; i < pCfg->pinCount; ++i)
+    {
+        s_releasePin((gpio_num_t)embrHalPinNumber(pCfg->pPins[i].pin));
+    }
+    return bArmed && s_prepare(pCfg);
+}
+
+static bool
+s_lastWake
+(
+    const embrHalSleepConfig_t *pCfg,
+    embrHalSleepResult_t       *pResult
+)
+{
+    if (esp_reset_reason() != ESP_RST_DEEPSLEEP)
+    {
+        return false;
+    }
+    const uint32_t causes = esp_sleep_get_wakeup_causes();
+    const uint64_t pins   = esp_sleep_get_ext1_wakeup_status();
+    pResult->wokenBy =
+        ((causes & (1UL << ESP_SLEEP_WAKEUP_TIMER)) != 0U ? EMBR_HAL_WAKE_TIME
+                                                          : 0U) |
+        ((causes & (1UL << ESP_SLEEP_WAKEUP_EXT1)) != 0U ? EMBR_HAL_WAKE_PIN
+                                                         : 0U);
+    for (uint8_t i = 0U; pCfg != NULL && i < pCfg->pinCount; ++i)
+    {
+        const uint32_t pin  = embrHalPinNumber(pCfg->pPins[i].pin);
+        pResult->pins      |= ((pins >> pin) & 1U) != 0U ? 1UL << i : 0U;
+        s_releasePin((gpio_num_t)pin);
+    }
+    return true;
+}
+
+/** @brief From the RTC, which holds a pin that could have woken the chip, back to the GPIOs. */
+static void
+s_releasePin
+(
+    gpio_num_t pin
+)
+{
+    if (rtc_gpio_is_valid_gpio(pin))
+    {
+        (void)rtc_gpio_hold_dis(pin);
+        (void)rtc_gpio_deinit(pin);
+    }
 }
 
 /* ==== Static Function Implementations: What Wakes ========================= */

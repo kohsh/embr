@@ -35,7 +35,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // ESP-IDF's reset reasons (soc/reset_reasons.h) the twins record.
     public static class EmbrEspResetReason
     {
-        public const uint PowerOn = 0x01, CoreSw = 0x03, CoreMwdt = 0x07, CoreRwdt = 0x09;
+        public const uint PowerOn = 0x01, CoreSw = 0x03, DeepSleep = 0x05, CoreMwdt = 0x07, CoreRwdt = 0x09;
         public const uint CpuMwdt = 0x0B, CpuSw = 0x0C, CpuRwdt = 0x0D, SysRwdt = 0x10;
     }
 
@@ -215,16 +215,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public uint WdtInt;       // the RWDT's interrupt bit
     }
 
-    public abstract class EmbrEspRtcDomain : EmbrEspRegs, IEmbrEspResetController, IEmbrEspStandsStill
+    public abstract class EmbrEspRtcDomain : EmbrEspRegs, IEmbrEspResetController, IEmbrEspStandsStill, IEmbrEspSleeper
     {
         protected EmbrEspRtcDomain(IMachine machine, ICPU cpu0, ICPU cpu1, uint slowClockHz, long size,
-                                   uint timerWakeBit, uint pinWakeBit, EmbrEspRwdtRegisters rwdtRegisters) : base(machine, size)
+                                   EmbrEspSleepParts sleepParts, EmbrEspRwdtRegisters rwdtRegisters) : base(machine, size)
         {
             this.machine = machine;
             this.cpu0 = cpu0;
             this.cpu1 = cpu1;
-            Sleep = new EmbrEspSleep(machine, this, timerWakeBit, pinWakeBit, OnWake, OnReject) { SlowHz = slowClockHz };
+            Sleep = new EmbrEspSleep(machine, this, sleepParts, OnWake, OnReject) { SlowHz = slowClockHz };
             regs = rwdtRegisters;
+            extStatus = sleepParts.ExtStatus;
             Interrupt = new GPIO();
             rwdt = new EmbrEspWdt(machine, "rwdt", RwdtAction, level =>
             {
@@ -241,6 +242,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // What the slow clock really runs at, and how long the chip takes to wake.
         public uint SlowHz { get => Sleep.SlowHz; set => Sleep.SlowHz = value; }
         public uint WakeUs { get => Sleep.WakeUs; set => Sleep.WakeUs = value; }
+
+        public uint PressUs { get => Sleep.PressUs; set => Sleep.PressUs = value; }
 
         // The RTC watchdog goes on in sleep, unless the program has said that it shouldn't.
         public void Freeze()
@@ -261,6 +264,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         protected abstract void OnWake(uint cause);
         protected abstract void OnReject(uint cause);
 
+        public void SetWokenPins(uint pins)
+        {
+            Poke(extStatus, pins);
+        }
+
+        public void EndDeepSleep()
+        {
+            SystemReset(EmbrEspResetReason.DeepSleep, "the end of a deep sleep");
+        }
+
         public void SystemReset(uint reason, string why)
         {
             this.Log(LogLevel.Info, "system reset: {0} (reason 0x{1:X2})", why, reason);
@@ -278,6 +291,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             rwdt.Stop();
             Sleep.Reset();
+            Sleep.Release();
             Poke(regs.Wprotect, 0);
             rwdt.Unlocked = false;
             stalled[0] = stalled[1] = false;
@@ -410,6 +424,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected readonly IMachine machine;
         private const uint PauseInSleep = 1U << 9;
+        private readonly long extStatus;
         private readonly ICPU cpu0;
         private readonly ICPU cpu1;
         private readonly EmbrEspRwdtRegisters regs;

@@ -30,7 +30,8 @@ int writesLeft = -1; // Then the reset comes; -1: never
 using Data = std::array<std::uint8_t, 13U>;
 
 Data
-someData(
+someData
+(
     std::uint8_t first
 )
 {

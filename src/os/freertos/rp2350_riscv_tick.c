@@ -52,6 +52,9 @@ void embrOsFreertosRiscvTickResume(void);
 /** @brief The next one comes after @p usToNext, and then they follow as before. */
 void embrOsFreertosRiscvTickStart(uint32_t usToNext);
 
+/** @brief Microseconds, for `portGET_RUN_TIME_COUNTER_VALUE()`, as on Arm (port.c). */
+uint64_t embrOsFreertosRunTime(void);
+
 /* ==== Private Variables =================================================== */
 
 const uint8_t embrOsFreertosRp2350RiscvTickAnchor = 0U;
@@ -120,6 +123,15 @@ embrOsFreertosRiscvTickStart
                     (((uint64_t)usToNext * clock_get_hz(clk_sys)) / 1000000U);
     riscv_timer_set_mtimecmp(s_nextCompare);
     irq_set_enabled(SIO_IRQ_MTIMECMP, true);
+}
+
+uint64_t
+embrOsFreertosRunTime
+(
+    void
+)
+{
+    return riscv_timer_get_mtime() / (clock_get_hz(clk_sys) / 1000000U);
 }
 
 /* ==== Static Function Implementations ===================================== */

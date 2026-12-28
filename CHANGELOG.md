@@ -4,6 +4,22 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 4.1.0 - Unreleased
+
+### Added
+
+- **os 2.1.0:** `embrOsTaskList()` finds every task: its name, state, priority, the stack that it
+  has left, and its share of the time since the last call. It needs no heap.
+- **os_freertos 2.1.0, os_espidf 3.1.0:** `EMBR_OS_CPU_STATS=ON` has the kernel measure those
+  shares, without a timer of its own; on ESP-IDF the list needs it, too.
+- **os_freertos 2.1.0:** `EMBR_OS_TRACE_HEADER` names a header with FreeRTOS's trace macros, for a
+  recorder such as SystemView or Tracealyzer.
+- **os_host 1.1.0:** The list, without shares and stacks, which a computer can't tell.
+
+### Modules
+
+`os` 2.1.0, `os_freertos` 2.1.0, `os_espidf` 3.1.0, `os_host` 1.1.0. All others are as in 4.0.1.
+
 ## 4.0.1 - 2026-12-28
 
 ### Fixed

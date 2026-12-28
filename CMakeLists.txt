@@ -118,7 +118,7 @@ endif()
 
 project(
   embr
-  VERSION 4.0.1
+  VERSION 4.1.0
   DESCRIPTION "Embedded reuse: firmware modules and their host tooling"
   HOMEPAGE_URL "https://github.com/kohsh/embr"
   LANGUAGES ${_embr_languages}
@@ -162,6 +162,12 @@ set(EMBR_OS_TICK_HZ "" CACHE STRING "Tick rate in Hz (empty: 1000)")
 if(EMBR_OS_TICK_HZ)
   string(APPEND CMAKE_C_FLAGS " -DEMBR_OS_TICK_HZ=${EMBR_OS_TICK_HZ}")
   string(APPEND CMAKE_CXX_FLAGS " -DEMBR_OS_TICK_HZ=${EMBR_OS_TICK_HZ}")
+endif()
+option(EMBR_OS_CPU_STATS
+  "embrOsTaskList() knows each task's share of the time (costs a little at each switch)" OFF)
+if(EMBR_OS_CPU_STATS)
+  string(APPEND CMAKE_C_FLAGS " -DEMBR_OS_CPU_STATS")
+  string(APPEND CMAKE_CXX_FLAGS " -DEMBR_OS_CPU_STATS")
 endif()
 option(EMBR_FREERTOS_HEAP
   "FreeRTOS with heap_4; OFF needs configSUPPORT_DYNAMIC_ALLOCATION 0" ON)

@@ -24,6 +24,7 @@ set(embr_os_espidf_sources
   ../kernel/kernel.c
   ../kernel/mutex.c
   ../kernel/task.c
+  ../kernel/task_list.c
   os_espidf.c
   port.c
 )
@@ -35,6 +36,7 @@ target_link_libraries(embr_os_espidf
   PUBLIC
     embr::os
   PRIVATE
+    idf::esp_system
     idf::esp_timer
     idf::freertos
     idf::heap

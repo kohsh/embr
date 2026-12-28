@@ -22,6 +22,21 @@
 #define UNMASK_INTERRUPTS(state) portCLEAR_INTERRUPT_MASK(state)
 #endif
 
+/* The timer of the tick, on every Cortex-M. */
+#define SYSTICK_VALUE  (*(volatile const uint32_t *)0xE000E018UL)
+#define SCB_ICSR       (*(volatile const uint32_t *)0xE000ED04UL)
+#define ICSR_PENDSTSET (1UL << 26U)
+
+/* ==== Function Prototypes ================================================= */
+
+/**
+ * @brief Microseconds since the kernel's start, by the timer of the tick. For the kernel, with
+ *        its interrupts off: `portGET_RUN_TIME_COUNTER_VALUE()` in a FreeRTOSConfig.h, as
+ *        Embr's own has it with `EMBR_OS_CPU_STATS`. In this file, as the kernel, which is
+ *        linked last, may be the only one to call it.
+ */
+uint64_t embrOsFreertosRunTime(void);
+
 /* ==== Static Variables ==================================================== */
 
 static embrOsFatalFn_t s_onFatal  = NULL;
@@ -143,6 +158,33 @@ embrOsPortRun
 {
     vTaskStartScheduler();
 }
+
+#if !defined(__riscv) // rp2350_riscv_tick.c has the other
+uint64_t
+embrOsFreertosRunTime
+(
+    void
+)
+{
+    const uint32_t perTick = configCPU_CLOCK_HZ / configTICK_RATE_HZ;
+    TimeOut_t      ticks;
+    vTaskInternalSetTimeOutState(&ticks);
+    uint32_t left = SYSTICK_VALUE;
+    uint32_t due  = 0U;
+    if ((SCB_ICSR & ICSR_PENDSTSET) != 0U)
+    {
+        // It has started over, and the kernel doesn't know yet. Perhaps since the first look.
+        due  = 1U;
+        left = SYSTICK_VALUE;
+    }
+    const uint32_t passed = left < perTick ? perTick - 1U - left : 0U;
+    const uint64_t whole  = (((uint64_t)(uint32_t)ticks.xOverflowCount << 32U) |
+                             (uint32_t)ticks.xTimeOnEntering) +
+                            due;
+    return ((whole * 1000000U) / configTICK_RATE_HZ) +
+           (passed / (configCPU_CLOCK_HZ / 1000000U));
+}
+#endif
 
 TaskHandle_t
 embrOsPortCreateTask

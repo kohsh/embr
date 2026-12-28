@@ -10,6 +10,8 @@
 
 /* ==== Standard Library Includes =========================================== */
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace embr::os::host
 {
@@ -23,7 +25,10 @@ struct HostTask
     bool          bWoken  = false; /**< Ends its next embrOsPortAwait(). */
     std::uint8_t  base    = EMBR_OS_PRIORITY_NORMAL; /**< As configured. */
     std::uint8_t  priority =
-        EMBR_OS_PRIORITY_NORMAL; /**< With what a mutex lent it. */
+        EMBR_OS_PRIORITY_NORMAL;  /**< With what a mutex lent it. */
+    bool        bWaiting = false; /**< In HostKernel::wait(). */
+    bool        bEnded   = false;
+    std::string name;
 
     /** @brief The thread that asks. Threads that the kernel didn't start get one, too. */
     static HostTask &self();
@@ -33,6 +38,9 @@ struct HostTask
 
     [[nodiscard]] embrOsTaskRef_t ref();
     static HostTask              *from(embrOsTaskRef_t task);
+
+    /** @brief The tasks that the kernel has started and nobody has joined yet. */
+    static std::vector<HostTask *> &started();
 };
 
 } // namespace embr::os::host

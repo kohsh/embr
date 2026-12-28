@@ -286,6 +286,11 @@ function(_embr_espidf_process)
   if(EMBR_OS_TICK_HZ)
     string(APPEND _text "CONFIG_FREERTOS_HZ=${EMBR_OS_TICK_HZ}\n")
   endif()
+  if(EMBR_OS_CPU_STATS)
+    string(APPEND _text
+      "CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y\n"
+      "CONFIG_FREERTOS_RUN_TIME_COUNTER_TYPE_U64=y\n")
+  endif()
   file(WRITE "${_gen}" "${_text}")
   list(APPEND _defaults "${_gen}")
   foreach(_d IN LISTS EMBR_ESPIDF_SDKCONFIG_DEFAULTS)

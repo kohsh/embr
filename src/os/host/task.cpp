@@ -33,7 +33,6 @@ struct Started
 {
     HostTask    task;
     std::thread thread;
-    bool        bEnded = false;
 };
 
 struct TaskStorage
@@ -85,6 +84,14 @@ HostTask::from
     return reinterpret_cast<HostTask *>(task);
 }
 
+std::vector<HostTask *> &
+HostTask::started()
+{
+    static auto *pTasks =
+        new std::vector<HostTask *>; // As the kernel: for ever
+    return *pTasks;
+}
+
 } // namespace embr::os::host
 
 using embr::os::host::HostKernel;
@@ -131,18 +138,20 @@ embrOsTaskStart
     {
         return EMBR_OS_INVALID;
     }
-    auto *pStarted            = new Started;
-    pStarted->task.base       = pCfg->priority;
-    pStarted->task.priority   = pCfg->priority;
+    auto *pStarted          = new Started;
+    pStarted->task.base     = pCfg->priority;
+    pStarted->task.priority = pCfg->priority;
+    pStarted->task.name     = pCfg->pName != nullptr ? pCfg->pName : "";
+    HostTask::started().push_back(&pStarted->task);
     storageOf(pTask).pStarted = pStarted;
     pStarted->thread          = std::thread(
         [pStarted, entry = pCfg->entry, pArg = pCfg->pArg]
         {
             HostTask::adopt(pStarted->task);
             entry(pArg);
-            HostKernel &own     = HostKernel::instance();
-            const auto  ownHeld = own.lock();
-            pStarted->bEnded    = true;
+            HostKernel &own       = HostKernel::instance();
+            const auto  ownHeld   = own.lock();
+            pStarted->task.bEnded = true;
             own.changed();
         }
     );
@@ -172,12 +181,14 @@ embrOsTaskJoin
         return EMBR_OS_INVALID;
     }
     if (!kernel.wait(
-            held, kernel.untilMs(timeoutMs), [&] { return pStarted->bEnded; }
+            held, kernel.untilMs(timeoutMs),
+            [&] { return pStarted->task.bEnded; }
         ))
     {
         return EMBR_OS_TIMEOUT;
     }
     storageOf(pTask).pStarted = nullptr;
+    std::erase(HostTask::started(), &pStarted->task);
     held.unlock();
     pStarted->thread.join();
     delete pStarted;

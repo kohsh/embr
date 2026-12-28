@@ -261,6 +261,11 @@ runs:
       shell: bash
       run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_parts --tick-hz 100 --no-heap --no-color
 
+    - name: Look at the tasks, with CPU shares and a trace header
+      if: inputs.run_renode == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_parts --insight --no-color
+
     - name: Sleep between the tasks
       if: inputs.run_renode == 'true' && runner.os == 'Linux' && startsWith(inputs.board, 'esp32')
       shell: bash

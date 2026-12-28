@@ -1,7 +1,7 @@
 # Low-Power Plan
 
-**Status:** planned, decisions made (2026-12-26). Nothing here is built except what
-[Today](#today) lists.
+**Status:** in progress (2026-12-27). Stages 0 to 8 are done, in Renode; the guide is
+[`low_power.md`](../topics/low_power.md). Left: waking by UART (stage 9), and the release.
 
 One interface for the sleep modes that stop more than the core, on every chip Embr
 supports. A program says how deep it may sleep, for how long, and what may wake it. It
@@ -410,10 +410,10 @@ with the page in a comment.
 | 4 | `CLOCKS` on the STM32G474 and RP2350 | done, in the twins |
 | 5 | `CLOCKS` on the ESP32s | done, in the twins, under ESP-IDF's own sleep code |
 | 6 | Tickless idle through `embr::os_hal`, and `esp_pm` | done: `embrOsHalPowerStart()`, `examples/os_sleep` on six twins. The clocks stand still 80 to 95 % of the time |
-| 7 | `OFF`, retained memory, the reset cause | twin tests with scrambled RAM |
-| 8 | Embr Boot across `OFF`, `EMBR_BOOT_WAKE_CHECK` | ten thousand wake-ups and the power-cut tests pass with both values |
+| 7 | `OFF`, retained memory, the reset cause | done, on six twins that fill the RAM with noise: `examples/sleep_off`, and `sleep_off_sweep` for a pin at any instruction on the way |
+| 8 | Embr Boot across `OFF`, `EMBR_BOOT_WAKE_CHECK` | done: 10,000 wake-ups on the simulated device and the power-cut tests with both values, 100 (6 on the ESP32s) on the twins |
 | 9 | UART as a wake source, where the chip can | the first byte's fate is documented and tested |
-| 10 | Documentation, release | each level says "works in Renode, not measured" |
+| 10 | Documentation, release | the documentation is done; the release is Embr 4.0.0 |
 
 Stages 1, 2 and 3 are useful without the others. 4 and 5 can run side by side. 7 needs 2
 only. Each stage is a pull request or more and leaves `main` passing.

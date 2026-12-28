@@ -1,6 +1,8 @@
 # OS Interface Plan
 
-**Status:** planned, decisions made (2026-12-26).
+**Status:** in progress (2026-12-27). Stages 1 to 5 and 7 are done, for Embr 4.0.0. Left: task
+states, CPU shares and trace hooks (6), documentation and a template for a first program (8),
+the RP2350's second core (9) and Zephyr (10).
 
 `embr::os` was made for VMX Deck, and it shows. This plan turns it into an interface that
 a stranger could pick for a new product: complete enough not to reach past it, the same on

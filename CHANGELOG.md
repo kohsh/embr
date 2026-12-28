@@ -14,10 +14,25 @@ first; the source archives are on
   [What to set, and what differs](src/os/zephyr/README.md).
 - **embr.py:** `--run zephyr` runs what `embr::os` promises in a Zephyr application, in QEMU;
   `--install` fetches Zephyr 4.4.3 into `.zephyr/`.
+- **os_freertos 2.2.0:** `EMBR_OS_CORES=2` runs tasks on both cores of the RP2350, Arm or RISC-V;
+  `embrOsTaskConfig_t::core` pins one. While one core writes the flash, the other waits in RAM.
+  One core stays the default. Tried in Renode only.
+- **renode:** The Pico 2's second core, Arm and RISC-V, in `embr_rp2350_arm_cores.resc` and
+  `embr_rp2350_riscv_cores.resc`. A flash write fails there while the other core runs from the
+  flash. The examples `two_cores` and `shared_flash` use both.
+
+### Fixed
+
+- **hal_rp2350 3.2.2:** The chip's lock was a spin lock that FreeRTOS takes for itself on two
+  cores, and both stood still. It is number 31 now.
+- **hal_rp2350 3.2.2, boot_app_rp2350 1.0.2:** Flash writes go through the Pico SDK's
+  `flash_safe_execute()`, which keeps the other core out of the flash if the program or its OS
+  has said how.
 
 ### Modules
 
-`os_zephyr` 1.0.0. All others are as in 4.1.1.
+`os` 2.1.1, `os_freertos` 2.2.0, `os_zephyr` 1.0.0, `hal_rp2350` 3.2.2, `boot_app_rp2350` 1.0.2.
+All others are as in 4.1.1.
 
 ## 4.1.1 - 2026-12-28
 

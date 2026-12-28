@@ -109,8 +109,8 @@ part only the functions that it does call. The kernel itself comes on top.
 <!-- os-cost begin -->
 | Part | Flash, bytes | An object, bytes |
 | :-- | --: | --: |
-| Time, status, context | 1004 | |
-| Tasks and signals | 1073 | 320 |
+| Time, status, context | 1036 | |
+| Tasks and signals | 1085 | 320 |
 | Mutexes | 348 | 112 |
 | Waiting, for all below | 548 | |
 | Semaphores | 380 | 20 |

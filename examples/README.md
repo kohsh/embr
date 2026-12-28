@@ -33,6 +33,7 @@ Embr's tests: `embr.py` runs the same programs in Renode.
 | [`spi`](spi/main.c) | All four modes, 70 KB both ways by DMA, cancelling, a chain of transfers from the callback | Modes and lengths on the wire |
 | [`spi_nor`](spi_nor/main.c) | The NOR flash driver: pages, sectors, blocks, protection | The flash refuses what a real one refuses |
 | [`timer`](timer/main.c) | The microsecond clock, a periodic timer and one-shots | The LED turns over 100 times, 1 ms apart, without drifting |
+| [`two_cores`](two_cores/main.c) | The RP2350's second core, started without an OS: the mailbox, a spin lock and a doorbell | Both cores' counts add up, and each core gets its own interrupts |
 | [`uart_dma`](uart_dma/main.c) | 64 KB at 115200 baud and at 1 Mbaud without a gap, sending meanwhile, short bursts, an overrun, cancelling | Somebody who sends at their own baud rate, ready or not, and checks what comes back and how fast |
 
 Each prints to the board's UART at 115200 baud and ends with one line, `PASS` or

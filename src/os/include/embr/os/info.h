@@ -70,8 +70,8 @@ typedef struct embrOsIdle
     /** How often an interrupt has ended such a wait, all cores together; on ESP-IDF, how often a
      *  core has begun one. Starts over at 2^32. */
     uint32_t wakeUps;
-    /** How long it stood still, without the interrupts that woke it; or
-     *  #EMBR_OS_ASLEEP_UNKNOWN. */
+    /** How long they stood still, all cores together, without the interrupts that woke them; or
+     *  #EMBR_OS_ASLEEP_UNKNOWN. Two idle cores get to two seconds in one. */
     uint64_t asleepUs;
 } embrOsIdleInfo_t;
 

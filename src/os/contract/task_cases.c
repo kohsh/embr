@@ -553,37 +553,6 @@ s_theListKnowsWhoHadTheTime
     CONTRACT_REQUIRE(s_listed(embrOsTaskSelf())->cpuPermille > 900U);
 }
 
-static void
-s_idleTimeIsNoLongerThanTheTimeThatPasses
-(
-    void
-)
-{
-    embrOsIdleInfo_t before;
-    embrOsIdleInfo_t after;
-    CONTRACT_STATUS(embrOsIdleInfo(NULL), EMBR_OS_INVALID);
-    const embrOsStatus_t status = embrOsIdleInfo(&before);
-#ifdef EMBR_OS_CPU_STATS
-    CONTRACT_REQUIRE(status == EMBR_OS_OK);
-#endif
-    if (status != EMBR_OS_OK)
-    {
-        CONTRACT_REQUIRE(status == EMBR_OS_UNSUPPORTED && before.wakeUps == 0U);
-        return;
-    }
-    const uint64_t start = embrOsContractNowUs();
-    CONTRACT_STATUS(embrOsSleepMs(100U), EMBR_OS_OK);
-    CONTRACT_STATUS(embrOsIdleInfo(&after), EMBR_OS_OK);
-    const uint64_t passed = embrOsContractNowUs() - start;
-    CONTRACT_REQUIRE(after.wakeUps != before.wakeUps);
-    if (after.asleepUs != EMBR_OS_ASLEEP_UNKNOWN)
-    {
-        // Two clocks: a little more for that.
-        CONTRACT_REQUIRE(after.asleepUs - before.asleepUs <= passed + 1000U);
-        CONTRACT_REQUIRE(after.asleepUs - before.asleepUs > passed / 2U);
-    }
-}
-
 /** @brief Counts on, without waiting, until it is asked to stop. */
 static void
 s_countOn
@@ -621,6 +590,63 @@ s_startCounting
     };
     *pCount = 0U;
     return embrOsTaskStart(pTask, &config, pStack, STACK_BYTES);
+}
+
+/** @brief How many cores tasks may run on: the second one takes a task, or isn't there.
+ *         0 if that went wrong. */
+static uint32_t
+s_coreCount
+(
+    void
+)
+{
+    static volatile uint32_t sUnused;
+    const embrOsStatus_t     status =
+        s_startCounting(&s_task, s_stack, &sUnused, EMBR_OS_CORE(1));
+    if (status == EMBR_OS_UNSUPPORTED)
+    {
+        return 1U;
+    }
+    const bool isDone =
+        status == EMBR_OS_OK &&
+        embrOsTaskRequestStop(embrOsTaskRef(&s_task)) == EMBR_OS_OK &&
+        embrOsTaskJoin(&s_task, SOON_MS) == EMBR_OS_OK;
+    return isDone ? 2U : 0U;
+}
+
+static void
+s_idleTimeIsNoLongerThanTheTimeThatPasses
+(
+    void
+)
+{
+    embrOsIdleInfo_t before;
+    embrOsIdleInfo_t after;
+    const uint32_t   cores = s_coreCount();
+    CONTRACT_REQUIRE(cores > 0U);
+    CONTRACT_STATUS(embrOsIdleInfo(NULL), EMBR_OS_INVALID);
+    const embrOsStatus_t status = embrOsIdleInfo(&before);
+#ifdef EMBR_OS_CPU_STATS
+    CONTRACT_REQUIRE(status == EMBR_OS_OK);
+#endif
+    if (status != EMBR_OS_OK)
+    {
+        CONTRACT_REQUIRE(status == EMBR_OS_UNSUPPORTED && before.wakeUps == 0U);
+        return;
+    }
+    const uint64_t start = embrOsContractNowUs();
+    CONTRACT_STATUS(embrOsSleepMs(100U), EMBR_OS_OK);
+    CONTRACT_STATUS(embrOsIdleInfo(&after), EMBR_OS_OK);
+    const uint64_t passed = embrOsContractNowUs() - start;
+    CONTRACT_REQUIRE(after.wakeUps != before.wakeUps);
+    if (after.asleepUs != EMBR_OS_ASLEEP_UNKNOWN)
+    {
+        // The cores together. Two clocks: a little more for that.
+        CONTRACT_REQUIRE(
+            after.asleepUs - before.asleepUs <= (passed + 1000U) * cores
+        );
+        CONTRACT_REQUIRE(after.asleepUs - before.asleepUs > passed / 2U);
+    }
 }
 
 static void

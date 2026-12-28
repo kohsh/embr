@@ -69,4 +69,5 @@ The calls of [`embr::os`](../../src/os/README.md) beside those that you may know
 ## Beside the kernel
 
 Embr runs on the kernel, it doesn't replace it. A library that wants FreeRTOS or ESP-IDF works
-next to it, and its tasks show up in `embrOsTaskList()`.
+next to it, and its tasks show up in `embrOsTaskList()`. In a Zephyr application, Embr is
+[a module like any other](../../src/os/zephyr/README.md).

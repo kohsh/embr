@@ -1,0 +1,47 @@
+# Embr's options in a Zephyr application: see README.md.
+
+menuconfig EMBR_OS
+	bool "Embr's OS interface (embr::os)"
+	depends on MULTITHREADING
+	depends on SYS_CLOCK_EXISTS
+	depends on TIMEOUT_64BIT
+	depends on !KERNEL_COHERENCE
+	help
+	  Tasks, locks, queues, timers and the rest of <embr/os/os.h> on Zephyr's kernel.
+
+if EMBR_OS
+
+config EMBR_OS_TASK_STORAGE_SIZE
+	int "Bytes in an embrOsTaskObj_t"
+	default 1024 if 64BIT
+	default 512 if FPU_SHARING || USERSPACE || SMP
+	default 320
+	help
+	  It holds a struct k_thread, which grows with other options. The build fails if it
+	  doesn't fit. A multiple of 16.
+
+config EMBR_OS_MUTEX_STORAGE_SIZE
+	int "Bytes in an embrOsMutexObj_t"
+	default 128 if 64BIT
+	default 64
+	help
+	  It holds a struct k_mutex. The build fails if it doesn't fit. A multiple of 8.
+
+config EMBR_OS_OTHER_THREADS
+	int "How many threads of Zephyr's may be woken"
+	default 4
+	range 0 64
+	help
+	  Threads that embrOsTaskStart() hasn't started, main() among them, and that wait for
+	  Embr's semaphores, queues and so on, or get signals. Each takes 20 bytes, from its
+	  first time on, and never gives them back. One more than this still waits, but looks
+	  once in each tick, and embrOsTaskSignal() to it returns EMBR_OS_NO_MEMORY.
+
+config EMBR_OS_FATAL
+	bool "embrOsOnFatal()"
+	help
+	  Defines Zephyr's k_sys_fatal_error_handler() to tell the handler that embrOsOnFatal()
+	  names. There is only one in a program: leave this off if yours has its own. A program
+	  that calls embrOsOnFatal() without this doesn't link.
+
+endif # EMBR_OS

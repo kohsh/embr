@@ -1,0 +1,7 @@
+# The Adafruit ESP32-S3 Feather, for embr_select_board().
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+
+# ESP-IDF's own bootloader starts the program, and nobody feeds its watchdog.
+CONFIG_BOOTLOADER_WDT_DISABLE_IN_USER_CODE=n

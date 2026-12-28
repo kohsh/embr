@@ -45,6 +45,24 @@
         "BOARD": "rp2350_pico2_riscv",
         "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "esp32p4",
+      "displayName": "Waveshare ESP32-P4-Pico (needs ESP-IDF)",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "BOARD": "esp32p4_pico",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "esp32s3",
+      "displayName": "Adafruit ESP32-S3 Feather (needs ESP-IDF)",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "BOARD": "esp32s3_feather",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
     }
   ],
   "buildPresets": [
@@ -67,6 +85,14 @@
     {
       "name": "pico2-riscv",
       "configurePreset": "pico2-riscv"
+    },
+    {
+      "name": "esp32p4",
+      "configurePreset": "esp32p4"
+    },
+    {
+      "name": "esp32s3",
+      "configurePreset": "esp32s3"
     }
   ],
   "testPresets": [

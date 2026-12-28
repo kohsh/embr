@@ -394,7 +394,12 @@ function(embr_espidf_add_app target)
   set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_link_depends}")
   add_dependencies(${target} __idf_build_target)
   set_target_properties(${target} PROPERTIES SUFFIX ".elf")
-  target_link_options(${target} PRIVATE "-Wl,-Map=$<TARGET_FILE_DIR:${target}>/${target}.map")
+  target_link_options(${target}
+    PRIVATE
+      "-Wl,-Map=$<TARGET_FILE_DIR:${target}>/${target}.map"
+      # ESP-IDF's own linker scripts put IRAM's code and data in one segment.
+      -Wl,--no-warn-rwx-segments
+  )
 
   idf_build_get_property(_python PYTHON)
   set(_bin "$<TARGET_FILE_DIR:${target}>/${target}.bin")
@@ -408,6 +413,29 @@ function(embr_espidf_add_app target)
     COMMENT "Generating ${target}.bin"
     VERBATIM
   )
+endfunction()
+
+# embr_espidf_add_flash_image(<target> FLASH_SIZE <n>MB BOOTLOADER_OFFSET <address>)
+#   <target>-full.bin, a whole flash for a new chip or for Renode: ESP-IDF's 2nd-stage
+#   bootloader, the partition table (at 0x10000) and the app (at 0x20000).
+function(embr_espidf_add_flash_image target)
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "FLASH_SIZE;BOOTLOADER_OFFSET" "")
+  set(_image "${CMAKE_CURRENT_BINARY_DIR}/${target}-full.bin")
+  idf_build_get_property(_python PYTHON)
+  add_custom_command(
+    OUTPUT "${_image}"
+    COMMAND ${_python} "${IDF_PATH}/components/esptool_py/esptool/esptool.py"
+            --chip ${IDF_TARGET} merge_bin --fill-flash-size ${arg_FLASH_SIZE} -o "${_image}"
+            ${arg_BOOTLOADER_OFFSET} "${CMAKE_BINARY_DIR}/bootloader/bootloader.bin"
+            0x10000 "${CMAKE_BINARY_DIR}/partition_table/partition-table.bin"
+            0x20000 "$<TARGET_FILE_DIR:${target}>/${target}.bin"
+    DEPENDS ${target}
+            bootloader "${CMAKE_BINARY_DIR}/bootloader/bootloader.bin"
+            partition_table_bin "${CMAKE_BINARY_DIR}/partition_table/partition-table.bin"
+    COMMENT "Generating ${target}-full.bin"
+    VERBATIM
+  )
+  add_custom_target(${target}_full ALL DEPENDS "${_image}")
 endfunction()
 
 # _embr_espidf_anchor()

@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
-from typing import Optional
+from typing import Callable, Optional
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "python"))
@@ -236,8 +236,9 @@ class Console:
 
 
 def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleType], image: Path, work: Path,
-                more: list[str]) -> tuple[Optional[str], Result]:
-    """Runs one program; its verdict (None: it never gave one) and the traces."""
+                more: list[str], judge: Callable[[str], Optional[str]] = verdict) -> tuple[Optional[str], Result]:
+    """Runs one program until @p judge finds a verdict in what it prints; that (None: it never gave
+    one) and the traces."""
     log, port = work / "renode.log", free_port()
     console, said = Console(port), None
 
@@ -261,7 +262,7 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
                 proc.stdin.flush()
                 while said is None and not failed() and time.monotonic() < deadline:
                     console.read()
-                    said = verdict(console.text)
+                    said = judge(console.text)
             if said is not None:
                 # Renode logs from a thread of its own: let it write what it still has.
                 proc.stdin.write("quit\n")

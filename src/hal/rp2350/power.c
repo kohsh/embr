@@ -58,7 +58,7 @@ static uint64_t
 s_stopClocks(const embrHalSleepConfig_t *pCfg, uint64_t us, bool *pTimeUp);
 static uint64_t s_nextTimerUs(void);
 static void     s_kick(void);
-static void     s_turnOff(const embrHalSleepConfig_t *pCfg, uint64_t us);
+static bool     s_turnOff(const embrHalSleepConfig_t *pCfg, uint64_t us);
 static void     s_armPins(const embrHalSleepConfig_t *pCfg, bool bArmed);
 static bool     s_isAnyActive(const embrHalSleepConfig_t *pCfg);
 static bool     s_isInterruptPending(void);
@@ -258,7 +258,7 @@ s_kick
 }
 
 /** @brief The power states without the core are still to come; s_limits() says so. */
-static void
+static bool
 s_turnOff
 (
     const embrHalSleepConfig_t *pCfg,
@@ -267,6 +267,7 @@ s_turnOff
 {
     (void)pCfg;
     (void)us;
+    return false;
 }
 
 /* ==== Static Function Implementations: What Wakes ========================= */

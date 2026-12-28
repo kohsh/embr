@@ -5,6 +5,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "stm32_family.h"
+#include "stm32_power_family.h"
 
 /* ==== Library Includes ==================================================== */
 #include <embr/hal/system.h>
@@ -34,13 +35,19 @@ embrHalSystemResetCause
         // The chip adds each reset's flag to the ones before: clear them, or a
         // later reset looks like this one. A power-on sets the pin's flag, too.
         const uint32_t flags = RCC->CSR;
-        if ((flags & EMBR_HAL_STM32_RESET_POWER) != 0U)
-        {
-            s_cause = EMBR_HAL_RESET_POWER;
-        }
-        else if ((flags & (RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF)) != 0U)
+        const bool     bWoke = embrHalStm32TakeStandbyWake();
+        if ((flags & (RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF)) != 0U &&
+            (flags & EMBR_HAL_STM32_RESET_POWER) == 0U)
         {
             s_cause = EMBR_HAL_RESET_WATCHDOG;
+        }
+        else if (bWoke)
+        {
+            s_cause = EMBR_HAL_RESET_WAKE; // It counts as a power reset, too
+        }
+        else if ((flags & EMBR_HAL_STM32_RESET_POWER) != 0U)
+        {
+            s_cause = EMBR_HAL_RESET_POWER;
         }
         else if ((flags & RCC_CSR_SFTRSTF) != 0U)
         {

@@ -42,9 +42,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Reset()
         {
-            // A system reset leaves the backup domain alone, so the time goes on.
+            // A system reset leaves the backup domain alone, so the time goes on, and the
+            // wake-up timer with its line, too.
             unlocked = 0;
-            WakeupIRQ.Unset();
         }
 
         public uint ReadDoubleWord(long offset)
@@ -53,6 +53,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(g4 && offset == G4Status)
             {
                 return wutf ? 1U << 2 : 0;
+            }
+            if(!g4 && offset >= Backup && offset < Backup + 4 * backup.Length)
+            {
+                return backup[(offset - Backup) / 4];
             }
             switch(Map(offset))
             {
@@ -89,6 +93,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if((machine.SystemBus.ReadDoubleWord(PwrCr) & 0x100) == 0)
             {
                 this.Log(LogLevel.Error, "WRONG, a write to 0x{0:X} without PWR's DBP", offset);
+                return;
+            }
+            if(!g4 && offset >= Backup && offset < Backup + 4 * backup.Length)
+            {
+                backup[(offset - Backup) / 4] = value; // Needs no key
                 return;
             }
             if(offset == WPR)
@@ -199,7 +208,45 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly bool g4;
         private uint cr, wutr = 0xFFFF, prer = 0x7F00FF, generation, starts;
         private ulong writableAt;
+        private readonly uint[] backup = new uint[20]; // The F4's; a reset leaves them alone
+        private const long Backup = 0x50;
         private int unlocked;
         private bool init, wutf;
+    }
+
+    // The G4's backup registers, which are TAMP's.
+    public class EmbrStm32Tamp : IDoubleWordPeripheral, IKnownSize
+    {
+        public EmbrStm32Tamp(IMachine machine)
+        {
+            this.machine = machine;
+        }
+
+        public long Size => 0x400;
+
+        public void Reset()
+        {
+            // Only the loss of power clears them
+        }
+
+        public uint ReadDoubleWord(long offset) => Has(offset) ? backup[(offset - Backup) / 4] : 0;
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if((machine.SystemBus.ReadDoubleWord(0x40007000) & 0x100) == 0)
+            {
+                this.Log(LogLevel.Error, "WRONG, a write to 0x{0:X} without PWR's DBP", offset);
+            }
+            else if(Has(offset))
+            {
+                backup[(offset - Backup) / 4] = value;
+            }
+        }
+
+        private bool Has(long offset) => offset >= Backup && offset < Backup + 4 * backup.Length;
+
+        private const long Backup = 0x100;
+        private readonly IMachine machine;
+        private readonly uint[] backup = new uint[32];
     }
 }

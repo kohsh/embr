@@ -133,6 +133,21 @@ embrHalStatus_t
 embrHalSleep(const embrHalSleepConfig_t *pCfg, embrHalSleepResult_t *pResult);
 
 /**
+ * @brief How the sleep at #EMBR_HAL_SLEEP_OFF ended that this start of the program follows.
+ *
+ * The program has begun anew, with nothing but what `embr/hal/retained.h` kept.
+ *
+ * @param pCfg    As it was for that sleep, to tell its pins apart; NULL: only `wokenBy`.
+ * @param pResult Its `sleptMs` is 0: nobody has counted.
+ * @return False if the reset was another one.
+ * @since hal 3.2.0
+ */
+bool embrHalSleepLastWake(
+    const embrHalSleepConfig_t *pCfg,
+    embrHalSleepResult_t       *pResult
+);
+
+/**
  * @brief Whether embrHalSleep() would take @p pCfg, without sleeping.
  * @return #EMBR_HAL_INVALID if nothing would wake it, or a pin can't at that level;
  *         #EMBR_HAL_UNSUPPORTED if the chip hasn't got the level.

@@ -59,7 +59,11 @@ struct Chip
         0U; /**< When in a millisecond the tick's interrupt comes. */
     uint64_t kickUs = 0U; /**< What the program needs between two waits. */
     int holdAtKick  = 0; /**< An interrupt starts a transfer before this one. */
-    uint64_t              offForUs = 0U;
+    uint64_t offForUs = 0U;
+    int      offs     = 0;
+    bool     bWasOff  = false;
+    int      fasterThanOff =
+        0; /**< So many times an interrupt comes before it is off. */
     std::vector<uint64_t> clockStops;
 };
 
@@ -194,8 +198,19 @@ constexpr embrHalPowerPort_t embrHalChipPowerPort = {
         }
         chip.fedAt = chip.us;
     },
-    .turnOff = [](const embrHalSleepConfig_t *, uint64_t us)
-    { chip.offForUs = us; },
+    .turnOff =
+        [](const embrHalSleepConfig_t *, uint64_t us)
+    {
+        chip.offForUs = us;
+        ++chip.offs;
+        return chip.offs <= chip.fasterThanOff;
+    },
+    .lastWake =
+        [](const embrHalSleepConfig_t *, embrHalSleepResult_t *pResult)
+    {
+        pResult->wokenBy = EMBR_HAL_WAKE_PIN;
+        return chip.bWasOff;
+    },
 };
 
 namespace
@@ -338,6 +353,27 @@ TEST_F(
     (void)sleep(250U, false, EMBR_HAL_SLEEP_OFF);
     EXPECT_EQ(chip.offForUs, 250000U);
     EXPECT_EQ(m_status, EMBR_HAL_ERROR) << "it is still here";
+    chip.offs          = 0;
+    chip.fasterThanOff = 3;
+    (void)sleep(250U, false, EMBR_HAL_SLEEP_OFF);
+    EXPECT_EQ(chip.offs, 4) << "an interrupt was faster three times";
+}
+
+TEST_F(
+    HalPowerTest,
+    AfterBeingOffTheProgramCanAskWhatWokeIt
+)
+{
+    embrHalSleepResult_t result = {
+        .level = EMBR_HAL_SLEEP_CORE, .wokenBy = 0U, .pins = 0U, .sleptMs = 7U};
+    EXPECT_FALSE(embrHalSleepLastWake(nullptr, &result));
+    EXPECT_EQ(result.sleptMs, 7U) << "it was another reset";
+    chip.bWasOff = true;
+    EXPECT_FALSE(embrHalSleepLastWake(nullptr, nullptr));
+    EXPECT_TRUE(embrHalSleepLastWake(nullptr, &result));
+    EXPECT_EQ(result.level, EMBR_HAL_SLEEP_OFF);
+    EXPECT_EQ(result.wokenBy, EMBR_HAL_WAKE_PIN);
+    EXPECT_EQ(result.sleptMs, 0U);
 }
 
 TEST_F(

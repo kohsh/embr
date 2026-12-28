@@ -9,11 +9,16 @@
 // it would wake the core, and on a chip it wouldn't. So is a chip that is still on the HSI
 // 5 ms after it woke, although it wasn't before. The log has every sleep's start and end.
 //
+// In Standby the RAM is overwritten with noise and the core halts, until the RTC (input 1), a
+// wake-up pin (inputs from 2) or any other reset starts the program anew.
+//
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.CPU;
 using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -34,28 +39,82 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             Array.Clear(regs, 0, regs.Length);
             regs[0] = g4 ? 0x200U : 0x8000U;
+            regs[8 / 4] = g4 ? 0x8000U : 0;
             regs[0x80 / 4] = g4 ? 0x100U : 0;
             stopped = false;
+            if(off || !g4)
+            {
+                wokenBy = g4 ? waking & ~ByTime : waking; // The F4's flag doesn't outlive another reset; the G4's do
+            }
+            waking = 0;
+            off = false;
+            ++offs;
         }
 
-        // F4: CSR's VOSRDY. G4: nothing in SR1 and SR2, whose VOSF is a wait.
-        public uint ReadDoubleWord(long offset) => !g4 && offset == 4 ? 0x4000U : regs[offset / 4];
+        // How long after the chip was turned off somebody presses wake-up pin 1; 0: nobody.
+        public uint PressUs { get; set; }
+
+        // F4: CSR with VOSRDY. G4: SR1; nothing in SR2, whose VOSF is a wait.
+        public uint ReadDoubleWord(long offset)
+        {
+            if(!g4 && offset == 4)
+            {
+                return 0x4000U | (regs[1] & Ewup) | (standby ? 2U : 0) | (wokenBy != 0 ? 1U : 0);
+            }
+            if(g4 && offset == 0x10)
+            {
+                return wokenBy | (standby ? 0x100U : 0) | (rtc ? 0x8000U : 0);
+            }
+            return regs[offset / 4];
+        }
 
         public void WriteDoubleWord(long offset, uint value)
         {
             if(!g4 && offset == 0)
             {
+                Forget((value & 4) != 0 ? ~0U : 0, (value & 8) != 0);
                 value &= ~0xCU; // CWUF and CSBF read as 0
             }
-            if(!g4 && offset == 4 || g4 && (offset == 0x10 || offset == 0x14 || offset == 0x18))
+            if(g4 && offset == 0x18)
+            {
+                Forget(value & 0x1F, (value & 0x100) != 0);
+            }
+            if(!g4 && offset == 4)
+            {
+                regs[1] = value & Ewup;
+                SeePins(0);
+                return;
+            }
+            if(g4 && (offset == 0x10 || offset == 0x14 || offset == 0x18))
             {
                 return;
             }
             regs[offset / 4] = value;
+            if(g4 && (offset == 8 || offset == 0xC))
+            {
+                SeePins(0); // An active level counts when its pin is enabled, too
+            }
         }
 
+        // 0: the core's deep sleep. 1: the RTC. From 2: the wake-up pins from 1.
         public void OnGPIO(int number, bool asleep)
         {
+            if(number == 1)
+            {
+                rtc = asleep;
+                if(asleep)
+                {
+                    WakeBy(ByTime);
+                }
+                return;
+            }
+            if(number > 1)
+            {
+                var before = Active;
+                levels = asleep ? levels | 1U << number - 2 : levels & ~(1U << number - 2);
+                SeePins(before);
+                return;
+            }
             if(asleep == stopped)
             {
                 return;
@@ -81,7 +140,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             if(g4 ? (regs[0] & 7) > 1 : (regs[0] & 2) != 0)
             {
-                this.Log(LogLevel.Error, "WRONG, Standby isn't modelled");
+                TurnOff(bus);
+                return;
             }
             foreach(var timer in timers)
             {
@@ -104,6 +164,85 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             bus.WriteDoubleWord(rcc + 8, (config & ~3U) | HsiSelected);
         }
 
+        // Standby: the core, the RAM and all registers lose their power. What is left is here,
+        // in the RTC, the backup registers and the watchdog.
+        private void TurnOff(IBusController bus)
+        {
+            if(g4 && (regs[0] & 7) != 3)
+            {
+                this.Log(LogLevel.Error, "WRONG, Shutdown isn't modelled");
+            }
+            if(wokenBy != 0 || rtc)
+            {
+                this.Log(LogLevel.Error, "WRONG, off with a wake-up on record");
+            }
+            off = standby = true;
+            wasOn = 0;
+            this.Log(LogLevel.Info, "off at {0} us", (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds);
+            foreach(var cpu in bus.GetCPUs().OfType<BaseCPU>())
+            {
+                cpu.IsHalted = true;
+            }
+            var noise = new byte[RamBytes];
+            new Random((int)++offs).NextBytes(noise);
+            bus.WriteBytes(noise, Ram);
+            var mine = offs;
+            if(PressUs != 0)
+            {
+                machine.ScheduleAction(TimeInterval.FromMicroseconds(PressUs), _ =>
+                {
+                    if(off && mine == offs)
+                    {
+                        // One that wants the low level sees that, as nothing holds the pin.
+                        this.Log(LogLevel.Info, "wake-up pin 1");
+                        if((Enabled & 1) != 0)
+                        {
+                            WakeBy(1);
+                        }
+                    }
+                });
+            }
+        }
+
+        private void SeePins(uint before)
+        {
+            var now = Active & ~before;
+            if(now != 0)
+            {
+                WakeBy(now);
+            }
+        }
+
+        private void WakeBy(uint reason)
+        {
+            if(!off)
+            {
+                wokenBy |= g4 ? reason & ~ByTime : reason;
+                return;
+            }
+            if(waking != 0 || g4 && reason == ByTime && (regs[8 / 4] & 0x8000) == 0)
+            {
+                return;
+            }
+            waking = reason;
+            this.Log(LogLevel.Info, "on at {0} us", (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds);
+            machine.SystemBus.WriteDoubleWord(NextCause, 0x08000000); // Counts as a power reset
+            machine.RequestReset();
+        }
+
+        private void Forget(uint reasons, bool flag)
+        {
+            wokenBy &= ~reasons;
+            standby &= !flag;
+        }
+
+        private uint Enabled => g4 ? regs[8 / 4] & 0x1F : (regs[1] & Ewup) >> 8;
+        private uint Active => Enabled & (g4 ? levels ^ (regs[0xC / 4] & 0x1F) : levels);
+
+        private const uint Ewup = 1U << 8, ByTime = 1U << 31;
+        private const ulong Ram = 0x20000000, NextCause = 0x60000004;
+        private const int RamBytes = 0x20000;
+
         private static readonly Dictionary<string, ulong> G4Timers = new Dictionary<string, ulong>
         {
             { "TIM1", 0x40012C00 }, { "TIM2", 0x40000000 }, { "TIM3", 0x40000400 }, { "TIM4", 0x40000800 },
@@ -124,6 +263,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly Dictionary<string, ulong> timers;
         private readonly uint[] regs = new uint[0x100];
         private uint wasOn, wakes;
-        private bool stopped;
+        private uint levels, wokenBy, waking, offs;
+        private bool stopped, off, standby, rtc;
     }
 }

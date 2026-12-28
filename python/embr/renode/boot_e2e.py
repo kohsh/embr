@@ -481,16 +481,19 @@ def scenarios(bench: Bench, renode: Renode) -> None:
     bench.check("E9 app runs, crash count cleared",
                 line == "kind=GOOD version=01020000 confirmed=1 crashes=0", line)
 
-    print("E10 an app that turns the chip off, again and again")
+
+def _naps(bench: Bench, renode: Renode) -> None:
+    """Embr's own test app NAPS; a product that reuses the scenarios has no such app."""
+    print("E28 an app that turns the chip off, again and again")
     renode.touch()
     wait_info(bench, renode, "requested", 90)
     woke = renode.count(": on at ")
     result = bench.update(bench.pack("naps", "4.0.0"))
-    bench.check("E10 update", result.get("result") == "ok", result["_text"])
+    bench.check("E28 update", result.get("result") == "ok", result["_text"])
     info = wait_info(bench, renode, "requested", 400)
     naps = renode.count(": on at ") - woke
-    bench.check("E10 it asked for update mode", info.get("reason") == "requested", info["_text"])
-    bench.check("E10 more naps than an app has trials, in one trial",
+    bench.check("E28 it asked for update mode", info.get("reason") == "requested", info["_text"])
+    bench.check("E28 more naps than an app has trials, in one trial",
                 naps >= 6 and info.get("trials_used") == "1", f"{naps} naps, {info['_text']}")
 
 
@@ -576,8 +579,10 @@ def run(repo: Path, board: BootBoard, fwtool: Path,
             scenarios(bench, renode)
             if extra is not None:
                 extra(bench, renode)
-            elif board.name == "stm32g474ce_weact":
-                _verify_stm32g4_strict_ecc(bench, renode)
+            else:
+                _naps(bench, renode)
+                if board.name == "stm32g474ce_weact":
+                    _verify_stm32g4_strict_ecc(bench, renode)
         except Exception as exc:  # noqa: BLE001 - report, then show the log
             bench.failures.append(f"exception: {exc}")
             print(f"  [FAIL] {exc}")

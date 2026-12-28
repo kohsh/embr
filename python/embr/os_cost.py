@@ -25,7 +25,7 @@ BEGIN, END = "<!-- os-cost begin -->", "<!-- os-cost end -->"
 CHIP = ["-mcpu=cortex-m4", "-mthumb", "-Os"]
 #: For each part its object files and its type. What they share is counted with the first that needs it.
 PARTS: dict[str, tuple[list[str], str]] = {
-    "Time, status, context": (["kernel.c", "port.c", "status.c", "info.c"], ""),
+    "Time, status, context": (["kernel.c", "port.c", "status.c"], ""),
     "Tasks and signals": (["task.c"], "embrOsTaskObj_t"),
     "Mutexes": (["mutex.c"], "embrOsMutexObj_t"),
     "Waiting, for all below": (["wait.c", "wait_list.c"], ""),
@@ -36,6 +36,7 @@ PARTS: dict[str, tuple[list[str], str]] = {
     "Pools": (["pool.c"], "embrOsPool_t"),
     "Work queues": (["work.c"], "embrOsWorkQueue_t"),
     "Timers, on a work queue": (["timer.c"], "embrOsTimer_t"),
+    "Task list, stack and heap left": (["info.c", "task_list.c"], "embrOsTaskInfo_t"),
 }
 
 

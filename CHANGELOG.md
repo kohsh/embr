@@ -12,6 +12,11 @@ first; the source archives are on
   peripheral that receives on it. It made a plain input of it, so a UART whose RX pin had woken
   the chip received nothing any more. A UART can now wake every board:
   [Low Power](docs/topics/low_power.md) says how.
+- **reference bootloader (RP2350):** It reserves the stack that it uses. The Pico SDK's 2 KB are
+  too few for a signature check, which takes 3. Nothing was overwritten, as nothing else was in
+  that memory. **If your bootloader's linker script comes from this one, take the change over**
+  (`reference/boot/bootloader/bootloader_rp2350.ld`), and measure it: `embr.py --run boot-stack`
+  does it for the reference boards, also in CI.
 
 ### Added
 

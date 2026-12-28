@@ -192,6 +192,13 @@ def recipe_boot_coverage() -> int:
     return run_cmd_live(cmd, cwd=REPO_ROOT, env=build_child_env())
 
 
+def recipe_boot_stack(board: str | None) -> int:
+    """How much of its stack the bootloader uses, in Renode (python/embr/renode/boot_stack.py)."""
+    set_config(CONFIG)
+    cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/renode/boot_stack.py"), *(["--board", board] if board else [])]
+    return run_cmd_live(cmd, cwd=REPO_ROOT, env=build_child_env())
+
+
 def recipe_module_builds(board: str | None) -> int:
     """Every module built alone (`EMBR_MODULES`): on the host, or on @p board, or everywhere (`all`)."""
     specs = CONFIG.boards if board == "all" else [s for s in [CONFIG.find_board(board or "")] if s]
@@ -386,6 +393,11 @@ def recipe_book() -> RecipeBook:
         "boot-coverage",
         "Whether Embr Boot's host tests take every branch of its core (needs LLVM)",
         lambda _a: recipe_boot_coverage(),
+    )
+    book.add(
+        "boot-stack",
+        "Whether half of the bootloader's stack is left at the worst, in Renode (--board NAME or all)",
+        lambda a: recipe_boot_stack(a.board),
     )
     book.add("notices", "Third-party notices, in the sources and the built docs (run docs first)", lambda _a: recipe_notices())
     book.add("gate", "All of the checks, in the order CI runs them", lambda a: recipe_gate(a.preset))

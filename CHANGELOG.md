@@ -21,6 +21,9 @@ first; the source archives are on
   emulated time for each start. ESP-IDF's bootloader waits for its log to be out before it
   starts the app, so the app finds the UART as before; from the app on, each byte takes its
   time as on the chip. Only the boot log's timestamps differ.
+- **embr.emulator:** `own_settings()` gives a Renode its own settings file and monitor history.
+  Two Renodes at once shared both, and one of them could stop at its start ("The process cannot
+  access the file ... history"). The examples' runner and Embr Boot's suites use it.
 
 ### Fixed
 

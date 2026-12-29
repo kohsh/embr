@@ -16,6 +16,11 @@ first; the source archives are on
   one file, not each by itself: a twin starts in about half the time (an ESP32 in 5 s, not 10;
   measured on Windows). The examples and Embr Boot's suites use it; a product's launcher can,
   too. The `.resc` files are unchanged.
+- **renode:** The ESP32 twins send the ROM's and the bootloader's log out at once, not at the
+  baud rate: from each start of the chip until an app's first instruction, about 0.15 s less of
+  emulated time for each start. ESP-IDF's bootloader waits for its log to be out before it
+  starts the app, so the app finds the UART as before; from the app on, each byte takes its
+  time as on the chip. Only the boot log's timestamps differ.
 
 ### Fixed
 

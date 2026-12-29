@@ -6,6 +6,7 @@
 //  - Bytes come in one after another too, even from a socket that has them all at once.
 //  - Up to RxDepth received bytes wait for the program. One more is lost.
 //  - The line knows when it has been quiet for QuietBits bit times.
+//  - While Instant is set, a byte takes a tenth of a microsecond to go out, whatever the baud rate.
 //
 using System;
 using System.Collections.Generic;
@@ -71,6 +72,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected override void CharWritten() { }
         protected override void QueueEmptied() { }
+
+        // Each byte goes out at once (a tenth of a microsecond), not at the baud rate.
+        public bool Instant { get; set; }
 
         protected int RxCount => received.Count;
         protected int TxCount => waiting.Count;
@@ -139,6 +143,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             shifted = waiting.Dequeue();
             Shifting = true;
+            if(Instant)
+            {
+                frame.Enabled = false;
+                frame.Limit = 1;
+                frame.ResetValue();
+                frame.Enabled = true;
+                return;
+            }
             Run(frame, FrameBits);
         }
 

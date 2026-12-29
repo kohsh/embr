@@ -19,6 +19,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -30,6 +31,18 @@ namespace embr::boot
 
 /** @brief No response came after every retry. @since boot_update 1.0.0 */
 class ResponseTimeout : public std::runtime_error
+{
+  public:
+    using std::runtime_error::runtime_error;
+};
+
+/**
+ * @brief ClientOptions::clock stood still for ClientOptions::stillLimit while
+ *        a response was awaited: whatever runs the device (an emulator) has
+ *        stopped, so no answer can come.
+ * @since boot_update 1.4.0
+ */
+class ClockStalled : public std::runtime_error
 {
   public:
     using std::runtime_error::runtime_error;
@@ -95,6 +108,27 @@ struct ClientOptions
     std::chrono::milliseconds finishTimeout{5000};
     /** @brief Attempts for idempotent requests. */
     int attempts = 5;
+    /**
+     * @brief The device's time, as a steadily rising time from any start;
+     *        empty: only the computer's own counts (steady_clock).
+     *
+     * For a device whose time is not the computer's: an emulator's, which may
+     * run much slower than real time, or stop. A wait for a response then
+     * ends when the device has had the whole limit of its time and the
+     * computer the whole limit of its own: no wait is shorter than without a
+     * clock. It may throw (TransportClosed when it can't be read); the
+     * request fails with that.
+     * @since boot_update 1.4.0
+     */
+    std::function<std::chrono::microseconds()> clock;
+    /**
+     * @brief With @ref clock, how long, in the computer's time, the clock may
+     *        stand still while an answer is awaited. Past it the request
+     *        throws ClockStalled. A slow emulator's clock still moves; only one
+     *        that has stopped reaches this.
+     * @since boot_update 1.4.0
+     */
+    std::chrono::milliseconds stillLimit{std::chrono::minutes(10)};
 };
 
 /** @brief Typed requests to one bootloader. @since boot_update 1.0.0 */
@@ -150,6 +184,13 @@ class BootloaderClient
 
   private:
     struct Impl;
+
+    /// One try's wait for its answer, in ClientOptions::clock's time.
+    void awaitByClock(
+        uint8_t                   command,
+        std::chrono::milliseconds timeout,
+        std::span<uint8_t>        buffer
+    );
 
     ByteTransport        &m_transport;
     ClientOptions         m_options;

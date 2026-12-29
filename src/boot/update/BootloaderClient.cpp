@@ -9,6 +9,7 @@
 
 /* ==== Standard Library Includes =========================================== */
 #include <algorithm>
+#include <chrono>
 #include <optional>
 #include <string>
 
@@ -19,6 +20,9 @@ namespace embr::boot
 
 namespace
 {
+
+/// With ClientOptions::clock: how long one read waits before the clock is asked again.
+constexpr std::chrono::milliseconds kClockSlice{50};
 
 uint32_t
 readU32
@@ -142,6 +146,16 @@ BootloaderClient::request
             std::span<const uint8_t>(frame.data() + first, len + 1U - first)
         );
 
+        if (m_options.clock)
+        {
+            awaitByClock(command, timeout, buffer);
+            if (impl.bHaveResponse)
+            {
+                return impl.response;
+            }
+            continue;
+        }
+
         // A read that returns 0 has used up its wait (real or simulated time);
         // bytes that aren't the awaited response (stale replies) don't extend
         // the wait past the deadline.
@@ -169,6 +183,65 @@ BootloaderClient::request
         }
     }
     throw ResponseTimeout("no response to command " + std::to_string(command));
+}
+
+void
+BootloaderClient::awaitByClock
+(
+    uint8_t                   command,
+    std::chrono::milliseconds timeout,
+    std::span<uint8_t>        buffer
+)
+{
+    // In the clock's time: the computer reads in short slices and asks the
+    // clock after each. Stale replies don't extend the wait either.
+    Impl      &impl      = *m_pImpl;
+    const auto start     = m_options.clock();
+    auto       seen      = start;
+    const auto hostStart = std::chrono::steady_clock::now();
+    auto       moved     = hostStart;
+    while (true)
+    {
+        const size_t n = m_transport.read(buffer, kClockSlice);
+        if (n > 0)
+        {
+            embrBootDecoderFeed(
+                &impl.decoder, buffer.data(), n, &Impl::onFrame, &impl
+            );
+        }
+        if (impl.bHaveResponse)
+        {
+            return;
+        }
+        // The wait ends when both have had the whole limit: an idle emulator's
+        // time may run ahead of the computer's, and this computer's side (the
+        // tool, its transport) needs its time too.
+        const auto now     = m_options.clock();
+        const auto hostNow = std::chrono::steady_clock::now();
+        if (now - start >= timeout && hostNow - hostStart >= timeout)
+        {
+            return;
+        }
+        if (now != seen)
+        {
+            seen  = now;
+            moved = hostNow;
+        }
+        else if (hostNow - moved >= m_options.stillLimit)
+        {
+            throw ClockStalled(
+                "the device's clock stands still (" +
+                std::to_string(
+                    std::chrono::duration_cast<std::chrono::seconds>(
+                        m_options.stillLimit
+                    )
+                        .count()
+                ) +
+                " s without moving), waiting for the answer to command " +
+                std::to_string(command)
+            );
+        }
+    }
 }
 
 Reply<BootloaderInfo>

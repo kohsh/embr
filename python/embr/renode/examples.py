@@ -28,6 +28,7 @@ from typing import Callable, Optional
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "python"))
 from embr.e2e import find_renode  # noqa: E402
+from embr.emulator import compile_models_once  # noqa: E402
 from embr.reference_boards import find_board  # noqa: E402
 from embr.renode.openocd_probe import LOG_MESSAGE  # noqa: E402
 
@@ -262,7 +263,8 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
 
     with log.open("w", encoding="utf-8") as out:
         proc = subprocess.Popen(
-            [renode, "--disable-xwt", "--console", "--plain", "-e", machine(board, twin, outside, image, work, port, more)],
+            [renode, "--disable-xwt", "--console", "--plain", "-e",
+             compile_models_once(machine(board, twin, outside, image, work, port, more), ROOT)],
             cwd=ROOT, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, text=True,
         )
         assert proc.stdin is not None

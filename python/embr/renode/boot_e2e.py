@@ -50,6 +50,7 @@ from typing import Callable, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from embr.e2e import find_renode  # noqa: E402
+from embr.emulator import compile_models_once  # noqa: E402
 from embr.reference_boards import DEFAULT_BOARD, find_board  # noqa: E402
 
 # The USB sockets: EMBR_BOOT_E2E_DATA_PORT / EMBR_BOOT_E2E_CMD_PORT move them,
@@ -199,7 +200,7 @@ class Renode:
             f"{board.renode_script}"
         )
         self.proc = subprocess.Popen(
-            [renode, "--disable-xwt", "--console", "-e", script],
+            [renode, "--disable-xwt", "--console", "-e", compile_models_once(script, repo)],
             cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True,
         )

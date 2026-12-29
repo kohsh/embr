@@ -19,6 +19,11 @@ first; the source archives are on
 
 ### Fixed
 
+- **renode:** The ESP32 twins' SYSTIMER, timer groups, watchdogs and light-sleep alarm left a
+  pending action in Renode's clock each time a program set them again, until its time had come:
+  hundreds to thousands by the end of a program, which Renode went through as time passed.
+  `irq_sweep` took 149 s on the ESP32-S3, 15 s now. Each has one timer now, and the examples
+  check, as on the Pico 2, that the clock holds few entries at the end.
 - **toolchain:** The Arm and RISC-V compilers and Ninja for Windows were downloaded without a
   check. Each archive has its SHA-256 now, Arm's and xPack's own, and the workbench's RISC-V
   install checks the same.

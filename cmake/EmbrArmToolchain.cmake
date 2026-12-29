@@ -19,6 +19,9 @@ function(_embr_find_toolchain_root_from_gcc gcc_exe out_var)
   set(${out_var} "${_root_dir}" PARENT_SCOPE)
 endfunction()
 
+# The Arm GNU Toolchain release that Embr builds with.
+set(EMBR_ARM_TOOLCHAIN_RELEASE "13.2.rel1" CACHE INTERNAL "The Arm GNU Toolchain release Embr expects")
+
 function(embr_resolve_arm_toolchain)
   set(_embr_exe "")
   if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
@@ -108,7 +111,7 @@ function(embr_resolve_arm_toolchain)
 
   # 4. Fallback: fetch the official Arm GNU Toolchain archive via FetchContent.
   if(NOT _resolved_root)
-    set(_embr_arm_ver "13.2.rel1")
+    set(_embr_arm_ver "${EMBR_ARM_TOOLCHAIN_RELEASE}")
     # CMAKE_HOST_SYSTEM_PROCESSOR is not populated until project() on Unix; fall back to `uname -m`.
     set(_host_arch "${CMAKE_HOST_SYSTEM_PROCESSOR}")
     if(NOT _host_arch AND NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
@@ -124,17 +127,22 @@ function(embr_resolve_arm_toolchain)
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
       if(_host_arch MATCHES "^(aarch64|arm64)$")
         set(_arm_archive "arm-gnu-toolchain-${_embr_arm_ver}-aarch64-arm-none-eabi.tar.xz")
+        set(_arm_sha256 "8fd8b4a0a8d44ab2e195ccfbeef42223dfb3ede29d80f14dcf2183c34b8d199a")
       elseif(_host_arch MATCHES "^(x86_64|amd64)$")
         set(_arm_archive "arm-gnu-toolchain-${_embr_arm_ver}-x86_64-arm-none-eabi.tar.xz")
+        set(_arm_sha256 "6cd1bbc1d9ae57312bcd169ae283153a9572bd6a8e4eeae2fedfbc33b115fdbb")
       endif()
     elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
       if(_host_arch MATCHES "^(aarch64|arm64)$")
         set(_arm_archive "arm-gnu-toolchain-${_embr_arm_ver}-darwin-arm64-arm-none-eabi.tar.xz")
+        set(_arm_sha256 "39c44f8af42695b7b871df42e346c09fee670ea8dfc11f17083e296ea2b0d279")
       elseif(_host_arch MATCHES "^(x86_64|amd64)$")
         set(_arm_archive "arm-gnu-toolchain-${_embr_arm_ver}-darwin-x86_64-arm-none-eabi.tar.xz")
+        set(_arm_sha256 "075faa4f3e8eb45e59144858202351a28706f54a6ec17eedd88c9fb9412372cc")
       endif()
     elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
       set(_arm_archive "arm-gnu-toolchain-${_embr_arm_ver}-mingw-w64-i686-arm-none-eabi.zip")
+      set(_arm_sha256 "51d933f00578aa28016c5e3c84f94403274ea7915539f8e56c13e2196437d18f")
     endif()
 
     if(NOT _arm_archive)
@@ -164,6 +172,8 @@ function(embr_resolve_arm_toolchain)
     FetchContent_Declare(
       arm_gnu_toolchain
       URL "${_arm_url}"
+      # Arm's own checksum (the .sha256asc beside each archive).
+      URL_HASH SHA256=${_arm_sha256}
       ${_embr_fc_ts_args}
     )
     FetchContent_MakeAvailable(arm_gnu_toolchain)

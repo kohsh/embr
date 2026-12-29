@@ -6,8 +6,8 @@
 | :-- | :-- | :-- |
 | CMake 3.21+ and a C/C++ compiler | everything | CI uses CMake 4.5; GCC, Clang, AppleClang and MSVC are all built |
 | Python 3.10+ | `embr.py` and the tools in `python/` | standard library only |
-| Arm GNU Toolchain (`arm-none-eabi-gcc`) | ARM firmware presets (`firmware-{debug,release}`, `firmware-g474-*`, `firmware-pico2-arm-*`) | optional locally: CMake auto-fetches `13.2.rel1` via `EmbrArmToolchain.cmake` when absent |
-| RISC-V GCC Toolchain (`riscv32-unknown-elf-gcc` / `riscv-none-elf-gcc`) | `firmware-pico2-riscv-*` presets | optional locally: `embr.py --menu` installs into `.tools/riscv-gcc/` or CMake auto-fetches via `EmbrRiscvToolchain.cmake` |
+| Arm GNU Toolchain (`arm-none-eabi-gcc`) | ARM firmware presets (`firmware-{debug,release}`, `firmware-g474-*`, `firmware-pico2-arm-*`) | optional locally: CMake auto-fetches `13.2.rel1` via `EmbrArmToolchain.cmake` when absent, and checks its SHA-256. |
+| RISC-V GCC Toolchain (`riscv32-unknown-elf-gcc` / `riscv-none-elf-gcc`) | `firmware-pico2-riscv-*` presets | optional locally: `embr.py --menu` installs into `.tools/riscv-gcc/` or CMake auto-fetches xPack `14.2.0-3` via `EmbrRiscvToolchain.cmake`, and checks its SHA-256. |
 | Raspberry Pi `picotool` | `firmware-pico2-arm-*` and `firmware-pico2-riscv-*` presets | UF2 generation, inspection (`validate_images`) and BOOTSEL flashing; `embr.py --menu` installs into `.tools/picotool/` |
 | Ninja | `firmware-esp32p4-*`, `firmware-esp32s3-*`, and Ninja parity in `gate` | required for ESP-IDF presets on every host |
 | ESP-IDF v5.4.5 | `firmware-esp32p4-*` and `firmware-esp32s3-*` presets | in `.espidf/` (`python3 embr.py --menu` / `embr.workbench.tools` installs it); export its environment (`IDF_PATH`, `IDF_TOOLS_PATH` and `idf_tools.py export`) before configuring; see `cmake/EmbrEspIdf.cmake` |

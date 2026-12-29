@@ -72,6 +72,8 @@ function(_embr_find_or_fetch_ninja out_var)
   FetchContent_Declare(
     ninja_prebuilt
     URL "https://github.com/ninja-build/ninja/releases/download/v${_embr_ninja_ver}/ninja-win.zip"
+    # Ninja publishes no checksum: this is the download's, the same as in winget's manifest.
+    URL_HASH SHA256=f550fec705b6d6ff58f2db3c374c2277a37691678d6aba463adcbb129108467a
     ${_embr_fc_ts_args}
   )
   FetchContent_MakeAvailable(ninja_prebuilt)

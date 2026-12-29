@@ -25,6 +25,9 @@ function(_embr_find_riscv_root_from_gcc gcc_exe out_root out_prefix)
   set(${out_prefix} "${_prefix}" PARENT_SCOPE)
 endfunction()
 
+# The xPack RISC-V Embedded GCC release that Embr builds with.
+set(EMBR_RISCV_TOOLCHAIN_RELEASE "14.2.0-3" CACHE INTERNAL "The xPack RISC-V Embedded GCC release Embr expects")
+
 function(embr_resolve_riscv_toolchain)
   set(_embr_exe "")
   if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
@@ -125,7 +128,7 @@ function(embr_resolve_riscv_toolchain)
 
   # 5. Fallback: fetch xPack RISC-V Embedded GCC via FetchContent.
   if(NOT _resolved_root)
-    set(_xpack_ver "14.2.0-3")
+    set(_xpack_ver "${EMBR_RISCV_TOOLCHAIN_RELEASE}")
     set(_host_arch "${CMAKE_HOST_SYSTEM_PROCESSOR}")
     if(NOT _host_arch AND NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
       execute_process(
@@ -141,17 +144,22 @@ function(embr_resolve_riscv_toolchain)
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
       if(_host_arch MATCHES "^(aarch64|arm64)$")
         set(_xpack_archive "xpack-riscv-none-elf-gcc-${_xpack_ver}-linux-arm64.tar.gz")
+        set(_xpack_sha256 "0c0551986e30174af55f245e1c3a86c45233fc793bf36586567f266ada6fdd98")
       elseif(_host_arch MATCHES "^(x86_64|amd64)$")
         set(_xpack_archive "xpack-riscv-none-elf-gcc-${_xpack_ver}-linux-x64.tar.gz")
+        set(_xpack_sha256 "f574415b63f12b09bdd3475223ab492a465d23810646c90c13a4c3b676c83503")
       endif()
     elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
       if(_host_arch MATCHES "^(aarch64|arm64)$")
         set(_xpack_archive "xpack-riscv-none-elf-gcc-${_xpack_ver}-darwin-arm64.tar.gz")
+        set(_xpack_sha256 "e76e86b8c500f8e92b3b4ff7b0444cfbf3b218515f322929e0744ec3b9ed80a8")
       elseif(_host_arch MATCHES "^(x86_64|amd64)$")
         set(_xpack_archive "xpack-riscv-none-elf-gcc-${_xpack_ver}-darwin-x64.tar.gz")
+        set(_xpack_sha256 "8a6e699f12876152d6386e777675d94529ccc21a57224a69d973f676949a1687")
       endif()
     elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
       set(_xpack_archive "xpack-riscv-none-elf-gcc-${_xpack_ver}-win32-x64.zip")
+      set(_xpack_sha256 "9bb15efdeca256532c4a83ce6462c7dc1f9cfebe1f1f43d581b2ad7d077209b6")
     endif()
 
     if(NOT _xpack_archive)
@@ -182,6 +190,8 @@ function(embr_resolve_riscv_toolchain)
     FetchContent_Declare(
       xpack_riscv_gcc
       URL "${_xpack_url}"
+      # xPack's own checksum (the .sha beside each archive).
+      URL_HASH SHA256=${_xpack_sha256}
       ${_embr_fc_ts_args}
     )
     FetchContent_MakeAvailable(xpack_riscv_gcc)

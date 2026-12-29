@@ -32,6 +32,10 @@ first; the source archives are on
 
 ### Fixed
 
+- **renode:** The STM32 twins' RTC wakes up on one timer, started again at each start, not on a
+  new action for each start that stayed in Renode's clock until its time came: up to 1,310 at once
+  in `sleep_off_sweep`. A wake now comes at the period computed, not 2 or 3 µs later. The examples
+  bound the slow clock's entries on both boards.
 - **renode:** The ESP32 twins' SYSTIMER, timer groups, watchdogs and light-sleep alarm left a
   pending action in Renode's clock each time a program set them again, until its time had come:
   hundreds to thousands by the end of a program, which Renode went through as time passed.

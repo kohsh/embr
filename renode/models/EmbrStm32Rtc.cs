@@ -15,6 +15,7 @@ using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.Timers;
 using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -27,10 +28,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.machine = machine;
             LsiHz = lsiHz;
             WakeupIRQ = new GPIO();
+            // One timer, on while the wake-up timer is: a ScheduleAction at each start stayed in
+            // Renode's clock until its time, over 1,300 at once in sleep_off_sweep.
+            wakeDue = new LimitTimer(machine.ClockSource, 1000000, this, "rtc-wakeup", 1,
+                Direction.Descending, enabled: false, workMode: WorkMode.Periodic, eventEnabled: true,
+                autoUpdate: true);
+            wakeDue.LimitReached += WakeUp;
             Reset();
         }
 
         public GPIO WakeupIRQ { get; }
+
+        // How many entries Renode's clock holds: a check that they don't add up.
+        public int ClockEntries => System.Linq.Enumerable.Count(machine.ClockSource.GetAllClockEntries());
         public long Size => 0x400;
 
         // What the LSI really runs at. Set it before the start.
@@ -152,29 +162,31 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if((was & Wute) != 0 && (value & Wute) == 0)
             {
                 writableAt = Ticks + 2;
-                ++generation;
+                wakeDue.Enabled = false;
             }
             if((was & Wute) == 0 && (value & Wute) != 0)
             {
                 ++starts;
-                Schedule(++generation);
+                Start();
             }
         }
 
-        private void Schedule(uint mine)
+        // Every period from now on, until the wake-up timer is off. Its period can't change
+        // meanwhile: WUTR and WUCKSEL are written only while it is off.
+        private void Start()
         {
             var divider = (cr & 7) < 4 ? 16U >> (int)(cr & 3) : (uint)Second;
             var us = (ulong)Math.Ceiling((wutr + 1.0) * divider * 1e6 / LsiHz) + (starts > 3 ? LateUs : 0);
-            machine.ScheduleAction(TimeInterval.FromMicroseconds(us), _ =>
-            {
-                if(mine != generation)
-                {
-                    return;
-                }
-                wutf = true;
-                WakeupIRQ.Set((cr & Wutie) != 0);
-                Schedule(mine);
-            });
+            wakeDue.Enabled = false;
+            wakeDue.Limit = Math.Max(1UL, us);
+            wakeDue.ResetValue();
+            wakeDue.Enabled = true;
+        }
+
+        private void WakeUp()
+        {
+            wutf = true;
+            WakeupIRQ.Set((cr & Wutie) != 0);
         }
 
         private ulong Ticks =>
@@ -206,7 +218,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private readonly IMachine machine;
         private readonly bool g4;
-        private uint cr, wutr = 0xFFFF, prer = 0x7F00FF, generation, starts;
+        private readonly LimitTimer wakeDue;
+        private uint cr, wutr = 0xFFFF, prer = 0x7F00FF, starts;
         private ulong writableAt;
         private readonly uint[] backup = new uint[20]; // The F4's; a reset leaves them alone
         private const long Backup = 0x50;

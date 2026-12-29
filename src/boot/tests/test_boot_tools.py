@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "python"))
@@ -371,7 +372,9 @@ class InstallBootloaderTest(unittest.TestCase):
             hex_path.write_text(":00000001FF\n", encoding="utf-8")
 
             out_uf2 = io.StringIO()
-            with contextlib.redirect_stdout(out_uf2):
+            # Whatever picotool this machine has (a build puts one on the PATH): the command is the same.
+            with contextlib.redirect_stdout(out_uf2), mock.patch.object(install_bootloader.shutil, "which",
+                                                                         return_value=None):
                 self.assertEqual(
                     install_bootloader.main(
                         ["--image", str(uf2_path), "--mcu", "rp2350", "--dry-run"]

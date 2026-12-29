@@ -23,6 +23,10 @@ first; the source archives are on
   day. Embr turns both off now (`PICO_NO_BI_PROGRAM_BUILD_DATE=1`,
   `CONFIG_APP_REPRODUCIBLE_BUILD=y`), for a product's builds too; `picotool info` and ESP-IDF's
   boot log show no build date any more.
+- **embr.py, on Windows:** `format` and `format-check` gave other results than elsewhere, as the
+  line ends changed on the way to clang-format; `--run examples` failed with Visual Studio's
+  generator; the versioning checks needed Python 3.12; and the ESP-IDF builds looked for its
+  Python in the wrong folder.
 
 ## 4.2.0 - 2026-12-28
 

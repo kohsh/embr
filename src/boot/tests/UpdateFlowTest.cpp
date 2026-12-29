@@ -656,6 +656,106 @@ TEST(
     EXPECT_EQ(device.flash().violations(), 0);
 }
 
+// ClientOptions::clock: the waits count the device's time, not the computer's.
+TEST(
+    UpdateFlow,
+    H12c_WaitsFollowTheDevicesClock
+)
+{
+    SimDevice device(deviceOptions());
+    startWithV1(device);
+    SimTransport      transport(device);
+    fu::ClientOptions options;
+    // A clock at a quarter of the rate the reads spend: only a wait that
+    // follows it lasts four times its limit.
+    options.clock = [&device]
+    {
+        return std::chrono::microseconds(int64_t{device.nowMs()} * 250);
+    };
+    fu::BootloaderClient client(transport, options);
+    enterBootloader(device);
+    ASSERT_TRUE(client.getInfo().ok());
+
+    // No answer: every try waits its whole limit in the clock's time.
+    transport.dropWrites(100);
+    const uint32_t start = device.nowMs();
+    EXPECT_THROW((void)client.getInfo(), fu::ResponseTimeout);
+    EXPECT_GE(
+        device.nowMs() - start,
+        static_cast<uint32_t>(
+            4 * options.attempts * options.responseTimeout.count()
+        )
+    );
+}
+
+// An idle emulator's time can run ahead of the computer's: the wait still
+// lasts its limit in the computer's time.
+TEST(
+    UpdateFlow,
+    H12c2_AClockAheadDoesNotShortenTheWait
+)
+{
+    SimDevice device(deviceOptions());
+    startWithV1(device);
+    SimTransport      transport(device);
+    fu::ClientOptions options;
+    int64_t           ticks = 0;
+    options.clock           = [&ticks]
+    {
+        return std::chrono::microseconds(++ticks * 1000000);
+    };
+    options.responseTimeout = std::chrono::milliseconds(100);
+    fu::BootloaderClient client(transport, options);
+    enterBootloader(device);
+    transport.dropWrites(100);
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_THROW((void)client.getInfo(), fu::ResponseTimeout);
+    EXPECT_GE(
+        std::chrono::steady_clock::now() - start,
+        options.attempts * options.responseTimeout
+    );
+}
+
+TEST(
+    UpdateFlow,
+    H12d_AClockThatStandsStillEndsTheWait
+)
+{
+    SimDevice device(deviceOptions());
+    startWithV1(device);
+    SimTransport      transport(device);
+    fu::ClientOptions options;
+    options.clock = []
+    {
+        return std::chrono::microseconds(0);
+    };
+    options.stillLimit = std::chrono::milliseconds(200);
+    fu::BootloaderClient client(transport, options);
+    enterBootloader(device);
+    transport.dropWrites(100);
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_THROW((void)client.getInfo(), fu::ClockStalled);
+    EXPECT_GE(std::chrono::steady_clock::now() - start, options.stillLimit);
+}
+
+TEST(
+    UpdateFlow,
+    H12e_AClockThatFailsFailsTheRequest
+)
+{
+    SimDevice device(deviceOptions());
+    startWithV1(device);
+    SimTransport      transport(device);
+    fu::ClientOptions options;
+    options.clock = []() -> std::chrono::microseconds
+    {
+        throw fu::TransportClosed("the clock's connection closed");
+    };
+    fu::BootloaderClient client(transport, options);
+    enterBootloader(device);
+    EXPECT_THROW((void)client.getInfo(), fu::TransportClosed);
+}
+
 TEST(
     UpdateFlow,
     H13_LargeImageSpansAllSectors

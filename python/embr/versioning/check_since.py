@@ -124,7 +124,9 @@ def _tag(lines: list[str], decl: int, tag: str) -> bool:
         lines[above:above + 1] = new
         return True
     if above >= 0 and lines[above].lstrip().startswith("///"):
-        lines.insert(above + 1, f"{re.match(r'\s*', lines[above]).group(0)}/// {tag}")
+        # Not inside the f-string: a backslash there needs Python 3.12.
+        lead = re.match(r"\s*", lines[above]).group(0)
+        lines.insert(above + 1, f"{lead}/// {tag}")
         return True
     lines.insert(first, f"{indent}/** {tag} */")
     return True

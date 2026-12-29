@@ -3,9 +3,9 @@
 **Status:** to do (2026-12-28). Nothing of it goes into Embr 4.2.0 or the VMX Deck
 release after it.
 
-The requirement, in the user's words: "Ninja or make, I don't care, the resulting binaries
-must come out the same", and "maybe not the exact same, but I want the linker script to
-place everything in the same relative locations."
+The requirement, in the maintainer's words: "Ninja or make, I don't care, the resulting
+binaries must come out the same", and "maybe not the exact same, but I want the linker
+script to place everything in the same relative locations."
 
 So the linker script decides where everything goes, and nothing else does: not the build
 tool, not the host, not the order of the link line, not the order inside a library. Then
@@ -16,7 +16,8 @@ on one host, and a release can be checked against its source.
 
 - [The promise](#the-promise)
 - [What was measured](#what-was-measured)
-- [Why the layout differs](#why-the-layout-differs)
+- [Why the layout and the bytes differ](#why-the-layout-and-the-bytes-differ)
+- [Names that the sort can't order](#names-that-the-sort-cant-order)
 - [Decisions](#decisions)
 - [Stages](#stages)
 - [Tests](#tests)
@@ -42,7 +43,7 @@ and the `.embr` packages.
    images and the packages (Ed25519 is deterministic).
 
 **Not promised:**
-- the `.elf`'s debug info (paths of Arm's own build folders are in it; see cause 3);
+- the `.elf`'s debug info (paths of Arm's own build folders are in it; see cause 4);
 - the bytes with another compiler version (the build says so instead, stage 2);
 - host programs such as `embr_boot_tool`, and files that aren't firmware, such as the
   licenses' `.zip`.
@@ -51,7 +52,8 @@ and the `.embr` packages.
 
 VMX Deck v0.8.0 on Embr v4.1.1, preset `firmware-pico2-arm-release`, target `client`.
 Each build is compared with the release's `client.elf` (built on Ubuntu with Unix
-Makefiles and the downloaded Arm GNU 13.2.rel1), as `objcopy -O binary`.
+Makefiles and the downloaded Arm GNU 13.2.rel1), as `objcopy -O binary`. All builds were
+made on 2026-12-28, the release's day, so the build date (cause 3) didn't show.
 
 | Build | Compiler package | Bytes that differ (of 93,312) | sha256 of the image |
 | :-- | :-- | --: | :-- |
@@ -63,7 +65,7 @@ Makefiles and the downloaded Arm GNU 13.2.rel1), as `objcopy -O binary`.
 All four have the same 751 symbols and the same section sizes; only the order differs.
 The two Ninja builds are the same, byte for byte, on two hosts with two packages.
 
-## Why the layout differs
+## Why the layout and the bytes differ
 
 1. **The build tool orders the link line.** Ninja puts the objects of the linked `OBJECT`
    libraries (`vmxdeck_board`, `embr_board_rp2350_pico2`) before the target's own; Unix
@@ -74,63 +76,103 @@ The two Ninja builds are the same, byte for byte, on two hosts with two packages
    takes members in the archive's order. In the Linux one `strncmp` and `strncpy` come
    before `memmove` and `memset`; in the Windows one (and, by the result, the macOS one)
    after: the 716 bytes. Measured on the archives themselves, 2026-12-28.
-3. **Five of those members differ inside, but not in code:** `memcpy`, `memset`,
-   `memmove`, `strcmp`, `setjmp` (written in assembly) carry the path of Arm's build folder
-   in their debug info (`/data/jenkins/workspace/GNU-toolchain/arm-13/build-…`), another
-   one in each package. Their code is the same, byte for byte. Only the `.elf`'s debug
-   info shows it.
-4. **The presets name no generator**, so each host takes its default, and CI and the
+3. **The build date is in the image.** Compiled code that uses `__DATE__` or `__TIME__`,
+   found through every file that each build compiles, headers too (Ninja's dependency
+   lists, 2026-12-28):
+
+   | Board | File | What it writes | Switch |
+   | :-- | :-- | :-- | :-- |
+   | Pico 2, Arm and RISC-V | Pico SDK `pico_standard_binary_info/standard_binary_info.c` | the date, in the binary info of the client, the bootloader and the test apps | `PICO_NO_BI_PROGRAM_BUILD_DATE=1` |
+   | ESP32-S3 | ESP-IDF `esp_app_format/esp_app_desc.c` | the date and time, in each app | `CONFIG_APP_REPRODUCIBLE_BUILD=y` turns off `CONFIG_APP_COMPILE_TIME_DATE` |
+   | ESP32-S3 | ESP-IDF `esp_bootloader_format/esp_bootloader_desc.c` | the date and time, in ESP-IDF's bootloader | the same, through `CONFIG_BOOTLOADER_COMPILE_TIME_DATE` |
+
+   The STM32 boards and the ESP32-P4 aren't measured yet (stage 3). Nothing in Embr or
+   VMX Deck reads these dates (`git grep`, 2026-12-28).
+4. **Five of the C library's members differ inside, but not in code:** `memcpy`,
+   `memset`, `memmove`, `strcmp`, `setjmp` (written in assembly) carry the path of Arm's
+   build folder in their debug info (`/data/jenkins/workspace/GNU-toolchain/arm-13/build-…`),
+   another one in each package. Their code is the same, byte for byte, so only the `.elf`'s
+   debug info shows it on the Arm boards. On the ESP32s it may reach the flashed bytes:
+   ESP-IDF writes the SHA-256 of the whole `.elf` into the app's description. Stage 7
+   measures that.
+5. **The presets name no generator**, so each host takes its default, and CI and the
    release choose Ninja only for the ESP32s.
-5. **The compiler is not pinned.** `cmake/EmbrArmToolchain.cmake` takes any
+6. **The compiler is not pinned.** `cmake/EmbrArmToolchain.cmake` takes any
    `arm-none-eabi-gcc` on the PATH or in the usual folders before it downloads 13.2.rel1;
    a PC with 14.2 installed builds with 14.2, and nothing says so.
-6. **Three downloads have no checksum:** the Arm and RISC-V toolchains and Ninja for
+7. **Three downloads have no checksum:** the Arm and RISC-V toolchains and Ninja for
    Windows.
-7. **ESP32 images carry their build date and time** (`CONFIG_APP_COMPILE_TIME_DATE=y`,
-   no `CONFIG_APP_REPRODUCIBLE_BUILD`), so they differ on every build, even twice on one
-   PC. Nothing in Embr or VMX Deck reads that date (`git grep`, 2026-12-28). ESP-IDF's
-   linker scripts are generated (`ldgen`); whether they order anything by the build tool
-   or the host isn't measured yet.
 
-The Pico 2 images carry no paths or dates, and `embr_boot_tool` puts no time into a
-package.
+## Names that the sort can't order
+
+Sorting by section name (`SORT_BY_NAME`) works because nearly every function and variable
+has a section of its own (`-ffunction-sections -fdata-sections`; `libc.a` is built the
+same way, `.text.memmove`). But in the deck's Pico 2 Arm client, 12 section names that
+are loaded come from more than one file (the maps of a Makefiles build on macOS and a
+Ninja build on Windows, 2026-12-28). For those, the sort keeps whatever order the linker
+met them in:
+
+| Section | From | What decides its order today | The way to fix it |
+| :-- | :-- | :-- | :-- |
+| `.text.s_txStart`, `s_txStop`, `s_txIsOver`, `s_rxStart`, `s_rxStop` | Embr `hal/rp2350`: `uart.c`, `uart_engine.c` | the order in `libembr_hal_rp2350.a` | rename, so that each name is unique |
+| `.rodata.kPort` | Embr: `boot_app_rp2350` `app_port.c`, `hal/rp2350` `uart.c` | the link line | rename |
+| `.bss.claimed` | Pico SDK `pio.c`, `timer.c` | the link line | place by file (below) |
+| `.text` | `libg.a(libc_a-memcpy.o)`, `libgcc.a(_aeabi_uldivmod.o)`, `libgcc.a(_dvmd_tls.o)`: assembly without own sections | the archives' order (cause 2) | place by file (below) |
+| `.rodata` | `main.c`, `system_context.c`, Embr `serial_usb.c` | the link line | find why these aren't in sections of their own; else place by file |
+| `.rodata.str1.4` | merged strings of 5 files | the link line; the linker merges them in the order it meets them | to be measured: place by file, or one order of the link line |
+| `.init_array` | `crtbegin.o`, FreeRTOS's RP2350 port `port.c` (in `libembr_freertos_rp2350_port.a`) | the link line | place by file, in the order they must run |
+| `.preinit_array.01000` | Pico SDK `boot_lock.c`, `runtime_init.c` | the link line | place by file, in the order they must run |
+
+**Placing by file** has a catch: when the linker sorts or matches by file name, it may
+compare the whole path as the link line gives it, and that differs by build tool (folders,
+and `.o` against `.obj`). So stage 3 first finds out what `ld` compares. Patterns on the
+member's own name (`*libgcc.a:_aeabi_uldivmod.o(.text)`) are the same in every package;
+for our own objects, the file name without folder or extension is the goal.
+
+**`.init_array` and `.preinit_array` run in their order.** That order must be the right
+one, not only the same everywhere: today's order is written down first, and checked by a
+test that it stays.
+
+The list changes with the code. The check in stage 8 lists every loaded section name
+that comes from more than one file, of all kinds, and fails on one that has no rule.
 
 ## Decisions
 
 - **The linker scripts sort by name.** Code, read-only data, data and zeroed data go in
-  by section name (`SORT_BY_NAME`), not by the link line. Every function and variable has
-  its own section (`-ffunction-sections -fdata-sections`, and `libc.a` is built the same
-  way, `.text.memmove`), so one rule ends causes 1 and 2, for any build tool and package.
-- **Names that the sort can't tell apart get an order, too.** Two `static` functions with
-  one name in two files (seven in the deck's client, such as `s_txStart`) have the same
-  section name. For them, the link line gets an explicit order, the same with each build
-  tool: Embr's board objects, the product's board objects, the program's own, the SDK's.
-  A check lists such names, so that a new one is seen.
+  by section name (`SORT_BY_NAME`), not by the link line. One rule ends causes 1 and 2,
+  for any build tool and package.
+- **Each name that the sort can't order gets a rule** (the table above): Embr's own
+  duplicates are renamed, the rest are placed by file.
+- **The link line gets one order as well**, the same with each build tool: Embr's board
+  objects, the product's board objects, the program's own, the SDK's. It isn't what makes
+  the layout the same, but it keeps the startup tables in a known order.
+- **No build date in any image:** the switches above, set by Embr for every product.
 - **The build tool stays free.** Ninja, Makefiles and Visual Studio are all promised; the
   presets may still name Ninja as the default.
 - **The compiler version is stated, not guessed.** The toolchain modules name the
-  expected version. Another one found on the PATH gives a warning, and an error in the
-  release presets unless `EMBR_ALLOW_OTHER_TOOLCHAIN=ON` says it is meant.
+  expected version. Another one gives a warning in every preset, the release presets too,
+  so that a distribution's compiler still builds. The release workflow and the CI
+  comparison treat the warning as an error.
 - **Every download is checked** against a SHA-256 for each host's archive.
-- **The ESP32s build with `CONFIG_APP_REPRODUCIBLE_BUILD=y`**, which ESP-IDF provides for
-  this: no date and time, and no paths in the image.
 - **The `.elf`'s debug info is left as it is.** It can't be made the same across Arm's
-  packages without rewriting it (cause 3), and the layout and the flashed bytes are what
+  packages without rewriting it (cause 4), and the layout and the flashed bytes are what
   the promise is about.
-- **Anything else that can't be made the same goes to the user**, with the reason, and
-  isn't left out quietly.
+- **Anything else that can't be made the same goes to the maintainer**, with the reason,
+  and isn't left out quietly.
 
 ## Stages
 
 | # | Stage | Where | State |
 | :-- | :-- | :-- | :-- |
 | 1 | SHA-256 for the Arm and RISC-V toolchain downloads (each host's archive) and Ninja for Windows | Embr `cmake/` | to do |
-| 2 | The expected compiler version: a warning for another one, an error in the release presets | Embr `cmake/` | to do |
-| 3 | `SORT_BY_NAME` for `.text*`, `.rodata*`, `.data*`, `.bss*` in the app templates and the reference bootloaders, and the link line's explicit order; boot checked on each board | Embr `cmake/`, `cmake/templates/`, `reference/boot/` | to do |
-| 4 | The same in VMX Deck's bootloader scripts and its board package | VMX Deck `src/bootloader/boards/`, `src/client/boards/` | to do |
-| 5 | The ESP32s: `CONFIG_APP_REPRODUCIBLE_BUILD=y`, then `ldgen`'s output and the layout compared between a Ninja and a Makefiles build | Embr `cmake/espidf/`, `reference/esp_bsp/`; VMX Deck `src/bootloader/boards/esp32*` | to do |
-| 6 | The CI check (below): one board first, then all six | Embr and VMX Deck CI | to do |
-| 7 | The release publishes each file's SHA-256, and a page says how to rebuild and check it | VMX Deck release and docs | to do |
+| 2 | The expected compiler version: a warning for another one, an error in the release workflow and the CI comparison | Embr `cmake/`, CI | to do |
+| 3 | No build date: the Pico SDK and ESP-IDF switches; `__DATE__` and `__TIME__` looked for on the STM32 boards and the ESP32-P4 too | Embr `cmake/`, `cmake/espidf/`, `reference/esp_bsp/`; VMX Deck `src/bootloader/boards/esp32*` | to do |
+| 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | to do |
+| 5 | The same in VMX Deck's bootloader scripts, and its own shared names | VMX Deck `src/bootloader/boards/`, `src/client/` | to do |
+| 6 | The link line's one order | Embr `cmake/` | to do |
+| 7 | The ESP32s: `ldgen`'s output, the layout of a Ninja and a Makefiles build, and the `.elf`'s SHA-256 in the image across hosts | Embr `cmake/espidf/` | to do |
+| 8 | The CI check (below): one board first, then all six | Embr and VMX Deck CI | to do |
+| 9 | The release publishes each file's SHA-256, and a page says how to rebuild and check it | VMX Deck release and docs | to do |
 
 Stages 1 and 2 are useful alone and come first. Each stage after them ends with its
 boards' Ninja and Makefiles builds the same.
@@ -141,27 +183,37 @@ boards' Ninja and Makefiles builds the same.
   (`nm -n`, `readelf -S`) with sizes, and compares two builds. It works across compiler
   versions too, by comparing the order alone.
 - **Build tools, on one machine, every board:** CI builds the release presets with Ninja
-  and with Unix Makefiles, on Linux, and compares the layout and every published file. On
-  Windows, the Visual Studio preset (its inner Ninja) against Ninja, for one board.
+  and with Unix Makefiles, on Linux, in two different checkout folders, and compares the
+  layout and every published file. On Windows, the Visual Studio preset (its inner Ninja)
+  against Ninja, for one board.
 - **A shuffled link line:** one build with the link line's objects in reverse order
   (a test-only option) must give the same layout. It proves that the sort, not the build
   tool's habit, decides.
+- **Another day:** one of the two builds runs with `SOURCE_DATE_EPOCH` set to another
+  date, which GCC takes for `__DATE__` and `__TIME__`; a nightly job also compares with
+  the hashes of the night before.
+- **Shared names:** the check lists every loaded section name that comes from more than
+  one file and fails on one without a rule.
+- **Startup order:** `.preinit_array` and `.init_array` hold their entries in the order
+  written down.
 - **Hosts:** the Linux, macOS and Windows jobs each publish the hashes and the layout of
   `rp2350_pico2_arm`'s files, and a last job compares them. Then all boards.
 - **A difference fails the check and names the first symbol that moved,** with its
   address in each build and its file.
 - **The firmware still works:** Embr's examples on each twin, and the deck's e2e test on
-  every board, after stages 3 to 5, since the sort moves code.
+  every board, after stages 4 to 7, since the sort moves code.
 
 ## Risks
 
 - **The sort moves code**, and the order matters in places: the Pico SDK's
   `.time_critical*` (copied to RAM) and `.flashdata*` (sorted already), the vectors and
-  boot blocks (placed by name with `KEEP`, before the sort). Each board's boot is checked
-  in stage 3.
+  boot blocks (placed by name with `KEEP`, before the sort), and the startup tables. Each
+  board's boot is checked in stage 4.
+- **Matching by file may depend on paths** (above); stage 4 finds out before it relies on
+  it.
 - **ESP-IDF's generated scripts** may need their own sort, through linker fragments;
-  stage 5 measures first.
-- **Code may get slower or bigger** where the order put callers near callees. Stage 3
+  stage 7 measures first.
+- **Code may get slower or bigger** where the order put callers near callees. Stage 4
   compares sizes and the deck's e2e speed on each board.
 - **Checksums go stale** when a toolchain version changes. That is the point: the change
   is then in one place, and reviewed.

@@ -92,8 +92,13 @@ class Twin:
 
 
 TWINS: dict[str, Twin] = {
-    "stm32f411ce_blackpill": Twin("embr_stm32f411", "usart1", ("gpioPortC", 13, True)),
-    "stm32g474ce_weact": Twin("embr_stm32g474", "usart1", ("gpioPortC", 6, False)),
+    # The RTC's wake-up timer is started again and again: that must not add up in Renode's clock. All examples
+    # end with 86 to 88 entries on the F411 and 51 to 53 on the G474; one action for each start, as before,
+    # ended with up to 132 and 296 (1,310 at once while sleep_off_sweep ran).
+    "stm32f411ce_blackpill": Twin("embr_stm32f411", "usart1", ("gpioPortC", 13, True),
+                                  limits=(("sysbus.slow_clock ClockEntries", 90),)),
+    "stm32g474ce_weact": Twin("embr_stm32g474", "usart1", ("gpioPortC", 6, False),
+                              limits=(("sysbus.slow_clock ClockEntries", 55),)),
     # Every program traps a coprocessor instruction at start; the hook on its fault handler must go with it.
     # Alarms and the OS's tick are set again and again: that must not add up in Renode's clock.
     "rp2350_pico2_arm": Twin("embr_rp2350_arm", "uart0", ("gpio", 25, False),

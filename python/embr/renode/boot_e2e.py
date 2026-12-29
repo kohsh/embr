@@ -58,6 +58,18 @@ from embr.reference_boards import DEFAULT_BOARD, find_board  # noqa: E402
 # so that two runs can share a machine.
 DATA_PORT = int(os.environ.get("EMBR_BOOT_E2E_DATA_PORT", "19011"))
 CMD_PORT = int(os.environ.get("EMBR_BOOT_E2E_CMD_PORT", "19012"))
+#: A port for Renode to choose (EmbrUsbHostServer.StartSockets): any one that is free.
+ANY_PORT = -1
+#: The model's line for each socket it listens on.
+LISTENING = re.compile(r"(EmbrUsbData|EmbrUsbCommand) listening on 127\.0\.0\.1:(\d+)")
+
+
+def suite_ports() -> tuple[int, int]:
+    """The sockets for a suite: any free ones, so that suites can run side by side, unless
+    EMBR_BOOT_E2E_DATA_PORT or EMBR_BOOT_E2E_CMD_PORT names them."""
+    if "EMBR_BOOT_E2E_DATA_PORT" in os.environ or "EMBR_BOOT_E2E_CMD_PORT" in os.environ:
+        return DATA_PORT, CMD_PORT
+    return ANY_PORT, ANY_PORT
 # The emulator can run well below real time on a loaded machine (CI's macOS
 # runners): give each response longer than the tool's 500 ms default (a board
 # whose twin runs slower sets its own, BootBoardProfile.response_timeout_ms).
@@ -194,11 +206,15 @@ def resolve_board(repo: Path, name: str, firmware_dir: Optional[Path] = None) ->
 class Renode:
     """One Renode process running the bootloader machine."""
 
-    def __init__(self, repo: Path, renode: str, board: BootBoard) -> None:
+    def __init__(self, repo: Path, renode: str, board: BootBoard, data_port: int = DATA_PORT,
+                 cmd_port: int = CMD_PORT) -> None:
+        """Starts Renode with the USB sockets on @p data_port and @p cmd_port (ANY_PORT: any free
+        one); `data_port` and `cmd_port` are the ones it listens on."""
         self.log: list[str] = []
         self.settings = Path(tempfile.mkdtemp(prefix="embr-renode-"))
+        self.data_port, self.cmd_port = 0, 0
         script = (
-            f"$elf=@{board.bootloader_elf}; $usbDataPort={DATA_PORT}; $usbCmdPort={CMD_PORT}; "
+            f"$elf=@{board.bootloader_elf}; $usbDataPort={data_port}; $usbCmdPort={cmd_port}; "
             f"{board.renode_script}"
         )
         self.proc = subprocess.Popen(
@@ -208,14 +224,17 @@ class Renode:
             stderr=subprocess.STDOUT, text=True,
         )
         threading.Thread(target=self._collect, daemon=True).start()
+        # A backstop for an emulator that doesn't start: a host clock's wait.
         deadline = time.time() + 60
         while time.time() < deadline:
-            try:
-                socket.create_connection(("127.0.0.1", CMD_PORT), timeout=1).close()
+            ports = {name: int(port) for name, port in LISTENING.findall("".join(self.log))}
+            if len(ports) == 2:
+                self.data_port, self.cmd_port = ports["EmbrUsbData"], ports["EmbrUsbCommand"]
                 return
-            except OSError:
-                time.sleep(0.5)
-        raise RuntimeError("Renode didn't open the USB command port")
+            if self.proc.poll() is not None:
+                break
+            time.sleep(0.2)
+        raise RuntimeError("Renode didn't open the USB sockets")
 
     def _collect(self) -> None:
         assert self.proc.stdout
@@ -228,7 +247,7 @@ class Renode:
         self.proc.stdin.flush()
 
     def usb(self, command: str) -> dict[str, int]:
-        with socket.create_connection(("127.0.0.1", CMD_PORT), timeout=10) as s:
+        with socket.create_connection(("127.0.0.1", self.cmd_port), timeout=10) as s:
             s.sendall((command + "\n").encode())
             reply = b""
             while not reply.endswith(b"\n"):
@@ -289,8 +308,9 @@ class Renode:
 
 
 class Bench:
-    def __init__(self, fwtool: Path, board: BootBoard, work: Path) -> None:
+    def __init__(self, fwtool: Path, board: BootBoard, work: Path, data_port: int = DATA_PORT) -> None:
         self.fwtool = fwtool
+        self.data_port = data_port
         self.board = board
         self.work = work
         self.key = board.key
@@ -322,7 +342,7 @@ class Bench:
         return out
 
     def port(self) -> str:
-        return f"tcp:127.0.0.1:{DATA_PORT}"
+        return f"tcp:127.0.0.1:{self.data_port}"
 
     def info(self) -> dict[str, str]:
         return self.run("info", "--port", self.port(), *self.board.timeouts(), timeout=60)
@@ -338,7 +358,7 @@ class Bench:
         last = ""
         while time.time() < deadline:
             try:
-                with socket.create_connection(("127.0.0.1", DATA_PORT), timeout=2) as s:
+                with socket.create_connection(("127.0.0.1", self.data_port), timeout=2) as s:
                     s.settimeout(2)
                     s.sendall(b"?")
                     line = b""
@@ -570,16 +590,18 @@ def _verify_stm32g4_strict_ecc(bench: Bench, renode: Renode) -> None:
 
 
 def run(repo: Path, board: BootBoard, fwtool: Path,
-        extra: Optional[Callable[[Bench, Renode], None]] = None) -> int:
-    """Runs E1-E9 on @p board, then @p extra if given; 0 when all pass."""
+        extra: Optional[Callable[[Bench, Renode], None]] = None,
+        ports: tuple[int, int] = (DATA_PORT, CMD_PORT)) -> int:
+    """Runs E1-E9 on @p board, then @p extra if given; 0 when all pass. @p ports: the USB sockets
+    (suite_ports(): any free ones)."""
     for path in (board.bootloader_elf, fwtool):
         if not path.exists():
             print(f"missing: {path}", file=sys.stderr)
             return 2
 
-    renode = Renode(repo, find_renode(repo), board)
+    renode = Renode(repo, find_renode(repo), board, *ports)
     with tempfile.TemporaryDirectory() as tmp:
-        bench = Bench(fwtool, board, Path(tmp))
+        bench = Bench(fwtool, board, Path(tmp), renode.data_port)
         try:
             scenarios(bench, renode)
             if extra is not None:
@@ -631,14 +653,14 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 2
         for board_name in registered_boards():
             print(f"\n=== Boot E2E: {board_name} ===")
-            rc = run(repo, resolve_board(repo, board_name), fwtool)
+            rc = run(repo, resolve_board(repo, board_name), fwtool, ports=suite_ports())
             if rc != 0:
                 return rc
         return 0
 
     fw_override = Path(args.firmware_dir) if args.firmware_dir is not None else None
     board = resolve_board(repo, args.board, firmware_dir=fw_override)
-    return run(repo, board, fwtool)
+    return run(repo, board, fwtool, ports=suite_ports())
 
 
 if __name__ == "__main__":

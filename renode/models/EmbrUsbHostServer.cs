@@ -6,6 +6,9 @@
 // Used by EmbrUsbOtgFs.cs (Synopsys DWC2: STM32F4, ESP32-P4, ESP32-S3),
 // EmbrStm32UsbFs.cs (STM32G4 PMA), and EmbrRp2350Usb.cs (RP2350 DPRAM).
 //
+// StartSockets(dataPort, commandPort): a port of -1 takes any free one, so that
+// two emulators can run side by side; DataPort and CommandPort say which. 0: none.
+//
 // Command socket (`commandPort`), one line each, answered with:
 //   "configured=<0|1> dtr=<0|1> suspended=<0|1>"
 // Commands:
@@ -123,6 +126,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             running = true;
             dataListener = Listen(dataPort, DataLoop, "EmbrUsbData");
             commandListener = Listen(commandPort, CommandLoop, "EmbrUsbCommand");
+        }
+
+        // The ports listened on, once StartSockets() has run: 0 for none.
+        public int DataPort => Bound(dataListener);
+        public int CommandPort => Bound(commandListener);
+
+        private static int Bound(TcpListener listener)
+        {
+            return listener == null ? 0 : ((IPEndPoint)listener.LocalEndpoint).Port;
         }
 
         public void Reset()
@@ -573,13 +585,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private TcpListener Listen(int port, Action<TcpClient> serve, string name)
         {
-            if (port <= 0)
+            if (port == 0)
             {
                 return null;
             }
             try
             {
-                var listener = new TcpListener(IPAddress.Loopback, port);
+                var listener = new TcpListener(IPAddress.Loopback, port < 0 ? 0 : port);
                 listener.Start();
                 new Thread(() =>
                 {
@@ -600,7 +612,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         }
                     }
                 }) { IsBackground = true, Name = name + "Accept" }.Start();
-                parent.Log(LogLevel.Info, "{0} listening on 127.0.0.1:{1}", name, port);
+                parent.Log(LogLevel.Info, "{0} listening on 127.0.0.1:{1}", name, Bound(listener));
                 return listener;
             }
             catch (Exception ex)

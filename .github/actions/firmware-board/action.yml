@@ -232,13 +232,21 @@ runs:
         chip=$(echo "${{ inputs.board }}" | cut -d_ -f1)
         (cd python && $PY -B -m embr.renode.esp_rom --chip "$chip")
 
+    # Ubuntu runs all of them on each push and pull request. The firmware and the twins are the
+    # same on Windows and macOS, so there a push runs a few, which between them use what differs
+    # (Renode itself, processes, files, long logs, the clock); the nightly run has them all.
     - name: Run the examples
       if: inputs.run_renode == 'true'
       shell: bash
       run: |
         fw="build/${FW_RELEASE}/examples"
         if [[ -d "build/${FW_RELEASE}/ninja/examples" ]]; then fw="build/${FW_RELEASE}/ninja/examples"; fi
-        $PY -B python/embr/renode/examples.py --board "${{ inputs.board }}" --firmware-dir "$fw"
+        some=()
+        if [[ "$RUNNER_OS" != Linux && "$GITHUB_EVENT_NAME" != schedule && "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+          for name in blink os_contract sleep_clocks spi_nor uart_dma; do some+=(--example "$name"); done
+          echo "Some of the examples: the nightly run has them all."
+        fi
+        $PY -B python/embr/renode/examples.py --board "${{ inputs.board }}" --firmware-dir "$fw" ${some[@]+"${some[@]}"}
 
     # EMBR_HAL_THREAD_SAFE changes every HAL object, so it is a build of its own.
     - name: Run the examples thread-safe

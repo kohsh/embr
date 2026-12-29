@@ -36,7 +36,7 @@ SECTIONS
         KEEP (*(.reset))
         *(.init)
         *libgcc.a:cmse_nonsecure_call.o
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:) .text*)
+        *(SORT_BY_NAME(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:) .text*))
         *(.fini)
         *crtbegin.o(.ctors)
         *crtbegin?.o(.ctors)
@@ -51,6 +51,10 @@ SECTIONS
 
         . = ALIGN(4);
         PROVIDE_HIDDEN (__preinit_array_start = .);
+        /* The Pico SDK's boot_lock.c and runtime_init.c both use priority 01000: those two
+           by file, in the order they always had. */
+        KEEP(*(SORT(.preinit_array.00*)))
+        KEEP(*boot_lock.c.o*(.preinit_array.01000))
         KEEP(*(SORT(.preinit_array.*)))
         KEEP(*(.preinit_array))
         PROVIDE_HIDDEN (__preinit_array_end = .);
@@ -81,7 +85,10 @@ SECTIONS
         "ERROR: Pico second stage bootloader must be no more than 256 bytes in size")
 
     .rodata : {
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:) .rodata*)
+        /* Merged strings first, so that the merged block has one place: the linker merges them
+           into the first it meets. Inside it, their order is still the link line's. */
+        *(SORT_BY_NAME(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:) .rodata.*str1.*))
+        *(SORT_BY_NAME(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:) .rodata*))
         *(.srodata*)
         . = ALIGN(4);
         *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.flashdata*)))
@@ -119,13 +126,19 @@ SECTIONS
     .data : {
         __data_start__ = .;
         *(vtable)
-        *(.time_critical*)
-        *(.text*)
+        *(SORT_BY_NAME(.time_critical*))
+        /* libgcc's assembly has no section of its own: by member. */
+        *libgcc.a:_aeabi_uldivmod.o(.text)
+        *libgcc.a:_dvmd_tls.o(.text)
+        *(SORT_BY_NAME(.text*))
         . = ALIGN(4);
-        *(.rodata*)
+        /* Merged strings first, so that the merged block has one place: the linker merges them
+           into the first it meets. Inside it, their order is still the link line's. */
+        *(SORT_BY_NAME(.rodata.*str1.*))
+        *(SORT_BY_NAME(.rodata*))
         . = ALIGN(4);
-        *(.data*)
-        *(.sdata*)
+        *(SORT_BY_NAME(.data*))
+        *(SORT_BY_NAME(.sdata*))
         . = ALIGN(4);
         *(.after_data.*)
         . = ALIGN(4);

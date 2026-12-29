@@ -120,6 +120,11 @@ else()
   stm32_generate_binary_file(embr_reference_bootloader)
   stm32_generate_hex_file(embr_reference_bootloader)
 endif()
+if(NOT EMBR_RP2350_ISA STREQUAL "riscv")
+  # Arm: each veneer after the code that calls it, so in the sorted order, and not in the
+  # order the linker met the calls (cmake/EmbrBootApp.cmake).
+  target_link_options(embr_reference_bootloader PRIVATE "LINKER:--stub-group-size=4")
+endif()
 
 target_compile_definitions(embr_reference_bootloader
   PRIVATE

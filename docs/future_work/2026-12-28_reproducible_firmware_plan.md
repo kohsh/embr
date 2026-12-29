@@ -1,7 +1,7 @@
 # Reproducible Firmware Plan
 
 **Status:** in progress (2026-12-28). Stages 1 and 2 are on the branch
-`fix/toolchain-checks`, not merged yet. Nothing of it goes into Embr 4.2.0 or the VMX
+`fix/toolchain-checks`, stage 3 on `fix/no-build-date`, none merged yet. Nothing of it goes into Embr 4.2.0 or the VMX
 Deck release after it.
 
 The requirement, in the maintainer's words: "Ninja or make, I don't care, the resulting
@@ -87,8 +87,9 @@ The two Ninja builds are the same, byte for byte, on two hosts with two packages
    | ESP32-S3 | ESP-IDF `esp_app_format/esp_app_desc.c` | the date and time, in each app | `CONFIG_APP_REPRODUCIBLE_BUILD=y` turns off `CONFIG_APP_COMPILE_TIME_DATE` |
    | ESP32-S3 | ESP-IDF `esp_bootloader_format/esp_bootloader_desc.c` | the date and time, in ESP-IDF's bootloader | the same, through `CONFIG_BOOTLOADER_COMPILE_TIME_DATE` |
 
-   The STM32 boards and the ESP32-P4 aren't measured yet (stage 3). Nothing in Embr or
-   VMX Deck reads these dates (`git grep`, 2026-12-28).
+   The STM32 boards use none (a match in the G4 HAL's `stm32g4xx_hal_uart.h` is a macro
+   parameter named `__TIME__`), and the ESP32-P4 the same two as the S3 (2026-12-28).
+   Nothing in Embr or VMX Deck reads these dates (`git grep`, 2026-12-28).
 4. **Five of the C library's members differ inside, but not in code:** `memcpy`,
    `memset`, `memmove`, `strcmp`, `setjmp` (written in assembly) carry the path of Arm's
    build folder in their debug info (`/data/jenkins/workspace/GNU-toolchain/arm-13/build-…`),
@@ -96,12 +97,19 @@ The two Ninja builds are the same, byte for byte, on two hosts with two packages
    debug info shows it on the Arm boards. On the ESP32s it may reach the flashed bytes:
    ESP-IDF writes the SHA-256 of the whole `.elf` into the app's description. Stage 7
    measures that.
-5. **The presets name no generator**, so each host takes its default, and CI and the
+5. **The `.elf`'s own header is flashed from a `.uf2`.** The app template
+   (`cmake/templates/embr_boot_app_rp2350.ld.in`) starts the code 0x200 into the slot, and
+   the linker loads the ELF file header and program headers into the room before it, at the
+   slot's start. A `.uf2` made from the `.elf` then carries them; the header's `e_shoff`
+   depends on the length of the debug info, and so on the build folder's name. Measured on
+   Embr's six test apps on each Pico 2 board, and on VMX Deck's test apps and `client.uf2`
+   (2026-12-28). The released full images are made from the `.bin` and are clean.
+6. **The presets name no generator**, so each host takes its default, and CI and the
    release choose Ninja only for the ESP32s.
-6. **The compiler is not pinned.** `cmake/EmbrArmToolchain.cmake` takes any
+7. **The compiler is not pinned.** `cmake/EmbrArmToolchain.cmake` takes any
    `arm-none-eabi-gcc` on the PATH or in the usual folders before it downloads 13.2.rel1;
    a PC with 14.2 installed builds with 14.2, and nothing says so.
-7. **Three downloads have no checksum:** the Arm and RISC-V toolchains and Ninja for
+8. **Three downloads have no checksum:** the Arm and RISC-V toolchains and Ninja for
    Windows.
 
 ## Names that the sort can't order
@@ -167,8 +175,8 @@ that comes from more than one file, of all kinds, and fails on one that has no r
 | :-- | :-- | :-- | :-- |
 | 1 | SHA-256 for the Arm and RISC-V toolchain downloads (each host's archive) and Ninja for Windows, in CMake and in the workbench's RISC-V install | Embr `cmake/`, `python/embr/workbench/` | done, on `fix/toolchain-checks` |
 | 2 | The expected compiler version: a warning for another one, an error with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON` | Embr `cmake/` | done, on `fix/toolchain-checks`; CI turns the error on in stage 8 |
-| 3 | No build date: the Pico SDK and ESP-IDF switches; `__DATE__` and `__TIME__` looked for on the STM32 boards and the ESP32-P4 too | Embr `cmake/`, `cmake/espidf/`, `reference/esp_bsp/`; VMX Deck `src/bootloader/boards/esp32*` | to do |
-| 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | to do |
+| 3 | No build date: the Pico SDK and ESP-IDF switches; `__DATE__` and `__TIME__` looked for on all six boards | Embr `cmake/`, `cmake/espidf/` | done, on `fix/no-build-date`: each board's release preset, built with another `SOURCE_DATE_EPOCH`, gives the same images, but for the test apps' `.uf2` (cause 5). VMX Deck follows when it pins the release |
+| 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; the ELF header kept out of the slot (cause 5); the `.stack` section kept; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | to do |
 | 5 | The same in VMX Deck's bootloader scripts, and its own shared names | VMX Deck `src/bootloader/boards/`, `src/client/` | to do |
 | 6 | The link line's one order | Embr `cmake/` | to do |
 | 7 | The ESP32s: `ldgen`'s output, the layout of a Ninja and a Makefiles build, and the `.elf`'s SHA-256 in the image across hosts | Embr `cmake/espidf/` | to do |

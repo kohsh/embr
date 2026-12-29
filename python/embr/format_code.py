@@ -262,19 +262,19 @@ def split_func_def_open_paren(text: str) -> str:
 
 def format_text(cf_bin: str, text: str, assume_filename: str) -> str:
     """Run clang-format followed by source-file opening-paren splitting."""
+    # Bytes, not text: in text mode, Windows would turn each "\n" into "\r\n" on the way.
     proc = subprocess.run(
         [cf_bin, f"--assume-filename={assume_filename}"],
-        input=text,
-        text=True,
+        input=text.encode("utf-8"),
         capture_output=True,
         cwd=REPO_ROOT,
         check=False,
     )
     if proc.returncode != 0:
         raise RuntimeError(
-            f"clang-format failed for {assume_filename}: {proc.stderr.strip()}"
+            f"clang-format failed for {assume_filename}: {proc.stderr.decode('utf-8', 'replace').strip()}"
         )
-    formatted = proc.stdout
+    formatted = proc.stdout.decode("utf-8")
     if Path(assume_filename).suffix in SOURCE_EXTS:
         formatted = split_func_def_open_paren(formatted)
     return formatted

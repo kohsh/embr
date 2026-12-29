@@ -32,6 +32,8 @@ from embr.reference_boards import find_board  # noqa: E402
 from embr.renode.openocd_probe import LOG_MESSAGE  # noqa: E402
 
 TIMEOUT_S = 120.0
+#: The most entries a Pico 2 twin's clock may hold: a few for each of its timers.
+CLOCK_ENTRIES = 64
 #: Where the probe sits: outside every board's memory.
 PROBE_ADDRESS = 0x70000000
 #: The probe's input for the LED.
@@ -54,8 +56,9 @@ class Twin:
     led: tuple[str, int, bool]
     #: The ESP32 whose mask ROM and flash image this runs, if it is one.
     esp: Optional[str] = None
-    #: A monitor query that must answer 0 once the program has passed: what the twin should hold no more.
-    leftover: Optional[str] = None
+    #: Monitor queries, each with the most it may answer once the program has passed: what the twin
+    #: should hold no more of.
+    limits: tuple[tuple[str, int], ...] = ()
 
     def image(self, folder: Path, name: str) -> Path:
         """The file to run: a program, or on the ESP32s a whole flash."""
@@ -83,8 +86,10 @@ TWINS: dict[str, Twin] = {
     "stm32f411ce_blackpill": Twin("embr_stm32f411", "usart1", ("gpioPortC", 13, True)),
     "stm32g474ce_weact": Twin("embr_stm32g474", "usart1", ("gpioPortC", 6, False)),
     # Every program traps a coprocessor instruction at start; the hook on its fault handler must go with it.
+    # Alarms and the OS's tick are set again and again: that must not add up in Renode's clock.
     "rp2350_pico2_arm": Twin("embr_rp2350_arm", "uart0", ("gpio", 25, False),
-                             leftover="sysbus.flash_ctl FaultHandlerHooks"),
+                             limits=(("sysbus.flash_ctl FaultHandlerHooks", 0),
+                                     ("sysbus.gpio ClockEntries", CLOCK_ENTRIES))),
     "rp2350_pico2_riscv": Twin("embr_rp2350_riscv", "uart0", ("gpio", 25, False)),
     "esp32p4_pico": Twin("embr_esp32p4", "uart0", ("gpio", 54, False), "esp32p4"),
     "esp32s3_feather": Twin("embr_esp32s3", "uart0", ("gpio", 13, False), "esp32s3"),
@@ -272,8 +277,8 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
                     console.read()
                     said = judge(console.text)
             if said is not None:
-                if twin.leftover:
-                    proc.stdin.write(f"{twin.leftover}\n")
+                for query, _ in twin.limits:
+                    proc.stdin.write(f"{query}\n")
                 # Renode logs from a thread of its own: let it write what it still has.
                 proc.stdin.write("quit\n")
                 proc.stdin.flush()
@@ -286,17 +291,18 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
     return said, Result(console.text, log.read_text(encoding="utf-8", errors="replace"))
 
 
-def leftover(result: Result, twin: Twin) -> Optional[str]:
-    """What is wrong with the twin's answer to its `leftover` query, or None."""
-    if not twin.leftover:
-        return None
+def over_limit(result: Result, twin: Twin) -> Optional[str]:
+    """The first of the twin's `limits` that its answer is over, or None."""
     # Renode may log in the middle of its answer.
     said = LOG_MESSAGE.sub("", result.log)
-    found = re.search(re.escape(twin.leftover) + r"\s*\n\s*(0x[0-9A-Fa-f]+|\d+)\s*$", said, re.MULTILINE)
-    if found is None:
-        return f"no answer to `{twin.leftover}`"
-    count = int(found.group(1), 0)
-    return None if count == 0 else f"`{twin.leftover}` is {count}, not 0"
+    for query, most in twin.limits:
+        found = re.search(re.escape(query) + r"\s*\n\s*(0x[0-9A-Fa-f]+|\d+)\s*$", said, re.MULTILINE)
+        if found is None:
+            return f"no answer to `{query}`"
+        count = int(found.group(1), 0)
+        if count > most:
+            return f"`{query}` is {count}, more than {most}"
+    return None
 
 
 def main() -> int:
@@ -333,7 +339,7 @@ def main() -> int:
             problem = said
             if said == "PASS":
                 refused = UNSUPPORTED.search(result.log)
-                problem = refused.group(0) if refused else leftover(result, twin)
+                problem = refused.group(0) if refused else over_limit(result, twin)
                 if problem is None and hasattr(outside, "check"):
                     problem = outside.check(result, twin)
             if said is None:

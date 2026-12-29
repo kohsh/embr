@@ -35,6 +35,10 @@ first; the source archives are on
   it was for. The next program may have other code at that address: the client of a bootloader
   built on Windows had its 64-bit division there, and ran at 0.002x real time. The hook goes now
   once the handler has begun, and a reset takes away what is left.
+- **renode:** The Pico 2's timer scheduled a new action in Renode's clock each time an alarm was
+  set, and one it had set again stayed there until its time, up to 71 minutes later when the alarm
+  was already past. A program that sets alarms often filled the clock, and Renode walks all of it
+  at each step. Each alarm has one timer now.
 
 ### Modules
 

@@ -397,6 +397,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public IReadOnlyDictionary<int, IGPIO> Connections => connections;
 
+        /// <summary>
+        /// The entries in the machine's clock, for the tests: a few for each timer of the twin. An entry
+        /// that was set again stays until its time, so a twin that leaks them has thousands.
+        /// </summary>
+        public int ClockEntries => System.Linq.Enumerable.Count(machine.ClockSource.GetAllClockEntries());
+
         // Interrupt 29 of each core, and a RISC-V core's own software interrupt.
         public GPIO MtimeIrq { get; }
         public GPIO MtimeIrq1 { get; }
@@ -874,7 +880,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly object sync = new object();
         private readonly Dictionary<int, IGPIO> connections = new Dictionary<int, IGPIO>();
         private readonly uint[] alarms = new uint[4];
-        private readonly ulong[] alarmGen = new ulong[4];
+        // By alarm, when it is due: one timer each, set again at each write. A new ScheduleAction at
+        // each write would stay in Renode's clock until its time, up to 71 minutes when the alarm is past.
+        private readonly LimitTimer[] alarmDue = new LimitTimer[4];
 
         private ulong baseOffsetUs;
         private ulong frozenAt;
@@ -892,6 +900,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             for (int i = 0; i < 4; i++)
             {
                 connections[i] = new GPIO();
+                int idx = i;
+                alarmDue[i] = new LimitTimer(machine.ClockSource, 1000000, null, $"rp2350-alarm{i}", 1,
+                    Direction.Descending, enabled: false, workMode: WorkMode.OneShot, eventEnabled: true,
+                    autoUpdate: true);
+                alarmDue[i].LimitReached += () => AlarmDue(idx);
             }
             Reset();
         }
@@ -906,7 +919,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 Array.Clear(alarms, 0, alarms.Length);
                 for (int i = 0; i < 4; i++)
                 {
-                    alarmGen[i]++;
+                    alarmDue[i].Enabled = false;
                     connections[i].Set(false);
                 }
                 baseOffsetUs = 0;
@@ -977,7 +990,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         armed &= ~value;
                         for (int i = 0; i < 4; i++)
                         {
-                            if ((value & (1U << i)) != 0) alarmGen[i]++;
+                            if ((value & (1U << i)) != 0) alarmDue[i].Enabled = false;
                         }
                         return;
                     case 0x3C:
@@ -1006,7 +1019,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 frozenAt = (ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds;
                 frozen = true;
-                for (int i = 0; i < 4; i++) alarmGen[i]++;
+                for (int i = 0; i < 4; i++) alarmDue[i].Enabled = false;
             }
         }
 
@@ -1025,27 +1038,30 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void ScheduleAlarm(int idx)
         {
-            alarmGen[idx]++;
-            ulong gen = alarmGen[idx];
             uint nowLow = (uint)(NowUs() & 0xFFFFFFFFUL);
             uint delta = alarms[idx] - nowLow;
             if (delta == 0)
             {
                 delta = 1;
             }
-            machine.ScheduleAction(TimeInterval.FromMicroseconds(delta), _ =>
+            alarmDue[idx].Enabled = false;
+            alarmDue[idx].Limit = delta;
+            alarmDue[idx].ResetValue();
+            alarmDue[idx].Enabled = true;
+        }
+
+        private void AlarmDue(int idx)
+        {
+            lock (sync)
             {
-                lock (sync)
+                if ((armed & (1U << idx)) == 0)
                 {
-                    if (gen != alarmGen[idx] || (armed & (1U << idx)) == 0)
-                    {
-                        return;
-                    }
-                    armed &= ~(1U << idx);
-                    intr |= 1U << idx;
-                    UpdateIrqs();
+                    return;
                 }
-            });
+                armed &= ~(1U << idx);
+                intr |= 1U << idx;
+                UpdateIrqs();
+            }
         }
 
         private void UpdateIrqs()

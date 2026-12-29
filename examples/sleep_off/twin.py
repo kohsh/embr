@@ -16,8 +16,6 @@ ESP32_RATES = {"slow": 100000, "usual": 136000, "fast": 180000}
 PRESS_MS = 700.0
 #: Off for so long, in ms: so many times by the time, once by the pin, once with a watchdog.
 TIMES = {"esp32p4_pico": 3, "esp32s3_feather": 3}
-#: An ESP32's start takes a slow computer ten seconds.
-TIMEOUT_S = 300.0
 #: What the sleep's time has begun with before the chip is off: the slow clock is measured.
 BEFORE_MS = 25.0
 #: The Black Pill's key holds PA0 high until it is pressed, here and after each reset.

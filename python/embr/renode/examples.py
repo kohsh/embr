@@ -32,7 +32,16 @@ from embr.emulator import compile_models_once  # noqa: E402
 from embr.reference_boards import find_board  # noqa: E402
 from embr.renode.openocd_probe import LOG_MESSAGE  # noqa: E402
 
-TIMEOUT_S = 120.0
+#: The emulated time a program has to give its verdict: about 4.5 times the longest one needs
+#: (uart_dma, 6.7 s on the ESP32-P4). A twin file may give its own (EMULATED_S).
+EMULATED_S = 30.0
+#: The host time after which the emulator counts as hung, a backstop only: whether a program
+#: passes is up to its emulated time, not to how busy the computer is. The slowest program took
+#: 58 s on a fast Windows computer (shared_uart, thread-safe, ESP32-S3); with a runner 1.5 times
+#: slower and as much load again, about 130 s: this is 4.5 times that.
+BACKSTOP_S = 600.0
+#: What Renode prints when a program's emulated time is up.
+TIME_UP = "embr: the emulated time is up"
 #: The most entries a twin's clock may hold: a few for each of its timers.
 CLOCK_ENTRIES = 64
 #: Where the probe sits: outside every board's memory.
@@ -171,7 +180,7 @@ def twin_file(name: str) -> Optional[ModuleType]:
 
     - parts(board, twin) -> str: platform text for what is wired to the chip;
     - INCLUDES: the models that needs, as paths from Embr's root;
-    - TIMEOUT_S: seconds to give it, if TIMEOUT_S here isn't enough on a slow computer;
+    - EMULATED_S: the emulated seconds to give it, if EMULATED_S here isn't enough;
     - commands(board, twin) -> list[str]: more monitor commands before the start;
     - VARIANTS and variant(board, name) -> list[str]: runs once for each, with these commands too;
     - check(result, twin) -> Optional[str]: what is wrong after `PASS`, or None.
@@ -262,10 +271,11 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
     one) and the traces."""
     log, port = work / "renode.log", free_port()
     console, said = Console(port), None
+    limit_s = getattr(outside, "EMULATED_S", EMULATED_S)
 
     def failed() -> bool:
         text = log.read_text(encoding="utf-8", errors="replace")
-        return proc.poll() is not None or any(error in text for error in TWIN_ERRORS)
+        return proc.poll() is not None or any(error in text for error in (*TWIN_ERRORS, TIME_UP))
 
     with log.open("w", encoding="utf-8") as out:
         proc = subprocess.Popen(
@@ -275,14 +285,26 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
         )
         assert proc.stdin is not None
         try:
-            deadline = time.monotonic() + getattr(outside, "TIMEOUT_S", TIMEOUT_S)
+            # A backstop for a hung emulator only: this waits on the host's clock.
+            deadline = time.monotonic() + BACKSTOP_S
             while not (connected := console.connect()) and not failed() and time.monotonic() < deadline:
                 time.sleep(0.2)
             if connected:
+                # The end of the program's time, in emulated time: the same on every computer. Renode
+                # echoes the command into its log: only the action itself writes TIME_UP whole.
+                first, rest = TIME_UP.split(" ", 1)
+                proc.stdin.write(
+                    'python "import sys; from Antmicro.Renode.Time import TimeInterval; '
+                    f'self.Machine.ScheduleAction(TimeInterval.FromSeconds({limit_s}), '
+                    f'lambda _: sys.stdout.write(\'{first} \' + \'{rest}\'))"\n')
                 # Only now, so that nothing the program prints is missed.
                 proc.stdin.write("start\n")
                 proc.stdin.flush()
                 while said is None and not failed() and time.monotonic() < deadline:
+                    console.read()
+                    said = judge(console.text)
+                if said is None:
+                    # A verdict that came just before the time was up.
                     console.read()
                     said = judge(console.text)
             if said is not None:
@@ -352,7 +374,11 @@ def main() -> int:
                 if problem is None and hasattr(outside, "check"):
                     problem = outside.check(result, twin)
             if said is None:
-                problem = "no verdict"
+                limit_s = getattr(outside, "EMULATED_S", EMULATED_S)
+                problem = "no verdict" + (
+                    f" within {limit_s:.0f} s of emulated time" if TIME_UP in result.log
+                    else f" in {BACKSTOP_S:.0f} s: the emulator seems hung" if time.monotonic() - started >= BACKSTOP_S
+                    else "")
             print(f"  {'ok  ' if problem is None else 'FAIL'} {args.board} {title}"
                   f"{'' if problem is None else ': ' + problem} ({time.monotonic() - started:.0f} s)", flush=True)
             if problem is not None:

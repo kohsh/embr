@@ -8,7 +8,6 @@ from typing import Optional
 from embr.renode.examples import LOOP_PINS, SWEEP_MODEL, Result, Twin
 
 INCLUDES = (SWEEP_MODEL,)
-TIMEOUT_S = 600.0
 #: How many instructions later in each round. Most of the way is waiting for the slow clock; the
 #: last hundred count, and each step hits others of them.
 VARIANTS = ("13", "11", "7", "5")

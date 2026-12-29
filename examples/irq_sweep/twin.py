@@ -7,8 +7,6 @@ from typing import Optional
 from embr.renode.examples import SWEEP_MODEL, Result, Twin, check_sweeps, sweep_parts
 
 INCLUDES = (SWEEP_MODEL,)
-#: Thousands of rounds on the ESP32s, more than a minute on a fast computer.
-TIMEOUT_S = 400.0
 
 
 def parts(board: str, _twin: Twin) -> str:

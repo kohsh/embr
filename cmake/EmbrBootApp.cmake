@@ -94,6 +94,9 @@ function(embr_boot_app_link target)
     target_link_options(${target} PRIVATE -T "${script}")
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${script}")
   endif()
+  # No page alignment: else the first segment starts at the slot and takes the ELF file's own
+  # header into the room for the image header, from where a .uf2 or a probe would flash it.
+  target_link_options(${target} PRIVATE "LINKER:-n")
 
   set_target_properties(${target} PROPERTIES
     EMBR_OWN_LINKER_SCRIPT ON

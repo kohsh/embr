@@ -23,7 +23,7 @@ target_link_libraries(embr_drv_tests
 target_compile_features(embr_drv_tests PRIVATE cxx_std_20)
 embr_enable_strict_cxx_warnings(embr_drv_tests BASIC)
 
-gtest_discover_tests(embr_drv_tests
+embr_discover_tests(embr_drv_tests
   PROPERTIES LABELS "drv"
 )
 
@@ -32,10 +32,10 @@ add_executable(embr_drv_bme280_tests Bme280Test.cpp)
 target_link_libraries(embr_drv_bme280_tests PRIVATE embr::drv_bme280 GTest::gtest_main)
 target_compile_features(embr_drv_bme280_tests PRIVATE cxx_std_20)
 embr_enable_strict_cxx_warnings(embr_drv_bme280_tests BASIC)
-gtest_discover_tests(embr_drv_bme280_tests PROPERTIES LABELS "drv")
+embr_discover_tests(embr_drv_bme280_tests PROPERTIES LABELS "drv")
 
 add_executable(embr_drv_spi_nor_tests SpiNorTest.cpp)
 target_link_libraries(embr_drv_spi_nor_tests PRIVATE embr::drv_spi_nor GTest::gtest_main)
 target_compile_features(embr_drv_spi_nor_tests PRIVATE cxx_std_20)
 embr_enable_strict_cxx_warnings(embr_drv_spi_nor_tests BASIC)
-gtest_discover_tests(embr_drv_spi_nor_tests PROPERTIES LABELS "drv")
+embr_discover_tests(embr_drv_spi_nor_tests PROPERTIES LABELS "drv")

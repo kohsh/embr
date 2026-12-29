@@ -49,7 +49,7 @@ if(EMBR_BUILD_TESTS)
   )
   target_compile_features(embr_sim_panel_tests PRIVATE cxx_std_20)
   embr_enable_strict_cxx_warnings(embr_sim_panel_tests BASIC)
-  gtest_discover_tests(embr_sim_panel_tests
+  embr_discover_tests(embr_sim_panel_tests
     PROPERTIES
       LABELS "sim"
       TIMEOUT 120

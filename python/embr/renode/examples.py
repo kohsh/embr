@@ -15,7 +15,6 @@ import argparse
 import contextlib
 import importlib.util
 import re
-import socket
 import subprocess
 import sys
 import tempfile
@@ -203,7 +202,7 @@ def verdict(console: str) -> Optional[str]:
     return None
 
 
-def machine(board: str, twin: Twin, outside: Optional[ModuleType], image: Path, work: Path, port: int,
+def machine(board: str, twin: Twin, outside: Optional[ModuleType], image: Path, work: Path,
             more: list[str]) -> str:
     """Renode's commands up to the start, with the parts around the chip in a platform file in @p work."""
     gpio, pin, _active_low = twin.led
@@ -218,8 +217,6 @@ def machine(board: str, twin: Twin, outside: Optional[ModuleType], image: Path, 
         "include @renode/models/EmbrPinProbe.cs",
         *(f"include @{path}" for path in getattr(outside, "INCLUDES", ())),
         f"machine LoadPlatformDescription @{parts}",
-        f"emulation CreateServerSocketTerminal {port} \"console\" false",
-        f"connector Connect sysbus.{twin.uart} console",
         # While every core sleeps, time goes on at once and doesn't wait for the host's clock: a
         # program takes nothing from the host but its start, and gives the same results.
         "emulation SetAdvanceImmediately true",
@@ -228,49 +225,48 @@ def machine(board: str, twin: Twin, outside: Optional[ModuleType], image: Path, 
     ])
 
 
-def free_port() -> int:
-    """A TCP port nobody listens on right now."""
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
+def console_to(uart: str, path: Path) -> str:
+    """The monitor command that writes each byte @p uart sends to @p path at once. Renode's own
+    file backend doesn't let another program read the file while it runs; a socket needs a port,
+    which another run may have taken."""
+    return ('python "from System.IO import FileStream, FileMode, FileAccess, FileShare; '
+            f"out = FileStream('{path.as_posix()}', FileMode.Create, FileAccess.Write, FileShare.ReadWrite); "
+            f"self.Machine['sysbus.{uart}'].CharReceived += lambda byte: (out.WriteByte(byte), out.Flush())\"")
 
 
 class Console:
-    """The program's UART, over the socket Renode serves it on."""
+    """The program's UART, in the file console_to() has Renode write it to."""
 
-    def __init__(self, port: int) -> None:
+    def __init__(self, path: Path) -> None:
         self.text = ""
-        self._port = port
-        self._socket: Optional[socket.socket] = None
+        self._path = path
+        self._bytes = b""
 
     def connect(self) -> bool:
-        """Tries once to connect; true once connected."""
-        try:
-            self._socket = socket.create_connection(("127.0.0.1", self._port), timeout=1)
-            self._socket.settimeout(0.2)
-        except OSError:
-            return False
-        return True
+        """True once Renode has made the file: the machine is there."""
+        return self._path.exists()
 
     def read(self) -> None:
-        """Adds what has come in to `text`, waiting a moment for it."""
-        assert self._socket is not None
-        try:
-            self.text += self._socket.recv(65536).decode("utf-8", errors="replace")
-        except OSError:
-            pass  # Nothing yet, or Renode has gone
+        """Adds what has come in to `text`, waiting a moment if nothing has."""
+        with self._path.open("rb") as file:
+            file.seek(len(self._bytes))
+            more = file.read()
+        if not more:
+            time.sleep(0.05)
+            return
+        self._bytes += more
+        self.text = self._bytes.decode("utf-8", errors="replace")
 
     def close(self) -> None:
-        if self._socket is not None:
-            self._socket.close()
+        """Nothing to close: Renode owns the file."""
 
 
 def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleType], image: Path, work: Path,
                 more: list[str], judge: Callable[[str], Optional[str]] = verdict) -> tuple[Optional[str], Result]:
     """Runs one program until @p judge finds a verdict in what it prints; that (None: it never gave
     one) and the traces."""
-    log, port = work / "renode.log", free_port()
-    console, said = Console(port), None
+    log, console_file = work / "renode.log", work / "console.txt"
+    console, said = Console(console_file), None
     limit_s = getattr(outside, "EMULATED_S", EMULATED_S)
 
     def failed() -> bool:
@@ -280,11 +276,14 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
     with log.open("w", encoding="utf-8") as out:
         proc = subprocess.Popen(
             [renode, *own_settings(work / "renode"), "--disable-xwt", "--console", "--plain", "-e",
-             compile_models_once(machine(board, twin, outside, image, work, port, more), ROOT)],
+             compile_models_once(machine(board, twin, outside, image, work, more), ROOT)],
             cwd=ROOT, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, text=True,
         )
         assert proc.stdin is not None
         try:
+            # Renode runs it once the machine is made; the file is there from then on.
+            proc.stdin.write(console_to(twin.uart, console_file) + "\n")
+            proc.stdin.flush()
             # A backstop for a hung emulator only: this waits on the host's clock.
             deadline = time.monotonic() + BACKSTOP_S
             while not (connected := console.connect()) and not failed() and time.monotonic() < deadline:
@@ -297,7 +296,6 @@ def run_example(renode: str, board: str, twin: Twin, outside: Optional[ModuleTyp
                     'python "import sys; from Antmicro.Renode.Time import TimeInterval; '
                     f'self.Machine.ScheduleAction(TimeInterval.FromSeconds({limit_s}), '
                     f'lambda _: sys.stdout.write(\'{first} \' + \'{rest}\'))"\n')
-                # Only now, so that nothing the program prints is missed.
                 proc.stdin.write("start\n")
                 proc.stdin.flush()
                 while said is None and not failed() and time.monotonic() < deadline:

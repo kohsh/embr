@@ -4,6 +4,21 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 4.3.0 - Unreleased
+
+### Added
+
+- **toolchain:** The configure warns when a firmware compiler is another version than the one
+  Embr downloads (GCC 13.2.1 from Arm's 13.2.rel1, 14.2.0 from xPack's 14.2.0-3), as one found
+  on the PATH may be. The firmware builds, but its bytes differ from a release's.
+  `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON` makes it an error.
+
+### Fixed
+
+- **toolchain:** The Arm and RISC-V compilers and Ninja for Windows were downloaded without a
+  check. Each archive has its SHA-256 now, Arm's and xPack's own, and the workbench's RISC-V
+  install checks the same.
+
 ## 4.2.0 - 2026-12-28
 
 ### Added

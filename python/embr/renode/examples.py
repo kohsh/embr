@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "python"))
 from embr.e2e import find_renode  # noqa: E402
 from embr.reference_boards import find_board  # noqa: E402
+from embr.renode.openocd_probe import LOG_MESSAGE  # noqa: E402
 
 TIMEOUT_S = 120.0
 #: Where the probe sits: outside every board's memory.
@@ -289,7 +290,9 @@ def leftover(result: Result, twin: Twin) -> Optional[str]:
     """What is wrong with the twin's answer to its `leftover` query, or None."""
     if not twin.leftover:
         return None
-    found = re.search(re.escape(twin.leftover) + r"\s*\n\s*(0x[0-9A-Fa-f]+|\d+)\s*$", result.log, re.MULTILINE)
+    # Renode may log in the middle of its answer.
+    said = LOG_MESSAGE.sub("", result.log)
+    found = re.search(re.escape(twin.leftover) + r"\s*\n\s*(0x[0-9A-Fa-f]+|\d+)\s*$", said, re.MULTILINE)
     if found is None:
         return f"no answer to `{twin.leftover}`"
     count = int(found.group(1), 0)

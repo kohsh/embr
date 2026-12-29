@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "python"))
 from embr.boot import full_image, install_bootloader, validate_images  # noqa: E402
-from embr.renode import openocd_probe  # noqa: E402
+from embr.renode import examples, openocd_probe  # noqa: E402
 
 
 def read_intel_hex(text: str) -> dict[int, int]:
@@ -655,6 +655,26 @@ class OpenocdProbeTest(unittest.TestCase):
                     self.assertEqual(probe.read(0x40023C0C), 0x00010001)
                 finally:
                     probe.close()
+
+
+class TwinLeftoverTest(unittest.TestCase):
+    """What the examples' runner asks a twin once the program has passed."""
+
+    def test_the_answer_is_found_among_log_messages(self) -> None:
+        twin = examples.TWINS["rp2350_pico2_arm"]
+        asked = f"\x1b[33m(embr_rp2350_arm) \x1b[0m{twin.leftover}\n\n"
+        message = "[11:54:34.4726] [INFO] flash_ctl: Erased sector 99\n"
+        for log, right in (
+            (f"{asked}0x00000000\n\n", True),
+            (f"{asked}0x000{message}00000\n\n", True),
+            (f"{message}{asked}{message}0x00000000\n", True),
+            (f"{asked}0x00000002\n\n", False),
+            (f"{asked}0x000{message}00002\n\n", False),
+            (message, False),
+        ):
+            with self.subTest(log):
+                problem = examples.leftover(examples.Result("", log), twin)
+                self.assertEqual(problem is None, right, problem)
 
 
 if __name__ == "__main__":

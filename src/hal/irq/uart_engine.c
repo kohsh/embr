@@ -26,16 +26,16 @@ typedef struct uartTransfer
 
 /* ==== Forward Declarations ================================================ */
 
-static bool s_txStart(void *pHw, const void *pWhat);
-static bool s_txIsOver(void *pHw, embrHalAsyncDone_t *pDone);
-static void s_txStop(void *pHw);
-static bool s_rxStart(void *pHw, const void *pWhat);
-static bool s_rxIsOver(void *pHw, embrHalAsyncDone_t *pDone);
-static void s_rxStop(void *pHw);
-static void s_rxCount(embrHalUartEngine_t *pEngine, uint32_t bytes);
-static void s_rxSync(embrHalUartEngine_t *pEngine, bool bAll);
+static bool s_engineTxStart(void *pHw, const void *pWhat);
+static bool s_engineTxIsOver(void *pHw, embrHalAsyncDone_t *pDone);
+static void s_engineTxStop(void *pHw);
+static bool s_engineRxStart(void *pHw, const void *pWhat);
+static bool s_engineRxIsOver(void *pHw, embrHalAsyncDone_t *pDone);
+static void s_engineRxStop(void *pHw);
+static void s_engineRxCount(embrHalUartEngine_t *pEngine, uint32_t bytes);
+static void s_engineRxSync(embrHalUartEngine_t *pEngine, bool bAll);
 static uint16_t
-s_rxCopy(embrHalUartEngine_t *pEngine, uint8_t *pOut, uint16_t max);
+s_engineRxCopy(embrHalUartEngine_t *pEngine, uint8_t *pOut, uint16_t max);
 
 /* ==== Function Implementations ============================================ */
 
@@ -52,16 +52,16 @@ embrHalUartEngineInit
         .txPort =
             {
                 .pIrq   = pPort->pIrq,
-                .start  = s_txStart,
-                .isOver = s_txIsOver,
-                .stop   = s_txStop,
+                .start  = s_engineTxStart,
+                .isOver = s_engineTxIsOver,
+                .stop   = s_engineTxStop,
             },
         .rxPort =
             {
                 .pIrq   = pPort->pIrq,
-                .start  = s_rxStart,
-                .isOver = s_rxIsOver,
-                .stop   = s_rxStop,
+                .start  = s_engineRxStart,
+                .isOver = s_engineRxIsOver,
+                .stop   = s_engineRxStop,
             },
         .txDoneCb  = pCfg->txDoneCb,
         .rxReadyCb = pCfg->rxReadyCb,
@@ -79,7 +79,7 @@ embrHalUartEngineStore
 )
 {
     pEngine->pRing[pEngine->head] = byte;
-    s_rxCount(pEngine, 1U);
+    s_engineRxCount(pEngine, 1U);
 }
 
 void
@@ -100,7 +100,7 @@ embrHalUartEngineRxInterrupt
 {
     const embrHalIrqPort_t *pIrq  = pEngine->pPort->pIrq;
     uint32_t                state = pIrq->lock();
-    s_rxSync(pEngine, bPause);
+    s_engineRxSync(pEngine, bPause);
     const bool bReady =
         pEngine->used != 0U &&
         (bPause || pEngine->used >= (pEngine->ringBytes / 2U)) &&
@@ -203,7 +203,7 @@ embrHalUartEngineReceive
     {
         const uint16_t left  = (uint16_t)(max - taken);
         const uint32_t state = pIrq->lock();
-        piece                = s_rxCopy(
+        piece                = s_engineRxCopy(
             pEngine, &pOut[taken], left < COPY_BYTES ? left : COPY_BYTES
         );
         pIrq->unlock(state);
@@ -239,7 +239,7 @@ embrHalUartEngineStopReceive
 /* ==== Static Functions: Sending =========================================== */
 
 static bool
-s_txStart
+s_engineTxStart
 (
     void       *pHw,
     const void *pWhat
@@ -251,7 +251,7 @@ s_txStart
 }
 
 static bool
-s_txIsOver
+s_engineTxIsOver
 (
     void               *pHw,
     embrHalAsyncDone_t *pDone
@@ -264,7 +264,7 @@ s_txIsOver
 }
 
 static void
-s_txStop
+s_engineTxStop
 (
     void *pHw
 )
@@ -275,7 +275,7 @@ s_txStop
 /* ==== Static Functions: Receiving ========================================= */
 
 static bool
-s_rxStart
+s_engineRxStart
 (
     void       *pHw,
     const void *pWhat
@@ -293,7 +293,7 @@ s_rxStart
 
 /** @brief Receiving goes on until it is stopped. */
 static bool
-s_rxIsOver
+s_engineRxIsOver
 (
     void               *pHw,
     embrHalAsyncDone_t *pDone
@@ -305,7 +305,7 @@ s_rxIsOver
 }
 
 static void
-s_rxStop
+s_engineRxStop
 (
     void *pHw
 )
@@ -317,7 +317,7 @@ s_rxStop
 
 /** @brief @p bytes more are in the ring. Those that didn't fit replaced the oldest. */
 static void
-s_rxCount
+s_engineRxCount
 (
     embrHalUartEngine_t *pEngine,
     uint32_t             bytes
@@ -334,7 +334,7 @@ s_rxCount
 
 /** @brief Counts what the hardware has put into the ring since the last time. */
 static void
-s_rxSync
+s_engineRxSync
 (
     embrHalUartEngine_t *pEngine,
     bool                 bAll
@@ -345,13 +345,13 @@ s_rxSync
         return;
     }
     bool bLost = false;
-    s_rxCount(pEngine, pEngine->pPort->rxTake(pEngine, bAll, &bLost));
+    s_engineRxCount(pEngine, pEngine->pPort->rxTake(pEngine, bAll, &bLost));
     pEngine->bOverrun = pEngine->bOverrun || bLost;
 }
 
 /** @brief Takes at most @p max of the oldest bytes; none if there are none. */
 static uint16_t
-s_rxCopy
+s_engineRxCopy
 (
     embrHalUartEngine_t *pEngine,
     uint8_t             *pOut,
@@ -360,7 +360,7 @@ s_rxCopy
 {
     for (;;)
     {
-        s_rxSync(pEngine, true);
+        s_engineRxSync(pEngine, true);
         const uint32_t used = pEngine->used;
         const uint16_t len  = used < max ? (uint16_t)used : max;
         if (len == 0U)
@@ -379,7 +379,7 @@ s_rxCopy
         // a mix of old and new.
         const bool bBefore = pEngine->bOverrun;
         pEngine->bOverrun  = false;
-        s_rxSync(pEngine, true);
+        s_engineRxSync(pEngine, true);
         const bool bTorn  = pEngine->bOverrun;
         pEngine->bOverrun = bBefore || bTorn;
         if (!bTorn)

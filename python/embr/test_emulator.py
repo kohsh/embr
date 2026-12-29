@@ -1,4 +1,4 @@
-"""Unit tests for `embr.emulator.compile_models_once`."""
+"""Unit tests for `embr.emulator.compile_models_once` and `embr.emulator.own_settings`."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ PYTHON_ROOT = Path(__file__).resolve().parents[1]
 if str(PYTHON_ROOT) not in sys.path:
     sys.path.insert(0, str(PYTHON_ROOT))
 
-from embr.emulator import compile_models_once  # noqa: E402
+from embr.emulator import compile_models_once, own_settings  # noqa: E402
 
 
 class CompileModelsOnceTest(unittest.TestCase):
@@ -67,6 +67,21 @@ class CompileModelsOnceTest(unittest.TestCase):
 
     def test_without_models_unchanged(self) -> None:
         self.assertEqual(compile_models_once("mach create; start", self.root, self.out), "mach create; start")
+
+
+class OwnSettingsTest(unittest.TestCase):
+    """Settings, and so the monitor's history, of Renode's own for each run."""
+
+    def test_settings_and_history_in_the_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "a"
+            args = own_settings(folder)
+            self.assertEqual(args, ["--config", str(folder / "renode.config")])
+            self.assertIn(f"history-path = {folder / 'history'}", (folder / "renode.config").read_text())
+
+    def test_two_folders_two_histories(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertNotEqual(own_settings(Path(tmp) / "a"), own_settings(Path(tmp) / "b"))
 
 
 if __name__ == "__main__":

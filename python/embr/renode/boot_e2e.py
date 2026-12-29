@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -50,7 +51,7 @@ from typing import Callable, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from embr.e2e import find_renode  # noqa: E402
-from embr.emulator import compile_models_once  # noqa: E402
+from embr.emulator import compile_models_once, own_settings  # noqa: E402
 from embr.reference_boards import DEFAULT_BOARD, find_board  # noqa: E402
 
 # The USB sockets: EMBR_BOOT_E2E_DATA_PORT / EMBR_BOOT_E2E_CMD_PORT move them,
@@ -195,12 +196,14 @@ class Renode:
 
     def __init__(self, repo: Path, renode: str, board: BootBoard) -> None:
         self.log: list[str] = []
+        self.settings = Path(tempfile.mkdtemp(prefix="embr-renode-"))
         script = (
             f"$elf=@{board.bootloader_elf}; $usbDataPort={DATA_PORT}; $usbCmdPort={CMD_PORT}; "
             f"{board.renode_script}"
         )
         self.proc = subprocess.Popen(
-            [renode, "--disable-xwt", "--console", "-e", compile_models_once(script, repo)],
+            [renode, *own_settings(self.settings), "--disable-xwt", "--console", "-e",
+             compile_models_once(script, repo)],
             cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True,
         )
@@ -282,6 +285,7 @@ class Renode:
             self.proc.wait(10)
         except Exception:
             self.proc.kill()
+        shutil.rmtree(self.settings, ignore_errors=True)
 
 
 class Bench:

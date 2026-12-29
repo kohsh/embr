@@ -3,6 +3,7 @@ launcher (Renode, the panel window, a host program on the serial port).
 
 - start_renode(): Renode with a monitor script, its output discarded.
 - compile_models_once(): the same script, with all of its C# models built as one.
+- own_settings(): Renode's settings in a folder of its own, for runs side by side.
 - SerialBridge: keeps a host program's TCP port joined to the board's
   serial port (an emulated UART or USB CDC), reconnecting after resets.
 - open_usb_port(): has the emulated computer (EmbrUsbOtgFs.cs) open the
@@ -37,6 +38,16 @@ def start_renode(renode_bin: str, script: str, cwd: Path, quiet: bool = True) ->
         [renode_bin, "--disable-xwt", "--console", "-e", script],
         cwd=cwd, stdin=subprocess.PIPE, stdout=out, stderr=out,
     )
+
+
+def own_settings(folder: Path) -> list[str]:
+    """Renode's arguments for settings of its own in @p folder. Renode keeps the monitor's history,
+    and a lock on its settings, beside its settings file: two at once with the same file, and one
+    of them stops ("The process cannot access the file ... history")."""
+    folder.mkdir(parents=True, exist_ok=True)
+    config = folder / "renode.config"
+    config.write_text(f"[general]\nhistory-path = {folder / 'history'}\n", encoding="utf-8")
+    return ["--config", str(config)]
 
 
 def compile_models_once(script: str, cwd: Path, out: Path | None = None) -> str:

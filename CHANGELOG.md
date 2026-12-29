@@ -4,6 +4,16 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## Unreleased
+
+### Fixed
+
+- **boot_update 1.3.3:** A frame cut short on its way to the device costs one more try, not
+  two. The device kept the cut frame's start and took the next try as its rest: the two
+  together were no frame, and that try was lost, too. A try after the first now starts with a
+  delimiter, which ends what the device holds. A link that drops bytes does this: a twin's
+  USB port when another program takes it over, or a serial line.
+
 ## 4.3.0 - 2026-12-29
 
 ### Added

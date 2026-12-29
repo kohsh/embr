@@ -11,6 +11,7 @@ Standard library only (Python 3.10+).
 from __future__ import annotations
 
 import glob
+import hashlib
 import os
 import platform
 import re
@@ -962,6 +963,20 @@ def _extract_strip_top_dir_tar(archive: Path, dst: Path) -> None:
             tf.extract(m, dst)
 
 
+def riscv_gcc_sha256(asset: str) -> str:
+    """The SHA-256 of an xPack RISC-V GCC archive, as cmake/EmbrRiscvToolchain.cmake names it
+    (one copy of each checksum, for CMake's download and this one)."""
+    text = (Path(__file__).resolve().parents[3] / "cmake" / "EmbrRiscvToolchain.cmake").read_text(encoding="utf-8")
+    release = re.search(r'set\(EMBR_RISCV_TOOLCHAIN_RELEASE "([^"]+)"', text)
+    if not release:
+        raise RuntimeError("EMBR_RISCV_TOOLCHAIN_RELEASE not found in cmake/EmbrRiscvToolchain.cmake")
+    pairs = re.finditer(r'set\(_xpack_archive "([^"]+)"\)\s*set\(_xpack_sha256 "([0-9a-f]{64})"\)', text)
+    for match in pairs:
+        if match.group(1).replace("${_xpack_ver}", release.group(1)) == asset:
+            return match.group(2)
+    raise RuntimeError(f"no SHA-256 for {asset} in cmake/EmbrRiscvToolchain.cmake")
+
+
 def install_riscv_gcc_portable() -> bool:
     """Download and extract xPack RISC-V Embedded GCC into .tools/riscv-gcc/."""
     if IS_LINUX:
@@ -982,9 +997,14 @@ def install_riscv_gcc_portable() -> bool:
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp) / asset
         try:
+            expected = riscv_gcc_sha256(asset)
             download_file(url, archive, asset)
         except Exception as exc:
             print(c_red(f"  Failed to download {asset}: {exc}"))
+            return False
+        actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+        if actual != expected:
+            print(c_red(f"  {asset} has SHA-256 {actual}, not {expected}: not installed."))
             return False
         if RISCV_GCC_PORTABLE_DIR.exists():
             shutil.rmtree(RISCV_GCC_PORTABLE_DIR)

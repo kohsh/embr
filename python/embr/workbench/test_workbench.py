@@ -303,6 +303,18 @@ class ToolVersionTest(unittest.TestCase):
         self.assertIn("isn't built yet", output.getvalue())
 
 
+class ToolchainChecksumTest(unittest.TestCase):
+    def test_each_riscv_archive_has_a_checksum(self) -> None:
+        for plat in ("linux-arm64.tar.gz", "linux-x64.tar.gz", "darwin-arm64.tar.gz", "darwin-x64.tar.gz",
+                     "win32-x64.zip"):
+            asset = f"xpack-riscv-none-elf-gcc-{tools.RISCV_GCC_VERSION}-{plat}"
+            self.assertRegex(tools.riscv_gcc_sha256(asset), r"^[0-9a-f]{64}$", asset)
+
+    def test_an_unknown_archive_has_none(self) -> None:
+        with self.assertRaises(RuntimeError):
+            tools.riscv_gcc_sha256("xpack-riscv-none-elf-gcc-0.0.0-1-win32-x64.zip")
+
+
 class PacksTest(unittest.TestCase):
     def test_resolve_build_bundle(self) -> None:
         host = ("host-debug", "host-release", "host-asan", "host-tsan")

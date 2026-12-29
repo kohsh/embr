@@ -90,7 +90,8 @@ TWINS: dict[str, Twin] = {
     "rp2350_pico2_arm": Twin("embr_rp2350_arm", "uart0", ("gpio", 25, False),
                              limits=(("sysbus.flash_ctl FaultHandlerHooks", 0),
                                      ("sysbus.gpio ClockEntries", CLOCK_ENTRIES))),
-    "rp2350_pico2_riscv": Twin("embr_rp2350_riscv", "uart0", ("gpio", 25, False)),
+    "rp2350_pico2_riscv": Twin("embr_rp2350_riscv", "uart0", ("gpio", 25, False),
+                               limits=(("sysbus.gpio ClockEntries", CLOCK_ENTRIES),)),
     "esp32p4_pico": Twin("embr_esp32p4", "uart0", ("gpio", 54, False), "esp32p4"),
     "esp32s3_feather": Twin("embr_esp32s3", "uart0", ("gpio", 13, False), "esp32s3"),
 }

@@ -39,6 +39,10 @@ first; the source archives are on
   set, and one it had set again stayed there until its time, up to 71 minutes later when the alarm
   was already past. A program that sets alarms often filled the clock, and Renode walks all of it
   at each step. Each alarm has one timer now.
+- **renode:** The same in the Pico 2's SIO, at each write to MTIME, MTIME_CTRL or MTIMECMP, up to
+  10 s later. FreeRTOS on RISC-V writes MTIMECMP at every tick, so the clock held thousands: a
+  program ran slower and slower, down to 0.013x real time. Each core has one timer for its
+  MTIMECMP now.
 
 ### Modules
 

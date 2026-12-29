@@ -33,7 +33,7 @@ from embr.reference_boards import find_board  # noqa: E402
 from embr.renode.openocd_probe import LOG_MESSAGE  # noqa: E402
 
 TIMEOUT_S = 120.0
-#: The most entries a Pico 2 twin's clock may hold: a few for each of its timers.
+#: The most entries a twin's clock may hold: a few for each of its timers.
 CLOCK_ENTRIES = 64
 #: Where the probe sits: outside every board's memory.
 PROBE_ADDRESS = 0x70000000
@@ -93,8 +93,11 @@ TWINS: dict[str, Twin] = {
                                      ("sysbus.gpio ClockEntries", CLOCK_ENTRIES))),
     "rp2350_pico2_riscv": Twin("embr_rp2350_riscv", "uart0", ("gpio", 25, False),
                                limits=(("sysbus.gpio ClockEntries", CLOCK_ENTRIES),)),
-    "esp32p4_pico": Twin("embr_esp32p4", "uart0", ("gpio", 54, False), "esp32p4"),
-    "esp32s3_feather": Twin("embr_esp32s3", "uart0", ("gpio", 13, False), "esp32s3"),
+    # ESP-IDF sets its timer's alarm and its watchdogs again and again, too.
+    "esp32p4_pico": Twin("embr_esp32p4", "uart0", ("gpio", 54, False), "esp32p4",
+                         limits=(("sysbus.systimer ClockEntries", CLOCK_ENTRIES),)),
+    "esp32s3_feather": Twin("embr_esp32s3", "uart0", ("gpio", 13, False), "esp32s3",
+                            limits=(("sysbus.systimer ClockEntries", CLOCK_ENTRIES),)),
 }
 
 

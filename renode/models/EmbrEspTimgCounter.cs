@@ -12,6 +12,7 @@
 //
 using System;
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Peripherals.Timers;
 using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -25,6 +26,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.xtalHz = xtalHz;
             this.apbHz = apbHz;
             this.onAlarm = onAlarm;
+            // When the alarm is due: one timer, set again at each write. A new ScheduleAction at each
+            // write would stay in Renode's clock until its time.
+            due = new LimitTimer(machine.ClockSource, (long)NsPerSecond, null, "timg-alarm", 1, Direction.Descending,
+                enabled: false, workMode: WorkMode.OneShot, eventEnabled: true, autoUpdate: true);
+            due.LimitReached += Due;
             Reset();
         }
 
@@ -32,7 +38,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             lock(sync)
             {
-                generation++;
+                due.Enabled = false;
                 config = ResetConfig;
                 anchorCount = 0;
                 anchorNs = NowNs();
@@ -98,7 +104,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             lock(sync)
             {
                 clock.Freeze();
-                generation++;
+                due.Enabled = false;
             }
         }
 
@@ -113,7 +119,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void Schedule()
         {
-            var mine = ++generation;
+            due.Enabled = false;
             if((config & Enable) == 0 || (config & AlarmEnable) == 0)
             {
                 return;
@@ -124,22 +130,22 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var ticks = ahead > Mask / 2 ? 0 : ahead;
             // Rounded up, so that the counter has got there when the alarm comes.
             var ns = (ticks * NsPerSecond + Hz - 1) / Hz;
-            machine.ScheduleAction(TimeInterval.FromNanoseconds(Math.Max(1UL, (ulong)ns)), _ =>
+            due.Limit = Math.Max(1UL, (ulong)ns);
+            due.ResetValue();
+            due.Enabled = true;
+        }
+
+        private void Due()
+        {
+            lock(sync)
             {
-                lock(sync)
+                config &= ~AlarmEnable;
+                if((config & AutoReload) != 0)
                 {
-                    if(mine != generation)
-                    {
-                        return;
-                    }
-                    config &= ~AlarmEnable;
-                    if((config & AutoReload) != 0)
-                    {
-                        Anchor(load);
-                    }
+                    Anchor(load);
                 }
-                onAlarm();
-            });
+            }
+            onAlarm();
         }
 
         private void Anchor(ulong count)
@@ -188,7 +194,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly Action onAlarm;
         private readonly object sync = new object();
         private uint config;
+        private readonly LimitTimer due;
         private ulong anchorCount, anchorNs, captured, alarm, load;
-        private ulong generation;
     }
 }

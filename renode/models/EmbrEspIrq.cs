@@ -7,6 +7,7 @@ using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.Timers;
 using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -149,6 +150,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Target1 = new GPIO();
             Target2 = new GPIO();
             targets = new[] { Target0, Target1, Target2 };
+            for(var t = 0; t < 3; t++)
+            {
+                var target = t;
+                due[t] = new LimitTimer(machine.ClockSource, 1000000, null, $"systimer-target{t}", 1, Direction.Descending,
+                    enabled: false, workMode: WorkMode.OneShot, eventEnabled: true, autoUpdate: true);
+                due[t].LimitReached += () =>
+                {
+                    lock(sync)
+                    {
+                        Schedule(target);
+                    }
+                };
+            }
             Reset();
         }
 
@@ -157,6 +171,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public GPIO Target2 { get; }
 
         public long Size => 0x100;
+
+        // How many entries the machine's clock holds (examples.py checks it at the end): each timer
+        // that was set again stays until its time, so a twin that leaks them has thousands.
+        public int ClockEntries => System.Linq.Enumerable.Count(machine.ClockSource.GetAllClockEntries());
 
         public uint ReadDoubleWord(long offset)
         {
@@ -293,7 +311,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 Array.Clear(loadRegs, 0, 4);
                 for(var t = 0; t < 3; t++)
                 {
-                    gen[t]++;
+                    due[t].Enabled = false;
                 }
                 anchorTicks[0] = anchorTicks[1] = 0;
                 anchorSeconds[0] = anchorSeconds[1] = NowSeconds();
@@ -309,7 +327,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 clock.Freeze();
                 for(var t = 0; t < 3; t++)
                 {
-                    gen[t]++;
+                    due[t].Enabled = false;
                 }
             }
         }
@@ -366,10 +384,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Schedule(t);
         }
 
+        // When comparator @p t is due: one timer each, set again at each write. A new ScheduleAction
+        // at each write would stay in Renode's clock until its time, up to 10 s: thousands of them in
+        // a program that sets its alarms again and again, which Renode goes through as time passes.
         private void Schedule(int t)
         {
-            gen[t]++;
-            var myGen = gen[t];
+            due[t].Enabled = false;
             if((conf & (1U << (24 - t))) == 0)
             {
                 return;
@@ -387,16 +407,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             var us = Math.Ceiling((target[t] - now) * 1000000.0 / frequency);
             us = Math.Max(1, Math.Min(us, 10000000));
-            machine.ScheduleAction(TimeInterval.FromMicroseconds((ulong)us), _ =>
-            {
-                lock(sync)
-                {
-                    if(gen[t] == myGen)
-                    {
-                        Schedule(t);
-                    }
-                }
-            });
+            due[t].Limit = (ulong)us;
+            due[t].ResetValue();
+            due[t].Enabled = true;
         }
 
         private void Fire(int t)
@@ -444,7 +457,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly ulong[] targetPending = new ulong[3];
         private readonly uint[] targetConf = new uint[3];
         private readonly uint[] loadRegs = new uint[4];
-        private readonly ulong[] gen = new ulong[3];
+        private readonly LimitTimer[] due = new LimitTimer[3];
         private uint conf, intEna, intRaw;
     }
 

@@ -375,7 +375,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private double mtimeAnchorSeconds;
         // One count for both cores, and by core what it is compared with.
         private readonly ulong[] mtimeCmp = { ulong.MaxValue, ulong.MaxValue };
-        private readonly ulong[] mtimeGen = new ulong[2];
+        // By core, when its MTIMECMP is due: one timer each, set again at each write. A new
+        // ScheduleAction at each write would stay in Renode's clock until its time, and FreeRTOS
+        // writes MTIMECMP at every tick: thousands of them, which Renode walks at every step.
+        private readonly LimitTimer[] mtimeDue = new LimitTimer[2];
 
         public EmbrRp2350Sio(IMachine machine)
         {
@@ -386,6 +389,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             MtimeIrq = new GPIO();
             MtimeIrq1 = new GPIO();
+            for (int core = 0; core < 2; core++)
+            {
+                int which = core;
+                mtimeDue[core] = new LimitTimer(machine.ClockSource, 1000000, null, $"rp2350-mtime{core}", 1,
+                    Direction.Descending, enabled: false, workMode: WorkMode.OneShot, eventEnabled: true,
+                    autoUpdate: true);
+                mtimeDue[core].LimitReached += () =>
+                {
+                    lock (sync)
+                    {
+                        ScheduleMtime(which);
+                    }
+                };
+            }
             SoftIrq = new GPIO();
             SoftIrq1 = new GPIO();
             FifoIrq = new GPIO();
@@ -481,7 +498,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 for (int core = 0; core < 2; core++)
                 {
                     mtimeCmp[core] = ulong.MaxValue;
-                    mtimeGen[core]++;
+                    mtimeDue[core].Enabled = false;
                     mailbox[core].Clear();
                     mailboxErrors[core] = 0;
                     doorbells[core] = 0;
@@ -833,7 +850,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void ScheduleMtime(int core)
         {
             GPIO irq = core == 0 ? MtimeIrq : MtimeIrq1;
-            ulong gen = ++mtimeGen[core];
+            mtimeDue[core].Enabled = false;
             if ((mtimeCtrl & 1U) == 0)
             {
                 irq.Set(false);
@@ -860,14 +877,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 delta = 10000000UL;
             }
-            machine.ScheduleAction(TimeInterval.FromMicroseconds(delta), _ =>
-            {
-                lock (sync)
-                {
-                    if (gen != mtimeGen[core]) return;
-                    ScheduleMtime(core);
-                }
-            });
+            mtimeDue[core].Limit = delta;
+            mtimeDue[core].ResetValue();
+            mtimeDue[core].Enabled = true;
         }
     }
 

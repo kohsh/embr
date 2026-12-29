@@ -68,3 +68,12 @@ function(embr_fetch_googletest)
   )
   embr_make_third_party_available(googletest)
 endfunction()
+
+# embr_discover_tests(<target> [PROPERTIES ...])
+#   gtest_discover_tests() with time for a busy computer: the build runs each test
+#   program once to list its tests, and CMake's own limit for that is 5 s. A build
+#   machine that stood still for 4 s went over it.
+function(embr_discover_tests target)
+  include(GoogleTest)
+  gtest_discover_tests(${target} DISCOVERY_TIMEOUT 60 ${ARGN})
+endfunction()

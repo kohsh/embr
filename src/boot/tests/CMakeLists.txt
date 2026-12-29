@@ -61,7 +61,7 @@ embr_enable_strict_cxx_warnings(embr_boot_tests BASIC)
 
 # ==== Tests / Install / Custom Commands =======================================
 
-gtest_discover_tests(embr_boot_tests
+embr_discover_tests(embr_boot_tests
   PROPERTIES
     LABELS "boot"
     TIMEOUT 600

@@ -52,15 +52,15 @@ endforeach()
 
 # ==== Tests / Install / Custom Commands =======================================
 
-gtest_discover_tests(embr_link_transport_tests
+embr_discover_tests(embr_link_transport_tests
   PROPERTIES LABELS "link_transport"
 )
-gtest_discover_tests(embr_link_serial_tests
+embr_discover_tests(embr_link_serial_tests
   PROPERTIES LABELS "link_serial"
 )
-gtest_discover_tests(embr_link_pairing_tests
+embr_discover_tests(embr_link_pairing_tests
   PROPERTIES LABELS "link_pairing"
 )
-gtest_discover_tests(embr_link_secure_tests
+embr_discover_tests(embr_link_secure_tests
   PROPERTIES LABELS "link_secure"
 )

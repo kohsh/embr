@@ -15,6 +15,6 @@ target_link_libraries(embr_codec_tests
 target_compile_features(embr_codec_tests PRIVATE cxx_std_20)
 embr_enable_strict_cxx_warnings(embr_codec_tests BASIC)
 
-gtest_discover_tests(embr_codec_tests
+embr_discover_tests(embr_codec_tests
   PROPERTIES LABELS "codec"
 )

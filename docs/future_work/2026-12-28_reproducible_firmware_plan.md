@@ -1,7 +1,8 @@
 # Reproducible Firmware Plan
 
-**Status:** in progress (2026-12-28). Stages 1 to 3 are done, for Embr 4.3.0. Next is stage 4, the
-linker scripts.
+**Status:** in progress (2026-12-29). Stages 1 to 3 are done, for Embr 4.3.0; stage 4, the linker
+scripts, on `feat/linker-sort`. Next is stage 6, the link line's one order: stage 4 found three
+things that only it can settle ([What stage 4 found](#what-stage-4-found)).
 
 The requirement, in the maintainer's words: "Ninja or make, I don't care, the resulting
 binaries must come out the same", and "maybe not the exact same, but I want the linker
@@ -18,6 +19,7 @@ on one host, and a release can be checked against its source.
 - [What was measured](#what-was-measured)
 - [Why the layout and the bytes differ](#why-the-layout-and-the-bytes-differ)
 - [Names that the sort can't order](#names-that-the-sort-cant-order)
+- [What stage 4 found](#what-stage-4-found)
 - [Decisions](#decisions)
 - [Stages](#stages)
 - [Tests](#tests)
@@ -149,6 +151,46 @@ test that it stays.
 The list changes with the code. The check in stage 8 lists every loaded section name
 that comes from more than one file, of all kinds, and fails on one that has no rule.
 
+## What stage 4 found
+
+Measured on Windows with Arm GNU 14.2.rel1, the release presets of the F411, the G474 and the
+Pico 2 Arm, each built with Ninja and with NMake Makefiles (CMake's Makefile generators share the
+link-line code), 2026-12-29. "Reversed": each image linked again from the same objects, with the
+objects and the libraries in reverse order.
+
+- **What `ld` compares when it matches by file:** the name as the link line gives it, folders
+  included, or `archive:member`. `*` matches `/` too, so `*boot_lock.c.o*` matches `boot_lock.c.o`
+  and `boot_lock.c.obj` in any build folder, and `*libgcc.a:_dvmd_tls.o` a member in any package.
+- **Ninja against NMake:** all of Embr's boot images (the reference bootloaders and the test
+  apps) are the same, on all three boards, byte for byte. Before, 4 of the Pico 2's 7 differed.
+- **Reversed:** on the STM32s every image has the same layout, and the same bytes but for
+  `embr_test_app_naps` (132 and 124 bytes). On the Pico 2 Arm every image keeps its sections, but
+  the bytes differ in all seven (134 to 261), and in `embr_test_app_good` two symbols move.
+  The causes, which no linker script can order:
+  1. **Merged strings.** GCC puts each function's string literals in `.rodata.<function>.str1.N`,
+     and `ld` merges all of them into the first such section it meets, in the order it meets
+     them: the merged block's place, the order inside it and so its length follow the link
+     line. One statement for them, first in `.rodata`, gives the block one place; the order
+     inside stays. `-O1` for `ld` doesn't change it, and `-fno-merge-constants` puts the strings
+     in one unnamed `.rodata` per file instead, which the sort can't order either.
+  2. **Anonymous constants.** A constant that GCC folds into a `.LC` label (such as
+     `kDefaultLineCoding` in `boot_port_rp2350`'s `usb_cdc.c`) lands in plain `.rodata`,
+     `-fdata-sections` or not, and keeps the link line's order.
+  3. **Arm veneers.** `ld` orders the veneers of one stub group by names built from section
+     numbers, which follow the link line. `--stub-group-size=4` puts each caller's veneers after
+     it, so they move with the sort (40 bytes more per test app), but the order among one
+     caller's veneers stays.
+
+  Stage 6's one order settles all three, and the reversed link then shows what is left.
+- **The rules:** the Pico SDK's two `.preinit_array.01000` entries (`boot_lock.c` before
+  `runtime_init.c`, as they always ran); libgcc's `.text` by member; Embr's own duplicates
+  renamed (the UART engine's statics, the reference bootloader's `s_pBsp`).
+- **The ELF header:** an app is linked with `-n`, so its first segment starts at the code,
+  0x200 into the slot, and no `LOAD` segment covers the slot's first bytes. The flashed bytes and
+  the symbols are the same as before, the stack section included.
+- **Not covered:** Embr's examples use each board's own scripts (the Pico SDK's on the Pico 2),
+  not these; they are not released.
+
 ## Decisions
 
 - **The linker scripts sort by name.** Code, read-only data, data and zeroed data go in
@@ -180,7 +222,7 @@ that comes from more than one file, of all kinds, and fails on one that has no r
 | 1 | SHA-256 for the Arm and RISC-V toolchain downloads (each host's archive) and Ninja for Windows, in CMake and in the workbench's RISC-V install | Embr `cmake/`, `python/embr/workbench/` | done for 4.3.0 |
 | 2 | The expected compiler version: a warning for another one, an error with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON` | Embr `cmake/` | done for 4.3.0; CI turns the error on in stage 8 |
 | 3 | No build date: the Pico SDK and ESP-IDF switches; `__DATE__` and `__TIME__` looked for on all six boards | Embr `cmake/`, `cmake/espidf/` | done for 4.3.0: each board's release preset, built with another `SOURCE_DATE_EPOCH`, gives the same images, but for the test apps' `.uf2` (cause 5). VMX Deck follows when it pins the release |
-| 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; the ELF header kept out of the slot (cause 5); the `.stack` section kept; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | to do |
+| 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; the ELF header kept out of the slot (cause 5); the `.stack` section kept; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | done on `feat/linker-sort`, but for what needs stage 6 ([What stage 4 found](#what-stage-4-found)) |
 | 5 | The same in VMX Deck's bootloader scripts, and its own shared names | VMX Deck `src/bootloader/boards/`, `src/client/` | to do |
 | 6 | The link line's one order | Embr `cmake/` | to do |
 | 7 | The ESP32s: `ldgen`'s output, the layout of a Ninja and a Makefiles build, and the `.elf`'s SHA-256 in the image across hosts | Embr `cmake/espidf/` | to do |

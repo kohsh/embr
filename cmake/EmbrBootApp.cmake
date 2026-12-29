@@ -97,6 +97,13 @@ function(embr_boot_app_link target)
   # No page alignment: else the first segment starts at the slot and takes the ELF file's own
   # header into the room for the image header, from where a .uf2 or a probe would flash it.
   target_link_options(${target} PRIVATE "LINKER:-n")
+  if(NOT EMBR_RP2350_ISA STREQUAL "riscv")
+    # Arm: each veneer after the code that calls it, so in the sorted order, and not in the
+    # order the linker met the calls, which is the link line's. A veneer called from several
+    # places is there once for each: 40 bytes more in Embr's test apps. The order of one
+    # caller's veneers still follows the link line: the linker names them by section numbers.
+    target_link_options(${target} PRIVATE "LINKER:--stub-group-size=4")
+  endif()
 
   set_target_properties(${target} PROPERTIES
     EMBR_OWN_LINKER_SCRIPT ON

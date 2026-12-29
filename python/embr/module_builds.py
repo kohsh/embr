@@ -5,7 +5,7 @@ REQUIRES name all it needs, and a product that lists only that module builds
 
 A full configure of the preset says which modules exist for its backend. Each
 is then configured alone, with that configure's downloads, and its own library
-is built.
+is built, with those of the modules it requires.
 
   python3 python/embr/module_builds.py [--preset PRESET]... [--module NAME]...
 """
@@ -60,11 +60,14 @@ def check_preset(preset: str, only: list[str], work: Path) -> list[str]:
         build = work / preset / name
         shutil.rmtree(build, ignore_errors=True)
         log = work / preset / f"{name}.log"
+        # A static library needs the headers of what it links, not its objects: without
+        # CMAKE_OPTIMIZE_DEPENDENCIES, each module on the ESP32s built all of ESP-IDF first.
         ok = run([*configure, "-B", str(build), f"-DEMBR_MODULES={name}",
-                  f"-DFETCHCONTENT_BASE_DIR={base / '_deps'}"], log)
+                  f"-DFETCHCONTENT_BASE_DIR={base / '_deps'}", "-DCMAKE_OPTIMIZE_DEPENDENCIES=ON"], log)
         # An interface library has nothing to build: that it configures is the check.
         if ok and modules[target] == "STATIC_LIBRARY":
-            ok = run(["cmake", "--build", str(build), "--target", f"embr_{target}"], log)
+            libraries = [f"embr_{m}" for m, kind in read_modules(build).items() if kind == "STATIC_LIBRARY"]
+            ok = run(["cmake", "--build", str(build), "--target", *libraries], log)
         count = len(read_modules(build)) if ok else 0
         print(f"  {'ok  ' if ok else 'FAIL'} {preset} {name}: {count} of {len(modules)} modules, "
               f"{time.monotonic() - started:.0f} s", flush=True)

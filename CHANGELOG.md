@@ -21,6 +21,11 @@ first; the source archives are on
   emulated time for each start. ESP-IDF's bootloader waits for its log to be out before it
   starts the app, so the app finds the UART as before; from the app on, each byte takes its
   time as on the chip. Only the boot log's timestamps differ.
+- **renode:** `EmbrUartSocket.cs` puts a UART's wires on a TCP socket, as
+  `CreateServerSocketTerminal` does, but on any free port (`port: -1`; the log line names it),
+  so that two twins with a serial link can run side by side. Raw bytes both ways; what the UART
+  sends before a client connects waits for it; a client that stops reading never holds up the
+  emulation; a reset of the machine leaves the connection alone.
 - **renode:** `EmbrPanelBridge` takes any free port for `port: -1`; `Port` and the log line say
   which.
 - **embr.emulator:** `own_settings()` gives a Renode its own settings file and monitor history.

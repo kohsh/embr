@@ -282,11 +282,28 @@ class SimTransport : public embr::boot::ByteTransport
         m_dropWrites = n;
     }
 
+    /**
+     * @brief Sends only the first half of the next write, without its
+     *        delimiter: as a link does that loses the rest of a frame.
+     */
+    void cutNextWrite()
+    {
+        m_bCutNext = true;
+    }
+
+    /** @brief Writes so far, dropped and cut ones included. */
+    [[nodiscard]] int writes() const
+    {
+        return m_writes;
+    }
+
   private:
     void checkAlive() const;
 
     SimDevice &m_device;
     int        m_dropWrites = 0;
+    bool       m_bCutNext   = false;
+    int        m_writes     = 0;
 };
 
 } // namespace embr::boot::test

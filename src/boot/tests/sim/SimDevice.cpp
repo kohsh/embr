@@ -562,9 +562,16 @@ SimTransport::write
 )
 {
     checkAlive();
+    ++m_writes;
     if (m_dropWrites > 0)
     {
         --m_dropWrites;
+        return;
+    }
+    if (m_bCutNext)
+    {
+        m_bCutNext = false;
+        m_device.hostWrite(data.data(), data.size() / 2U);
         return;
     }
     m_device.hostWrite(data.data(), data.size());

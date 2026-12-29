@@ -631,6 +631,33 @@ TEST(
 
 TEST(
     UpdateFlow,
+    H12b_ACutFrameCostsOneResend
+)
+{
+    SimDevice device(deviceOptions());
+    startWithV1(device);
+    SimTransport         transport(device);
+    fu::BootloaderClient client(transport);
+    const auto package = makePackage(AppKind::Good, kV2, testKey(), 4096);
+    enterBootloader(device);
+    ASSERT_TRUE(
+        client.begin(package.headerBytes(), EMBR_BOOT_BEGIN_ERASE_ANYWAY).ok()
+    );
+    transport.sleep(std::chrono::milliseconds(500));
+
+    // The device holds the cut frame's first half. The resend starts with a
+    // delimiter, so that the device drops that half and not the resend too.
+    const int before = transport.writes();
+    transport.cutNextWrite();
+    EXPECT_TRUE(client.write(0, package.body().subspan(0, 1024)).ok());
+    EXPECT_EQ(transport.writes() - before, 2);
+    EXPECT_TRUE(client.write(1024, package.body().subspan(1024, 1024)).ok());
+    EXPECT_EQ(transport.writes() - before, 3);
+    EXPECT_EQ(device.flash().violations(), 0);
+}
+
+TEST(
+    UpdateFlow,
     H13_LargeImageSpansAllSectors
 )
 {

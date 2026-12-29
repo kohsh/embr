@@ -108,7 +108,8 @@ BootloaderClient::request
     int                       attempts
 )
 {
-    std::vector<uint8_t>     frame(EMBR_BOOT_MAX_ENCODED_FRAME);
+    // One byte before the frame, for the delimiter a resend starts with.
+    std::vector<uint8_t>     frame(1U + EMBR_BOOT_MAX_ENCODED_FRAME);
     std::array<uint8_t, 512> buffer{};
     for (int attempt = 0; attempt < attempts; ++attempt)
     {
@@ -126,13 +127,20 @@ BootloaderClient::request
         size_t len = 0;
         if (!embrBootFrameEncode(
                 command, impl.seq, payload.data(),
-                static_cast<uint16_t>(payload.size()), frame.data(),
-                frame.size(), &len
+                static_cast<uint16_t>(payload.size()), frame.data() + 1,
+                frame.size() - 1U, &len
             ))
         {
             throw std::invalid_argument("request payload too large");
         }
-        m_transport.write(std::span<const uint8_t>(frame.data(), len));
+        // A resend starts with a delimiter: the try before may have been cut
+        // short on its way, and the device would take this frame as the rest
+        // of that one and drop both. On its own a delimiter is no frame.
+        frame[0]           = 0U;
+        const size_t first = attempt == 0 ? 1U : 0U;
+        m_transport.write(
+            std::span<const uint8_t>(frame.data() + first, len + 1U - first)
+        );
 
         // A read that returns 0 has used up its wait (real or simulated time);
         // bytes that aren't the awaited response (stale replies) don't extend

@@ -177,9 +177,25 @@ macro(embr_configure_espidf_toolchain)
       set(PYTHON "${_embr_idf_py}" CACHE FILEPATH "ESP-IDF Python")
       unset(_embr_idf_py)
     elseif(DEFINED ENV{IDF_PYTHON_ENV_PATH})
-      set(PYTHON "$ENV{IDF_PYTHON_ENV_PATH}/bin/python" CACHE FILEPATH "ESP-IDF Python")
+      # A venv keeps its Python in Scripts/ on Windows, in bin/ elsewhere.
+      file(TO_CMAKE_PATH "$ENV{IDF_PYTHON_ENV_PATH}" _embr_idf_env)
+      if(CMAKE_HOST_WIN32)
+        set(_embr_idf_py "${_embr_idf_env}/Scripts/python.exe")
+      else()
+        set(_embr_idf_py "${_embr_idf_env}/bin/python")
+      endif()
+      if(NOT EXISTS "${_embr_idf_py}")
+        message(FATAL_ERROR
+          "ESP-IDF's Python environment '${_embr_idf_env}' has no ${_embr_idf_py}. "
+          "Run idf_tools.py install-python-env to make it again.")
+      endif()
+      set(PYTHON "${_embr_idf_py}" CACHE FILEPATH "ESP-IDF Python")
+      unset(_embr_idf_py)
+      unset(_embr_idf_env)
     else()
-      message(FATAL_ERROR "ESP-IDF's Python environment not found under '${EMBR_IDF_TOOLS_PATH}/python_env'.")
+      message(FATAL_ERROR
+        "ESP-IDF's Python environment not found under '${EMBR_IDF_TOOLS_PATH}/python_env'. "
+        "Run idf_tools.py install-python-env to make it.")
     endif()
     unset(_embr_idf_pys)
   endif()

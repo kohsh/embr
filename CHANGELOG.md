@@ -58,7 +58,8 @@ first; the source archives are on
 - **reference:** The ESP boards program the slot in 256-byte pages, not 4 bytes at a time
   (`programGranuleBytes` 256; the state words stay 4 bytes apart, as in the field). Each 4
   bytes cost a read before, a program and a read after, each an ESP-IDF flash operation that
-  parks the other core: 64 times fewer flash operations per byte now. In the ESP32-S3 twin,
+  parks the other core: 64 times fewer of these calls now, and 16 times fewer page programs, as
+  ESP-IDF writes 64 bytes at once. In the ESP32-S3 twin,
   one 191 KB update took 16.2 s of emulated time (49 to 66 s on the computer), and takes 4.6 s
   now (11.6 s). Not measured on a chip.
 

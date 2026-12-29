@@ -19,6 +19,7 @@ using System.Linq;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.CPU;
+using Antmicro.Renode.Peripherals.Timers;
 using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -99,6 +100,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             pinBit = parts.PinBit;
             this.onWake = onWake;
             this.onReject = onReject;
+            // When the timer's target comes: one timer, set again at each sleep. A new ScheduleAction
+            // at each would stay in Renode's clock until its time, also after a pin woke the chip.
+            ring = new LimitTimer(machine.ClockSource, 1000000, null, "sleep-alarm", 1, Direction.Descending,
+                enabled: false, workMode: WorkMode.OneShot, eventEnabled: true, autoUpdate: true);
+            ring.LimitReached += () =>
+            {
+                bRang = true;
+                Look();
+            };
         }
 
         // What the slow clock really runs at. Set it before the start.
@@ -114,7 +124,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Reset()
         {
-            generation++;
+            ring.Enabled = false;
             alarm = null;
             bRang = bAsleep = false;
         }
@@ -132,7 +142,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // The timer's target, or none.
         public void SetAlarm(ulong? ticks)
         {
-            var mine = ++generation;
+            ring.Enabled = false;
             alarm = ticks;
             bRang = false;
             if(!ticks.HasValue)
@@ -140,14 +150,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return;
             }
             var us = Math.Max(1.0, Math.Ceiling((ticks.Value - (double)Ticks) * 1e6 / SlowHz));
-            machine.ScheduleAction(TimeInterval.FromMicroseconds((ulong)us), _ =>
-            {
-                if(mine == generation)
-                {
-                    bRang = true;
-                    Look();
-                }
-            });
+            ring.Limit = (ulong)us;
+            ring.ResetValue();
+            ring.Enabled = true;
         }
 
         public void Request(uint wakeEnable, uint rejectEnable, bool deep)
@@ -290,6 +295,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private ulong? alarm;
         private bool bRang, bAsleep, bDeep;
         private uint enabled, offs;
-        private ulong generation;
+        private readonly LimitTimer ring;
     }
 }

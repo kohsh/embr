@@ -23,6 +23,7 @@ using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.CPU;
+using Antmicro.Renode.Peripherals.Timers;
 using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -48,13 +49,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.onAction = onAction;
             this.onInterrupt = onInterrupt;
             clock = new EmbrEspPausableClock(machine);
+            // When the stage is over: one timer, set again at each feed and each new setting. A new
+            // ScheduleAction for each would stay in Renode's clock until its time.
+            due = new LimitTimer(machine.ClockSource, 1000000, null, $"{name}-stage", 1, Direction.Descending,
+                enabled: false, workMode: WorkMode.OneShot, eventEnabled: true, autoUpdate: true);
+            due.LimitReached += OnTimer;
         }
 
         public void Freeze()
         {
             clock.Freeze();
-            generation++;
-            scheduled = false;
+            due.Enabled = false;
         }
 
         public void Thaw()
@@ -80,9 +85,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Restart();
         }
 
-        // A feed only moves the deadline: at most one action is ever pending,
-        // however often firmware feeds (a loop that feeds on every pass would
-        // otherwise queue millions of stale actions and stall the emulation).
+        // A feed only moves the deadline.
         public void Feed()
         {
             if(!enabled)
@@ -95,14 +98,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void Stop()
         {
             enabled = false;
-            generation++;
-            scheduled = false;
+            due.Enabled = false;
         }
 
         private void Restart()
         {
-            generation++;
-            scheduled = false;
+            due.Enabled = false;
             if(!enabled)
             {
                 return;
@@ -125,38 +126,27 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             stage = next;
             if(stage > 3)
             {
+                due.Enabled = false;
                 return;
             }
             deadline = Now() + Math.Max(holds[stage], 1U) * tickSeconds;
-            if(scheduled && scheduledAt > deadline)
-            {
-                // The pending action would come too late for this stage.
-                generation++;
-                scheduled = false;
-            }
             Schedule();
         }
 
         private void Schedule()
         {
-            if(scheduled || clock.IsFrozen)
+            due.Enabled = false;
+            if(clock.IsFrozen)
             {
                 return;
             }
-            scheduled = true;
-            scheduledAt = deadline;
-            var gen = generation;
-            var us = (ulong)Math.Max(1.0, Math.Ceiling((deadline - Now()) * 1e6));
-            machine.ScheduleAction(TimeInterval.FromMicroseconds(us), _ => OnTimer(gen));
+            due.Limit = (ulong)Math.Max(1.0, Math.Ceiling((deadline - Now()) * 1e6));
+            due.ResetValue();
+            due.Enabled = true;
         }
 
-        private void OnTimer(ulong gen)
+        private void OnTimer()
         {
-            if(gen != generation)
-            {
-                return;
-            }
-            scheduled = false;
             if(!enabled || stage > 3)
             {
                 return;
@@ -177,7 +167,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             else
             {
                 machine.Log(LogLevel.Info, "{0}: stage {1} timeout: reset action {2}", name, stage, action);
-                generation++;
                 stage = 4;
                 onAction(action);
             }
@@ -193,10 +182,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly int[] actions = new int[4];
         private readonly uint[] holds = new uint[4];
         private double tickSeconds = 1.0 / 136000;
+        private readonly LimitTimer due;
         private bool enabled;
-        private ulong generation;
-        private bool scheduled;
-        private double scheduledAt;
         private double deadline;
         private int stage = 4;
     }

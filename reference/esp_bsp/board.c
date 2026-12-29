@@ -47,6 +47,19 @@ _Static_assert(
 
 /* ==== Private Macros ====================================================== */
 
+/**
+ * @brief What Embr Boot programs at once: the SPI NOR flash's 256-byte page.
+ *        A state word is still programmed with its own 4 bytes (stride 4).
+ *        With 4, an update took 64 times the flash operations, each of which
+ *        parks the other core.
+ */
+#define REF_PROGRAM_GRANULE 256U
+
+_Static_assert(
+    (EMBR_REF_SLOT_ADDRESS % REF_PROGRAM_GRANULE) == 0U,
+    "the slot's header is programmed in whole granules: align the slot to one"
+);
+
 /** @brief The erase sector the slot starts in (its header shares it). */
 #define REF_SLOT_FIRST_ADDRESS                                                 \
     (EMBR_REF_SLOT_ADDRESS & ~(EMBR_REF_SECTOR_SIZE - 1UL))
@@ -64,7 +77,7 @@ static const embrBootLayout_t kLayout = {
     .slotSize            = EMBR_REF_SLOT_SIZE,
     .stateAddress        = EMBR_REF_STATE_ADDRESS,
     .stateSectorIndex    = EMBR_REF_STATE_SECTOR_INDEX,
-    .programGranuleBytes = 4U,
+    .programGranuleBytes = REF_PROGRAM_GRANULE,
     .stateWordStride     = 4U,
     .bStrictEcc          = false,
     /* The slot body is an ESP-IDF app image (0xE9 header) on either core. */

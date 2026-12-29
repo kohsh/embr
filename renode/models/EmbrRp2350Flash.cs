@@ -2793,7 +2793,10 @@ namespace Antmicro.Renode.Peripherals.MTD
 
         // tlib's Cortex-M register index of the current-security PSP.
         private const int ArmPspCurrRegister = 108;
-        private readonly HashSet<(ICPU, ulong)> hookedArmFaults = new HashSet<(ICPU, ulong)>();
+        // By core: the fault handler hooked until it begins. A hook that stays would fire in code that the
+        // next program has at that address (the bootloader's handler is in the app's __udivmoddi4), and each
+        // hit makes Renode take its breakpoint out and put it back.
+        private readonly HashSet<(CortexM, ulong)> hookedArmFaults = new HashSet<(CortexM, ulong)>();
         // By core: the instruction that has faulted, until the fault handler begins.
         private readonly Dictionary<ICPU, (ulong Pc, uint Hw0, uint Hw1)> armFaults =
             new Dictionary<ICPU, (ulong, uint, uint)>();
@@ -2827,6 +2830,20 @@ namespace Antmicro.Renode.Peripherals.MTD
             }
         }
 
+        /// <summary>
+        /// Fault handlers still hooked, for the tests: 0 whenever no coprocessor trap is under way.
+        /// </summary>
+        public int FaultHandlerHooks
+        {
+            get
+            {
+                lock (sync)
+                {
+                    return hookedArmFaults.Count;
+                }
+            }
+        }
+
         public long Size => 0x4000;
 
         public void Reset()
@@ -2846,6 +2863,11 @@ namespace Antmicro.Renode.Peripherals.MTD
                 spiByteIndex = 0;
                 spiCmd = 0;
                 armFaults.Clear();
+                foreach (var (arm, addr) in hookedArmFaults)
+                {
+                    arm.RemoveHook(addr, OnArmCoprocTrap);
+                }
+                hookedArmFaults.Clear();
             }
             if (core0 is RiscV32 rv)
             {
@@ -3419,8 +3441,13 @@ namespace Antmicro.Renode.Peripherals.MTD
             ulong pc;
             uint hw0;
             uint hw1;
+            var arm = (CortexM)c;
             lock (sync)
             {
+                if (hookedArmFaults.Remove((arm, addr)))
+                {
+                    arm.RemoveHook(addr, OnArmCoprocTrap);
+                }
                 if (!armFaults.Remove(c, out var fault))
                 {
                     return;
@@ -3429,7 +3456,6 @@ namespace Antmicro.Renode.Peripherals.MTD
             }
 
             cpu = c;
-            var arm = (CortexM)c;
             uint cfsr = machine.SystemBus.ReadDoubleWord(0xE000ED28U, arm);
             machine.SystemBus.WriteDoubleWord(0xE000ED28U, cfsr & 0x00090000U, arm);
             machine.SystemBus.WriteDoubleWord(0xE000ED2CU, 0x40000000U, arm);

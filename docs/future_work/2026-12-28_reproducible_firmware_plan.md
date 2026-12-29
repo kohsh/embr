@@ -1,7 +1,8 @@
 # Reproducible Firmware Plan
 
-**Status:** to do (2026-12-28). Nothing of it goes into Embr 4.2.0 or the VMX Deck
-release after it.
+**Status:** in progress (2026-12-28). Stages 1 and 2 are on the branch
+`fix/toolchain-checks`, not merged yet. Nothing of it goes into Embr 4.2.0 or the VMX
+Deck release after it.
 
 The requirement, in the maintainer's words: "Ninja or make, I don't care, the resulting
 binaries must come out the same", and "maybe not the exact same, but I want the linker
@@ -164,14 +165,14 @@ that comes from more than one file, of all kinds, and fails on one that has no r
 
 | # | Stage | Where | State |
 | :-- | :-- | :-- | :-- |
-| 1 | SHA-256 for the Arm and RISC-V toolchain downloads (each host's archive) and Ninja for Windows | Embr `cmake/` | to do |
-| 2 | The expected compiler version: a warning for another one, an error in the release workflow and the CI comparison | Embr `cmake/`, CI | to do |
+| 1 | SHA-256 for the Arm and RISC-V toolchain downloads (each host's archive) and Ninja for Windows, in CMake and in the workbench's RISC-V install | Embr `cmake/`, `python/embr/workbench/` | done, on `fix/toolchain-checks` |
+| 2 | The expected compiler version: a warning for another one, an error with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON` | Embr `cmake/` | done, on `fix/toolchain-checks`; CI turns the error on in stage 8 |
 | 3 | No build date: the Pico SDK and ESP-IDF switches; `__DATE__` and `__TIME__` looked for on the STM32 boards and the ESP32-P4 too | Embr `cmake/`, `cmake/espidf/`, `reference/esp_bsp/`; VMX Deck `src/bootloader/boards/esp32*` | to do |
 | 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | to do |
 | 5 | The same in VMX Deck's bootloader scripts, and its own shared names | VMX Deck `src/bootloader/boards/`, `src/client/` | to do |
 | 6 | The link line's one order | Embr `cmake/` | to do |
 | 7 | The ESP32s: `ldgen`'s output, the layout of a Ninja and a Makefiles build, and the `.elf`'s SHA-256 in the image across hosts | Embr `cmake/espidf/` | to do |
-| 8 | The CI check (below): one board first, then all six | Embr and VMX Deck CI | to do |
+| 8 | The CI check (below), with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON`: one board first, then all six | Embr and VMX Deck CI | to do |
 | 9 | The release publishes each file's SHA-256, and a page says how to rebuild and check it | VMX Deck release and docs | to do |
 
 Stages 1 and 2 are useful alone and come first. Each stage after them ends with its

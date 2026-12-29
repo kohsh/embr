@@ -103,7 +103,7 @@ const embrBootLayout_t kQspiLayout = {
 
 // Geometry 4: ESP32 SPI flash (as 3, but the state words 4 bytes apart: each is
 // programmed with its own 4 bytes, the body in 256-byte pages).
-const embrBootLayout_t kEspLayout = []
+const embrBootLayout_t kEspLayout = []() noexcept
 {
     embrBootLayout_t layout = kQspiLayout;
     layout.stateWordStride  = 4U;

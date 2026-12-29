@@ -38,13 +38,12 @@ def variant(board: str, name: str) -> list[str]:
 
 def check(result: Result, _twin: Twin) -> Optional[str]:
     """Real time, by the emulator's clock."""
-    board = next((name for name in TIMES if name.split("_")[0] in result.log), "")
-    meant_ms = (250.0,) * TIMES.get(board, 10) + (PRESS_MS, 250.0)
+    meant_ms = (250.0,) * TIMES.get(result.board, 10) + (PRESS_MS, 250.0)
     wrong = re.search(r"WRONG, .*", result.log)
     if wrong:
         return wrong.group(0)
     # The RP2350's goes off with the chip.
-    if "stm32" in result.log and "the watchdog wouldn't let it sleep longer" not in result.console:
+    if result.board.startswith("stm32") and "the watchdog wouldn't let it sleep longer" not in result.console:
         return "it would have slept through the watchdog"
     times = {what: [int(at) / 1000 for at in re.findall(rf"(?:power|sequencer|lpaon|rtccntl): {what} at (\d+) us", result.log)]
              for what in ("off", "on")}

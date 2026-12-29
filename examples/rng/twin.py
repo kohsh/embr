@@ -39,7 +39,7 @@ def commands(board: str, _twin: Twin) -> list[str]:
 
 def check(result: Result, _twin: Twin) -> Optional[str]:
     """The failure was reported and got over, or every buffer was drawn from noise."""
-    if "sysbus.noise" in result.log or "noise: noise" in result.log:
+    if result.board in _NOISE:
         drawn = [int(n) for n in re.findall(r"noise: noise \d+: (\d+) reads", result.log)]
         filled = sum(1 for reads in drawn if reads >= 4)
         return None if filled >= _FILLS else f"{filled} buffers were drawn from noise, not {_FILLS}"

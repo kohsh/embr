@@ -4,7 +4,7 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 4.3.0 - Unreleased
+## 4.3.0 - 2026-12-29
 
 ### Added
 
@@ -73,6 +73,10 @@ first; the source archives are on
   ESP-IDF writes 64 bytes at once. In the ESP32-S3 twin,
   one 191 KB update took 16.2 s of emulated time (49 to 66 s on the computer), and takes 4.6 s
   now (11.6 s). Not measured on a chip.
+
+### Modules
+
+`boot_contract` 2.2.0, `boot_core` 2.1.2, `boot_app` 2.0.2. All others are as in 4.2.0.
 
 ## 4.2.0 - 2026-12-28
 

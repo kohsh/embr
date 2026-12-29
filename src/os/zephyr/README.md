@@ -15,7 +15,7 @@ manifest:
   projects:
     - name: embr
       url: https://github.com/kohsh/embr
-      revision: v4.2.0
+      revision: v4.3.0
       path: modules/lib/embr
 ```
 

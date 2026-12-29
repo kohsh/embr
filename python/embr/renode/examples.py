@@ -211,6 +211,9 @@ def machine(board: str, twin: Twin, outside: Optional[ModuleType], image: Path, 
         f"machine LoadPlatformDescription @{parts}",
         f"emulation CreateServerSocketTerminal {port} \"console\" false",
         f"connector Connect sysbus.{twin.uart} console",
+        # While every core sleeps, time goes on at once and doesn't wait for the host's clock: a
+        # program takes nothing from the host but its start, and gives the same results.
+        "emulation SetAdvanceImmediately true",
         *(outside.commands(board, twin) if hasattr(outside, "commands") else ()),
         *more,
     ])

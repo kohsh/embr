@@ -79,7 +79,7 @@ bundles with `--build [BUNDLE]`, or open the interactive TUI with `--menu`
 | `renode-boot` | Build the selected board's release preset + `host-debug` and run Embr Boot's end-to-end suite in Renode (`python/embr/renode/boot_e2e.py`; `--board <board>` for one board, or `--board all` for all six) |
 | `since` | Check every public symbol's `@since` tag and module `REQUIRES` (`check_since.py`) |
 | `versioning` | Run `since`, `api_diff.py`, and `min_builds.py` ([Versioning](versioning.md)) |
-| `gate` | `format-check`, `build` + `ctest` (and again with Ninja, in `build/<preset>-ninja`, when it is installed), `lint`, `docs`, `notices`, `versioning` |
+| `gate` | `format-check`, `build` + `ctest` (and again with Ninja, in `build/<preset>-ninja`, when it is installed), `module-builds`, `boot-coverage` (where LLVM is), `lint`, `docs`, `notices`, `versioning` |
 | `notices` | No copied third-party code in the sources without a notice, and the theme's licence in the built docs site (run `docs` first) |
 | `boot-coverage` | Whether Embr Boot's host tests take every branch of what runs in the bootloader (needs LLVM) |
 | `boot-stack` | Whether half of the bootloader's stack is left at the worst, in Renode (`--board NAME` or `all`) |

@@ -203,8 +203,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         public EmbrEspS3System(IMachine machine, Xtensa core0, Xtensa core1, EmbrEspSpiFlash flash = null,
                                uint resetVector = 0x40000400, ulong romBase = 0x40000000, long romSize = 0x60000,
-                               long bootloaderOffset = 0x0, long partitionTable = 0x10000) : base(machine, 0x1000)
+                               long bootloaderOffset = 0x0, long partitionTable = 0x10000, EmbrUartLine console = null)
+            : base(machine, 0x1000)
         {
+            quickBootLog = console != null && flash != null ? new EmbrEspQuickBootLog(core0, flash, partitionTable, console) : null;
             this.core0 = core0;
             this.core1 = core1;
             this.flash = flash;
@@ -281,7 +283,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 found += eri.ScanEspFlash(flash, bootloaderOffset, partitionTable);
             }
             this.Log(LogLevel.Debug, "RER/WER: {0} sites hooked", found);
+            quickBootLog?.Start();
         }
+
+        // The app entries whose first instruction ends the quick boot log (EmbrEspQuickBootLog).
+        public string BootLogEntries => quickBootLog?.Entries ?? "";
 
         private const long Core1Control0 = 0x00, FromCpu0 = 0x30;
         private const uint Core1Runstall = 1U << 0, Core1ClkgateEn = 1U << 1, Core1Reseting = 1U << 2;
@@ -295,6 +301,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly long bootloaderOffset;
         private readonly long partitionTable;
         private readonly EmbrXtensaEri eri;
+        private readonly EmbrEspQuickBootLog quickBootLog;
         private bool running;
     }
 }

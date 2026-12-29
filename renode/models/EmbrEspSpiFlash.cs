@@ -15,6 +15,7 @@ using System.IO;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.CPU;
 using Antmicro.Renode.Peripherals.Memory;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -79,6 +80,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public byte ReadFlashByte(long address)
         {
             return flash[address];
+        }
+
+        // Where each app in the partition table at @p partitionTable starts: its image's entry.
+        public IEnumerable<ulong> AppEntries(long partitionTable)
+        {
+            for(var e = 0; e < 95; e++)
+            {
+                var entry = partitionTable + 32 * e;
+                if(entry + 32 > flash.Length || flash[entry] != 0xAA || flash[entry + 1] != 0x50)
+                {
+                    yield break;
+                }
+                var image = (long)BitConverter.ToUInt32(flash, (int)entry + 4);
+                if(flash[entry + 2] == 0x00 && image + 8 <= flash.Length && flash[image] == 0xE9)   // an app, with an image
+                {
+                    yield return BitConverter.ToUInt32(flash, (int)image + 4);
+                }
+            }
         }
 
         public void ForceBits(long offset, uint mask)
@@ -571,5 +590,57 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private readonly EmbrEspSpiFlash flash;
         private readonly long size;
+    }
+
+    // The ROM and ESP-IDF's second-stage bootloader print their log, and the CPU waits for each byte
+    // at the baud rate: most of a short program's time in the twin. So from each start of the chip
+    // until an app's first instruction, each byte goes out at once. The bootloader waits until all
+    // are out before it starts the app, so the app finds the UART as on the chip, only sooner; from
+    // its first instruction on, each byte takes its time again. The chip's model calls Start()
+    // when the first core starts at its reset vector.
+    //
+    // Each start hooks the entries of the apps in the flash at that moment, and removes the
+    // hooks of the start before: an update may have put another app in a slot. An app the
+    // bootloader doesn't start is harmless: its entry is never reached, or is reached as code
+    // of the app that does start, which only turns the real timing on sooner. Nothing depends
+    // on the switch: if no app starts, the log stays quick, and only its timing differs.
+    public sealed class EmbrEspQuickBootLog
+    {
+        public EmbrEspQuickBootLog(ICPUWithHooks core0, EmbrEspSpiFlash flash, long partitionTable, EmbrUartLine console)
+        {
+            this.core0 = core0;
+            this.flash = flash;
+            this.partitionTable = partitionTable;
+            this.console = console;
+            hook = (cpu, pc) => console.Instant = false;
+        }
+
+        // The entries hooked now, for tests.
+        public string Entries => string.Join(" ", System.Linq.Enumerable.Select(hooked, e => $"0x{e:X8}"));
+
+        public void Start()
+        {
+            foreach(var entry in hooked)
+            {
+                core0.RemoveHook(entry, hook);
+            }
+            hooked.Clear();
+            console.Instant = true;
+            foreach(var entry in flash.AppEntries(partitionTable))
+            {
+                if(!hooked.Contains(entry))
+                {
+                    hooked.Add(entry);
+                    core0.AddHook(entry, hook);
+                }
+            }
+        }
+
+        private readonly ICPUWithHooks core0;
+        private readonly EmbrEspSpiFlash flash;
+        private readonly long partitionTable;
+        private readonly EmbrUartLine console;
+        private readonly CpuAddressHook hook;
+        private readonly List<ulong> hooked = new List<ulong>();
     }
 }

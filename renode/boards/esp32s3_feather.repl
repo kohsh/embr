@@ -198,6 +198,8 @@ system: Miscellaneous.EmbrEspS3System @ sysbus 0x600C0000
     core0: cpu
     core1: cpu1
     flash: spiflash
+    // The boot log goes out at once, until an app starts (EmbrEspQuickBootLog).
+    console: uart0
     [0-3] -> intmatrix@[79-82]
 
 sensitive: Miscellaneous.EmbrEspRegs @ sysbus 0x600C1000

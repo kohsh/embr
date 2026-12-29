@@ -15,7 +15,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     public class EmbrEspP4Lp : EmbrEspRtcDomain
     {
         public EmbrEspP4Lp(IMachine machine, RiscV32 cpu0, RiscV32 cpu1, EmbrEspP4HpSystem hpSystem,
-                           uint slowClockHz = 136000)
+                           uint slowClockHz = 136000, EmbrEspSpiFlash flash = null, EmbrUartLine console = null,
+                           long partitionTable = 0x10000, uint resetVector = 0x4FC00000)
             : base(machine, cpu0, cpu1, slowClockHz, 0x20000, new EmbrEspSleepParts
             {
                 TimerBit = 1U << 13, PinBit = 1U << 2, ExtBit = 1U << 12, ExtSelect = PmuExtSelect, ExtLevel = PmuExtLevel, ExtStatus = PmuExtStatus,
@@ -27,9 +28,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             })
         {
             this.hpSystem = hpSystem;
+            if(flash != null && console != null)
+            {
+                quickBootLog = new EmbrEspQuickBootLog(cpu0, flash, partitionTable, console);
+                cpu0.AddHook(resetVector, (cpu, pc) => quickBootLog.Start());
+            }
         }
 
+        // The app entries whose first instruction ends the quick boot log (EmbrEspQuickBootLog).
+        public string BootLogEntries => quickBootLog?.Entries ?? "";
+
         // Values of LP_CLKRST_RESET_CAUSE for the twin's reset kinds.
+        private readonly EmbrEspQuickBootLog quickBootLog;
+
         public static uint CauseFor(uint reason) => (reason << 7) | (reason << 14);
 
         protected override long ResetCauseRegister => ResetCause;

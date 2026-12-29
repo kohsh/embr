@@ -657,23 +657,24 @@ class OpenocdProbeTest(unittest.TestCase):
                     probe.close()
 
 
-class TwinLeftoverTest(unittest.TestCase):
+class TwinLimitsTest(unittest.TestCase):
     """What the examples' runner asks a twin once the program has passed."""
 
-    def test_the_answer_is_found_among_log_messages(self) -> None:
-        twin = examples.TWINS["rp2350_pico2_arm"]
-        asked = f"\x1b[33m(embr_rp2350_arm) \x1b[0m{twin.leftover}\n\n"
+    def test_the_answers_are_found_among_log_messages(self) -> None:
+        twin = examples.Twin("board", "uart0", ("gpio", 25, False), limits=(("sysbus.a Hooks", 0), ("sysbus.b Entries", 64)))
+        prompt = "\x1b[33m(board) \x1b[0m"
         message = "[11:54:34.4726] [INFO] flash_ctl: Erased sector 99\n"
+        hooks, entries = f"{prompt}sysbus.a Hooks\n\n", f"{prompt}sysbus.b Entries\n\n"
         for log, right in (
-            (f"{asked}0x00000000\n\n", True),
-            (f"{asked}0x000{message}00000\n\n", True),
-            (f"{message}{asked}{message}0x00000000\n", True),
-            (f"{asked}0x00000002\n\n", False),
-            (f"{asked}0x000{message}00002\n\n", False),
+            (f"{hooks}0x00000000\n\n{entries}0x00000040\n\n", True),
+            (f"{hooks}0x000{message}00000\n\n{entries}{message}0x0000003{message}0\n", True),
+            (f"{hooks}0x000{message}00002\n\n{entries}0x00000030\n\n", False),
+            (f"{hooks}0x00000000\n\n{entries}0x0000{message}0041\n\n", False),
+            (f"{hooks}0x00000000\n\n", False),
             (message, False),
         ):
             with self.subTest(log):
-                problem = examples.leftover(examples.Result("", log), twin)
+                problem = examples.over_limit(examples.Result("", log), twin)
                 self.assertEqual(problem is None, right, problem)
 
 

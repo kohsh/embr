@@ -25,8 +25,11 @@ function(_embr_find_riscv_root_from_gcc gcc_exe out_root out_prefix)
   set(${out_prefix} "${_prefix}" PARENT_SCOPE)
 endfunction()
 
-# The xPack RISC-V Embedded GCC release that Embr builds with.
+include("${CMAKE_CURRENT_LIST_DIR}/EmbrToolchainCheck.cmake")
+
+# The xPack RISC-V Embedded GCC release that Embr builds with, and its GCC version.
 set(EMBR_RISCV_TOOLCHAIN_RELEASE "14.2.0-3" CACHE INTERNAL "The xPack RISC-V Embedded GCC release Embr expects")
+set(EMBR_RISCV_GCC_VERSION "14.2.0" CACHE INTERNAL "Its GCC version")
 
 function(embr_resolve_riscv_toolchain)
   set(_embr_exe "")
@@ -224,4 +227,7 @@ function(embr_resolve_riscv_toolchain)
   set(EMBR_RISCV_TOOLCHAIN_PREFIX "${_resolved_prefix}" CACHE STRING "RISC-V GCC target triplet prefix" FORCE)
   set(ENV{EMBR_RISCV_TOOLCHAIN_PATH} "${_resolved_root}")
   message(STATUS "Using RISC-V GCC Toolchain (${EMBR_RISCV_TOOLCHAIN_PREFIX}): ${EMBR_RISCV_TOOLCHAIN_PATH}")
+  embr_check_toolchain_version("${_resolved_root}/bin/${_resolved_prefix}-gcc${_embr_exe}"
+    "${EMBR_RISCV_GCC_VERSION}" "${_resolved_prefix}-gcc" "xPack RISC-V Embedded GCC ${EMBR_RISCV_TOOLCHAIN_RELEASE}"
+    EMBR_FORCE_FETCH_RISCV_TOOLCHAIN)
 endfunction()

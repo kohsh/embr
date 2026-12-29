@@ -19,8 +19,11 @@ function(_embr_find_toolchain_root_from_gcc gcc_exe out_var)
   set(${out_var} "${_root_dir}" PARENT_SCOPE)
 endfunction()
 
-# The Arm GNU Toolchain release that Embr builds with.
+include("${CMAKE_CURRENT_LIST_DIR}/EmbrToolchainCheck.cmake")
+
+# The Arm GNU Toolchain release that Embr builds with, and its GCC version.
 set(EMBR_ARM_TOOLCHAIN_RELEASE "13.2.rel1" CACHE INTERNAL "The Arm GNU Toolchain release Embr expects")
+set(EMBR_ARM_GCC_VERSION "13.2.1" CACHE INTERNAL "Its GCC version")
 
 function(embr_resolve_arm_toolchain)
   set(_embr_exe "")
@@ -201,4 +204,7 @@ function(embr_resolve_arm_toolchain)
   set(STM32_TOOLCHAIN_PATH "${_resolved_root}" CACHE PATH "Root directory of the Arm GNU Toolchain" FORCE)
   set(ENV{STM32_TOOLCHAIN_PATH} "${_resolved_root}")
   message(STATUS "Using Arm GNU Toolchain: ${STM32_TOOLCHAIN_PATH}")
+  embr_check_toolchain_version("${_resolved_root}/bin/arm-none-eabi-gcc${_embr_exe}"
+    "${EMBR_ARM_GCC_VERSION}" "arm-none-eabi-gcc" "Arm GNU Toolchain ${EMBR_ARM_TOOLCHAIN_RELEASE}"
+    EMBR_FORCE_FETCH_ARM_TOOLCHAIN)
 endfunction()

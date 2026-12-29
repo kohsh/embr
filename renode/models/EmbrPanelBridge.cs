@@ -15,7 +15,8 @@
 // backlight is read from a register at $backlightAddress (a PWM duty
 // register holding 0..$backlightMax; 0 for none, which reads as 100%).
 // Register it with `@ none`; the display and encoders are named in the
-// platform file.
+// platform file. `port: -1` takes any free port: Port and the log line
+// ("EmbrPanelBridge listening on 127.0.0.1:<port>") say which; 0: none.
 //
 using System;
 using System.Net;
@@ -55,11 +56,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.backlightAddress = backlightAddress;
             this.backlightMax = backlightMax == 0 ? 100 : backlightMax;
             this.ledActiveLow = ledActiveLow;
-            if (port > 0)
+            if (port != 0)
             {
                 StartTcpServer(port);
             }
         }
+
+        // The port listened on: 0 for none.
+        public int Port => tcpListener == null ? 0 : ((IPEndPoint)tcpListener.LocalEndpoint).Port;
 
         public bool LedOn => ledOn;
 
@@ -119,15 +123,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             try
             {
-                tcpListener = new TcpListener(IPAddress.Loopback, port);
+                tcpListener = new TcpListener(IPAddress.Loopback, port < 0 ? 0 : port);
                 tcpListener.Start();
                 running = true;
                 new Thread(AcceptLoop) { IsBackground = true, Name = "EmbrPanelAccept" }.Start();
                 new Thread(StreamLoop) { IsBackground = true, Name = "EmbrPanelStream" }.Start();
-                this.Log(LogLevel.Info, "EmbrPanelBridge listening on 127.0.0.1:{0}", port);
+                this.Log(LogLevel.Info, "EmbrPanelBridge listening on 127.0.0.1:{0}", Port);
             }
             catch (Exception ex)
             {
+                tcpListener = null;
                 this.Log(LogLevel.Warning, "EmbrPanelBridge could not listen on port {0}: {1}", port, ex.Message);
             }
         }

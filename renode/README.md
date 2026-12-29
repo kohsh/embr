@@ -57,7 +57,7 @@ firmware that writes flash, survives resets or talks USB.
 | `models/EmbrRp2350AonTimer.cs` | `embr/hal/power.h` | — | RP2350 always-on timer in POWMAN, on a low-power oscillator that is as wrong as the test wants (`sysbus.powman LposcHz`) |
 | `models/EmbrRp2350Sequencer.cs` | `embr/hal/power.h`, `retained.h` | — | POWMAN's power states (P1.7 only), wake-up pins and scratch registers |
 | `models/EmbrRp2350PioEncoder.cs` | `embr::hal_rp2350` / `embr::drv_encoder` | `KnobController` / `KnobWidget` | RP2350 PIO0 quadrature encoder twin: exposes `FSTAT`/`RXF0..3` and count mirror registers at `0xF00..0xF0C` |
-| `models/EmbrPanelBridge.cs` | `drv_st7789`, `drv_encoder`, `drv_backlight`, `drv_led` | `embr::sim_panel` | streams a panel's framebuffer, LED and backlight to `embr::sim_panel` over TCP and takes knob turns and presses back |
+| `models/EmbrPanelBridge.cs` | `drv_st7789`, `drv_encoder`, `drv_backlight`, `drv_led` | `embr::sim_panel` | streams a panel's framebuffer, LED and backlight to `embr::sim_panel` over TCP and takes knob turns and presses back (`port: -1`: any free port, which its log line names) |
 | `models/EmbrPinProbe.cs` | — | — | logs every edge of the pins wired to it with the emulated time; the example runner (`embr.renode.examples`) checks blinking, PWM and latency with it |
 | `models/EmbrUsbHostServer.cs` | `embr::drv_serial_usb` | `UsbHostLink` / `BenchHost` | shared USB host TCP command/data server, CDC-ACM enumeration and descriptor validation, latest-writer-wins data port ownership, and reset/power-cycle control |
 | `models/EmbrUsbOtgFs.cs` | `embr::drv_serial_usb` | `UsbHostLink` / `BenchHost` | Synopsys DWC2 OTG_FS device controller layered on `EmbrUsbHostServer.cs` |

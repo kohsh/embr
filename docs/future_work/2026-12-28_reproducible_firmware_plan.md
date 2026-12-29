@@ -1,8 +1,7 @@
 # Reproducible Firmware Plan
 
-**Status:** in progress (2026-12-28). Stages 1 and 2 are on the branch
-`fix/toolchain-checks`, stage 3 on `fix/no-build-date`, none merged yet. Nothing of it goes into Embr 4.2.0 or the VMX
-Deck release after it.
+**Status:** in progress (2026-12-28). Stages 1 to 3 are done, for Embr 4.3.0. Next is stage 4, the
+linker scripts.
 
 The requirement, in the maintainer's words: "Ninja or make, I don't care, the resulting
 binaries must come out the same", and "maybe not the exact same, but I want the linker
@@ -178,9 +177,9 @@ that comes from more than one file, of all kinds, and fails on one that has no r
 
 | # | Stage | Where | State |
 | :-- | :-- | :-- | :-- |
-| 1 | SHA-256 for the Arm and RISC-V toolchain downloads (each host's archive) and Ninja for Windows, in CMake and in the workbench's RISC-V install | Embr `cmake/`, `python/embr/workbench/` | done, on `fix/toolchain-checks` |
-| 2 | The expected compiler version: a warning for another one, an error with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON` | Embr `cmake/` | done, on `fix/toolchain-checks`; CI turns the error on in stage 8 |
-| 3 | No build date: the Pico SDK and ESP-IDF switches; `__DATE__` and `__TIME__` looked for on all six boards | Embr `cmake/`, `cmake/espidf/` | done, on `fix/no-build-date`: each board's release preset, built with another `SOURCE_DATE_EPOCH`, gives the same images, but for the test apps' `.uf2` (cause 5). VMX Deck follows when it pins the release |
+| 1 | SHA-256 for the Arm and RISC-V toolchain downloads (each host's archive) and Ninja for Windows, in CMake and in the workbench's RISC-V install | Embr `cmake/`, `python/embr/workbench/` | done for 4.3.0 |
+| 2 | The expected compiler version: a warning for another one, an error with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON` | Embr `cmake/` | done for 4.3.0; CI turns the error on in stage 8 |
+| 3 | No build date: the Pico SDK and ESP-IDF switches; `__DATE__` and `__TIME__` looked for on all six boards | Embr `cmake/`, `cmake/espidf/` | done for 4.3.0: each board's release preset, built with another `SOURCE_DATE_EPOCH`, gives the same images, but for the test apps' `.uf2` (cause 5). VMX Deck follows when it pins the release |
 | 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; the ELF header kept out of the slot (cause 5); the `.stack` section kept; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | to do |
 | 5 | The same in VMX Deck's bootloader scripts, and its own shared names | VMX Deck `src/bootloader/boards/`, `src/client/` | to do |
 | 6 | The link line's one order | Embr `cmake/` | to do |

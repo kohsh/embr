@@ -293,6 +293,16 @@ runs:
       shell: bash
       run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_parts --tick-hz 100 --no-color
 
+    - name: Check the UART socket model
+      if: inputs.run_renode == 'true' && inputs.board == 'stm32f411ce_blackpill'
+      shell: bash
+      run: |
+        # EmbrUartSocket.cs on the F411 twin; --twice: two twins at once, each on free ports.
+        elf="build/${FW_RELEASE}/examples/embr_example_blink.elf"
+        if [[ ! -f "$elf" ]]; then elf="build/${FW_RELEASE}/ninja/examples/embr_example_blink.elf"; fi
+        test -f "$elf"
+        $PY -B python/embr/renode/uart_socket.py --elf "$elf" --twice
+
     - name: Run Embr Boot's end-to-end suite
       if: inputs.run_renode == 'true'
       shell: bash

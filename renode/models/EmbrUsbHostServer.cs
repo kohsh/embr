@@ -13,6 +13,8 @@
 //   "configured=<0|1> dtr=<0|1> suspended=<0|1>"
 // Commands:
 //   state | open | close | touch | suspend | resume | reset | powercycle | descriptors
+//   time: answered with "time_us=<the machine's emulated time in microseconds>" at once,
+//         without waiting for the machine (a host tool's limits can follow emulated time)
 //
 using System;
 using System.Collections.Generic;
@@ -509,6 +511,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private string RunCommand(string cmd)
         {
+            if (cmd == "time")
+            {
+                // Not through the machine's sync point: when the emulation stands still, that is
+                // when a tool needs to know.
+                return $"time_us={(ulong)machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds}";
+            }
             var doneEv = new ManualResetEventSlim(false);
             uint resetCause = 0;
             bool queryDescriptors = cmd == "descriptors";

@@ -12,6 +12,10 @@ first; the source archives are on
   Embr downloads (GCC 13.2.1 from Arm's 13.2.rel1, 14.2.0 from xPack's 14.2.0-3), as one found
   on the PATH may be. The firmware builds, but its bytes differ from a release's.
   `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON` makes it an error.
+- **embr.emulator:** `compile_models_once()` has Renode build all the C# models of a machine as
+  one file, not each by itself: a twin starts in about half the time (an ESP32 in 5 s, not 10;
+  measured on Windows). The examples and Embr Boot's suites use it; a product's launcher can,
+  too. The `.resc` files are unchanged.
 
 ### Fixed
 

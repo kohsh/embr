@@ -18,6 +18,11 @@ first; the source archives are on
 - **toolchain:** The Arm and RISC-V compilers and Ninja for Windows were downloaded without a
   check. Each archive has its SHA-256 now, Arm's and xPack's own, and the workbench's RISC-V
   install checks the same.
+- **firmware:** The images carried the day they were built: the Pico SDK's binary info its date,
+  ESP-IDF's app and bootloader their date and time. The same source gave other bytes on another
+  day. Embr turns both off now (`PICO_NO_BI_PROGRAM_BUILD_DATE=1`,
+  `CONFIG_APP_REPRODUCIBLE_BUILD=y`), for a product's builds too; `picotool info` and ESP-IDF's
+  boot log show no build date any more.
 
 ## 4.2.0 - 2026-12-28
 

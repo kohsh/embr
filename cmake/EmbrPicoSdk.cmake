@@ -186,6 +186,10 @@ macro(embr_init_pico_sdk)
     add_compile_definitions(PICO_USE_GPIO_COPROCESSOR=0)
   endif()
 
+  # No build date in the binary info (`picotool info` shows none): the same
+  # source then gives the same image on any day.
+  add_compile_definitions(PICO_NO_BI_PROGRAM_BUILD_DATE=1)
+
   if(POLICY CMP0218)
     cmake_diagnostic(POP)
     cmake_policy(POP)

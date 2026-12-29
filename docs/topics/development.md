@@ -52,6 +52,14 @@ and includes `cmake/EmbrFirmwareTarget.cmake` before `project()`, calling
 `embr_configure_firmware_toolchain()` before `project()` and
 `embr_configure_firmware_target_abi()` after `project()`.
 
+Firmware images carry no build date or time, so the same source gives the
+same image on any day: Embr sets `PICO_NO_BI_PROGRAM_BUILD_DATE=1` for the
+Pico SDK and `CONFIG_APP_REPRODUCIBLE_BUILD=y` for ESP-IDF, for a product's
+builds too. So `picotool info` shows no build date, and ESP-IDF's boot log and
+`esptool image_info` an empty compile time. With the ESP-IDF setting, the paths
+in the debug info are short names such as `/IDF`; ESP-IDF writes
+`gdbinit/prefix_map` in the build folder, which maps them back for GDB.
+
 ## The workbench
 
 `embr.py` is built directly on `embr.workbench` (`WorkbenchApp`,

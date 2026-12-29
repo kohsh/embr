@@ -106,8 +106,8 @@ const embrBootInfoBlock_t gEmbrRefInfoBlock = {
 static embrBootConfig_t     s_config;
 static embrBootBootResult_t s_boot;
 static embrBootSession_t    s_session;
-static const embrBootBsp_t *s_pBsp = NULL;
-static const embrBootHal_t *s_pHal = NULL;
+static const embrBootBsp_t *s_pBoardBsp = NULL;
+static const embrBootHal_t *s_pHal      = NULL;
 
 /** @brief Ed25519 public key of the test signing key. */
 static const uint8_t kTestPublicKey[EMBR_BOOT_IMAGE_PUBLIC_KEY_SIZE] =
@@ -121,7 +121,7 @@ blConfigure
     void
 )
 {
-    embrBootConfigDefaults(&s_config, s_pBsp->pLayout);
+    embrBootConfigDefaults(&s_config, s_pBoardBsp->pLayout);
     s_config.boardId           = EMBR_REF_BOARD_ID;
     s_config.bootloaderVersion = EMBR_REF_BL_VERSION;
     s_config.capabilities      = gEmbrRefInfoBlock.capabilities;
@@ -141,7 +141,7 @@ blJumpToApp
     void
 )
 {
-    embrLiteButtonRelease(&s_pBsp->button);
+    embrLiteButtonRelease(&s_pBoardBsp->button);
     embrLiteChipJump(
         EMBR_REF_APP_LOAD_ADDRESS, s_boot.stackPointer, s_boot.entry
     );
@@ -161,8 +161,8 @@ blUpdateMode
         .pProduct      = EMBR_REF_USB_PRODUCT_STR,
         .pSerialPrefix = EMBR_REF_USB_SERIAL_PREFIX_STR,
     };
-    const bool bClocks = embrLiteClockInit(&s_pBsp->clock);
-    if (!bClocks || !embrLiteUsbStart(&s_pBsp->usb, &kIdentity))
+    const bool bClocks = embrLiteClockInit(&s_pBoardBsp->clock);
+    if (!bClocks || !embrLiteUsbStart(&s_pBoardBsp->usb, &kIdentity))
     {
         /* Without clocks or USB there is nothing to serve: let the watchdog
          * bring us round again (the mailbox counts the resets). */
@@ -205,11 +205,11 @@ main
     embrLiteChipVectorsToRam(EMBR_REF_FLASH_BASE);
     embrLiteClockStartAtReset();
 
-    s_pBsp = embrRefBoardBspFn();
-    s_pHal = embrBootPortHal(s_pBsp, NULL);
+    s_pBoardBsp = embrRefBoardBspFn();
+    s_pHal      = embrBootPortHal(s_pBoardBsp, NULL);
     blConfigure();
     embrBootMailboxOnReset(&s_mailbox, embrLiteChipTakeResetCause());
-    embrLiteButtonInit(&s_pBsp->button);
+    embrLiteButtonInit(&s_pBoardBsp->button);
     const bool bHeld = embrBootButtonHeld(s_pHal, &s_config);
     embrBootBoot(s_pHal, &s_config, &s_mailbox, bHeld, &s_boot);
 

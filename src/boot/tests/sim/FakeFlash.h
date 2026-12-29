@@ -14,6 +14,9 @@
  *   sector a mix of old, erased and weak bits. Weak bits read randomly until
  *   programmed again or erased. After the cut the flash is dead: nothing
  *   more changes until powerOn().
+ * - A program is whole granules at a granule-aligned address, or one state
+ *   word's embrBootSlotStateProgramBytes() at its own address (bl_hal.h);
+ *   anything else is refused.
  */
 #pragma once
 
@@ -105,10 +108,11 @@ class FakeFlash
     }
 
   private:
-    [[nodiscard]] size_t indexOf(uint32_t address) const;
-    bool                 cutNow();
-    std::optional<Fault> faultNow();
-    bool                 programChunk(
+    [[nodiscard]] size_t   indexOf(uint32_t address) const;
+    bool                   cutNow();
+    std::optional<Fault>   faultNow();
+    [[nodiscard]] uint16_t programUnit(uint32_t address, size_t len) const;
+    bool                   programChunk(
         uint32_t       chunkAddr,
         const uint8_t *pChunk,
         uint16_t       granule,

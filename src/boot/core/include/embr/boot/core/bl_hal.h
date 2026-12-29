@@ -102,8 +102,10 @@ typedef struct embrBootHal
     /** @brief Reads flash (a weakly programmed bit may read either way). */
     void (*flashRead)(void *pCtx, uint32_t address, uint8_t *pOut, size_t len);
     /**
-     * @brief Programs @p len bytes at @p address (aligned to the layout's
-     *        `programGranuleBytes`), blocking.
+     * @brief Programs @p len bytes at @p address, blocking: a whole number
+     *        of the layout's `programGranuleBytes` at an address aligned to
+     *        it, or one state word's embrBootSlotStateProgramBytes() at its
+     *        own address.
      * @return False on a flash error flag or alignment violation.
      */
     bool (*flashProgram)(

@@ -202,9 +202,20 @@ class FakeBoard
         {
             return false;
         }
+        // bl_hal.h: whole granules, aligned, or one state word's own bytes.
         const uint16_t granule =
             (b.m_programGranuleBytes != 0U) ? b.m_programGranuleBytes : 4U;
-        if ((address % granule) != 0U || (len % granule) != 0U)
+        const uint16_t stride =
+            (b.m_stateWordStride != 0U) ? b.m_stateWordStride : 4U;
+        const bool bGranules =
+            (address % granule) == 0U && (len % granule) == 0U;
+        const bool bStateWord =
+            address >= b.m_stateAddress &&
+            ((address - b.m_stateAddress) % stride) == 0U &&
+            (address - b.m_stateAddress) <
+                embrBootSlotStateOffset(EMBR_BOOT_STATE_IDX_COUNT, stride) &&
+            len == embrBootSlotStateProgramBytes(granule, stride);
+        if (!bGranules && !bStateWord)
         {
             return false;
         }
@@ -513,6 +524,23 @@ TEST_F(
     );
     ASSERT_EQ(qspiBoard.programLengths.size(), 1U);
     EXPECT_EQ(qspiBoard.programLengths[0], 256U);
+
+    // 256-byte page, 4-byte state words (ESP32 style): the word's own 4 bytes,
+    // at its 4-byte step, never a page over its neighbours.
+    FakeBoard espBoard;
+    espBoard.configureGeometry(espBoard.stateBufferAddress(), 4U, 256U);
+    const embrBootAppConfig_t espCfg = espBoard.config();
+    embrBootApp_t             espApp{};
+    ASSERT_TRUE(embrBootAppInit(&espApp, &espCfg));
+    EXPECT_TRUE(embrBootAppConfirm(&espApp));
+    const uint32_t espOff =
+        embrBootSlotStateOffset(EMBR_BOOT_STATE_IDX_CONFIRMED, 4U);
+    EXPECT_EQ(espBoard.stateBufferWord(espOff), EMBR_BOOT_SLOT_SET_CONFIRMED);
+    EXPECT_EQ(
+        espBoard.stateBufferWord(espOff + 4U), EMBR_BOOT_SLOT_WORD_ERASED
+    );
+    ASSERT_EQ(espBoard.programLengths.size(), 1U);
+    EXPECT_EQ(espBoard.programLengths[0], 4U);
 }
 
 TEST_F(

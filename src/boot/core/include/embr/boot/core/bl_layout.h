@@ -67,9 +67,20 @@ typedef struct embrBootLayout
      *        when state words live inline inside @ref slotFirstSector.
      */
     uint32_t stateSectorIndex;
-    /** @brief Minimum flash programming granule in bytes (4, 8, or 256). */
+    /**
+     * @brief What the flash programs at once, in bytes: a power of two (4, 8 or 256; 0 means
+     *        4). The body and the header are programmed in whole granules. Not the flash's
+     *        smallest unit: a small granule costs a read before, a program and a read after
+     *        for each one (on a 256-byte page NOR flash, 4 is 64 times the flash operations).
+     */
     uint16_t programGranuleBytes;
-    /** @brief Byte stride between consecutive state words (4, 8, or 256). */
+    /**
+     * @brief Byte stride between consecutive state words (4, 8 or 256; 0 means 4): at least the
+     *        smallest unit the flash can program, each programmed once (a strict-ECC part:
+     *        at least its ECC word). A state word is programmed with
+     *        embrBootSlotStateProgramBytes() bytes, never over the next one. Part of the
+     *        layout in flash: the bootloader and the app must agree on it.
+     */
     uint16_t stateWordStride;
     /**
      * @brief True on strict-ECC flash (e.g. STM32G4): never re-program a non-erased line. With

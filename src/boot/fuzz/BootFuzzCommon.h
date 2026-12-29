@@ -102,8 +102,8 @@ strictEccLayout()
     return &kLayout;
 }
 
-/** @brief RP2350 and ESP32 flash: 4 KB sectors, 256-byte pages, and the state
- *         words in a sector of their own. */
+/** @brief RP2350 flash: 4 KB sectors, 256-byte pages, and the state words in a
+ *         sector of their own, a page each. */
 inline const embrBootLayout_t *
 pagedLayout()
 {
@@ -138,7 +138,20 @@ pagedLayout()
     return &kLayout;
 }
 
-/** @brief One of the three kinds of flash the supported boards have. */
+/** @brief ESP32 flash: as pagedLayout(), but the state words 4 bytes apart. */
+inline const embrBootLayout_t *
+pagedNarrowStateLayout()
+{
+    static const embrBootLayout_t kLayout = []
+    {
+        embrBootLayout_t layout = *pagedLayout();
+        layout.stateWordStride  = 4U;
+        return layout;
+    }();
+    return &kLayout;
+}
+
+/** @brief One of the four kinds of flash the supported boards have. */
 inline const embrBootLayout_t *
 pickLayout(
     FuzzedDataProvider &fdp
@@ -148,6 +161,7 @@ pickLayout(
         embrRefBlackPillBoardLayout(),
         strictEccLayout(),
         pagedLayout(),
+        pagedNarrowStateLayout(),
     };
     return fdp.PickValueInArray(layouts);
 }

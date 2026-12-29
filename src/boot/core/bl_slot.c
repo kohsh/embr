@@ -181,17 +181,20 @@ embrBootSlotProgramState
 {
     const embrBootLayout_t *pLayout = pConfig->pLayout;
     const uint32_t          addr = embrBootSlotStateAddress(pConfig, stateIdx);
-    const uint16_t          granule = slotGranuleBytes(pLayout);
+    /* The word's own bytes only: never over the next word (slot_layout.h). */
+    const uint16_t len = embrBootSlotStateProgramBytes(
+        slotGranuleBytes(pLayout), slotStateStride(pLayout)
+    );
 
     if (pLayout->bStrictEcc)
     {
         uint8_t existing[256];
-        pHal->flashRead(pHal->pCtx, addr, existing, granule);
+        pHal->flashRead(pHal->pCtx, addr, existing, len);
         if (embrBootImageReadU32(existing) == value)
         {
             return true;
         }
-        for (uint16_t i = 0U; i < granule; ++i)
+        for (uint16_t i = 0U; i < len; ++i)
         {
             if (existing[i] != 0xFFU)
             {
@@ -201,9 +204,9 @@ embrBootSlotProgramState
     }
 
     uint8_t buf[256];
-    (void)memset(buf, 0xFF, granule);
+    (void)memset(buf, 0xFF, len);
     embrBootImageWriteU32(buf, value);
-    if (!pHal->flashProgram(pHal->pCtx, addr, buf, granule))
+    if (!pHal->flashProgram(pHal->pCtx, addr, buf, len))
     {
         return false;
     }

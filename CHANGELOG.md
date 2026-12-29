@@ -24,6 +24,11 @@ first; the source archives are on
 - **embr.emulator:** `own_settings()` gives a Renode its own settings file and monitor history.
   Two Renodes at once shared both, and one of them could stop at its start ("The process cannot
   access the file ... history"). The examples' runner and Embr Boot's suites use it.
+- **renode:** The USB host model takes any free port for a socket given as -1
+  (`StartSockets -1 -1`), and `DataPort` and `CommandPort` say which it took. Embr Boot's
+  suites (`boot_e2e`, `boot_install`, `boot_soak`, `boot_stack`) use free ports now, so that two
+  of them can run side by side; `EMBR_BOOT_E2E_DATA_PORT` / `EMBR_BOOT_E2E_CMD_PORT` still fix
+  them, and 19011 / 19012 stay the defaults of the `.resc` files and of `Renode()`.
 
 ### Fixed
 

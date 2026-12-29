@@ -8,6 +8,8 @@
 # Variables (set before `include`):
 #   $usbDataPort - TCP port carrying the CDC serial bytes (default: 19011)
 #   $usbCmdPort  - TCP port taking the computer's commands (default: 19012)
+# -1 takes any free port; `sysbus.usb DataPort` and `CommandPort` say which,
+# and the model logs each ("EmbrUsbData listening on 127.0.0.1:<port>").
 #
 
 $usbDataPort?=19011

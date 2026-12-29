@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from embr.e2e import find_renode  # noqa: E402
-from embr.renode.boot_e2e import Bench, Renode, resolve_board  # noqa: E402
+from embr.renode.boot_e2e import Bench, Renode, resolve_board, suite_ports  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 BOARD = "stm32f411ce_blackpill"
@@ -116,10 +116,10 @@ def main() -> int:
     args = parser.parse_args()
 
     board = resolve_board(ROOT, BOARD, args.firmware_dir)
-    renode = Renode(ROOT, find_renode(ROOT), board)
+    renode = Renode(ROOT, find_renode(ROOT), board, *suite_ports())
     failure, done, cuts = "", 0, 0
     with tempfile.TemporaryDirectory(prefix="embr-soak-") as folder:
-        bench = Bench(args.fwtool, board, Path(folder))
+        bench = Bench(args.fwtool, board, Path(folder), renode.data_port)
         soak = Soak(bench, renode, args.seed)
         started = time.time()
         try:

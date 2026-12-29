@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from embr.boot import install_bootloader  # noqa: E402
 from embr.boot.full_image import FlashLayout, make_full_hex  # noqa: E402
 from embr.e2e import find_renode  # noqa: E402
-from embr.renode.boot_e2e import Bench, BootBoard, Renode, resolve_board, wait_info  # noqa: E402
+from embr.renode.boot_e2e import Bench, BootBoard, Renode, resolve_board, suite_ports, wait_info  # noqa: E402
 from embr.renode.openocd_probe import PORT_VARIABLE, Probe  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -122,9 +122,9 @@ def rehearse(bench: Bench, renode: Renode, mcu: str, image: Path, bRuns: Callabl
 
 def run(repo: Path, board: BootBoard, fwtool: Path, scenario: Callable[[Bench, Renode], None]) -> int:
     """Runs @p scenario on a new emulated @p board; 0 when all its checks pass."""
-    renode = Renode(repo, find_renode(repo), board)
+    renode = Renode(repo, find_renode(repo), board, *suite_ports())
     with tempfile.TemporaryDirectory(prefix="embr-install-") as folder:
-        bench = Bench(fwtool, board, Path(folder))
+        bench = Bench(fwtool, board, Path(folder), renode.data_port)
         try:
             scenario(bench, renode)
         except Exception as problem:  # noqa: BLE001 - reported, with the log

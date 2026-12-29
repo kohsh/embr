@@ -53,6 +53,10 @@ namespace Antmicro.Renode.Peripherals.USB
             hostServer.StartSockets(dataPort, commandPort);
         }
 
+        // The ports listened on (EmbrUsbHostServer): 0 for none.
+        public int DataPort => hostServer.DataPort;
+        public int CommandPort => hostServer.CommandPort;
+
         public void StartTicking()
         {
             hostServer.StartTicking();

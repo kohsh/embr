@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from embr.e2e import find_renode  # noqa: E402
 from embr.reference_boards import DEFAULT_BOARD  # noqa: E402
-from embr.renode.boot_e2e import Bench, BootBoard, Renode, resolve_board, wait_info  # noqa: E402
+from embr.renode.boot_e2e import Bench, BootBoard, Renode, resolve_board, suite_ports, wait_info  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 PAINT = 0xA5
@@ -74,8 +74,8 @@ def measure(repo: Path, board: BootBoard, fwtool: Path) -> int:
         paint, script = work / "paint.bin", work / "stack.py"
         paint.write_bytes(bytes([PAINT]) * WINDOW)
         script.write_text(MONITOR.format(paint=PAINT), encoding="utf-8")
-        renode = Renode(repo, find_renode(repo), board)
-        bench = Bench(fwtool, board, work)
+        renode = Renode(repo, find_renode(repo), board, *suite_ports())
+        bench = Bench(fwtool, board, work, renode.data_port)
         try:
             renode.open_port()
             ask(renode, [f"include @{script}", "pause", f"sysbus LoadBinary @{paint} {top - WINDOW}",

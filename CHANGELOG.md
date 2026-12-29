@@ -31,6 +31,10 @@ first; the source archives are on
 - **reference:** The KEY button of the WeAct G474 connects its pin to 3.3 V, not to ground. The
   reference board had it the wrong way round, and so had its twin: on a real board the button
   did nothing.
+- **renode:** The Pico 2's Arm twin kept its hook on a fault handler after the coprocessor trap
+  it was for. The next program may have other code at that address: the client of a bootloader
+  built on Windows had its 64-bit division there, and ran at 0.002x real time. The hook goes now
+  once the handler has begun, and a reset takes away what is left.
 
 ### Modules
 

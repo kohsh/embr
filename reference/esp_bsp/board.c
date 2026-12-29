@@ -53,10 +53,13 @@ _Static_assert(
  *        With 4, an update took 64 times the flash operations, each of which
  *        parks the other core.
  */
-#define REF_PROGRAM_GRANULE 256U
+enum
+{
+    RefProgramGranule = 256,
+};
 
 _Static_assert(
-    (EMBR_REF_SLOT_ADDRESS % REF_PROGRAM_GRANULE) == 0U,
+    (EMBR_REF_SLOT_ADDRESS % RefProgramGranule) == 0U,
     "the slot's header is programmed in whole granules: align the slot to one"
 );
 
@@ -77,7 +80,7 @@ static const embrBootLayout_t kLayout = {
     .slotSize            = EMBR_REF_SLOT_SIZE,
     .stateAddress        = EMBR_REF_STATE_ADDRESS,
     .stateSectorIndex    = EMBR_REF_STATE_SECTOR_INDEX,
-    .programGranuleBytes = REF_PROGRAM_GRANULE,
+    .programGranuleBytes = RefProgramGranule,
     .stateWordStride     = 4U,
     .bStrictEcc          = false,
     /* The slot body is an ESP-IDF app image (0xE9 header) on either core. */

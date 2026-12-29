@@ -146,7 +146,10 @@ target that starts threads in slices of about ten minutes.
   host-debug, host-release (Windows also with Ninja and MSVC), firmware
   builds, and `renode-boot`: a single-board smoke check
   (`stm32f411ce_blackpill`) on pull requests, and all six reference boards on
-  `main`, nightly and by hand. On macOS, where hosted runners are scarce
+  `main`, nightly and by hand. A push or pull request runs five of the examples
+  there (`blink`, `os_contract`, `sleep_clocks`, `spi_nor`, `uart_dma`) and all
+  of Embr Boot's suite; the nightly run and one by hand run every example, as
+  Ubuntu CI does each time. On macOS, where hosted runners are scarce
   (GitHub cancels about a quarter of the jobs unstarted from about 14:00 to
   21:00 UTC), a pull request needs one runner and a full run two, one
   after the other (jobs asked for together are lost far more often): one for

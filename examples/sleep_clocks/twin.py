@@ -64,7 +64,7 @@ def check(result: Result, _twin: Twin) -> Optional[str]:
     slept = [(off.at - on.at) / 1000 for on, off in zip(seen[::2], seen[1::2])]
     asleep = len(re.findall(r"stopped at \d+ us(?:(?!woke at|stopped at).)*?sweep: window \d+ round \d+: at",
                             result.log, re.DOTALL))
-    if asleep < 10 and "sweep Step 1;" not in result.log:
+    if asleep < 10 and not (result.board.startswith("stm32") and STM32_STEPS[result.variant] == 1):
         return f"the pin rose only {asleep} times while the clocks stood still"
     stops = [int(at) for at in re.findall(r"(?:power|xosc|lpaon|rtccntl): stopped at (\d+) us", result.log)]
     wakes = [int(at) for at in re.findall(r"(?:power|xosc|lpaon|rtccntl): woke at (\d+) us", result.log)]

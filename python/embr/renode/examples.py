@@ -129,8 +129,12 @@ class Result:
 
     #: Everything the program printed.
     console: str
-    #: Renode's log.
+    #: Renode's log. It echoes the monitor's commands broken at 80 columns, anywhere in a word: where
+    #: depends on the paths in them, so don't look for a command here.
     log: str
+    #: Which board, and which of the twin file's VARIANTS ("": it has none).
+    board: str = ""
+    variant: str = ""
 
 
 @dataclass(frozen=True)
@@ -365,6 +369,7 @@ def main() -> int:
             with tempfile.TemporaryDirectory(prefix="embr-example-") as tmp:
                 said, result = run_example(renode, args.board, twin, outside, twin.image(folder, name).resolve(),
                                            Path(tmp).resolve(), more)
+            result = replace(result, board=args.board, variant=variant)
             problem = said
             if said == "PASS":
                 refused = UNSUPPORTED.search(result.log)

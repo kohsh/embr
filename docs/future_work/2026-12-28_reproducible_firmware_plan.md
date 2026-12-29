@@ -104,6 +104,11 @@ The two Ninja builds are the same, byte for byte, on two hosts with two packages
    depends on the length of the debug info, and so on the build folder's name. Measured on
    Embr's six test apps on each Pico 2 board, and on VMX Deck's test apps and `client.uf2`
    (2026-12-28). The released full images are made from the `.bin` and are clean.
+   The published `.elf` has it too: its first `LOAD` segment starts at file offset 0, at the
+   slot's start, so a probe that loads segments (OpenOCD's `program`) writes the header
+   there; GDB's `load` writes sections and doesn't. Flashed by itself, such a `client.uf2`
+   leaves the slot without Embr Boot's magic: in the twin the bootloader shows the same
+   screen as for an erased header and starts nothing (2026-12-28).
 6. **The presets name no generator**, so each host takes its default, and CI and the
    release choose Ninja only for the ESP32s.
 7. **The compiler is not pinned.** `cmake/EmbrArmToolchain.cmake` takes any
@@ -205,6 +210,8 @@ boards' Ninja and Makefiles builds the same.
   one file and fails on one without a rule.
 - **Startup order:** `.preinit_array` and `.init_array` hold their entries in the order
   written down.
+- **The slot's header stays free:** an app's `.uf2` writes nothing in the slot's first
+  0x200 bytes, and no `LOAD` segment of its `.elf` covers them (stage 4).
 - **Hosts:** the Linux, macOS and Windows jobs each publish the hashes and the layout of
   `rp2350_pico2_arm`'s files, and a last job compares them. Then all boards.
 - **A difference fails the check and names the first symbol that moved,** with its

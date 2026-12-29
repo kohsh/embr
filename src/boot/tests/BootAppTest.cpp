@@ -561,3 +561,18 @@ TEST_F(
     EXPECT_EQ(m_board.confirmHooks, 2);
     EXPECT_EQ(m_board.programs, 1);
 }
+
+TEST(
+    SlotLayout,
+    AStateWordIsProgrammedWithTheSmallerOfGranuleAndStride
+)
+{
+    EXPECT_EQ(embrBootSlotStateProgramBytes(4U, 4U), 4U);
+    EXPECT_EQ(embrBootSlotStateProgramBytes(256U, 4U), 4U);
+    EXPECT_EQ(embrBootSlotStateProgramBytes(4U, 256U), 4U);
+    EXPECT_EQ(embrBootSlotStateProgramBytes(8U, 256U), 8U);
+    // 0 is the default, 4, for either.
+    EXPECT_EQ(embrBootSlotStateProgramBytes(0U, 256U), 4U);
+    EXPECT_EQ(embrBootSlotStateProgramBytes(256U, 0U), 4U);
+    EXPECT_EQ(embrBootSlotStateProgramBytes(0U, 0U), 4U);
+}

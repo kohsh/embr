@@ -79,10 +79,17 @@ def untaken(report: dict) -> tuple[set[tuple[str, str, str]], int]:
     """The outcomes that no test had, as in EXCLUDED, and how many there are in all."""
     missed: set[tuple[str, str, str]] = set()
     total = 0
+    # An inline function of a header is there once for each file that uses it: a branch is taken
+    # if a test takes it in any of them.
     for file in report["data"][0]["files"]:
         name = Path(file["filename"]).resolve().relative_to(ROOT).as_posix()
         lines = Path(file["filename"]).read_text(encoding="utf-8").splitlines()
-        for line, column, end_line, end_column, taken, not_taken, *_ in file["branches"]:
+        counts: dict[tuple[int, int, int, int], list[int]] = {}
+        for *place, taken, not_taken in (branch[:6] for branch in file["branches"]):
+            seen = counts.setdefault((place[0], place[1], place[2], place[3]), [0, 0])
+            seen[0] += taken
+            seen[1] += not_taken
+        for (line, column, end_line, end_column), (taken, not_taken) in counts.items():
             last = end_column - 1 if end_line == line else None
             code = lines[line - 1][column - 1:last].strip()
             total += 2

@@ -80,7 +80,7 @@ Run before every commit; CI runs the same:
 
 ```sh
 python3 embr.py --run format       # then commit the result
-python3 embr.py --run gate         # format-check, build + ctest (+ Ninja), lint, docs, notices, versioning
+python3 embr.py --run gate         # format-check, build + ctest (+ Ninja), boot coverage, lint, docs, notices, versioning
 ```
 
 ## Git

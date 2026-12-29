@@ -27,6 +27,7 @@ consumer's fetch.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -68,7 +69,7 @@ from embr.workbench.tools import (  # noqa: E402
     run_cmd_live,
     set_config,
 )
-from embr.workbench.tui import c_cyan, c_green, c_red  # noqa: E402
+from embr.workbench.tui import c_cyan, c_green, c_red, c_yellow  # noqa: E402
 
 from embr.reference_boards import DEFAULT_BOARD, REFERENCE_BOARDS  # noqa: E402
 
@@ -201,6 +202,15 @@ def recipe_boot_coverage() -> int:
     set_config(CONFIG)
     cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/boot/coverage.py")]
     return run_cmd_live(cmd, cwd=REPO_ROOT, env=build_child_env())
+
+
+def gate_boot_coverage() -> int:
+    """boot-coverage, where its tools are: CI has them, so a gate without them says so."""
+    places = [os.environ.get("LLVM_BIN", ""), "/opt/homebrew/opt/llvm/bin", "/usr/local/opt/llvm/bin", os.environ.get("PATH", "")]
+    if IS_WINDOWS or shutil.which("llvm-cov", path=os.pathsep.join(p for p in places if p)) is None:
+        print(c_yellow("  Skipped: it needs LLVM's llvm-cov, not on Windows. CI runs it."))
+        return 0
+    return recipe_boot_coverage()
 
 
 def recipe_boot_stack(board: str | None) -> int:
@@ -386,6 +396,7 @@ def recipe_gate(preset: str) -> int:
             (f"ctest {preset}", lambda: run_ctest(CONFIG, preset)),
             (f"{preset} (Ninja) and its tests", lambda: build_and_test_ninja(CONFIG, preset, run_tests=True)),
             ("module-builds", lambda: recipe_module_builds(None)),
+            ("boot-coverage", gate_boot_coverage),
             ("lint", lambda: run_lint(CONFIG, preset)),
             ("docs", lambda: run_docs(CONFIG, clean=False, require_dot=False)),
             ("notices", recipe_notices),

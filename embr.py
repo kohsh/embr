@@ -164,17 +164,22 @@ def recipe_examples(board: str | None, example: str | None, thread_safe: bool, t
         # On the ESP32s the runner needs the whole flash image.
         flash = "_full" if preset.startswith("firmware-esp32") else ""
         target = ["--target", f"embr_example_{example}{flash}"] if example else []
-        for step in (
+        rc = run_cmd_live(
             ["cmake", "--preset", preset, "-B", str(build), f"-DEMBR_HAL_THREAD_SAFE={'ON' if thread_safe else 'OFF'}",
              f"-DEMBR_OS_TICK_HZ={tick_hz or ''}", f"-DEMBR_FREERTOS_HEAP={'OFF' if no_heap else 'ON'}",
              f"-DEMBR_ESPIDF_AUTO_SLEEP={'ON' if auto_sleep else 'OFF'}",
              f"-DEMBR_OS_CPU_STATS={'ON' if insight else 'OFF'}", f"-DEMBR_OS_CORES={cores}",
              f"-DEMBR_OS_TRACE_HEADER={REPO_ROOT / 'examples/support/include/embr/example/switch_count.h' if insight else ''}"],
-            ["cmake", "--build", str(build), *parallel_args(), *target],
-        ):
-            rc = run_cmd_live(step, cwd=REPO_ROOT, env=env)
-            if rc != 0:
-                return rc
+            cwd=REPO_ROOT, env=env)
+        if rc != 0:
+            return rc
+        # With Visual Studio's generator the firmware is built in an inner Ninja tree
+        # (cmake/EmbrFirmwareVsBridge.cmake): the examples' targets and files are there.
+        if (build / "ninja" / "CMakeCache.txt").is_file():
+            build = build / "ninja"
+        rc = run_cmd_live(["cmake", "--build", str(build), *parallel_args(), *target], cwd=REPO_ROOT, env=env)
+        if rc != 0:
+            return rc
         cmd = [sys.executable, "-B", str(REPO_ROOT / "python/embr/renode/examples.py"), "--board", spec.name,
                "--firmware-dir", str(build / "examples")]
         cmd += ["--cores", str(cores)] if cores > 1 else []

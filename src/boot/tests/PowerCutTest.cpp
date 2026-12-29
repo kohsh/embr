@@ -17,9 +17,13 @@
 /* ==== Standard Library Includes =========================================== */
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <optional>
 #include <random>
+#include <string>
+#include <utility>
 #include <vector>
 
 using namespace embr::boot::test;
@@ -96,6 +100,15 @@ const embrBootLayout_t kQspiLayout = {
     .ramStart            = EMBR_REF_RAM_START,
     .mailboxAddress      = EMBR_REF_MAILBOX_ADDRESS,
 };
+
+// Geometry 4: ESP32 SPI flash (as 3, but the state words 4 bytes apart: each is
+// programmed with its own 4 bytes, the body in 256-byte pages).
+const embrBootLayout_t kEspLayout = []
+{
+    embrBootLayout_t layout = kQspiLayout;
+    layout.stateWordStride  = 4U;
+    return layout;
+}();
 
 struct Scenario
 {
@@ -703,11 +716,100 @@ INSTANTIATE_TEST_SUITE_P(
             .name          = "Qspi_256B_SeparateState",
             .pLayout       = &kQspiLayout,
             .smallBodySize = 28676U,
+        },
+        FlashGeometry{
+            .name          = "Esp_256B_Stride4_SeparateState",
+            .pLayout       = &kEspLayout,
+            .smallBodySize = 28676U,
         }
     ),
     [](const ::testing::TestParamInfo<FlashGeometry> &paramInfo)
     { return paramInfo.param.name; }
 );
+
+/**
+ * Two builds on one ESP32-style chip, one programming 4 bytes at once and the
+ * other a 256-byte page (both with 4-byte state words): an update the one cut
+ * at any point is read and resumed by the other just as by itself, and
+ * finished, both ways round.
+ */
+TEST(
+    PowerCutMixedGranule,
+    X16_AnUpdateCutUnderOneGranuleIsResumedUnderTheOther
+)
+{
+    for (const auto &[from, to] : {
+             std::pair<uint16_t, uint16_t>{4U, 256U},
+             std::pair<uint16_t, uint16_t>{256U, 4U},
+         })
+    {
+        embrBootLayout_t layout    = kEspLayout;
+        layout.programGranuleBytes = from;
+        const FlashGeometry geom{
+            .name          = "Mixed",
+            .pLayout       = &layout,
+            .smallBodySize = 28676U,
+        };
+        const Scenario scenario = smallUpdate(geom);
+        const uint64_t ops      = cleanRunOps(scenario);
+        ASSERT_GT(ops, 100U);
+
+        // Cut under `from`, then run the update under @p after until v2 runs;
+        // whether its first try resumed.
+        const auto cutThenFinish = [&](uint64_t cut, uint16_t after)
+        {
+            const std::string where    = std::to_string(from) + " -> " +
+                                         std::to_string(after) + ", cut " +
+                                         std::to_string(cut);
+            layout.programGranuleBytes = from;
+            auto options               = scenario.options;
+            options.seed               = 100U + static_cast<uint32_t>(cut);
+            SimDevice device(options);
+            begin(device, scenario);
+            device.flash().armCut(device.flash().ops() + cut);
+            (void)runUpdate(device, scenario.v2);
+            device.run(1000);
+
+            layout.programGranuleBytes = after; // The other build starts.
+            device.powerOn();
+            device.run(200);
+            expectSafe(device, scenario, cut);
+            std::optional<bool> bResumed;
+            for (int attempt = 0;
+                 attempt < 2 && !::testing::Test::HasFatalFailure() &&
+                 (device.mode() != SimDevice::Mode::App ||
+                  device.appVersion() != kV2);
+                 ++attempt)
+            {
+                enterBootloader(device);
+                const auto result = runUpdate(device, scenario.v2);
+                EXPECT_TRUE(result.ok()) << where << ": " << result.message;
+                if (!bResumed.has_value())
+                {
+                    bResumed = result.bResumed;
+                }
+                device.run(1000);
+            }
+            EXPECT_EQ(device.mode(), SimDevice::Mode::App) << where;
+            EXPECT_EQ(device.appVersion(), kV2) << where;
+            EXPECT_EQ(device.flash().violations(), 0) << where;
+            return bResumed;
+        };
+
+        const uint64_t step    = std::max<uint64_t>(1U, ops / 40U);
+        uint32_t       resumes = 0U;
+        for (uint64_t cut = 0; cut <= ops; cut += step)
+        {
+            const auto bSame  = cutThenFinish(cut, from);
+            const auto bOther = cutThenFinish(cut, to);
+            ASSERT_FALSE(::testing::Test::HasFailure());
+            EXPECT_EQ(bOther, bSame) << from << " -> " << to << ", cut " << cut
+                                     << ": resumed (or not) otherwise";
+            resumes += (bSame == std::optional<bool>{true}) ? 1U : 0U;
+        }
+        EXPECT_GT(resumes, 5U) << "the cuts hit no upload to resume";
+    }
+}
 
 TEST(
     FakeFlashStrictEcc,

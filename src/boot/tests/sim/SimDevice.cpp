@@ -362,11 +362,12 @@ SimDevice::tickApp()
                 : (existing != EMBR_BOOT_SLOT_SET_CONFIRMED);
         if (bNeedsProgram)
         {
-            const uint16_t granule =
-                (m_config.pLayout->programGranuleBytes != 0U)
-                    ? m_config.pLayout->programGranuleBytes
-                    : 4U;
-            std::vector<uint8_t> buf(granule, 0xFFU);
+            // As boot_app: the word's own bytes, never over the next word.
+            const uint16_t len = embrBootSlotStateProgramBytes(
+                m_config.pLayout->programGranuleBytes,
+                m_config.pLayout->stateWordStride
+            );
+            std::vector<uint8_t> buf(len, 0xFFU);
             putU32(buf, 0U, EMBR_BOOT_SLOT_SET_CONFIRMED);
             (void)m_flash.program(confirmedAddr, buf.data(), buf.size());
         }

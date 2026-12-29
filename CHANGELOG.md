@@ -49,6 +49,12 @@ first; the source archives are on
   line ends changed on the way to clang-format; `--run examples` failed with Visual Studio's
   generator; the versioning checks needed Python 3.12; and the ESP-IDF builds looked for its
   Python in the wrong folder.
+- **boot_core, boot_app:** A state word is programmed with its own bytes, the smaller of the
+  layout's `programGranuleBytes` and `stateWordStride`
+  (`embrBootSlotStateProgramBytes()`, new in `boot_contract` 2.2.0). Before, it took a whole
+  granule: with a granule larger than the stride, a write that started at the word ran over
+  the next ones and outside what `bl_hal.h` allows. No board had such a layout until now; the
+  others program the same bytes as before.
 
 ## 4.2.0 - 2026-12-28
 

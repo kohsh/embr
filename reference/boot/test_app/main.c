@@ -186,14 +186,14 @@ appConfirm
     if (!appConfirmed())
     {
         const embrBootLayout_t *pLayout = embrRefBoardBspFn()->pLayout;
-        const uint16_t          granule = (pLayout->programGranuleBytes != 0U)
-                                              ? pLayout->programGranuleBytes
-                                              : 4U;
-        uint8_t                 buf[256];
-        (void)memset(buf, 0xFF, granule);
+        const uint16_t          len     = embrBootSlotStateProgramBytes(
+            pLayout->programGranuleBytes, pLayout->stateWordStride
+        );
+        uint8_t buf[256];
+        (void)memset(buf, 0xFF, len);
         embrBootImageWriteU32(buf, EMBR_BOOT_SLOT_SET_CONFIRMED);
         (void)embrBootPortFlashProgram(
-            pLayout, appConfirmedAddress(), buf, granule
+            pLayout, appConfirmedAddress(), buf, len
         );
     }
     appMailboxUpdate(appMailboxOnConfirm);

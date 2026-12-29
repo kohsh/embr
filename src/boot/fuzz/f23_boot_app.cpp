@@ -237,10 +237,17 @@ class FuzzAppBoard
         {
             return false;
         }
+        // bl_hal.h: whole granules, aligned, or the confirmed word's own bytes.
         const uint16_t effGranule = std::min<uint16_t>(
             256U, (b.m_programGranuleBytes != 0U) ? b.m_programGranuleBytes : 4U
         );
-        if (((address % effGranule) != 0U) || ((len % effGranule) != 0U))
+        const bool bGranules =
+            ((address % effGranule) == 0U) && ((len % effGranule) == 0U);
+        const bool bStateWord =
+            (address == b.confirmedAddress()) &&
+            (len ==
+             embrBootSlotStateProgramBytes(effGranule, b.m_stateWordStride));
+        if (!bGranules && !bStateWord)
         {
             std::abort();
         }
@@ -494,17 +501,9 @@ configureFuzzAppBoard
     {
         static constexpr uint16_t kStrides[]  = {0U, 4U, 8U, 16U, 256U};
         static constexpr uint16_t kGranules[] = {0U, 4U, 8U, 256U, 512U};
-        stride                                = fdp.PickValueInArray(kStrides);
-        granule                               = fdp.PickValueInArray(kGranules);
-        if ((stride != 0U) && (granule != 0U) &&
-            (stride < std::min<uint16_t>(granule, 256U)))
-        {
-            stride = std::min<uint16_t>(granule, 256U);
-        }
-        if ((stride == 0U) && (std::min<uint16_t>(granule, 256U) > 4U))
-        {
-            granule = 4U;
-        }
+        // Any pair, a stride below the granule included (the ESP32's 4 / 256).
+        stride  = fdp.PickValueInArray(kStrides);
+        granule = fdp.PickValueInArray(kGranules);
     }
     else
     {

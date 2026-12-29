@@ -6,6 +6,8 @@
 /* ==== Application Includes ================================================ */
 #include "FakeFlash.h"
 
+#include <embr/boot/contract/slot_layout.h>
+
 /* ==== Standard Library Includes =========================================== */
 #include <algorithm>
 #include <cstring>
@@ -128,6 +130,42 @@ FakeFlash::cutNow()
     return bCut;
 }
 
+/**
+ * @brief The unit a program at @p address of @p len bytes goes in: the
+ *        granule, or a state word's own length; 0 when bl_hal.h allows neither.
+ */
+uint16_t
+FakeFlash::programUnit
+(
+    uint32_t address,
+    size_t   len
+) const
+{
+    const uint16_t granule = (m_layout.programGranuleBytes != 0U)
+                                 ? m_layout.programGranuleBytes
+                                 : 4U;
+    if (len == 0U)
+    {
+        return 0U;
+    }
+    if ((address % granule) == 0U && (len % granule) == 0U)
+    {
+        return granule;
+    }
+    const uint16_t stride =
+        (m_layout.stateWordStride != 0U) ? m_layout.stateWordStride : 4U;
+    const uint16_t wordLen = embrBootSlotStateProgramBytes(granule, stride);
+    const uint32_t end =
+        m_layout.stateAddress +
+        embrBootSlotStateOffset(EMBR_BOOT_STATE_IDX_COUNT, stride);
+    if (address >= m_layout.stateAddress && address < end &&
+        ((address - m_layout.stateAddress) % stride) == 0U && len == wordLen)
+    {
+        return wordLen;
+    }
+    return 0U;
+}
+
 bool
 FakeFlash::programChunk
 (
@@ -196,11 +234,8 @@ FakeFlash::program
     size_t         len
 )
 {
-    const uint16_t granule = (m_layout.programGranuleBytes != 0U)
-                                 ? m_layout.programGranuleBytes
-                                 : 4U;
-    if (pData == nullptr || len == 0U || (address % granule) != 0U ||
-        (len % granule) != 0U)
+    const uint16_t granule = programUnit(address, len);
+    if (pData == nullptr || granule == 0U)
     {
         return false;
     }

@@ -107,6 +107,27 @@ embrBootSlotStateOffset(
 }
 
 /**
+ * @brief Bytes to program for one state word: the smaller of @p granule (the
+ *        layout's `programGranuleBytes`) and @p stride (its
+ *        `stateWordStride`), each 4 when 0.
+ *
+ * A write that long, at the word's own address, stays within the word's
+ * stride: it never runs over the next word, nor across a page. The body and
+ * the header are programmed in whole granules.
+ * @since boot_contract 2.2.0
+ */
+static inline uint16_t
+embrBootSlotStateProgramBytes(
+    uint16_t granule,
+    uint16_t stride
+)
+{
+    const uint16_t g = (granule != 0U) ? granule : 4U;
+    const uint16_t s = (stride != 0U) ? stride : 4U;
+    return (g < s) ? g : s;
+}
+
+/**
  * @brief Classifies @p value against the word's @p setValue.
  * @since boot_contract 1.0.0
  */

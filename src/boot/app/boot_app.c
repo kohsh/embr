@@ -279,12 +279,15 @@ embrBootAppConfirm
         {
             return false;
         }
-        const uint16_t granule = appGranuleBytes(pApp);
-        uint8_t        buf[256];
-        (void)memset(buf, 0xFF, granule);
+        /* The word's own bytes only: never over the next word. */
+        const uint16_t len = embrBootSlotStateProgramBytes(
+            appGranuleBytes(pApp), appStateStride(pApp)
+        );
+        uint8_t buf[256];
+        (void)memset(buf, 0xFF, len);
         appWriteU32Le(buf, EMBR_BOOT_SLOT_SET_CONFIRMED);
         if (!pPort->pfnProgram(
-                pPort->pCtx, appConfirmedAddress(pApp), buf, granule
+                pPort->pCtx, appConfirmedAddress(pApp), buf, len
             ))
         {
             return false;

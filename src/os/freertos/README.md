@@ -13,8 +13,7 @@ then the chip halts. The config needs `INCLUDE_xSemaphoreGetMutexHolder` 1 and
 `configTASK_NOTIFICATION_ARRAY_ENTRIES` of 2 or more.
 
 Nothing in `<embr/os/os.h>` allocates. For a kernel without a heap, set
-`configSUPPORT_DYNAMIC_ALLOCATION` to 0 in the config and `EMBR_FREERTOS_HEAP=OFF` in CMake;
-`<embr/os/legacy.h>` then doesn't link.
+`configSUPPORT_DYNAMIC_ALLOCATION` to 0 in the config and `EMBR_FREERTOS_HEAP=OFF` in CMake.
 
 While no task is ready, the core stops until the next interrupt, if the config has
 `configUSE_IDLE_HOOK` 1. Define `vApplicationIdleHook()` to do something else there.

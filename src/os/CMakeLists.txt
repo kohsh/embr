@@ -3,9 +3,9 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 # Targets:
 # - embr_os_none (`embr::os_none`): its backend for a chip without an OS; see none/.
 # - embr_os_host (`embr::os_host`): its backend for a computer; see host/.
-# - embr_os (`embr::os`): the OS interface, header-only C11: tasks, delays,
-#   critical sections, semaphores, mutexes, queues and notifications behind
-#   an operations table (embrOsCreate()). Host and firmware.
+# - embr_os (`embr::os`): the OS interface, C11 (<embr/os/os.h>): tasks, locks,
+#   semaphores, events, queues, streams, timers, deferred work and pools.
+#   Host and firmware.
 # - embr_os_backend (`embr::os_backend`): the active EMBR_OS_BACKEND target
 #   selected by CMake (embr::os_freertos when freertos, embr::os when none).
 # - embr_os_freertos (`embr::os_freertos`): its FreeRTOS backend, built with

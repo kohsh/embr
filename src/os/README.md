@@ -145,8 +145,6 @@ What each header promises is a list of cases in `contract/`. They run on the hos
 (`tests/ContractTest.cpp`) and on every board
 ([`os_parts`](../../examples/os_parts/main.c)).
 
-`<embr/os/legacy.h>` has the calls of `os` 1.x until `os` 3.0:
-[Moving to OS 2.0](../../docs/topics/os_2_migration.md). If you know FreeRTOS, CMSIS-RTOS2 or
-Zephyr: [the calls side by side](../../docs/topics/os_from_others.md).
+If you know FreeRTOS, CMSIS-RTOS2 or Zephyr: [the calls side by side](../../docs/topics/os_from_others.md).
 
 API: [`embr_os`](https://kohsh.github.io/embr/group__embr__os.html).

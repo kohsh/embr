@@ -1,11 +1,10 @@
 # Reproducible Firmware Plan
 
-**Status:** in progress (2026-12-29). Stages 1 to 3 are done, for Embr 4.3.0; stage 4, the linker
-scripts, for 4.4.0, with the board libraries ([What stage 4 found](#what-stage-4-found)). Next is
-stage 5, VMX Deck's scripts (on its `feat/linker-sort`), and measuring whether a real build
-(not a reversed one) still differs: Windows against macOS, and an old CMake against a new one.
-Stage 6 is held until one does
-([Stage 6, if a real build needs it](#stage-6-if-a-real-build-needs-it)).
+**Status:** in progress (2026-12-29). Stages 1 to 4 are done (Embr 4.3.0 and 4.4.0, with the board
+libraries, [What stage 4 found](#what-stage-4-found)), and stage 5, VMX Deck's scripts, for its
+0.8.3. Stage 6 is not needed so far: no real build differs
+([Stage 6, if a real build needs it](#stage-6-if-a-real-build-needs-it)). Next is stage 7, the
+ESP32s.
 
 The requirement, in the maintainer's words: "Ninja or make, I don't care, the resulting
 binaries must come out the same", and "maybe not the exact same, but I want the linker
@@ -228,7 +227,9 @@ What is measured first:
    ([What stage 4 found](#what-stage-4-found)).
 2. Windows against macOS: the release presets of the F411, the G474 and the Pico 2 in Arm and
    RISC-V, the SHA-256 of each boot image's `.bin`, with the same source and compiler version.
-3. The oldest CMake at hand against 4.4.4, on one board.
+   Done for 4.4.0: all 28 images are the same (CMake 4.4.4 on Windows, 4.5.1 on macOS, Ninja on
+   both).
+3. The oldest CMake at hand against 4.4.4, on one board. Not measured yet.
 
 If all match, stage 6 is "not needed so far", and the reversed-link numbers are the known limit.
 
@@ -290,8 +291,8 @@ sees them, so the order of the line can't reach the image.
 | 2 | The expected compiler version: a warning for another one, an error with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON` | Embr `cmake/` | done for 4.3.0; CI turns the error on in stage 8 |
 | 3 | No build date: the Pico SDK and ESP-IDF switches; `__DATE__` and `__TIME__` looked for on all six boards | Embr `cmake/`, `cmake/espidf/` | done for 4.3.0: each board's release preset, built with another `SOURCE_DATE_EPOCH`, gives the same images, but for the test apps' `.uf2` (cause 5). VMX Deck follows when it pins the release |
 | 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; the ELF header kept out of the slot (cause 5); the `.stack` section kept; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | done for 4.4.0, but for what needs stage 6 ([What stage 4 found](#what-stage-4-found)) |
-| 5 | The same in VMX Deck's bootloader scripts, and its own shared names; its board library an interface library | VMX Deck `src/bootloader/boards/`, `src/client/` | on VMX Deck's `feat/linker-sort`, with the move to 4.4.0 |
-| 6 | The link line's one order, if a real build differs | Embr `cmake/` | held ([Stage 6](#stage-6-if-a-real-build-needs-it)) |
+| 5 | The same in VMX Deck's bootloader scripts, and its own shared names; its board library an interface library | VMX Deck `src/bootloader/boards/`, `src/client/` | done for VMX Deck 0.8.3 |
+| 6 | The link line's one order, if a real build differs | Embr `cmake/` | not needed so far ([Stage 6](#stage-6-if-a-real-build-needs-it)) |
 | 7 | The ESP32s: `ldgen`'s output, the layout of a Ninja and a Makefiles build, and the `.elf`'s SHA-256 in the image across hosts | Embr `cmake/espidf/` | to do |
 | 8 | The CI check (below), with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON`: one board first, then all six | Embr and VMX Deck CI | to do |
 | 9 | The release publishes each file's SHA-256, and a page says how to rebuild and check it | VMX Deck release and docs | to do |

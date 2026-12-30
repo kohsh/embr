@@ -102,9 +102,12 @@ struct UpdaterOptions
     bool bSkipHostChecks = false;
     /** @brief Send `REBOOT` at the end (tests may want to stay). */
     bool bReboot = true;
-    /** @brief How long to wait for the consent press. */
+    /**
+     * @brief How long to wait for the consent press. Counted in polls; with
+     *        ClientOptions::clock, the device's clock has to have passed it too.
+     */
     std::chrono::milliseconds consentTimeout{70000};
-    /** @brief How long the erase may take. */
+    /** @brief How long the erase may take. Counted like @ref consentTimeout. */
     std::chrono::milliseconds eraseTimeout{30000};
     /** @brief Pause between `STATUS` polls. */
     std::chrono::milliseconds pollInterval{50};

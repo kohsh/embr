@@ -176,6 +176,12 @@ class BootloaderClient
         int                       attempts
     );
 
+    /** @brief Its options. @since boot_update 1.4.0 */
+    [[nodiscard]] const ClientOptions &options() const
+    {
+        return m_options;
+    }
+
     /** @brief The transport. */
     [[nodiscard]] ByteTransport &transport()
     {

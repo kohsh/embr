@@ -33,6 +33,19 @@ first; the source archives are on
   model now counts (`configurations=N` in its state), not after its whole limit: a touch on the
   F411 twin takes 0.2 s, not 10 s or more.
 
+### Changed
+
+- **Embr Boot's linker scripts** (the app templates `cmake/templates/embr_boot_app*.ld.in` and
+  the reference bootloaders' scripts): code, read-only data, data and zeroed data go in by
+  section name, not in the order of the link line, and each name that more than one file has
+  gets a rule. A boot image's layout no longer follows the build tool: Ninja and NMake give the
+  same images, byte for byte, on the F411, the G474 and the Pico 2 in Arm and RISC-V (before, 4
+  of the Pico 2's 7 differed). An app is linked with `-n`, so that no `LOAD` segment of its
+  `.elf` covers the slot's header; `-n` alone changes no flashed byte. The UART engine's
+  statics have names of their own. What still follows the link line (merged strings, folded
+  constants, the order of one caller's Arm veneers) is for the next step,
+  `docs/future_work/2026-12-28_reproducible_firmware_plan.md`.
+
 ### Fixed
 
 - **boot_update 1.4.0:** A frame cut short on its way to the device costs one more try, not

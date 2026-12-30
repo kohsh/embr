@@ -38,7 +38,8 @@ first; the source archives are on
   `$<TARGET_OBJECTS:embr_board_...>` no longer works, and an executable now sees the board's
   HAL module (`embr::hal_rp2350`, `embr::hal_stm32f4`, `embr::hal_stm32g4`) as it links it.
   The board's files compile with the executable's options; Embr's own build still checks them
-  with its strict warnings (`embr_board_<board>_strict`).
+  with its strict warnings (`embr_board_<board>_strict`). A configure check fails if a firmware
+  target links an OBJECT library of Embr's.
 - **embr.emulator:** `Renode.touch()` ends when the app has left the bus, which the USB host
   model now counts (`configurations=N` in its state), not after its whole limit: a touch on the
   F411 twin takes 0.2 s, not 10 s or more.

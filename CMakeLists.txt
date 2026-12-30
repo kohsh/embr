@@ -244,3 +244,4 @@ if(_embr_top_level AND EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
 endif()
 
 embr_check_modules()
+embr_check_object_libraries()

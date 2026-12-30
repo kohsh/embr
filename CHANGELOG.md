@@ -13,7 +13,7 @@ first; the source archives are on
   (`os_freertos` 3.0.0, `os_espidf` 4.0.0) and the `os_contract` example that checked it.
   `<embr/os/os.h>` is the OS interface. `os_host`, `os_zephyr`, `os_hal`, `drv_serial_uart`,
   `drv_serial_usb` and `drv_st7789` now require `os` 3.0.
-- **docs:** The page on moving to OS 2.0.
+- **docs:** The pages on moving to HAL 3.0 and OS 2.0.
 
 ### Changed
 

@@ -75,7 +75,4 @@ arithmetic they share is in `embr/hal/timing.h`. What only one family has, such 
 the STM32's DMA streams, goes in the config's `pBackend`
 (`embr/hal/stm32/dma.h`).
 
-[Moving to HAL 3.0](../../docs/topics/hal_3_migration.md) lists what to change in a
-board's files.
-
 API: [`embr_hal`](https://kohsh.github.io/embr/group__embr__hal.html).

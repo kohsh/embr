@@ -4,7 +4,9 @@
 WeAct Black Pill a product builds on: the start-up file and linker script
 (through stm32-cmake), the Cortex-M fault handlers, newlib's system calls and
 heap, and `embrBoardBlackPillClock`, the clock tree for its 25 MHz crystal
-(96 MHz SYSCLK, 48 MHz USB). Linked as objects into the product's executable.
+(96 MHz SYSCLK, 48 MHz USB). Compiled into the product's
+executable as its own objects (an interface library,
+`embr_board_sources()`).
 
 The fault handlers, system calls and heap, and the build
 (`embr_board_stm32()`) are the STM32 boards' shared ones, in

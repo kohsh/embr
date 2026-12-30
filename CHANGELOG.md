@@ -29,6 +29,16 @@ first; the source archives are on
 
 ### Changed
 
+- **board_rp2350_pico2 1.0.3, board_stm32f411ce_blackpill 2.0.3, board_stm32g474ce_weact
+  1.0.3:** Interface libraries, not OBJECT libraries: the board's files compile in each
+  executable that links it, as its own objects. CMake's generators put another target's objects
+  at different places on the link line (Ninja before the executable's own, Makefiles after
+  them), and on the Pico 2 in Arm that order changed an app's image: two veneers swapped
+  places between a Ninja and a Makefiles build. Linking the board is unchanged, but
+  `$<TARGET_OBJECTS:embr_board_...>` no longer works, and an executable now sees the board's
+  HAL module (`embr::hal_rp2350`, `embr::hal_stm32f4`, `embr::hal_stm32g4`) as it links it.
+  The board's files compile with the executable's options; Embr's own build still checks them
+  with its strict warnings (`embr_board_<board>_strict`).
 - **embr.emulator:** `Renode.touch()` ends when the app has left the bus, which the USB host
   model now counts (`configurations=N` in its state), not after its whole limit: a touch on the
   F411 twin takes 0.2 s, not 10 s or more.
@@ -45,6 +55,13 @@ first; the source archives are on
 
 ### Fixed
 
+- **board_rp2350_pico2 1.0.3, board_stm32f411ce_blackpill 2.0.3, board_stm32g474ce_weact
+  1.0.3:** The board's fault handlers are in every image that links the board. As an OBJECT
+  library's objects went only to the target that linked it directly, an image that reached the
+  board through a static library (the Pico 2 reference bootloader, through its BSP) had the
+  SDK's default handlers instead: HardFault, MemManage, BusFault and UsageFault on Arm, the
+  machine exception on RISC-V. It now stops in the board's handler, or calls its fault hook;
+  in the reference bootloader the watchdog still ends it, as before.
 - **boot_update 1.4.0:** A frame cut short on its way to the device costs one more try, not
   two. The device kept the cut frame's start and took the next try as its rest: the two
   together were no frame, and that try was lost, too. A try after the first now starts with a

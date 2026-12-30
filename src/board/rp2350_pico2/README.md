@@ -4,8 +4,9 @@
 Pico 2 core board a product builds on, supporting both `rp2350-arm-s`
 (Cortex-M33) and `rp2350-riscv` (Hazard3 RV32IMAC): Pico SDK runtime startup
 and `PICOBIN` `IMAGE_DEF` metadata, ARM/RISC-V fault/trap handlers, and
-`embrBoardPico2Clock` (150 MHz SYSCLK). Linked as objects into the product's
-executable.
+`embrBoardPico2Clock` (150 MHz SYSCLK). Compiled into the product's
+executable as its own objects (an interface library,
+`embr_board_sources()`).
 
 An app started by Embr Boot links into the XIP flash app slot with
 `embr_boot_app_link()` (`templates/embr_boot_app_rp2350.ld.in`).

@@ -4,7 +4,7 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 4.4.0 - Unreleased
+## 4.4.0 - 2026-12-29
 
 ### Added
 
@@ -68,6 +68,11 @@ first; the source archives are on
   together were no frame, and that try was lost, too. A try after the first now starts with a
   delimiter, which ends what the device holds. A link that drops bytes does this: a twin's
   USB port when another program takes it over, or a serial line.
+
+### Modules
+
+`boot_update` 1.4.0, `board_rp2350_pico2` 1.0.3, `board_stm32f411ce_blackpill` 2.0.3,
+`board_stm32g474ce_weact` 1.0.3. All others are as in 4.3.0.
 
 ## 4.3.0 - 2026-12-29
 

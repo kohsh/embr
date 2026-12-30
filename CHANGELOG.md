@@ -4,7 +4,16 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 4.4.1 - Unreleased
+## 5.0.0 - Unreleased
+
+### Removed
+
+- **os 3.0.0:** `<embr/os/legacy.h>`, the calls of `os` 1.x (`embrOs_t`, `embrOsCreate()`, its
+  operations table), is gone, with its FreeRTOS and ESP-IDF implementations
+  (`os_freertos` 3.0.0, `os_espidf` 4.0.0) and the `os_contract` example that checked it.
+  `<embr/os/os.h>` is the OS interface. `os_host`, `os_zephyr`, `os_hal`, `drv_serial_uart`,
+  `drv_serial_usb` and `drv_st7789` now require `os` 3.0.
+- **docs:** The page on moving to OS 2.0.
 
 ### Changed
 
@@ -291,8 +300,7 @@ All are as in 4.1.0.
 
 The OS interface is complete enough not to reach past it, the same on every kernel, and
 needs no heap. What a program doesn't call isn't linked. The same programs run on a
-computer. [Moving to OS 2.0](docs/topics/os_2_migration.md) has every change; the old calls
-stay in `<embr/os/legacy.h>` until `os` 3.0.
+computer. The old calls stayed in `<embr/os/legacy.h>` until `os` 3.0.
 
 As before, only the STM32F411 Black Pill has been on a bench, and not with this.
 
@@ -449,7 +457,6 @@ here. The rest is tested in Renode and on the host.
   holds. Pins are one value (`EMBR_HAL_PIN()`, `EMBR_HAL_STM32_PIN()`), SPI takes a
   highest clock in Hz and a mode, PWM a frequency and a duty as a share of full, and
   encoders a glitch time in nanoseconds. DMA streams go in `pBackend`.
-  [Moving to HAL 3.0](docs/topics/hal_3_migration.md) has every change.
 - **os_espidf 2.0.0:** A task gets the stack it asks for. The size, in words, was
   passed on as bytes, so tasks had a quarter of it.
 - **drv_backlight 2.0.0:** No `maxCompare`: the PWM knows its own scale.

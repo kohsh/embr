@@ -7,12 +7,10 @@ headers stay private to this module.
 
 What differs from [`embr::os_freertos`](../freertos/README.md):
 
-- ESP-IDF starts the scheduler before `app_main()`. `embrOsStartScheduler()`
-  therefore ends the calling task; the tasks created before it keep running.
-- `enterCritical`/`exitCritical` take a spinlock, so they hold off the other
-  core too.
-- `taskCreate` takes its stack in words, like everywhere else; ESP-IDF is
-  given bytes. `getTaskStackHwm` answers in words too.
-- Heap figures come from `heap_caps` (`MALLOC_CAP_DEFAULT`).
-- After a stack overflow the `onFatal` hook passed to `embrOsCreate()` is called, then
+- ESP-IDF runs its kernel before `app_main()`, so embrOsKernelRun() returns at once; the
+  tasks already started keep running.
+- A spin lock is ESP-IDF's `portMUX_TYPE`, so it holds off the other core too.
+- A task's stack is given in bytes, as everywhere; a task may be pinned to either core.
+- The clock is `esp_timer`'s, 64 bits wide, so it reads the same from both cores.
+- After a stack overflow the handler named with embrOsOnFatal() is called, then
   ESP-IDF restarts the chip. A failed allocation isn't fatal here.

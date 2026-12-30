@@ -147,7 +147,7 @@ target that starts threads in slices of about ten minutes.
   builds, and `renode-boot`: a single-board smoke check
   (`stm32f411ce_blackpill`) on pull requests, and all six reference boards on
   `main`, nightly and by hand. A push or pull request runs five of the examples
-  there (`blink`, `os_contract`, `sleep_clocks`, `spi_nor`, `uart_dma`) and all
+  there (`blink`, `os_parts`, `sleep_clocks`, `spi_nor`, `uart_dma`) and all
   of Embr Boot's suite; the nightly run and one by hand run every example, as
   Ubuntu CI does each time. On macOS, where hosted runners are scarce
   (GitHub cancels about a quarter of the jobs unstarted from about 14:00 to

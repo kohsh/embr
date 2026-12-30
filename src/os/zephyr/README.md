@@ -69,7 +69,6 @@ more than 1 KB on RISC-V, and a page on x86.
 | embrOsTaskList() | An ended task isn't in it any more, also before it is joined |
 | embrOsIdleInfo() | Counts how often a core has become idle, and interrupts that wake no task are in the idle time |
 | Before `main()` | From `SYS_INIT()` at `PRE_KERNEL_1` or `PRE_KERNEL_2`, embrOsTaskStart() returns `EMBR_OS_CONTEXT`. Later levels are fine |
-| `<embr/os/legacy.h>` | Doesn't link |
 | `CONFIG_SPIN_VALIDATE` on a 64-bit chip with several cores | Doesn't build: Zephyr's lock is then bigger than an `embrOsSpinLock_t`. The same goes for `CONFIG_TICKET_SPINLOCKS` there |
 | `CONFIG_KERNEL_COHERENCE` | Can't be chosen: Embr's waits need stacks that all cores see alike |
 

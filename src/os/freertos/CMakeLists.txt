@@ -1,7 +1,7 @@
 include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 
 # Targets:
-# - embr_os_freertos (`embr::os_freertos`): embrOsCreate() on the FreeRTOS
+# - embr_os_freertos (`embr::os_freertos`): the OS interface on the FreeRTOS
 #   kernel (fetched here, V11.3.3, heap_4). The kernel's headers stay
 #   private: drivers and apps see only embr::os. Firmware only.
 
@@ -106,7 +106,7 @@ if(EMBR_HAL_BACKEND STREQUAL "rp2350")
   include("${freertos_kernel_SOURCE_DIR}/portable/ThirdParty/Community-Supported-Ports/GCC/${EMBR_FREERTOS_PORT}/library.cmake")
 
   # Compile FreeRTOS kernel sources into a separate third-party archive so
-  # Embr's strict compiler warnings apply only to os_freertos.c and kernel
+  # Embr's strict compiler warnings apply only to Embr's own sources and kernel
   # sources are compiled once (not propagated via INTERFACE_SOURCES).
   add_library(embr_freertos_rp2350_port STATIC "${freertos_kernel_SOURCE_DIR}/include/FreeRTOS.h")
   set_source_files_properties("${freertos_kernel_SOURCE_DIR}/include/FreeRTOS.h" PROPERTIES HEADER_FILE_ONLY TRUE)
@@ -166,7 +166,6 @@ add_library(embr_os_freertos STATIC
   ../kernel/mutex.c
   ../kernel/task.c
   ../kernel/task_list.c
-  os_freertos.c
   port.c
 )
 add_library(embr::os_freertos ALIAS embr_os_freertos)
@@ -210,7 +209,7 @@ endif()
 
 target_compile_features(embr_os_freertos PUBLIC c_std_11)
 if(EMBR_HAL_BACKEND STREQUAL "rp2350")
-  embr_enable_strict_c_warnings_on_sources(../common/event.c ../common/queue.c ../common/semaphore.c ../common/status.c ../common/wait_list.c ../kernel/wait.c ../kernel/info.c ../kernel/kernel.c ../kernel/mutex.c ../kernel/task.c ../kernel/task_list.c os_freertos.c port.c ../common/pool.c ../common/stream.c ../common/timer.c ../common/work.c)
+  embr_enable_strict_c_warnings_on_sources(../common/event.c ../common/queue.c ../common/semaphore.c ../common/status.c ../common/wait_list.c ../kernel/wait.c ../kernel/info.c ../kernel/kernel.c ../kernel/mutex.c ../kernel/task.c ../kernel/task_list.c port.c ../common/pool.c ../common/stream.c ../common/timer.c ../common/work.c)
   embr_enable_fatal_link_warnings(embr_os_freertos)
 else()
   embr_enable_strict_c_warnings(embr_os_freertos)

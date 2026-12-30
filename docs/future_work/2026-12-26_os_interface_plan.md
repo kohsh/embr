@@ -1,7 +1,8 @@
 # OS Interface Plan
 
 **Status:** in progress (2026-12-28). Stages 1 to 7 are done, for Embr 4.0.0 and
-4.1.0, and 9 and 10 for 4.2.0. Left: somebody who didn't write it tries the first program (8).
+4.1.0, and 9 and 10 for 4.2.0. The legacy header is gone in Embr 5.0.0 (`os` 3.0.0).
+Left: somebody who didn't write it tries the first program (8).
 
 `embr::os` was made for VMX Deck, and it shows. This plan turns it into an interface that
 a stranger could pick for a new product: complete enough not to reach past it, the same on

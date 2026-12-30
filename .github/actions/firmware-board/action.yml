@@ -243,7 +243,7 @@ runs:
         if [[ -d "build/${FW_RELEASE}/ninja/examples" ]]; then fw="build/${FW_RELEASE}/ninja/examples"; fi
         some=()
         if [[ "$RUNNER_OS" != Linux && "$GITHUB_EVENT_NAME" != schedule && "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
-          for name in blink os_contract sleep_clocks spi_nor uart_dma; do some+=(--example "$name"); done
+          for name in blink os_parts sleep_clocks spi_nor uart_dma; do some+=(--example "$name"); done
           echo "Some of the examples: the nightly run has them all."
         fi
         $PY -B python/embr/renode/examples.py --board "${{ inputs.board }}" --firmware-dir "$fw" ${some[@]+"${some[@]}"}
@@ -259,10 +259,11 @@ runs:
       shell: bash
       run: $PY -B embr.py --run os-cost --no-color
 
-    - name: Run the OS contract at 100 Hz
-      if: inputs.run_renode == 'true' && runner.os == 'Linux'
+    # ESP-IDF's kernel always has a heap.
+    - name: Run the OS's parts at 100 Hz
+      if: inputs.run_renode == 'true' && runner.os == 'Linux' && startsWith(inputs.board, 'esp32')
       shell: bash
-      run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_contract --tick-hz 100 --no-color
+      run: $PY -B embr.py --run examples --board "${{ inputs.board }}" --example os_parts --tick-hz 100 --no-color
 
     - name: Run the OS's parts at 100 Hz, without a heap
       if: inputs.run_renode == 'true' && runner.os == 'Linux' && !startsWith(inputs.board, 'esp32')

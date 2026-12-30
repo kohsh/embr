@@ -1,7 +1,7 @@
 include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 
 # Targets:
-# - embr_os_espidf (`embr::os_espidf`): embrOsCreate() on ESP-IDF's FreeRTOS
+# - embr_os_espidf (`embr::os_espidf`): the OS interface on ESP-IDF's FreeRTOS
 #   (SMP, both cores). ESP-IDF's headers stay private: drivers and apps see
 #   only embr::os. Firmware only (EMBR_HAL_BACKEND=espidf).
 
@@ -25,7 +25,6 @@ set(embr_os_espidf_sources
   ../kernel/mutex.c
   ../kernel/task.c
   ../kernel/task_list.c
-  os_espidf.c
   port.c
 )
 

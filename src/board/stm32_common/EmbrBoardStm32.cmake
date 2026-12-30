@@ -2,8 +2,9 @@
 # CMakeLists.txt is one call.
 #
 # embr_board_stm32(<board> HAL <hal module> DEVICE <CMSIS device> CHIP <CMSIS chip>)
-#   Defines embr_board_<board> (`embr::board_<board>`): the bare board, as
-#   objects linked into the product's executable: its board.c (the clock tree
+#   Defines embr_board_<board> (`embr::board_<board>`): the bare board,
+#   compiled into the product's executable (embr_board_sources(),
+#   cmake/EmbrBoardLibrary.cmake): its board.c (the clock tree
 #   and the fault hook's setter) and this directory's fault handlers and
 #   newlib system calls and heap; with the start-up file and (for an
 #   executable without its own) the linker script from stm32-cmake.
@@ -27,31 +28,24 @@ function(embr_board_stm32 board)
     "${common}/sysmem.c"
   )
 
-  add_library(${target} OBJECT
-    ${strict_sources}
-    "${common}/stm32_board.h"
-    include/embr/board/${board}/board.h
-  )
+  add_library(${target} INTERFACE)
   add_library(embr::board_${board} ALIAS ${target})
 
+  # stm32_board.h stays off the include path: its files include it by its path.
   target_include_directories(${target}
-    PUBLIC
+    INTERFACE
       ${CMAKE_CURRENT_SOURCE_DIR}/include
-    PRIVATE
-      "${common}"
   )
 
   target_link_libraries(${target}
-    PUBLIC
-      embr::hal
-    PRIVATE
-      embr::${arg_HAL}
     INTERFACE
+      embr::hal
+      embr::${arg_HAL}
       CMSIS::STM32::${arg_DEVICE}
       $<$<NOT:$<BOOL:$<TARGET_PROPERTY:EMBR_OWN_LINKER_SCRIPT>>>:CMSIS::STM32::${arg_CHIP}>
       STM32::NoSys
   )
 
-  target_compile_features(${target} PUBLIC c_std_11)
-  embr_enable_strict_c_warnings_on_sources(${strict_sources})
+  target_compile_features(${target} INTERFACE c_std_11)
+  embr_board_sources(${target} ${strict_sources})
 endfunction()

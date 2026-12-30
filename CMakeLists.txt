@@ -135,6 +135,7 @@ endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(EmbrWarnings)
+include(EmbrBoardLibrary)
 include(EmbrModule)
 include(EmbrHostDeps)
 embr_select_modules("${CMAKE_CURRENT_SOURCE_DIR}/src")

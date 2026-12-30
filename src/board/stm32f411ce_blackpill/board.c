@@ -9,7 +9,7 @@
 #include <embr/hal/stm32f4/clock.h>
 
 /* ==== Application Includes ================================================ */
-#include "stm32_board.h"
+#include "../stm32_common/stm32_board.h"
 
 /* ==== Private Constants =================================================== */
 

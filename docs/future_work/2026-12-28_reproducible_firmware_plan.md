@@ -182,8 +182,19 @@ objects and the libraries in reverse order.
      caller's veneers stays.
 
   Stage 6's one order settles all three, and the reversed link then shows what is left.
+- **The Pico 2 in RISC-V** (xPack GCC 14.2.0-3, the same day): RISC-V has small-data sections
+  (`.srodata`, `.sbss`) that Arm doesn't, and the scripts took them unsorted; and its linker
+  relaxes a call or an address load by the distance to its target (a `gp`-relative load for
+  data within 2 KiB of `__global_pointer$`), so a 4-byte shift in RAM changes the size of code
+  in flash. With both small-data sections sorted, and crt0's plain `.text` and the assembly
+  files' plain `.data` placed by file, Ninja and NMake give the same seven images, byte for
+  byte; before, `embr_test_app_naps` differed. Reversed: every image keeps its symbols' places
+  but `embr_test_app_good` (its merged strings, cause 1), and the bytes differ in all seven
+  (134 to 271), as on the Arm side.
 - **The rules:** the Pico SDK's two `.preinit_array.01000` entries (`boot_lock.c` before
-  `runtime_init.c`, as they always ran); libgcc's `.text` by member; Embr's own duplicates
+  `runtime_init.c`, as they always ran); libgcc's `.text` by member; on RISC-V, crt0's plain
+  `.text` before the C library's and the plain `.data` of `crt0_riscv.S` and
+  `irq_handler_chain.S` by file; Embr's own duplicates
   renamed (the UART engine's statics, the reference bootloader's `s_pBsp`).
 - **The ELF header:** an app is linked with `-n`, so its first segment starts at the code,
   0x200 into the slot, and no `LOAD` segment covers the slot's first bytes. The flashed bytes and

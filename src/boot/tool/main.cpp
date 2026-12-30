@@ -567,9 +567,10 @@ run
             std::chrono::milliseconds(responseTimeoutMs);
         if (!emulatorClock.empty())
         {
-            auto pClock = std::make_shared<embr::boot::tool::EmulatorClock>(
-                emulatorClock
-            );
+            const auto pClock =
+                std::make_shared<embr::boot::tool::EmulatorClock>(
+                    emulatorClock
+                );
             clientOptions.clock = [pClock]
             {
                 return (*pClock)();

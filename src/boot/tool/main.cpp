@@ -6,6 +6,8 @@
  */
 
 /* ==== Library Includes ==================================================== */
+#include "EmulatorClock.h"
+
 #include <embr/boot/update/BootloaderClient.h>
 #include <embr/boot/update/PackageBuilder.h>
 #include <embr/boot/update/StreamTransport.h>
@@ -21,6 +23,7 @@
 #include <iomanip>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -434,6 +437,7 @@ run
     embr::link::SerialMatchCriteria identity;
     int                             openWaitMs        = 5000;
     int                             responseTimeoutMs = 500;
+    std::string                     emulatorClock;
     const auto addIdentity = [&](CLI::App *pSub, const char *pWhose)
     {
         pSub->add_option(
@@ -461,6 +465,11 @@ run
         pSub->add_option(
             "--response-timeout-ms", responseTimeoutMs,
             "How long to wait for each response (raise it for emulators)"
+        );
+        pSub->add_option(
+            "--emulator-clock", emulatorClock,
+            "For tests on an emulator: tcp:HOST:PORT of Embr's Renode USB "
+            "model's command port; the waits count the emulated time"
         );
     };
 
@@ -549,6 +558,16 @@ run
         fu::ClientOptions clientOptions;
         clientOptions.responseTimeout =
             std::chrono::milliseconds(responseTimeoutMs);
+        if (!emulatorClock.empty())
+        {
+            auto pClock = std::make_shared<embr::boot::tool::EmulatorClock>(
+                emulatorClock
+            );
+            clientOptions.clock = [pClock]
+            {
+                return (*pClock)();
+            };
+        }
         fu::BootloaderClient client(*pTransport, clientOptions);
         if (pInfo->parsed())
         {

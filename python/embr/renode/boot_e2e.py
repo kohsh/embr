@@ -314,14 +314,17 @@ class Renode:
         raise RuntimeError("the device never enumerated")
 
     def touch(self, timeout_s: float = 10) -> None:
-        """The 1200-baud touch, then up to @p timeout_s for the app to leave
-        the bus, so the next open_port() is less likely to find the app on
-        its way out (slow hosts take seconds to reset). A fast host may
-        re-enumerate before the first look; wait_info() retries either way."""
+        """The 1200-baud touch, then until the app has left the bus: it is off the bus, or the
+        device has been configured again since (the bootloader, which may come back before the
+        first look). So the next open_port() doesn't find the app on its way out. @p timeout_s
+        (EmulatedDeadline) only ends a touch that the device doesn't follow; wait_info() retries
+        either way."""
+        before = self.usb("state").get("configurations", 0)
         self.usb("touch")
         deadline = self.deadline(timeout_s)
         while not deadline.passed():
-            if self.usb("state").get("configured") != 1:
+            state = self.usb("state")
+            if state.get("configured") != 1 or state.get("configurations", 0) > before:
                 return
             time.sleep(0.2)
 

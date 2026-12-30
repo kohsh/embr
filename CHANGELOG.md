@@ -4,11 +4,38 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 4.3.1 - Unreleased
+## 4.4.0 - Unreleased
+
+### Added
+
+- **boot_update 1.4.0:** `ClientOptions::clock`, the device's time: with it, the waits for an
+  answer, and the `Updater`'s limits for consent and the erase, end only when the device has
+  had the whole limit of its time and the computer the whole limit of its own. For tests on an
+  emulator that a loaded computer runs far below real time: a limit means as much of the
+  device's time there as on an idle one, and no limit is shorter than without a clock. A clock
+  that stands still for `ClientOptions::stillLimit` (10 minutes) ends the request with
+  `ClockStalled`. Without a clock nothing changes.
+- **embr_boot_tool:** `--emulator-clock tcp:HOST:PORT`, for tests on an emulator: the waits
+  count the twin's time, from the USB model's command port. `--answer-times FILE` adds each
+  command's longest answer in that time to a file.
+- **renode:** The USB host model's command port answers `time` with the machine's emulated
+  time, at once.
+- **embr.emulator:** Embr Boot's suites (`boot_e2e`, `boot_install`, `boot_soak`,
+  `boot_stack`) count their limits in the twin's time as well as the computer's, and the tool's
+  too. A twin whose clock stands still for 10 minutes fails as "the emulator stands still", not
+  as a device that doesn't answer. With the twin's clock the tool keeps its own limit for an
+  answer, 500 ms of the device's time as on a real board, not the 5 s (20 s on the ESP32s) of
+  the computer's time it had; a `Bench` without a machine keeps those.
+
+### Changed
+
+- **embr.emulator:** `Renode.touch()` ends when the app has left the bus, which the USB host
+  model now counts (`configurations=N` in its state), not after its whole limit: a touch on the
+  F411 twin takes 0.2 s, not 10 s or more.
 
 ### Fixed
 
-- **boot_update 1.3.3:** A frame cut short on its way to the device costs one more try, not
+- **boot_update 1.4.0:** A frame cut short on its way to the device costs one more try, not
   two. The device kept the cut frame's start and took the next try as its rest: the two
   together were no frame, and that try was lost, too. A try after the first now starts with a
   delimiter, which ends what the device holds. A link that drops bytes does this: a twin's

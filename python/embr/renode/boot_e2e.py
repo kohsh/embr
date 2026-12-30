@@ -74,6 +74,39 @@ def suite_ports() -> tuple[int, int]:
 # runners): give each response longer than the tool's 500 ms default (a board
 # whose twin runs slower sets its own, BootBoardProfile.response_timeout_ms).
 EMULATOR_RESPONSE_TIMEOUT_MS = 5000
+#: How long, in the computer's time, the emulated clock may stand still before a wait gives up
+#: (EmulatorStalled): well above what a starved emulator needs to move at all.
+STILL_LIMIT_S = 600.0
+
+
+class EmulatorStalled(RuntimeError):
+    """The emulated clock stood still for STILL_LIMIT_S: the emulator has stopped."""
+
+
+class EmulatedDeadline:
+    """A limit that has passed when the emulated clock and the computer's have each had
+    @p seconds of their own time, so that a loaded computer that runs the emulator slowly
+    doesn't run out of it, and an idle emulator whose time runs ahead doesn't cut it short.
+    @p clock: the emulated time in seconds (Renode.emulated_s); None: the computer's only.
+    A clock that stands still for @p still_s raises EmulatorStalled; one that fails raises."""
+
+    def __init__(self, clock: Optional[Callable[[], float]], seconds: float,
+                 still_s: float = STILL_LIMIT_S) -> None:
+        self.clock, self.seconds, self.still_s = clock, seconds, still_s
+        self.host_start = self.moved = time.monotonic()
+        self.start = self.seen = clock() if clock else 0.0
+
+    def passed(self) -> bool:
+        host = time.monotonic()
+        if self.clock is None:
+            return host - self.host_start >= self.seconds
+        now = self.clock()
+        if now != self.seen:
+            self.seen, self.moved = now, host
+        elif host - self.moved >= self.still_s:
+            raise EmulatorStalled(f"the emulator stands still ({self.still_s:.0f} s without its "
+                                  f"clock moving, at {now:.3f} s)")
+        return host - self.host_start >= self.seconds and now - self.start >= self.seconds
 
 
 @dataclass
@@ -257,10 +290,22 @@ class Renode:
                 reply += chunk
         return {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", reply.decode())}
 
+    def emulated_s(self) -> float:
+        """The machine's emulated time, in seconds (the USB model's "time"); raises when the
+        model doesn't answer it."""
+        reply = self.usb("time")
+        if "time_us" not in reply:
+            raise RuntimeError(f"the USB model doesn't tell the time: {reply}")
+        return reply["time_us"] / 1e6
+
+    def deadline(self, seconds: float) -> EmulatedDeadline:
+        """@p seconds of the emulated time and of the computer's (EmulatedDeadline)."""
+        return EmulatedDeadline(self.emulated_s, seconds)
+
     def open_port(self, timeout_s: float = 60) -> None:
         """Waits for the device to enumerate, then opens its port (DTR)."""
-        deadline = time.time() + timeout_s
-        while time.time() < deadline:
+        deadline = self.deadline(timeout_s)
+        while not deadline.passed():
             if self.usb("state").get("configured") == 1:
                 self.usb("open")
                 time.sleep(0.5)
@@ -274,8 +319,8 @@ class Renode:
         its way out (slow hosts take seconds to reset). A fast host may
         re-enumerate before the first look; wait_info() retries either way."""
         self.usb("touch")
-        deadline = time.time() + timeout_s
-        while time.time() < deadline:
+        deadline = self.deadline(timeout_s)
+        while not deadline.passed():
             if self.usb("state").get("configured") != 1:
                 return
             time.sleep(0.2)
@@ -286,7 +331,8 @@ class Renode:
     def timing(self, timeout_s: float = 5) -> str:
         """Renode's time-source report (virtual against host time), so a
         log shows how fast the host ran the emulator; empty if Renode
-        doesn't answer within @p timeout_s."""
+        doesn't answer within @p timeout_s (the computer's time: Renode's monitor answers it,
+        not the machine)."""
         start = len(self.log)
         self.monitor("emulation GetTimeSourceInfo")
         deadline = time.time() + timeout_s
@@ -308,19 +354,53 @@ class Renode:
 
 
 class Bench:
-    def __init__(self, fwtool: Path, board: BootBoard, work: Path, data_port: int = DATA_PORT) -> None:
+    def __init__(self, fwtool: Path, board: BootBoard, work: Path, data_port: int = DATA_PORT,
+                 renode: Optional["Renode"] = None) -> None:
+        """@p renode: the machine whose emulated time the limits count, and the tool's waits too
+        (--emulator-clock); None: the computer's time only."""
         self.fwtool = fwtool
         self.data_port = data_port
+        self.renode = renode
         self.board = board
         self.work = work
         self.key = board.key
         self.failures: list[str] = []
 
+    def deadline(self, seconds: float) -> EmulatedDeadline:
+        """@p seconds of the emulated time (with a machine) and of the computer's."""
+        return EmulatedDeadline(self.renode.emulated_s if self.renode else None, seconds)
+
+    def tool_options(self) -> tuple[str, ...]:
+        """The host tool's options for its waits: the board's response limit, and with a machine
+        its emulated clock."""
+        clock = ("--emulator-clock", f"tcp:127.0.0.1:{self.renode.cmd_port}") if self.renode else ()
+        return (*self.board.timeouts(), *clock)
+
+    def wait(self, proc: subprocess.Popen, timeout: float) -> tuple[str, str]:
+        """@p proc's output once it ends; kills it and raises subprocess.TimeoutExpired after
+        @p timeout (self.deadline), or EmulatorStalled."""
+        deadline = self.deadline(timeout)
+        while True:
+            try:
+                return proc.communicate(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                bPassed = deadline.passed()
+            except Exception:
+                proc.kill()
+                proc.communicate()
+                raise
+            if bPassed:
+                proc.kill()
+                proc.communicate()
+                raise subprocess.TimeoutExpired(proc.args, timeout)
+
     def run(self, *args: str, timeout: float = 300) -> dict[str, str]:
-        out = subprocess.run(
-            [str(self.fwtool), *args], capture_output=True, text=True, timeout=timeout
-        )
-        text = out.stdout + out.stderr
+        proc = subprocess.Popen([str(self.fwtool), *args], stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
+        stdout, stderr = self.wait(proc, timeout)
+        text = stdout + stderr
         fields: dict[str, str] = {}
         for k, v in re.findall(r'(\w+)=("[^"]*"|\S+)', text):
             fields[k] = v.strip('"')
@@ -345,18 +425,18 @@ class Bench:
         return f"tcp:127.0.0.1:{self.data_port}"
 
     def info(self) -> dict[str, str]:
-        return self.run("info", "--port", self.port(), *self.board.timeouts(), timeout=60)
+        return self.run("info", "--port", self.port(), *self.tool_options(), timeout=60)
 
     def update(self, package: Path) -> dict[str, str]:
-        return self.run("update", str(package), "--port", self.port(), *self.board.timeouts())
+        return self.run("update", str(package), "--port", self.port(), *self.tool_options())
 
     def ask_app(self, want: str = "kind=", timeout_s: float = 60) -> str:
         """The GOOD app's status line once it starts with @p want (it
         confirms itself 500 ms after starting, which a loaded CI runner's
         emulator can take many seconds to reach), else the last one seen."""
-        deadline = time.time() + timeout_s
+        deadline = self.deadline(timeout_s)
         last = ""
-        while time.time() < deadline:
+        while not deadline.passed():
             try:
                 with socket.create_connection(("127.0.0.1", self.data_port), timeout=2) as s:
                     s.settimeout(2)
@@ -383,9 +463,9 @@ class Bench:
 
 def wait_info(bench: Bench, renode: Renode, reason: str, timeout_s: float) -> dict[str, str]:
     """Reopens the port after resets until INFO reports @p reason."""
-    deadline = time.time() + timeout_s
+    deadline = bench.deadline(timeout_s)
     info: dict[str, str] = {}
-    while time.time() < deadline:
+    while not deadline.passed():
         try:
             renode.open_port(timeout_s=10)
         except RuntimeError:
@@ -454,7 +534,7 @@ def scenarios(bench: Bench, renode: Renode) -> None:
     print("E6 a reset in the middle of the upload")
     erases = renode.count("Erased sector")
     upload = subprocess.Popen(
-        [str(bench.fwtool), "update", str(good120), "--port", bench.port(), *bench.board.timeouts()],
+        [str(bench.fwtool), "update", str(good120), "--port", bench.port(), *bench.tool_options()],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )
     assert upload.stdout
@@ -468,7 +548,7 @@ def scenarios(bench: Bench, renode: Renode) -> None:
             else:
                 renode.usb("reset")
             break
-    upload.wait(60)
+    bench.wait(upload, 60)
     info = wait_info(bench, renode, "unfinished", 90)
     bench.check("E6 update mode, unfinished", info.get("reason") == "unfinished", info["_text"])
     erases_before = renode.count("Erased sector")
@@ -561,6 +641,7 @@ def _verify_stm32g4_strict_ecc(bench: Bench, renode: Renode) -> None:
         'print(\'G4_ECC_PROBE sr=\' + hex(sr) + \' cur0=\' + hex(cur0) + \' cur1=\' + hex(cur1))"'
     )
 
+    # The computer's time: Renode's monitor prints these, not the machine.
     deadline = time.time() + 10.0
     armed_line = ""
     probe_line = ""
@@ -601,7 +682,7 @@ def run(repo: Path, board: BootBoard, fwtool: Path,
 
     renode = Renode(repo, find_renode(repo), board, *ports)
     with tempfile.TemporaryDirectory() as tmp:
-        bench = Bench(fwtool, board, Path(tmp), renode.data_port)
+        bench = Bench(fwtool, board, Path(tmp), renode.data_port, renode)
         try:
             scenarios(bench, renode)
             if extra is not None:

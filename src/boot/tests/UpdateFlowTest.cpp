@@ -358,6 +358,32 @@ TEST(
     EXPECT_EQ(device.appVersion(), kV1);
 }
 
+// With ClientOptions::clock the consent limit counts the device's time too.
+TEST(
+    UpdateFlow,
+    H04c_TheConsentLimitFollowsTheDevicesClock
+)
+{
+    SimDevice device(deviceOptions());
+    startWithV1(device);
+    SimTransport      transport(device);
+    fu::ClientOptions clientOptions;
+    // A quarter of the device's rate: the limit lasts four times as long.
+    clientOptions.clock = [&device]
+    {
+        return std::chrono::microseconds(int64_t{device.nowMs()} * 250);
+    };
+    fu::BootloaderClient client(transport, clientOptions);
+    fu::UpdaterOptions   impatient;
+    impatient.consentTimeout = std::chrono::milliseconds(1000);
+    fu::Updater    updater(client, impatient);
+    const uint32_t start = device.nowMs();
+    const auto     result =
+        updater.run(makePackage(AppKind::Good, kV2, std::nullopt));
+    EXPECT_EQ(result.error, fu::UpdateError::ConsentDenied);
+    EXPECT_GE(device.nowMs() - start, 4000U);
+}
+
 TEST(
     UpdateFlow,
     H04b_AComputerThatStopsWaitingForConsentLeavesItRefused

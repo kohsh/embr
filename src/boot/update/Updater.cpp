@@ -9,7 +9,9 @@
 
 /* ==== Standard Library Includes =========================================== */
 #include <algorithm>
+#include <chrono>
 #include <cstring>
+#include <functional>
 #include <iterator>
 #include <optional>
 
@@ -122,6 +124,37 @@ checkCompatible
  * @brief Polls `STATUS` through consent and the erase until the device
  *        receives. Sets @p bConsentSeen if it asked for consent.
  */
+/**
+ * @brief The polls' limits: so many polls, and with ClientOptions::clock so much
+ *        of the device's time too, so that a slow emulator gets the whole limit
+ *        of its own time and no limit is shorter than without a clock.
+ */
+class PollLimit
+{
+  public:
+    explicit PollLimit(
+        const BootloaderClient &client
+    )
+    : m_clock(client.options().clock),
+      m_start(m_clock ? m_clock() : std::chrono::microseconds(0))
+    {
+    }
+
+    /** @brief Whether @p polls are past @p limitPolls and the clock past @p limit. */
+    [[nodiscard]] bool passed(
+        int64_t                   polls,
+        int64_t                   limitPolls,
+        std::chrono::milliseconds limit
+    ) const
+    {
+        return polls > limitPolls && (!m_clock || m_clock() - m_start >= limit);
+    }
+
+  private:
+    std::function<std::chrono::microseconds()> m_clock;
+    std::chrono::microseconds                  m_start;
+};
+
 std::optional<UpdateResult>
 waitUntilReceiving
 (
@@ -134,6 +167,7 @@ waitUntilReceiving
     const auto consentPolls = options.consentTimeout / options.pollInterval;
     const auto erasePolls   = options.eraseTimeout / options.pollInterval;
     long       polls        = 0;
+    const PollLimit limit(client);
     while (true)
     {
         const auto status = client.status();
@@ -162,7 +196,7 @@ waitUntilReceiving
         {
             bConsentSeen = true;
             report(UpdateStage::WaitingForConsent, 0, 0);
-            if (polls > consentPolls)
+            if (limit.passed(polls, consentPolls, options.consentTimeout))
             {
                 (void)client.abort();
                 return fail(
@@ -174,7 +208,10 @@ waitUntilReceiving
         else
         {
             report(UpdateStage::Erasing, s.done, s.total);
-            if (polls > consentPolls + erasePolls)
+            if (limit.passed(
+                    polls, consentPolls + erasePolls,
+                    options.consentTimeout + options.eraseTimeout
+                ))
             {
                 return fail(
                     UpdateError::EraseFailed, EMBR_BOOT_OK,
@@ -283,8 +320,9 @@ runOnce
         // ABORT lets the in-flight sector erase finish before going IDLE.
         const auto pollMs =
             std::max(options.pollInterval, std::chrono::milliseconds(1));
-        const auto erasePolls = options.eraseTimeout / pollMs;
-        for (long polls = 0; polls <= erasePolls; ++polls)
+        const auto      erasePolls = options.eraseTimeout / pollMs;
+        const PollLimit limit(client);
+        for (long polls = 0;; ++polls)
         {
             const auto st = client.status();
             if (!st.ok())
@@ -295,7 +333,7 @@ runOnce
             {
                 break;
             }
-            if (polls == erasePolls)
+            if (limit.passed(polls + 1, erasePolls, options.eraseTimeout))
             {
                 return fail(
                     UpdateError::EraseFailed, EMBR_BOOT_OK,

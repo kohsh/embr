@@ -35,8 +35,8 @@ endfunction()
 #   links one of Embr's OBJECT libraries or takes its $<TARGET_OBJECTS>, since its objects
 #   would reach the link line at a place that depends on the generator. The <board>_strict
 #   targets are OBJECT libraries, too, so nothing links those either. Embr's own targets:
-#   those whose source folder is in Embr, out of the build folder (the SDKs fetched there
-#   are theirs).
+#   those named embr_*, whose source folder is in Embr and out of the build folder (not
+#   the SDKs and libraries it fetches, wherever they are).
 function(embr_check_object_libraries)
   if(NOT EMBR_TARGET STREQUAL "firmware")
     return()
@@ -51,6 +51,7 @@ function(embr_check_object_libraries)
     cmake_path(IS_PREFIX CMAKE_BINARY_DIR "${dir}" NORMALIZE in_build)
     if(in_embr AND NOT in_build)
       get_property(targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+      list(FILTER targets INCLUDE REGEX "^embr_")
       list(APPEND ours ${targets})
     endif()
   endwhile()

@@ -27,7 +27,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from embr.boot import install_bootloader  # noqa: E402
 from embr.boot.full_image import FlashLayout, make_full_hex  # noqa: E402
 from embr.e2e import find_renode  # noqa: E402
-from embr.renode.boot_e2e import Bench, BootBoard, Renode, resolve_board, suite_ports, wait_info  # noqa: E402
+from embr.renode.boot_e2e import (  # noqa: E402
+    Bench,
+    BootBoard,
+    Renode,
+    default_fwtool,
+    resolve_board,
+    suite_ports,
+    wait_info,
+)
 from embr.renode.openocd_probe import PORT_VARIABLE, Probe  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -142,7 +150,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--board", choices=sorted(BOARDS), default="stm32f411ce_blackpill")
     parser.add_argument("--firmware-dir", type=Path)
-    parser.add_argument("--fwtool", type=Path, default=ROOT / "build/host-debug/src/boot/tool/embr_boot_tool")
+    parser.add_argument("--fwtool", type=Path, default=default_fwtool(ROOT))
     args = parser.parse_args(argv)
 
     board = resolve_board(ROOT, args.board, args.firmware_dir)

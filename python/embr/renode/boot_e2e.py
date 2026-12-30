@@ -65,6 +65,15 @@ ANY_PORT = -1
 LISTENING = re.compile(r"(EmbrUsbData|EmbrUsbCommand) listening on 127\.0\.0\.1:(\d+)")
 
 
+def default_fwtool(repo: Path) -> Path:
+    """The host-debug build's embr_boot_tool: Visual Studio puts it in Debug/, with .exe."""
+    folder = repo / "build/host-debug/src/boot/tool"
+    for cand in (folder / "embr_boot_tool", folder / "embr_boot_tool.exe", folder / "Debug/embr_boot_tool.exe"):
+        if cand.is_file():
+            return cand
+    return folder / "embr_boot_tool"
+
+
 def suite_ports() -> tuple[int, int]:
     """The sockets for a suite: any free ones, so that suites can run side by side, unless
     EMBR_BOOT_E2E_DATA_PORT or EMBR_BOOT_E2E_CMD_PORT names them."""
@@ -165,6 +174,12 @@ class BootBoardProfile:
 
     def to_board(self, repo: Path, firmware_dir: Optional[Path] = None) -> BootBoard:
         fw = firmware_dir if firmware_dir is not None else (repo / self.default_firmware_rel)
+        parts = Path(self.default_firmware_rel).parts  # build/<preset>/...
+        inner = repo.joinpath(*parts[:2], "ninja")
+        if firmware_dir is None and (inner / "CMakeCache.txt").is_file():
+            # The Visual Studio bridge (cmake/EmbrFirmwareVsBridge.cmake) copies out only the
+            # ELFs it stages; the images beside them stay in its inner Ninja build.
+            fw = inner.joinpath(*parts[2:])
         return BootBoard(
             renode_script=self.renode_script,
             bootloader_elf=fw / self.bootloader_image_rel,
@@ -735,7 +750,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
     parser.add_argument(
         "--fwtool",
-        default=str(repo / "build/host-debug/src/boot/tool/embr_boot_tool"),
+        default=str(default_fwtool(repo)),
     )
     args = parser.parse_args(argv)
 

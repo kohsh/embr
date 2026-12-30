@@ -36,6 +36,7 @@ can add its own scenarios after E9.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import re
 import shutil
@@ -390,22 +391,22 @@ class Bench:
     def wait(self, proc: subprocess.Popen, timeout: float) -> tuple[str, str]:
         """@p proc's output once it ends; kills it and raises subprocess.TimeoutExpired after
         @p timeout (self.deadline), or EmulatorStalled."""
-        deadline = self.deadline(timeout)
-        while True:
-            try:
-                return proc.communicate(timeout=0.5)
-            except subprocess.TimeoutExpired:
-                pass
-            try:
-                bPassed = deadline.passed()
-            except Exception:
+        try:
+            deadline = self.deadline(timeout)
+            while True:
+                try:
+                    return proc.communicate(timeout=0.5)
+                except subprocess.TimeoutExpired:
+                    pass
+                if deadline.passed():
+                    raise subprocess.TimeoutExpired(proc.args, timeout)
+        except BaseException:
+            # The limit, a clock that can't be read or stands still, or an interrupt: the
+            # tool doesn't outlive the wait.
+            with contextlib.suppress(OSError):
                 proc.kill()
-                proc.communicate()
-                raise
-            if bPassed:
-                proc.kill()
-                proc.communicate()
-                raise subprocess.TimeoutExpired(proc.args, timeout)
+            proc.communicate()
+            raise
 
     def run(self, *args: str, timeout: float = 300) -> dict[str, str]:
         proc = subprocess.Popen([str(self.fwtool), *args], stdout=subprocess.PIPE,

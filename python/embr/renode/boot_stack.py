@@ -21,7 +21,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from embr.e2e import find_renode  # noqa: E402
 from embr.reference_boards import DEFAULT_BOARD  # noqa: E402
-from embr.renode.boot_e2e import Bench, BootBoard, Renode, resolve_board, suite_ports, wait_info  # noqa: E402
+from embr.renode.boot_e2e import (  # noqa: E402
+    Bench,
+    BootBoard,
+    Renode,
+    default_fwtool,
+    resolve_board,
+    suite_ports,
+    wait_info,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 PAINT = 0xA5
@@ -107,7 +115,7 @@ def measure(repo: Path, board: BootBoard, fwtool: Path) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--board", default=DEFAULT_BOARD, choices=[*STACKS, "all"])
-    parser.add_argument("--fwtool", type=Path, default=ROOT / "build/host-debug/src/boot/tool/embr_boot_tool")
+    parser.add_argument("--fwtool", type=Path, default=default_fwtool(ROOT))
     parser.add_argument("--firmware-dir", type=Path, help="holds bootloader/ (default: the release build's)")
     args = parser.parse_args()
     boards = [*STACKS] if args.board == "all" else [args.board]

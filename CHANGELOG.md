@@ -33,6 +33,9 @@ first; the source archives are on
   sources' object paths, which name the build folder twice, could pass Windows' 260 characters
   (they are now shortened past 240), and a Pico 2 build took the half-made `picotool` config of
   another build folder on `PATH`.
+- **renode:** On Windows, Embr Boot's suites in Renode (`renode-boot`, `boot-stack`, `boot-install`)
+  find `embr_boot_tool.exe` where Visual Studio builds it, in `Debug/`, and a firmware preset's
+  images in the bridge's inner `ninja/` build, which the outer folder doesn't copy.
 
 ## 4.4.0 - 2026-12-29
 

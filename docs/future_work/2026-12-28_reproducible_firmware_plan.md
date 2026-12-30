@@ -1,7 +1,7 @@
 # Reproducible Firmware Plan
 
 **Status:** in progress (2026-12-29). Stages 1 to 3 are done, for Embr 4.3.0; stage 4, the linker
-scripts, on `feat/linker-sort`. Next is stage 6, the link line's one order: stage 4 found three
+scripts, for 4.4.0. Next is stage 6, the link line's one order: stage 4 found three
 things that only it can settle ([What stage 4 found](#what-stage-4-found)).
 
 The requirement, in the maintainer's words: "Ninja or make, I don't care, the resulting
@@ -233,7 +233,7 @@ objects and the libraries in reverse order.
 | 1 | SHA-256 for the Arm and RISC-V toolchain downloads (each host's archive) and Ninja for Windows, in CMake and in the workbench's RISC-V install | Embr `cmake/`, `python/embr/workbench/` | done for 4.3.0 |
 | 2 | The expected compiler version: a warning for another one, an error with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON` | Embr `cmake/` | done for 4.3.0; CI turns the error on in stage 8 |
 | 3 | No build date: the Pico SDK and ESP-IDF switches; `__DATE__` and `__TIME__` looked for on all six boards | Embr `cmake/`, `cmake/espidf/` | done for 4.3.0: each board's release preset, built with another `SOURCE_DATE_EPOCH`, gives the same images, but for the test apps' `.uf2` (cause 5). VMX Deck follows when it pins the release |
-| 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; the ELF header kept out of the slot (cause 5); the `.stack` section kept; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | done on `feat/linker-sort`, but for what needs stage 6 ([What stage 4 found](#what-stage-4-found)) |
+| 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; the ELF header kept out of the slot (cause 5); the `.stack` section kept; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | done for 4.4.0, but for what needs stage 6 ([What stage 4 found](#what-stage-4-found)) |
 | 5 | The same in VMX Deck's bootloader scripts, and its own shared names | VMX Deck `src/bootloader/boards/`, `src/client/` | to do |
 | 6 | The link line's one order | Embr `cmake/` | to do |
 | 7 | The ESP32s: `ldgen`'s output, the layout of a Ninja and a Makefiles build, and the `.elf`'s SHA-256 in the image across hosts | Embr `cmake/espidf/` | to do |

@@ -32,9 +32,6 @@ first; the source archives are on
 - **embr.emulator:** `Renode.touch()` ends when the app has left the bus, which the USB host
   model now counts (`configurations=N` in its state), not after its whole limit: a touch on the
   F411 twin takes 0.2 s, not 10 s or more.
-
-### Changed
-
 - **Embr Boot's linker scripts** (the app templates `cmake/templates/embr_boot_app*.ld.in` and
   the reference bootloaders' scripts): code, read-only data, data and zeroed data go in by
   section name, not in the order of the link line, and each name that more than one file has

@@ -6,6 +6,7 @@
  */
 
 /* ==== Library Includes ==================================================== */
+#include "AnswerTimes.h"
 #include "EmulatorClock.h"
 
 #include <embr/boot/update/BootloaderClient.h>
@@ -438,6 +439,7 @@ run
     int                             openWaitMs        = 5000;
     int                             responseTimeoutMs = 500;
     std::string                     emulatorClock;
+    std::string                     answerTimes;
     const auto addIdentity = [&](CLI::App *pSub, const char *pWhose)
     {
         pSub->add_option(
@@ -470,6 +472,11 @@ run
             "--emulator-clock", emulatorClock,
             "For tests on an emulator: tcp:HOST:PORT of Embr's Renode USB "
             "model's command port; the waits count the emulated time"
+        );
+        pSub->add_option(
+            "--answer-times", answerTimes,
+            "For tests on an emulator, with --emulator-clock: add each "
+            "command's longest answer, in the emulated time, to this file"
         );
     };
 
@@ -568,7 +575,18 @@ run
                 return (*pClock)();
             };
         }
-        fu::BootloaderClient client(*pTransport, clientOptions);
+        // For tests on an emulator: each command's longest answer, in its time.
+        std::unique_ptr<embr::boot::tool::AnswerTimes> pTimes;
+        if (clientOptions.clock && !answerTimes.empty())
+        {
+            pTimes = std::make_unique<embr::boot::tool::AnswerTimes>(
+                *pTransport, clientOptions.clock, answerTimes
+            );
+        }
+        fu::BootloaderClient client(
+            pTimes ? static_cast<fu::ByteTransport &>(*pTimes) : *pTransport,
+            clientOptions
+        );
         if (pInfo->parsed())
         {
             return cmdInfo(client);

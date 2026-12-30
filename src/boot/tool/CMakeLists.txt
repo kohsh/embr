@@ -6,6 +6,7 @@
 # ==== Sources =================================================================
 
 set(embr_boot_tool_sources
+  AnswerTimes.cpp
   EmulatorClock.cpp
   main.cpp
 )

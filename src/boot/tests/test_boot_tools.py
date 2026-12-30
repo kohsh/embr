@@ -718,6 +718,24 @@ class EmulatedLimitsTest(unittest.TestCase):
                 renode.touch(timeout_s=5)
                 self.assertLess(time.monotonic() - start, 1)
 
+    def test_the_tool_does_not_outlive_a_clock_that_fails(self) -> None:
+        renode = boot_e2e.Renode.__new__(boot_e2e.Renode)
+
+        def usb(command: str) -> dict[str, int]:
+            raise OSError("the USB model's command port closed")
+
+        renode.usb = usb  # type: ignore[method-assign]
+        bench = boot_e2e.Bench(Path("tool"), mock.Mock(), Path("."), renode=renode)
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            with self.assertRaises(OSError):
+                bench.wait(proc, 30)
+            self.assertIsNotNone(proc.poll(), "the tool still runs")
+        finally:
+            proc.kill()
+            proc.communicate()
+
     def test_a_limit_needs_both_clocks(self) -> None:
         ahead = iter(range(0, 10**9, 1000))
         deadline = boot_e2e.EmulatedDeadline(lambda: float(next(ahead)), 0.3)

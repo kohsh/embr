@@ -24,6 +24,16 @@ first; the source archives are on
   a frame. In the simulator (not measured on a chip), an update over USB takes about a third of
   the twin's time it took, and Embr Boot's suites run up to 9 s faster.
 
+### Fixed
+
+- **cmake:** Embr's own ESP32 and Pico 2 firmware presets on Windows (through the Visual Studio
+  bridge; VMX Deck's builds weren't affected). The bridge passed a cache list to the inner Ninja
+  build as separate arguments, so the ESP32s' second-stage bootloader got one of its three include
+  folders, and it passed no `IDF_TARGET`, so the ESP32-S3 preset built for the ESP32-P4. Fetched
+  sources' object paths, which name the build folder twice, could pass Windows' 260 characters
+  (they are now shortened past 240), and a Pico 2 build took the half-made `picotool` config of
+  another build folder on `PATH`.
+
 ## 4.4.0 - 2026-12-29
 
 ### Added

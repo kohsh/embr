@@ -32,6 +32,22 @@ macro(embr_configure_pico_sdk_toolchain)
     endif()
   endif()
 
+  # The workbench may put another build's `_deps/picotool-build` on PATH, for its picotool.exe.
+  # On Windows find_package() looks for a config in each PATH folder itself, and that one
+  # belongs to a build tree, without its targets file: picotool's own config is never in one.
+  set(_embr_path "$ENV{PATH}")
+  if(CMAKE_HOST_WIN32)
+    string(REPLACE "\\" "/" _embr_path "${_embr_path}")
+  else()
+    string(REPLACE ":" ";" _embr_path "${_embr_path}")
+  endif()
+  foreach(_embr_dir IN LISTS _embr_path)
+    if(_embr_dir MATCHES "/_deps/picotool-build/?$")
+      list(APPEND CMAKE_IGNORE_PATH "${_embr_dir}")
+    endif()
+  endforeach()
+  unset(_embr_path)
+
   # Discover pre-installed picotool (PATH, repo-local .tools/picotool/, Homebrew)
   # so pico-sdk skips building it from source when already available.
   if(NOT picotool_DIR AND NOT PICOTOOL_PATH)

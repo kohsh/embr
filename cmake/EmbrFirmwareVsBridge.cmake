@@ -98,7 +98,7 @@ endfunction()
 #   (relative to the build tree, e.g. src/client/client.elf) to the same place
 #   in this one. SOURCES globs show sources in Solution Explorer. Cache
 #   variables starting with EMBR_, FETCHCONTENT_SOURCE_DIR_ or a FORWARD
-#   prefix are passed on to the inner build.
+#   prefix, and IDF_TARGET, are passed on to the inner build.
 macro(embr_configure_firmware_vs_bridge _embr_project)
   cmake_parse_arguments(_embr_vsb "" "" "STAGE;SOURCES;FORWARD" ${ARGN})
   set(_embr_fw_cfg "${CMAKE_BUILD_TYPE}")
@@ -120,11 +120,16 @@ macro(embr_configure_firmware_vs_bridge _embr_project)
     "-DCMAKE_MAKE_PROGRAM=${_embr_ninja_exe}"
     "-DCMAKE_BUILD_TYPE=${_embr_fw_cfg}"
     "-DFETCHCONTENT_BASE_DIR=${CMAKE_BINARY_DIR}/_deps"
+    # Fetched sources sit in the build tree, so their objects' paths name it twice. A cross
+    # build's platform (Generic) leaves the limit at 1000, past Windows' 260 for a path;
+    # past this one CMake shortens an object's path with a hash.
+    "-DCMAKE_OBJECT_PATH_MAX=240"
   )
   if(DEFINED STM32_TOOLCHAIN_PATH AND NOT "${STM32_TOOLCHAIN_PATH}" STREQUAL "")
     list(APPEND _embr_inner_args "-DSTM32_TOOLCHAIN_PATH=${STM32_TOOLCHAIN_PATH}")
   endif()
-  set(_embr_forward_regex "^(EMBR_|FETCHCONTENT_SOURCE_DIR_")
+  # IDF_TARGET too: without it an ESP-IDF build takes its default chip, the ESP32-P4.
+  set(_embr_forward_regex "^(EMBR_|FETCHCONTENT_SOURCE_DIR_|IDF_TARGET$")
   foreach(_embr_prefix IN LISTS _embr_vsb_FORWARD)
     string(APPEND _embr_forward_regex "|${_embr_prefix}")
   endforeach()
@@ -132,7 +137,9 @@ macro(embr_configure_firmware_vs_bridge _embr_project)
   get_cmake_property(_embr_cache_vars CACHE_VARIABLES)
   foreach(_embr_var IN LISTS _embr_cache_vars)
     if(_embr_var MATCHES "${_embr_forward_regex}")
-      list(APPEND _embr_inner_args "-D${_embr_var}=${${_embr_var}}")
+      # A list stays one argument: unescaped, each `;` would start another.
+      string(REPLACE ";" "\\;" _embr_value "${${_embr_var}}")
+      list(APPEND _embr_inner_args "-D${_embr_var}=${_embr_value}")
     endif()
   endforeach()
 

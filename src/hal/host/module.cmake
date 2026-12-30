@@ -3,5 +3,5 @@
 embr_module(hal_host
   VERSION 3.0.0
   REQUIRES
-    hal 3.0
+    hal 3.2
 )

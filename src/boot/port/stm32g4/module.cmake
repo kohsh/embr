@@ -5,6 +5,6 @@ embr_module(boot_port_stm32g4
   REQUIRES
     boot_core 2.1
     boot_contract 2.1
-    hal 3.0
+    hal 3.2
     lite_stm32g4 1.1
 )

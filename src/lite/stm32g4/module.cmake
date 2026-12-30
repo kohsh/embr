@@ -3,5 +3,5 @@
 embr_module(lite_stm32g4
   VERSION 1.1.0
   REQUIRES
-    hal 3.0
+    hal 3.2
 )

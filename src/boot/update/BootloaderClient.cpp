@@ -12,6 +12,7 @@
 #include <chrono>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace embr::boot
 {
@@ -96,7 +97,8 @@ BootloaderClient::BootloaderClient
     ByteTransport &transport,
     ClientOptions  options
 )
-: m_transport(transport), m_options(options), m_pImpl(std::make_unique<Impl>())
+: m_transport(transport), m_options(std::move(options)),
+  m_pImpl(std::make_unique<Impl>())
 {
     embrBootDecoderInit(&m_pImpl->decoder);
 }

@@ -68,11 +68,16 @@ EmulatorClock::operator()()
         line.append(reinterpret_cast<const char *>(buffer.data()), n);
     }
     line.erase(line.find_first_of("\r\n"));
-    uint64_t   us    = 0;
-    const auto first = line.data() + kAnswer.size();
-    const auto last  = line.data() + line.size();
-    if (!line.starts_with(kAnswer) ||
-        std::from_chars(first, last, us).ptr != last || first == last)
+    if (!line.starts_with(kAnswer))
+    {
+        throw TransportClosed(
+            "the emulator's clock at " + m_spec + " answered \"" + line + "\""
+        );
+    }
+    uint64_t          us    = 0;
+    const char *const first = line.data() + kAnswer.size();
+    const char *const last  = line.data() + line.size();
+    if (first == last || std::from_chars(first, last, us).ptr != last)
     {
         throw TransportClosed(
             "the emulator's clock at " + m_spec + " answered \"" + line + "\""

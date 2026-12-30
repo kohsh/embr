@@ -709,7 +709,7 @@ TEST(
     EXPECT_GE(
         device.nowMs() - start,
         static_cast<uint32_t>(
-            4 * options.attempts * options.responseTimeout.count()
+            int64_t{4} * options.attempts * options.responseTimeout.count()
         )
     );
 }

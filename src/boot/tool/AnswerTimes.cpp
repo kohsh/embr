@@ -10,6 +10,7 @@
 
 /* ==== Standard Library Includes =========================================== */
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
 #include <utility>
 
@@ -31,12 +32,22 @@ AnswerTimes::AnswerTimes
 
 AnswerTimes::~AnswerTimes()
 {
-    std::ofstream out(m_path, std::ios::app);
-    for (const auto &[command, longest] : m_longest)
+    // A file that can't be written loses the times, not the tool's result.
+    try
     {
-        out << "command=" << static_cast<int>(command)
-            << " answers=" << longest.answers
-            << " longest_us=" << longest.longestUs << "\n";
+        std::ofstream out(m_path, std::ios::app);
+        for (const auto &[command, longest] : m_longest)
+        {
+            out << "command=" << static_cast<int>(command)
+                << " answers=" << longest.answers
+                << " longest_us=" << longest.longestUs << "\n";
+        }
+    }
+    catch (...)
+    {
+        std::fputs(
+            "warning: --answer-times: the file can't be written\n", stderr
+        );
     }
 }
 

@@ -12,13 +12,14 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "python"))
 from embr.boot import full_image, install_bootloader, validate_images  # noqa: E402
-from embr.renode import examples, openocd_probe  # noqa: E402
+from embr.renode import boot_e2e, examples, openocd_probe  # noqa: E402
 
 
 def read_intel_hex(text: str) -> dict[int, int]:
@@ -679,6 +680,55 @@ class TwinLimitsTest(unittest.TestCase):
             with self.subTest(log):
                 problem = examples.over_limit(examples.Result("", log), twin)
                 self.assertEqual(problem is None, right, problem)
+
+
+class EmulatedLimitsTest(unittest.TestCase):
+    """Embr Boot's suites: limits in the twin's time, and the touch's event."""
+
+    @staticmethod
+    def twin(states: list[dict[str, int]]) -> boot_e2e.Renode:
+        """A Renode without a process: "time" moves 1 s each question; "state" gives @p states,
+        the last one again and again."""
+        renode = boot_e2e.Renode.__new__(boot_e2e.Renode)
+        clock = iter(range(10**6))
+        queue = list(states)
+
+        def usb(command: str) -> dict[str, int]:
+            if command == "time":
+                return {"time_us": next(clock) * 1_000_000}
+            if command == "state":
+                return queue.pop(0) if len(queue) > 1 else queue[0]
+            return {}
+
+        renode.usb = usb  # type: ignore[method-assign]
+        return renode
+
+    def test_the_touch_waits_while_the_old_configuration_is_on_the_bus(self) -> None:
+        old = {"configured": 1, "configurations": 3}
+        renode = self.twin([old])
+        start = time.monotonic()
+        renode.touch(timeout_s=0.6)
+        self.assertGreaterEqual(time.monotonic() - start, 0.6, "it returned on the app's configuration")
+
+    def test_the_touch_ends_at_the_next_configuration_or_off_the_bus(self) -> None:
+        for after in ({"configured": 1, "configurations": 4}, {"configured": 0, "configurations": 3}):
+            with self.subTest(after):
+                renode = self.twin([{"configured": 1, "configurations": 3}, after])
+                start = time.monotonic()
+                renode.touch(timeout_s=5)
+                self.assertLess(time.monotonic() - start, 1)
+
+    def test_a_limit_needs_both_clocks(self) -> None:
+        ahead = iter(range(0, 10**9, 1000))
+        deadline = boot_e2e.EmulatedDeadline(lambda: float(next(ahead)), 0.3)
+        start = time.monotonic()
+        while not deadline.passed():
+            time.sleep(0.01)
+        self.assertGreaterEqual(time.monotonic() - start, 0.3, "a clock ahead cut it short")
+        still = boot_e2e.EmulatedDeadline(lambda: 0.0, 0.1, still_s=0.3)
+        with self.assertRaises(boot_e2e.EmulatorStalled):
+            while not still.passed():
+                time.sleep(0.01)
 
 
 if __name__ == "__main__":

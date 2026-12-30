@@ -6,6 +6,13 @@ first; the source archives are on
 
 ## 4.4.1 - Unreleased
 
+### Changed
+
+- **renode:** The USB host model moves bulk data as a full-speed bus does: up to 19 packets of
+  64 bytes in each 1 ms frame, each when the device has taken the one before, where it moved one
+  a frame. In the simulator (not measured on a chip), an update over USB takes about a third of
+  the twin's time it took, and Embr Boot's suites run up to 9 s faster.
+
 ## 4.4.0 - 2026-12-29
 
 ### Added

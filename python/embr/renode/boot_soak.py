@@ -85,7 +85,7 @@ class Soak:
         if bCut:
             tool = subprocess.Popen(
                 [str(self.bench.fwtool), "update", str(package), "--port", self.bench.port(),
-                 *self.bench.board.timeouts()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                 *self.bench.tool_options()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             time.sleep(self.random.uniform(0.0, self.usual))
             self.cut()
             try:
@@ -119,7 +119,7 @@ def main() -> int:
     renode = Renode(ROOT, find_renode(ROOT), board, *suite_ports())
     failure, done, cuts = "", 0, 0
     with tempfile.TemporaryDirectory(prefix="embr-soak-") as folder:
-        bench = Bench(args.fwtool, board, Path(folder), renode.data_port)
+        bench = Bench(args.fwtool, board, Path(folder), renode.data_port, renode)
         soak = Soak(bench, renode, args.seed)
         started = time.time()
         try:

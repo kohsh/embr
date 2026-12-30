@@ -124,7 +124,7 @@ def run(repo: Path, board: BootBoard, fwtool: Path, scenario: Callable[[Bench, R
     """Runs @p scenario on a new emulated @p board; 0 when all its checks pass."""
     renode = Renode(repo, find_renode(repo), board, *suite_ports())
     with tempfile.TemporaryDirectory(prefix="embr-install-") as folder:
-        bench = Bench(fwtool, board, Path(folder), renode.data_port)
+        bench = Bench(fwtool, board, Path(folder), renode.data_port, renode)
         try:
             scenario(bench, renode)
         except Exception as problem:  # noqa: BLE001 - reported, with the log

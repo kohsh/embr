@@ -75,7 +75,7 @@ def measure(repo: Path, board: BootBoard, fwtool: Path) -> int:
         paint.write_bytes(bytes([PAINT]) * WINDOW)
         script.write_text(MONITOR.format(paint=PAINT), encoding="utf-8")
         renode = Renode(repo, find_renode(repo), board, *suite_ports())
-        bench = Bench(fwtool, board, work, renode.data_port)
+        bench = Bench(fwtool, board, work, renode.data_port, renode)
         try:
             renode.open_port()
             ask(renode, [f"include @{script}", "pause", f"sysbus LoadBinary @{paint} {top - WINDOW}",

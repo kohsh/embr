@@ -121,10 +121,6 @@ checkCompatible
 }
 
 /**
- * @brief Polls `STATUS` through consent and the erase until the device
- *        receives. Sets @p bConsentSeen if it asked for consent.
- */
-/**
  * @brief The polls' limits: so many polls, and with ClientOptions::clock so much
  *        of the device's time too, so that a slow emulator gets the whole limit
  *        of its own time and no limit is shorter than without a clock.
@@ -155,6 +151,10 @@ class PollLimit
     std::chrono::microseconds                  m_start;
 };
 
+/**
+ * @brief Polls `STATUS` through consent and the erase until the device
+ *        receives. Sets @p bConsentSeen if it asked for consent.
+ */
 std::optional<UpdateResult>
 waitUntilReceiving
 (

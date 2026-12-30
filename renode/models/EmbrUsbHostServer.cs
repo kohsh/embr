@@ -10,7 +10,9 @@
 // two emulators can run side by side; DataPort and CommandPort say which. 0: none.
 //
 // Command socket (`commandPort`), one line each, answered with:
-//   "configured=<0|1> dtr=<0|1> suspended=<0|1>"
+//   "configured=<0|1> dtr=<0|1> suspended=<0|1> configurations=<N>"
+//   (configurations: how often the device has been configured, so that a tool can wait for the
+//   next enumeration as an event, even one that came and went before it looked)
 // Commands:
 //   state | open | close | touch | suspend | resume | reset | powercycle | descriptors
 //   time: answered with "time_us=<the machine's emulated time in microseconds>" at once,
@@ -77,6 +79,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private bool attached;
         private bool suspended;
         private bool configured;
+        private uint configurations;
         private bool dtr;
         private bool ticking;
         private int attachCountdown = -1;
@@ -361,6 +364,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     CapturedVendorId, CapturedProductId, CapturedProductString, CapturedSerialString);
             }
             configured = true;
+            configurations++;
         }
 
         private bool ValidateDescriptors(byte iProd, byte iSer, out string error)
@@ -578,7 +582,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                            $"serial=\"{CapturedSerialString}\" " +
                            $"valid={(DescriptorAssertionsValid ? 1 : 0)}";
                 }
-                return $"configured={(configured ? 1 : 0)} dtr={(dtr ? 1 : 0)} suspended={(suspended ? 1 : 0)}";
+                return $"configured={(configured ? 1 : 0)} dtr={(dtr ? 1 : 0)} suspended={(suspended ? 1 : 0)} " +
+                       $"configurations={configurations}";
             }
         }
 

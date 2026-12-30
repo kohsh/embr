@@ -71,8 +71,10 @@ def suite_ports() -> tuple[int, int]:
         return DATA_PORT, CMD_PORT
     return ANY_PORT, ANY_PORT
 # The emulator can run well below real time on a loaded machine (CI's macOS
-# runners): give each response longer than the tool's 500 ms default (a board
-# whose twin runs slower sets its own, BootBoardProfile.response_timeout_ms).
+# runners): without its clock (Bench without a machine), give each response
+# longer than the tool's 500 ms default, in the computer's time (a board whose
+# twin runs slower sets its own, BootBoardProfile.response_timeout_ms). With the
+# clock the tool keeps its 500 ms of the device's time (Bench.tool_options).
 EMULATOR_RESPONSE_TIMEOUT_MS = 5000
 #: How long, in the computer's time, the emulated clock may stand still before a wait gives up
 #: (EmulatorStalled): well above what a starved emulator needs to move at all.
@@ -374,10 +376,16 @@ class Bench:
         return EmulatedDeadline(self.renode.emulated_s if self.renode else None, seconds)
 
     def tool_options(self) -> tuple[str, ...]:
-        """The host tool's options for its waits: the board's response limit, and with a machine
-        its emulated clock."""
-        clock = ("--emulator-clock", f"tcp:127.0.0.1:{self.renode.cmd_port}") if self.renode else ()
-        return (*self.board.timeouts(), *clock)
+        """The host tool's options for its waits. With a machine: its emulated clock, and the
+        tool's own response limit (500 ms, what a real board gets), as the device's time is what
+        counts then. Without: the board's longer limit in the computer's time
+        (BootBoard.response_timeout_ms), for a computer that runs the twin slowly."""
+        if self.renode is None:
+            return self.board.timeouts()
+        # EMBR_BOOT_E2E_ANSWER_TIMES: a file for each command's longest answer, in the twin's time.
+        times = os.environ.get("EMBR_BOOT_E2E_ANSWER_TIMES")
+        return ("--emulator-clock", f"tcp:127.0.0.1:{self.renode.cmd_port}",
+                *(("--answer-times", times) if times else ()))
 
     def wait(self, proc: subprocess.Popen, timeout: float) -> tuple[str, str]:
         """@p proc's output once it ends; kills it and raises subprocess.TimeoutExpired after

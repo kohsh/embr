@@ -4,7 +4,7 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 5.0.0 - Unreleased
+## 5.0.0 - 2026-12-30
 
 ### Removed
 
@@ -36,6 +36,12 @@ first; the source archives are on
 - **renode:** On Windows, Embr Boot's suites in Renode (`renode-boot`, `boot-stack`, `boot-install`)
   find `embr_boot_tool.exe` where Visual Studio builds it, in `Debug/`, and a firmware preset's
   images in the bridge's inner `ninja/` build, which the outer folder doesn't copy.
+
+### Modules
+
+`os` 3.0.0, `os_freertos` 3.0.0, `os_espidf` 4.0.0, `os_host` 1.1.1, `os_zephyr` 1.0.1, `os_hal`
+2.0.1, `drv_serial_uart` 2.0.1, `drv_serial_usb` 2.0.1, `drv_st7789` 2.0.1. All others are as in
+4.4.0.
 
 ## 4.4.0 - 2026-12-29
 

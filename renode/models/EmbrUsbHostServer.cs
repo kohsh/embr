@@ -492,26 +492,54 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 else if (!suspended)
                 {
                     RunControl();
-                    if (configured && device.IsDataOutArmed(out uint maxBytes) && !device.HasPendingRxForFirmware())
-                    {
-                        int n = Math.Min(device.BulkMaxPacketSize, toDevice.Count);
-                        n = (int)Math.Min(n, maxBytes);
-                        if (n > 0)
-                        {
-                            byte[] pkt = new byte[n];
-                            for (int i = 0; i < n; i++)
-                            {
-                                pkt[i] = toDevice.Dequeue();
-                            }
-                            device.OnHostOutData(device.DataOutEndpoint, pkt);
-                        }
-                    }
-                    device.TryFlushDeviceInEndpoints();
+                    MoveBulk();
                 }
                 device.UpdateInterrupts();
             }
+            machine.ScheduleAction(TimeInterval.FromMicroseconds(BulkSlotUs), _ => BulkSlot(BulkSlotsPerFrame - 1));
             machine.ScheduleAction(TimeInterval.FromMilliseconds(1), _ => Tick());
         }
+
+        // A full-speed bus carries up to 19 bulk packets of 64 bytes in a frame: one slot for each,
+        // after the frame's own. The firmware takes each packet before the next comes, as on the bus,
+        // where the host tries again until the endpoint takes it.
+        private void BulkSlot(int left)
+        {
+            lock (sync)
+            {
+                if (attached && !suspended)
+                {
+                    MoveBulk();
+                    device.UpdateInterrupts();
+                }
+            }
+            if (left > 1)
+            {
+                machine.ScheduleAction(TimeInterval.FromMicroseconds(BulkSlotUs), _ => BulkSlot(left - 1));
+            }
+        }
+
+        private void MoveBulk()
+        {
+            if (configured && device.IsDataOutArmed(out uint maxBytes) && !device.HasPendingRxForFirmware())
+            {
+                int n = Math.Min(device.BulkMaxPacketSize, toDevice.Count);
+                n = (int)Math.Min(n, maxBytes);
+                if (n > 0)
+                {
+                    byte[] pkt = new byte[n];
+                    for (int i = 0; i < n; i++)
+                    {
+                        pkt[i] = toDevice.Dequeue();
+                    }
+                    device.OnHostOutData(device.DataOutEndpoint, pkt);
+                }
+            }
+            device.TryFlushDeviceInEndpoints();
+        }
+
+        private const int BulkSlotsPerFrame = 19;
+        private const int BulkSlotUs = 50;
 
         private string RunCommand(string cmd)
         {

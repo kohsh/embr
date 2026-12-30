@@ -37,6 +37,9 @@ SECTIONS
         KEEP (*(.reset))
         *(.init)
         *libgcc.a:cmse_nonsecure_call.o
+        /* RISC-V: crt0's plain .text before the C library's (memset's member is libc_a-memset.o,
+           which the exclusion below doesn't take): by file. */
+        *crt0_riscv.S.o*(.text)
         *(SORT_BY_NAME(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:) .text*))
         *(.fini)
         *crtbegin.o(.ctors)
@@ -90,7 +93,7 @@ SECTIONS
            into the first it meets. Inside it, their order is still the link line's. */
         *(SORT_BY_NAME(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:) .rodata.*str1.*))
         *(SORT_BY_NAME(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:) .rodata*))
-        *(.srodata*)
+        *(SORT_BY_NAME(.srodata*))
         . = ALIGN(4);
         *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.flashdata*)))
         . = ALIGN(4);
@@ -138,6 +141,9 @@ SECTIONS
         *(SORT_BY_NAME(.rodata.*str1.*))
         *(SORT_BY_NAME(.rodata*))
         . = ALIGN(4);
+        /* The assembly files' plain .data, by file: the sort can't order one name. */
+        *crt0*.S.o*(.data)
+        *irq_handler_chain.S.o*(.data)
         *(SORT_BY_NAME(.data*))
         *(SORT_BY_NAME(.sdata*))
         . = ALIGN(4);
@@ -175,7 +181,8 @@ SECTIONS
         *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.bss*)))
         *(COMMON)
         PROVIDE(__global_pointer$ = . + 2K);
-        *(.sbss*)
+        /* RISC-V's small zeroed data, sorted like .bss. */
+        *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.sbss*)))
         . = ALIGN(4);
         __bss_end__ = .;
     } > RAM

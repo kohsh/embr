@@ -1,8 +1,11 @@
 # Reproducible Firmware Plan
 
 **Status:** in progress (2026-12-29). Stages 1 to 3 are done, for Embr 4.3.0; stage 4, the linker
-scripts, for 4.4.0. Next is stage 6, the link line's one order: stage 4 found three
-things that only it can settle ([What stage 4 found](#what-stage-4-found)).
+scripts, for 4.4.0, with the board libraries ([What stage 4 found](#what-stage-4-found)). Next is
+stage 5, VMX Deck's scripts (on its `feat/linker-sort`), and measuring whether a real build
+(not a reversed one) still differs: Windows against macOS, and an old CMake against a new one.
+Stage 6 is held until one does
+([Stage 6, if a real build needs it](#stage-6-if-a-real-build-needs-it)).
 
 The requirement, in the maintainer's words: "Ninja or make, I don't care, the resulting
 binaries must come out the same", and "maybe not the exact same, but I want the linker
@@ -20,6 +23,7 @@ on one host, and a release can be checked against its source.
 - [Why the layout and the bytes differ](#why-the-layout-and-the-bytes-differ)
 - [Names that the sort can't order](#names-that-the-sort-cant-order)
 - [What stage 4 found](#what-stage-4-found)
+- [Stage 6, if a real build needs it](#stage-6-if-a-real-build-needs-it)
 - [Decisions](#decisions)
 - [Stages](#stages)
 - [Tests](#tests)
@@ -201,6 +205,58 @@ objects and the libraries in reverse order.
   the symbols are the same as before, the stack section included.
 - **Not covered:** Embr's examples use each board's own scripts (the Pico SDK's on the Pico 2),
   not these; they are not released.
+- **The board libraries** (for 4.4.0): Embr's boards were OBJECT libraries, whose objects
+  CMake's generators put at different places on the link line (Ninja first, Makefiles last). On
+  the Pico 2 in Arm that swapped two veneers in VMX Deck's apps between a Ninja and a Makefiles
+  build. As interface libraries they compile into each image as its own objects. With the
+  release toolchains (Arm GNU 13.2.rel1, xPack RISC-V 14.2.0-3), Ninja against NMake: every boot
+  image the same on the four boards; of the examples, 23 (F411) and 26 (G474) differed before
+  and 2 now, and on each Pico 2 26 before and 1 now (`os_parts`). The examples are not released,
+  so that is left.
+
+## Stage 6, if a real build needs it
+
+Stage 4 gives the same bytes from Ninja and NMake. What still follows the link line shows only
+when the line is reversed by hand: merged strings, the order of one caller's Arm veneers and, on
+RISC-V, relaxation, which turns any shift into different code sizes. The requirement is the
+same relative layout from any build tool, so stage 6 is built only if a real build differs.
+What is measured first:
+
+1. VMX Deck's bootloader and client on its four GCC boards, Ninja against NMake, after stage 5.
+   It found one: on the Pico 2 in Arm, two veneers swapped places in the apps, as the boards
+   were OBJECT libraries. The board libraries settle it, not stage 6
+   ([What stage 4 found](#what-stage-4-found)).
+2. Windows against macOS: the release presets of the F411, the G474 and the Pico 2 in Arm and
+   RISC-V, the SHA-256 of each boot image's `.bin`, with the same source and compiler version.
+3. The oldest CMake at hand against 4.4.4, on one board.
+
+If all match, stage 6 is "not needed so far", and the reversed-link numbers are the known limit.
+
+**The design, if it is needed:** Embr's link step puts its own inputs in one order before `ld`
+sees them, so the order of the line can't reach the image.
+
+- **A link launcher**, the targets' `C_LINKER_LAUNCHER` and `CXX_LINKER_LAUNCHER`, set only on
+  the targets `embr_boot_app_link()` links and on the reference bootloader, never globally. It
+  is a `cmake -P` script, so a consumer needs nothing new. It reads the command (and its `@`
+  response files) and sorts:
+  - the objects, by the path after the last `CMakeFiles/`, with `/` for `\` and no `.obj` or
+    `.o`: the same key from Ninja and Makefiles, whose paths differ;
+  - the archives given by path, by file name, inside `--start-group` and `--end-group`.
+
+  Flags, `-l` libraries, the linker script and the compiler driver's own startup objects stay
+  where they are. A launcher the target already has runs after it.
+- **It relies on** CMake 3.21, the property's first version and Embr's minimum, and on the
+  Makefile and Ninja generators, the only ones that run it. The Visual Studio generator is
+  covered by its inner Ninja build; others (Xcode) keep CMake's order, with one status line
+  saying so. ESP-IDF apps link through ESP-IDF's rules and are left out.
+- **Its risks:** in a group, which of two archives' definitions of one symbol wins can change,
+  so the launcher fails on a strong symbol that more than one archive defines; the order of
+  objects sets the order of C++ constructors across files, which the language leaves open; and
+  every image changes once, a "Changed" entry.
+- **Its test:** the reversed link runs through the launcher, and must give the same bytes on the
+  four boards; with the launcher off, the differences come back.
+- **Rejected:** overriding `CMAKE_<LANG>_LINK_EXECUTABLE` works with every generator, but it
+  replaces each toolchain's rule and depends on CMake's version.
 
 ## Decisions
 
@@ -234,8 +290,8 @@ objects and the libraries in reverse order.
 | 2 | The expected compiler version: a warning for another one, an error with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON` | Embr `cmake/` | done for 4.3.0; CI turns the error on in stage 8 |
 | 3 | No build date: the Pico SDK and ESP-IDF switches; `__DATE__` and `__TIME__` looked for on all six boards | Embr `cmake/`, `cmake/espidf/` | done for 4.3.0: each board's release preset, built with another `SOURCE_DATE_EPOCH`, gives the same images, but for the test apps' `.uf2` (cause 5). VMX Deck follows when it pins the release |
 | 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; the ELF header kept out of the slot (cause 5); the `.stack` section kept; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | done for 4.4.0, but for what needs stage 6 ([What stage 4 found](#what-stage-4-found)) |
-| 5 | The same in VMX Deck's bootloader scripts, and its own shared names | VMX Deck `src/bootloader/boards/`, `src/client/` | to do |
-| 6 | The link line's one order | Embr `cmake/` | to do |
+| 5 | The same in VMX Deck's bootloader scripts, and its own shared names; its board library an interface library | VMX Deck `src/bootloader/boards/`, `src/client/` | on VMX Deck's `feat/linker-sort`, with the move to 4.4.0 |
+| 6 | The link line's one order, if a real build differs | Embr `cmake/` | held ([Stage 6](#stage-6-if-a-real-build-needs-it)) |
 | 7 | The ESP32s: `ldgen`'s output, the layout of a Ninja and a Makefiles build, and the `.elf`'s SHA-256 in the image across hosts | Embr `cmake/espidf/` | to do |
 | 8 | The CI check (below), with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON`: one board first, then all six | Embr and VMX Deck CI | to do |
 | 9 | The release publishes each file's SHA-256, and a page says how to rebuild and check it | VMX Deck release and docs | to do |

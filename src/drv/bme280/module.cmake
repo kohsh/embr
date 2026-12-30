@@ -3,6 +3,6 @@
 embr_module(drv_bme280
   VERSION 1.0.0
   REQUIRES
-    hal 3.0
+    hal 3.2
 )
 embr_module_uses(drv_bme280 i2c)

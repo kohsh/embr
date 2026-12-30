@@ -3,7 +3,7 @@
 embr_module(drv_st7789
   VERSION 2.0.1
   REQUIRES
-    hal 3.0
+    hal 3.2
     os 3.0
 )
 embr_module_uses(drv_st7789 gpio spi)

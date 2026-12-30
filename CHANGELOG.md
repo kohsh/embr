@@ -14,6 +14,8 @@ first; the source archives are on
   `<embr/os/os.h>` is the OS interface. `os_host`, `os_zephyr`, `os_hal`, `drv_serial_uart`,
   `drv_serial_usb` and `drv_st7789` now require `os` 3.0.
 - **docs:** The pages on moving to HAL 3.0 and OS 2.0.
+- **modules:** Every module requires at least what Embr 4.0.0 had of each module it needs, so
+  the versioning stage no longer builds them against older sources.
 
 ### Changed
 

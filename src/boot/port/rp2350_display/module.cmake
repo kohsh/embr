@@ -1,5 +1,5 @@
 embr_module(boot_port_rp2350_display
   VERSION 1.0.1
   REQUIRES
-    boot_port_rp2350 1.0
+    boot_port_rp2350 1.1
 )

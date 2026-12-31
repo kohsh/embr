@@ -6,6 +6,16 @@ first; the source archives are on
 
 ## 5.0.1 - Unreleased
 
+### Fixed
+
+- **cmake:** The STM32 app template and the reference STM32 bootloader place the plain `.text`
+  of `libc.a`, `libm.a` and `libgcc.a` (their assembly, such as `memcpy` and `strlen`) sorted by
+  member. It kept the archive's member order, which differs between Arm's Linux and Windows
+  packages of the same toolchain, so an STM32 image built on Windows had another layout than the
+  same image built on Linux: `memcpy` and `strlen` swapped places, and everything after them
+  moved. Every STM32 image built on Linux moves those two functions once; the Pico 2's scripts
+  were not affected.
+
 ## 5.0.0 - 2026-12-30
 
 ### Removed

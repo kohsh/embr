@@ -4,7 +4,7 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 5.0.1 - Unreleased
+## 5.0.1 - 2026-12-31
 
 ### Fixed
 
@@ -19,6 +19,10 @@ first; the source archives are on
   `openocd_probe.py`, as a program, which Windows can't do, and the stand-in's Tcl used `socket`,
   which OpenOCD's Tcl doesn't have on Windows: a batch file starts the stand-in there, and its
   Tcl asks the probe through the stand-in's new `--ask`. VMX Deck's install rehearsal shares it.
+
+### Modules
+
+All are as in 5.0.0.
 
 ## 5.0.0 - 2026-12-30
 

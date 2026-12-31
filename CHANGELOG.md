@@ -15,6 +15,10 @@ first; the source archives are on
   same image built on Linux: `memcpy` and `strlen` swapped places, and everything after them
   moved. Every STM32 image built on Linux moves those two functions once; the Pico 2's scripts
   were not affected.
+- **renode:** `boot-install` runs on Windows. The installer ran the probe's stand-in,
+  `openocd_probe.py`, as a program, which Windows can't do, and the stand-in's Tcl used `socket`,
+  which OpenOCD's Tcl doesn't have on Windows: a batch file starts the stand-in there, and its
+  Tcl asks the probe through the stand-in's new `--ask`. VMX Deck's install rehearsal shares it.
 
 ## 5.0.0 - 2026-12-30
 

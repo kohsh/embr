@@ -7,7 +7,9 @@ flash drivers' `mass_erase` and `option_load`) come here, over a TCP port, and w
 chip's own flash registers, as OpenOCD's drivers do. So a flash that is write-protected refuses.
 
 As a program it takes OpenOCD's place: `install_bootloader.py --openocd openocd_probe.py`.
-The port is in EMBR_PROBE_PORT, and OpenOCD is the one on the PATH.
+The port is in EMBR_PROBE_PORT, and OpenOCD is the one on the PATH. With `--ask` it sends one
+command and prints the reply: OpenOCD's Tcl (Jim) has no `socket` on Windows, so there the script
+asks through it.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import socket
 import socketserver
 import subprocess
 import sys
@@ -38,11 +41,15 @@ LOG_MESSAGE = re.compile(r"(?:\x1b\[\d+m)?\[\d\d:\d\d:\d\d\.\d+\] \[\w+\][^\n]*\
 #: What replaces OpenOCD's hardware commands. Each sends itself and gets "ok <result>" or "error <why>".
 TCL = """
 proc embr_probe {args} {
-    set probe [socket stream 127.0.0.1:$::env(EMBR_PROBE_PORT)]
-    puts $probe $args
-    flush $probe
-    gets $probe reply
-    close $probe
+    if {[llength [info commands socket]]} {
+        set probe [socket stream 127.0.0.1:$::env(EMBR_PROBE_PORT)]
+        puts $probe $args
+        flush $probe
+        gets $probe reply
+        close $probe
+    } else {
+        set reply [exec {@PYTHON@} -B {@SCRIPT@} --ask {*}$args]
+    }
     if {[lindex $reply 0] ne "ok"} { return -code error $reply }
     return [lindex $reply 1]
 }
@@ -289,8 +296,18 @@ class Probe:
                         raise ProbeError(f"0x{address + offset:08X} doesn't read back as written")
 
 
+def ask(words: list[str]) -> str:
+    """The probe's reply to the command @p words, over its port."""
+    with socket.create_connection(("127.0.0.1", int(os.environ[PORT_VARIABLE]))) as connection:
+        connection.sendall((" ".join(words) + "\n").encode())
+        return connection.makefile().readline().strip()
+
+
 def main() -> int:
-    """OpenOCD's command line, with the probe's own settings left out."""
+    """OpenOCD's command line, with the probe's own settings left out; or `--ask` and a command."""
+    if sys.argv[1:2] == ["--ask"]:
+        print(ask(sys.argv[2:]))
+        return 0
     openocd = shutil.which("openocd")
     if openocd is None or PORT_VARIABLE not in os.environ:
         print(f"openocd_probe: needs OpenOCD on the PATH, and {PORT_VARIABLE}", file=sys.stderr)
@@ -299,7 +316,7 @@ def main() -> int:
     target = next(name for name in files if name.startswith("target/"))
     with tempfile.TemporaryDirectory(prefix="embr-probe-") as folder:
         commands = Path(folder) / "probe.tcl"
-        commands.write_text(TCL)
+        commands.write_text(TCL.replace("@PYTHON@", sys.executable).replace("@SCRIPT@", str(Path(__file__).resolve())))
         return subprocess.run([openocd, "-c", "adapter driver dummy", "-f", target, "-f", str(commands),
                                "-f", files[-1]]).returncode
 

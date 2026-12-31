@@ -69,6 +69,19 @@ def set_options(probe: Probe, mcu: str, bReadProtected: bool = False) -> None:
     probe.do_reset("run")
 
 
+def stand_in_command(work: Path) -> Path:
+    """What the installer runs for OpenOCD: embr.renode.openocd_probe, through this Python.
+
+    The script runs as itself where its first line (`#!/usr/bin/env python3`) is honoured; Windows
+    runs only programs and batch files, so there a batch file in @p work starts it."""
+    stand_in = Path(__file__).with_name("openocd_probe.py")
+    if os.name != "nt":
+        return stand_in
+    launcher = work / "openocd_probe.cmd"
+    launcher.write_text(f'@"{sys.executable}" -B "{stand_in}" %*\r\n', encoding="utf-8")
+    return launcher
+
+
 def rehearse(bench: Bench, renode: Renode, mcu: str, image: Path, bRuns: Callable[[], bool],
              install: Callable[[list[str]], int], old: Optional[Path] = None,
              bOldRuns: Optional[Callable[[], bool]] = None) -> None:
@@ -79,8 +92,8 @@ def rehearse(bench: Bench, renode: Renode, mcu: str, image: Path, bRuns: Callabl
     assert board.reset_cause_address
     probe = Probe(renode, mcu, (board.reset_cause_address, board.reset_cause_pin))
     os.environ[PORT_VARIABLE] = str(probe.port)
-    stand_in = Path(__file__).with_name("openocd_probe.py")
-    arguments = ["--image", str(image), "--openocd", str(stand_in)]
+    work = tempfile.TemporaryDirectory(prefix="embr-install-")
+    arguments = ["--image", str(image), "--openocd", str(stand_in_command(Path(work.name)))]
 
     def bInstalls() -> bool:
         sys.stdout.flush()
@@ -126,6 +139,7 @@ def rehearse(bench: Bench, renode: Renode, mcu: str, image: Path, bRuns: Callabl
         bench.check("I5 it changed nothing", not changes, ", ".join(changes))
     finally:
         probe.close()
+        work.cleanup()
 
 
 def run(repo: Path, board: BootBoard, fwtool: Path, scenario: Callable[[Bench, Renode], None]) -> int:

@@ -120,6 +120,7 @@ else()
   stm32_generate_binary_file(embr_reference_bootloader)
   stm32_generate_hex_file(embr_reference_bootloader)
 endif()
+embr_link_map(embr_reference_bootloader)
 if(NOT EMBR_RP2350_ISA STREQUAL "riscv")
   # Arm: each veneer after the code that calls it, so in the sorted order, and not in the
   # order the linker met the calls (cmake/EmbrBootApp.cmake).

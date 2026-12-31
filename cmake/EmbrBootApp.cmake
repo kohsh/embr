@@ -28,9 +28,21 @@ include_guard(GLOBAL)
 #   EMBR_BOOT_TOOL cache variable. embr_boot_tool is a host program, so a
 #   firmware build names one built elsewhere; without one, the package is
 #   skipped with a message.
+#
+# embr_link_map(<target>)
+#
+#   Writes the linker's map of <target> beside its ELF, as <file>.elf.map (the name the
+#   Pico SDK gives it too, so either -Map makes the same file), for
+#   python/embr/layout.py (the check of what the linker script can't order).
+#   embr_boot_app_link() calls it; a product's own image, such as a
+#   bootloader with its own linker script, may too.
 
 set(EMBR_BOOT_TOOL "" CACHE FILEPATH
   "embr_boot_tool from a host build, for embr_boot_app_package()")
+
+function(embr_link_map target)
+  target_link_options(${target} PRIVATE "LINKER:-Map=$<TARGET_FILE:${target}>.map")
+endfunction()
 
 function(embr_boot_app_link target)
   cmake_parse_arguments(PARSE_ARGV 1 arg ""
@@ -105,6 +117,7 @@ function(embr_boot_app_link target)
     target_link_options(${target} PRIVATE "LINKER:--stub-group-size=4")
   endif()
 
+  embr_link_map(${target})
   set_target_properties(${target} PROPERTIES
     EMBR_OWN_LINKER_SCRIPT ON
     EMBR_BOOT_APP_LOAD_ADDRESS ${load}

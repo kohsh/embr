@@ -240,6 +240,14 @@ if(_embr_top_level AND EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
       LABELS "workbench"
       TIMEOUT 180 # Against a hang: CTest starts all tests at once
     )
+    add_test(
+      NAME Layout.Python
+      COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/python/embr/test_layout.py
+    )
+    set_tests_properties(Layout.Python PROPERTIES
+      LABELS "workbench"
+      TIMEOUT 180 # Against a hang: CTest starts all tests at once
+    )
   endif()
 endif()
 

@@ -183,10 +183,11 @@ boards, it fetches the mask ROM
   (`layout.py compare`, which names the first symbol that moved), and on Linux
   a Ninja build is compared with the Makefiles one. `layout.py ties` reads each
   image's linker map (`embr_link_map()`) and fails on a loaded section name
-  that comes from more than one file under a rule that orders by name alone,
-  since the linker keeps those in the order it met them; the ones whose order
-  is the same everywhere anyway are in `cmake/templates/layout_known.txt`, with
-  why. A pull request checks the F411 on Linux and Windows, a push to `main`
+  that comes from two or more members of one of the toolchain's archives
+  (`libc.a`, `libgcc.a`...) under a rule that orders by name alone: the linker
+  keeps those in the archive's member order, which each host's package has its
+  own of. The script gives them a rule (`SORT_BY_NAME(*libc.a:*)(...)`), or a
+  product lists one with `--known` and why. A pull request checks the F411 on Linux and Windows, a push to `main`
   the four GCC boards, and the nightly run adds macOS.
 
 All run on pull requests to `main` and on pushes to it; a newer push to a

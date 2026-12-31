@@ -55,6 +55,14 @@ Linker script and memory map
  .text          0x08000020        0x0 CMakeFiles/app.dir/main.c.obj
  .text          0x08000020       0x14 CMakeFiles/app.dir/startup.s.obj
  .text          0x08000034       0x10 /opt/arm/lib/libgcc.a(_dvmd_tls.o)
+ .text          0x08000044        0x0 /opt/arm/lib/libgcc.a(_empty.o)
+ *(SORT_BY_NAME(.rodata*))
+ .rodata.blanks.1
+                0x08000044        0x4 C:\\arm\\lib\\libc.a(libc_a-svfprintf.o)
+ .rodata.blanks.1
+                0x08000048        0x4 C:\\arm\\lib\\libc.a(libc_a-vfiprintf.o)
+ .rodata.kPort  0x0800004c        0x4 src/hal/libembr_hal.a(uart.c.obj)
+ .rodata.kPort  0x08000050        0x4 src/boot/libembr_boot_app.a(app_port.c.obj)
  *(SORT_BY_NAME(.text*))
  .text.a        0x08000044        0x4 CMakeFiles/app.dir/a.c.obj
  .text.a        0x08000048        0x4 CMakeFiles/app.dir/b.c.o
@@ -112,20 +120,19 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(file_label("C:\\b\\CMakeFiles\\app.dir\\b.c.obj"), "b.c")
         self.assertEqual(file_label("CMakeFiles/app.dir/b.c.o"), "b.c")
 
-    def test_finds_the_names_that_the_sort_cannot_order(self) -> None:
-        found = ties(MAP, {".text"})
-        self.assertEqual(found, {
-            ".text": {"startup.s", "libgcc.a(_dvmd_tls.o)"},
-            ".text.a": {"a.c", "b.c"},
-            ".text.a_rather_long_name_that_wraps": {"a.c", "b.c"},
-            ".init": {"crti", "crtn"},
+    def test_finds_two_members_of_one_toolchain_archive_that_the_sort_cannot_order(self) -> None:
+        self.assertEqual(ties(MAP, {".text"}), {
+            ".rodata.blanks.1": {"libc.a(libc_a-svfprintf.o)", "libc.a(libc_a-vfiprintf.o)"},
         })
 
-    def test_leaves_out_what_is_sorted_by_file_and_what_is_not_loaded(self) -> None:
+    def test_leaves_out_the_link_line_what_is_sorted_by_file_and_what_is_not_loaded(self) -> None:
         found = ties(MAP, {".text"})
-        self.assertNotIn(".ARM.attributes", found)
-        self.assertNotIn("libc.a(libc_a-memcpy.o)", found[".text"])
+        for name in (".text", ".text.a", ".init", ".rodata.kPort", ".ARM.attributes"):
+            self.assertNotIn(name, found)  # the build's own files, crti and crtn: the link line
         self.assertEqual(ties(MAP, set()), {})
+        self.assertEqual(ties(MAP.replace("SORT_BY_NAME(*libc.a:*)(.text)", "*(.text)"), {".text"})[".text"],
+                         {"libc.a(libc_a-memcpy.o)", "libc.a(libc_a-strlen.o)", "startup.s",
+                          "libgcc.a(_dvmd_tls.o)"})  # all that this rule takes: the libc members tie
 
     def test_checks_each_image_of_a_build_against_the_known_ones(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -133,9 +140,9 @@ class LayoutTest(unittest.TestCase):
             (build / "app.elf").write_bytes(make_elf([(".text", 0x08000000, 0x200, True)], []))
             (build / "app.elf.map").write_text(MAP, encoding="utf-8")
             (build / "plain.elf").write_bytes(make_elf([(".text", 0, 4, True)], []))
-            problems = check_ties(build, {".init", ".text"})
-            self.assertEqual(problems, ["app.elf: .text.a from a.c, b.c",
-                                        "app.elf: .text.a_rather_long_name_that_wraps from a.c, b.c"])
+            self.assertEqual(check_ties(build, {".rodata.blanks.1"}), [])
+            self.assertEqual(check_ties(build, set()), [
+                "app.elf: .rodata.blanks.1 from libc.a(libc_a-svfprintf.o), libc.a(libc_a-vfiprintf.o)"])
             self.assertEqual(list(dump(build)), ["app.elf"])  # only the images linked with a map
 
     def test_reads_the_known_ones_from_several_files(self) -> None:

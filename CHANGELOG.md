@@ -4,7 +4,7 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 5.1.0 - Unreleased
+## 5.1.0 - 2026-12-31
 
 ### Added
 
@@ -21,6 +21,10 @@ first; the source archives are on
   that the boot images have the same layout on Linux, Windows and (nightly) macOS, and with
   Ninja and Makefiles, and that their linker scripts leave nothing in the order the linker met
   it. A pull request checks the F411; `main` and the nightly run the four GCC boards.
+
+### Modules
+
+All are as in 5.0.1.
 
 ## 5.0.1 - 2026-12-31
 

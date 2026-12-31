@@ -4,6 +4,8 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## 5.2.0 - Unreleased
+
 ## 5.1.0 - 2026-12-31
 
 ### Added

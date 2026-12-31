@@ -4,7 +4,7 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 5.2.0 - Unreleased
+## 5.2.0 - 2026-12-31
 
 ### Changed
 
@@ -21,6 +21,10 @@ first; the source archives are on
   library's constants sorted by member: printf's `.rodata.blanks.1` and `.zeroes.0` are in two
   members of `libc.a`, so an app that links both had their order from the host's package. Found
   by `layout.py ties` in VMX Deck's client.
+
+### Modules
+
+All are as in 5.1.0.
 
 ## 5.1.0 - 2026-12-31
 

@@ -6,6 +6,21 @@ first; the source archives are on
 
 ## 5.1.0 - Unreleased
 
+### Added
+
+- **cmake:** `embr_link_map(<target>)` writes the linker's map beside the ELF, as
+  `<file>.elf.map`. `embr_boot_app_link()` and the reference bootloader call it; a product's
+  own image, such as a bootloader with its own linker script, may too.
+- **tools:** `python/embr/layout.py`: `dump` writes the layout of a build's images (their
+  sections and symbols in address order), `compare` compares two and names the first symbol
+  that moved, and `ties` fails on a loaded section name that comes from more than one file
+  under a rule that orders by name alone (the linker keeps those in the order it met them),
+  unless a file of known ones says why its order is the same everywhere.
+- **CI:** `layout.yml` builds the release presets with the expected compiler only and checks
+  that the boot images have the same layout on Linux, Windows and (nightly) macOS, and with
+  Ninja and Makefiles, and that their linker scripts leave nothing in the order the linker met
+  it. A pull request checks the F411; `main` and the nightly run the four GCC boards.
+
 ## 5.0.1 - 2026-12-31
 
 ### Fixed

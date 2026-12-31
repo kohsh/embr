@@ -3,7 +3,8 @@
 **Status:** in progress (2026-12-31). Stages 1 to 5 are done (Embr 4.3.0 and 4.4.0, VMX Deck
 0.8.3). A Linux build against a Windows one found the C library's assembly in another order on
 the STM32s, fixed for 5.0.1 ([Stage 6](#stage-6-if-a-real-build-needs-it)); stage 6 itself is
-still not needed. Left: stage 7, the ESP32s' layout, and stage 8, the CI check. Rescoped with
+still not needed. Stage 8, the CI check, is in Embr for 5.1.0 (`layout.yml`); VMX Deck's
+images follow. Left: stage 7, the ESP32s' layout. Rescoped with
 the maintainer on 2026-12-31: the goal is that no test behaves differently because of where a
 build was made, not a published proof, so the stage that published hashes is dropped.
 
@@ -303,7 +304,7 @@ sees them, so the order of the line can't reach the image.
 | 5 | The same in VMX Deck's bootloader scripts, and its own shared names; its board library an interface library | VMX Deck `src/bootloader/boards/`, `src/client/` | done for VMX Deck 0.8.3 |
 | 6 | The link line's one order, if a real build differs | Embr `cmake/` | not needed so far ([Stage 6](#stage-6-if-a-real-build-needs-it)) |
 | 7 | The ESP32s: `ldgen`'s output and the layout of a Ninja and a Makefiles build and of each host's build. The same layout, not the same bytes: the `.elf`'s SHA-256 that ESP-IDF writes into the image may differ | Embr `cmake/espidf/` | to do |
-| 8 | The CI check (below), with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON`: one board first, then all six; it includes the check that fails on a loaded section name from more than one file without a rule | Embr and VMX Deck CI | to do |
+| 8 | The CI check (below), with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON`: one board first, then all six; it includes the check that fails on a loaded section name from more than one file without a rule | Embr and VMX Deck CI | Embr's for 5.1.0: `layout.yml` and `python/embr/layout.py`, the four GCC boards' boot images (the ESP32s with stage 7); VMX Deck's to do |
 | 9 | ~~The release publishes each file's SHA-256, and a page says how to rebuild and check it~~ | VMX Deck release and docs | dropped (2026-12-31): the releases are attested, and the goal is the same layout in testing, not a proof for others |
 
 Stages 1 and 2 are useful alone and come first. Each stage after them ends with its

@@ -13,3 +13,7 @@ __pycache__/
 
 # Zephyr and what its build needs (embr.py --run zephyr --install)
 .zephyr/
+
+# LLVM coverage profiles, written where an instrumented program runs.
+*.profraw
+*.profdata

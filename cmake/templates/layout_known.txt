@@ -1,0 +1,12 @@
+# Section names that come from more than one file under a rule that orders by name alone, in
+# the boot images that Embr's linker scripts place (the app templates beside this file and the
+# reference bootloaders), and why their order is still the same from every build tool and host.
+# python/embr/layout.py ties reads it; a name that isn't here fails the check.
+#
+# <section name>  <why its order is the same everywhere>
+
+.init           crti then crtn: the compiler driver passes them in that order, which they need
+.fini           crti then crtn, as .init
+.rodata         anonymous constants (GCC's .LC labels, which -fdata-sections leaves in plain .rodata) of the USB files: the link line's order, which CMake makes the same with every generator
+.rodata.str1.1  merged strings: one block, first in .rodata; inside it the link line's order
+.rodata.str1.4  merged strings, as .rodata.str1.1

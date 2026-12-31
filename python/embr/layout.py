@@ -226,12 +226,11 @@ def note(by_statement: dict[tuple[str, str], set[str]], statement: Optional[str]
         by_statement.setdefault((statement, name), set()).add(file_label(path))
 
 
-def known_ties(path: Optional[Path]) -> set[str]:
-    """The section names in @p path, one a line, each with the reason its order is the same everywhere."""
-    if path is None:
-        return set()
+def known_ties(paths: Iterable[Path]) -> set[str]:
+    """The section names in the files @p paths, one a line, each with the reason its order is the
+    same everywhere."""
     names = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in (line for path in paths for line in path.read_text(encoding="utf-8").splitlines()):
         fields = line.split("#", 1)[0].split()
         if fields:
             names.add(fields[0])
@@ -261,7 +260,8 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     comparing.add_argument("second", type=Path)
     tying = commands.add_parser("ties", help="what each image's linker script can't order")
     tying.add_argument("build", type=Path)
-    tying.add_argument("--known", type=Path, help="section names whose order is the same everywhere, with why")
+    tying.add_argument("--known", type=Path, action="append", default=[],
+                       help="section names whose order is the same everywhere, with why (more than once: all of them)")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     if args.command == "dump":

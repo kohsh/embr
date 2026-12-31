@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from embr.layout import (  # noqa: E402
-    Item, check_ties, compare, dump, file_label, first_difference, read_layout, ties)
+    Item, check_ties, compare, dump, file_label, first_difference, known_ties, read_layout, ties)
 
 
 def make_elf(sections: list[tuple[str, int, int, bool]], symbols: list[tuple[str, int, int, int, int]]) -> bytes:
@@ -137,6 +137,13 @@ class LayoutTest(unittest.TestCase):
             self.assertEqual(problems, ["app.elf: .text.a from a.c, b.c",
                                         "app.elf: .text.a_rather_long_name_that_wraps from a.c, b.c"])
             self.assertEqual(list(dump(build)), ["app.elf"])  # only the images linked with a map
+
+    def test_reads_the_known_ones_from_several_files(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            first, second = Path(folder) / "a.txt", Path(folder) / "b.txt"
+            first.write_text("# a comment\n.init   why\n\n", encoding="utf-8")
+            second.write_text(".rodata  why  # and a note\n", encoding="utf-8")
+            self.assertEqual(known_ties([first, second]), {".init", ".rodata"})
 
 
 if __name__ == "__main__":

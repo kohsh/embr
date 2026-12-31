@@ -15,7 +15,8 @@ first; the source archives are on
   sections and symbols in address order), `compare` compares two and names the first symbol
   that moved, and `ties` fails on a loaded section name that comes from more than one file
   under a rule that orders by name alone (the linker keeps those in the order it met them),
-  unless a file of known ones says why its order is the same everywhere.
+  unless a file of known ones says why its order is the same everywhere (`--known`, once for
+  each file: a product's own linker script brings its own).
 - **CI:** `layout.yml` builds the release presets with the expected compiler only and checks
   that the boot images have the same layout on Linux, Windows and (nightly) macOS, and with
   Ninja and Makefiles, and that their linker scripts leave nothing in the order the linker met

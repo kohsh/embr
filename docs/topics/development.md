@@ -175,6 +175,19 @@ boards, it fetches the mask ROM
 (`python3 -m embr.renode.esp_rom --chip <chip>`) before E1-E9.
 - **Docs** (`docs.yml`): Doxygen on every pull request; on `main` it
   publishes to [kohsh.github.io/embr](https://kohsh.github.io/embr/).
+- **Layout** (`layout.yml`): each board's release preset, with the expected
+  compiler only (`EMBR_REQUIRE_TOOLCHAIN_VERSION=ON`), must give its boot images
+  (`reference/`) the same layout on every host and with every build tool:
+  `python3 python/embr/layout.py dump` writes each image's sections and symbols
+  in address order, a last job compares each host's with Linux's
+  (`layout.py compare`, which names the first symbol that moved), and on Linux
+  a Ninja build is compared with the Makefiles one. `layout.py ties` reads each
+  image's linker map (`embr_link_map()`) and fails on a loaded section name
+  that comes from more than one file under a rule that orders by name alone,
+  since the linker keeps those in the order it met them; the ones whose order
+  is the same everywhere anyway are in `cmake/templates/layout_known.txt`, with
+  why. A pull request checks the F411 on Linux and Windows, a push to `main`
+  the four GCC boards, and the nightly run adds macOS.
 
 All run on pull requests to `main` and on pushes to it; a newer push to a
 pull request cancels its older run.

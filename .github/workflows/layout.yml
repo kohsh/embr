@@ -102,7 +102,7 @@ jobs:
 
       - name: Nothing in the order the linker met it
         shell: bash
-        run: $PY -B python/embr/layout.py ties "$FW_DIR" --known cmake/templates/layout_known.txt
+        run: $PY -B python/embr/layout.py ties "$FW_DIR"
 
       - name: The layout
         shell: bash

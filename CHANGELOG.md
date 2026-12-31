@@ -6,6 +6,22 @@ first; the source archives are on
 
 ## 5.2.0 - Unreleased
 
+### Changed
+
+- **tools:** `layout.py ties` fails only where the order can differ by host: on a loaded section
+  name from two or more members of one of the toolchain's archives (`libc.a`, `libgcc.a`...),
+  whose member order is each host's package's. A tie between the build's own files follows the
+  link line and the build's own archives, which CMake makes the same on every host and with
+  every build tool, and which `compare` checks. Embr's list of known ties is gone: every entry
+  was of that kind. `--known` stays, for a product's own.
+
+### Fixed
+
+- **cmake:** The STM32 app template and the reference STM32 bootloader also place the C
+  library's constants sorted by member: printf's `.rodata.blanks.1` and `.zeroes.0` are in two
+  members of `libc.a`, so an app that links both had their order from the host's package. Found
+  by `layout.py ties` in VMX Deck's client.
+
 ## 5.1.0 - 2026-12-31
 
 ### Added

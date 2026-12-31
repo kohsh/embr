@@ -8,11 +8,15 @@ compiler give the same layout from any build tool on any host. This checks it:
   address order, with sizes; not the debug info) to one file;
 - `compare` compares two such files, from two build tools or two hosts, and names the first
   symbol that moved;
-- `ties` reads each image's linker map and fails on a loaded section name that comes from more
-  than one file under a rule that orders by section name alone: the linker keeps the order it met
-  them in, which follows the link line or an archive's members. Each one either gets a rule in
-  the linker script (by file, or `SORT_BY_NAME(<archive>:*)`) or a line in a file of known ones
-  (`--known`), with the reason its order is still the same everywhere.
+- `ties` reads each image's linker map and fails on a loaded section name that comes from two or
+  more members of one of the toolchain's archives (`libc.a`, `libgcc.a`...) under a rule that
+  orders by section name alone. The linker keeps such sections in the order it met them, which
+  there is the archive's member order, and that differs between the toolchain's packages for
+  each host (Arm's Linux and Windows 13.2.rel1 do). Each one either gets a rule in the linker
+  script (`SORT_BY_NAME(<archive>:*)`) or a line in a file of known ones (`--known`), with the
+  reason its order is still the same everywhere. A tie between the build's own files follows the
+  link line and the build's own archives, which CMake makes the same on every host and with every
+  build tool (and `compare` checks).
 
 The ELF reader is this file's own (32-bit little-endian, as every Embr board is), so nothing
 from the toolchain is needed.
@@ -166,6 +170,16 @@ def file_label(path: str) -> str:
     return re.sub(r"\.obj$|\.o$", "", name)
 
 
+#: The toolchain's own archives: their member order is the package's, so it may differ by host.
+TOOLCHAIN_ARCHIVE = re.compile(r"^lib(c|g|m|gcc|nosys|rdimon|rdpmon|gloss-linux|stdc\+\+|supc\+\+)(_nano)?\.a\(")
+
+
+def from_one_toolchain_archive(files: set[str]) -> bool:
+    """Whether two or more of @p files (as file_label() names them) are members of one toolchain archive."""
+    archives = [label.split("(", 1)[0] for label in files if TOOLCHAIN_ARCHIVE.match(label)]
+    return len(archives) != len(set(archives))
+
+
 def by_section_name_only(statement: str) -> bool:
     """Whether @p statement takes its sections from any file in the order the linker meets the files."""
     body = statement.strip()
@@ -181,8 +195,9 @@ OUTPUT = re.compile(r"^(\.\S+)")
 
 
 def ties(map_text: str, loaded: set[str]) -> dict[str, set[str]]:
-    """Section names in @p map_text that come from more than one file under a statement that orders
-    by section name alone, with those files: in the output sections named in @p loaded."""
+    """Section names in @p map_text that come from two or more members of one toolchain archive
+    under a statement that orders by section name alone, with all the files they come from: in the
+    output sections named in @p loaded."""
     found: dict[str, set[str]] = {}
     statement: Optional[str] = None
     output: Optional[str] = None
@@ -215,7 +230,7 @@ def ties(map_text: str, loaded: set[str]) -> dict[str, set[str]]:
             heading = OUTPUT.match(line)  # an output section begins
             output, statement = (heading.group(1) if heading else None), None
     for (rule, name), files in by_statement.items():
-        if len(files) > 1 and by_section_name_only(rule):
+        if from_one_toolchain_archive(files) and by_section_name_only(rule):
             found.setdefault(name, set()).update(files)
     return found
 

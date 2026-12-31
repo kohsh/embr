@@ -1,10 +1,11 @@
 # Reproducible Firmware Plan
 
-**Status:** in progress (2026-12-29). Stages 1 to 4 are done (Embr 4.3.0 and 4.4.0, with the board
-libraries, [What stage 4 found](#what-stage-4-found)), and stage 5, VMX Deck's scripts, for its
-0.8.3. Stage 6 is not needed so far: no real build differs
-([Stage 6, if a real build needs it](#stage-6-if-a-real-build-needs-it)). Next is stage 7, the
-ESP32s.
+**Status:** in progress (2026-12-31). Stages 1 to 5 are done (Embr 4.3.0 and 4.4.0, VMX Deck
+0.8.3). A Linux build against a Windows one found the C library's assembly in another order on
+the STM32s, fixed for 5.0.1 ([Stage 6](#stage-6-if-a-real-build-needs-it)); stage 6 itself is
+still not needed. Left: stage 7, the ESP32s' layout, and stage 8, the CI check. Rescoped with
+the maintainer on 2026-12-31: the goal is that no test behaves differently because of where a
+build was made, not a published proof, so the stage that published hashes is dropped.
 
 The requirement, in the maintainer's words: "Ninja or make, I don't care, the resulting
 binaries must come out the same", and "maybe not the exact same, but I want the linker
@@ -135,7 +136,7 @@ met them in:
 | `.text.s_txStart`, `s_txStop`, `s_txIsOver`, `s_rxStart`, `s_rxStop` | Embr `hal/rp2350`: `uart.c`, `uart_engine.c` | the order in `libembr_hal_rp2350.a` | rename, so that each name is unique |
 | `.rodata.kPort` | Embr: `boot_app_rp2350` `app_port.c`, `hal/rp2350` `uart.c` | the link line | rename |
 | `.bss.claimed` | Pico SDK `pio.c`, `timer.c` | the link line | place by file (below) |
-| `.text` | `libg.a(libc_a-memcpy.o)`, `libgcc.a(_aeabi_uldivmod.o)`, `libgcc.a(_dvmd_tls.o)`: assembly without own sections | the archives' order (cause 2) | place by file (below) |
+| `.text` | `libg.a(libc_a-memcpy.o)`, `libgcc.a(_aeabi_uldivmod.o)`, `libgcc.a(_dvmd_tls.o)`: assembly without own sections | the archives' order (cause 2), which differs between Arm's Linux and Windows packages | sorted by member: `SORT_BY_NAME(*libc.a:*)(.text)` and the same for `libm.a`, `libgcc.a` (STM32, 5.0.1); placed by member on the Pico 2 |
 | `.rodata` | `main.c`, `system_context.c`, Embr `serial_usb.c` | the link line | find why these aren't in sections of their own; else place by file |
 | `.rodata.str1.4` | merged strings of 5 files | the link line; the linker merges them in the order it meets them | to be measured: place by file, or one order of the link line |
 | `.init_array` | `crtbegin.o`, FreeRTOS's RP2350 port `port.c` (in `libembr_freertos_rp2350_port.a`) | the link line | place by file, in the order they must run |
@@ -229,6 +230,14 @@ What is measured first:
    RISC-V, the SHA-256 of each boot image's `.bin`, with the same source and compiler version.
    Done for 4.4.0: all 28 images are the same (CMake 4.4.4 on Windows, 4.5.1 on macOS, Ninja on
    both).
+   Linux against Windows, VMX Deck 0.8.5's release images (Arm GNU 13.2.rel1 from each host's
+   package, 2026-12-31): the Pico 2's bootloaders and clients, Arm and RISC-V, are the same, byte
+   for byte. On the F411 and the G474 the bootloader and the client differ: `memcpy` and `strlen`
+   swap places, 16 bytes of alignment move, and everything after them shifts. Every object file
+   is the same on both hosts; the cause is the C library's assembly, whose plain `.text` the
+   sort can't order, and the member order of `libc.a`, which differs between the two packages.
+   A `libc.a` with the two members swapped by hand reproduces it on one host. Sorting those
+   archives' plain `.text` by member gives the same layout from either order (5.0.1).
 3. The oldest CMake at hand against 4.4.4, on one board. Not measured yet.
 
 If all match, stage 6 is "not needed so far", and the reversed-link numbers are the known limit.
@@ -293,9 +302,9 @@ sees them, so the order of the line can't reach the image.
 | 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; the ELF header kept out of the slot (cause 5); the `.stack` section kept; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | done for 4.4.0, but for what needs stage 6 ([What stage 4 found](#what-stage-4-found)) |
 | 5 | The same in VMX Deck's bootloader scripts, and its own shared names; its board library an interface library | VMX Deck `src/bootloader/boards/`, `src/client/` | done for VMX Deck 0.8.3 |
 | 6 | The link line's one order, if a real build differs | Embr `cmake/` | not needed so far ([Stage 6](#stage-6-if-a-real-build-needs-it)) |
-| 7 | The ESP32s: `ldgen`'s output, the layout of a Ninja and a Makefiles build, and the `.elf`'s SHA-256 in the image across hosts | Embr `cmake/espidf/` | to do |
-| 8 | The CI check (below), with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON`: one board first, then all six | Embr and VMX Deck CI | to do |
-| 9 | The release publishes each file's SHA-256, and a page says how to rebuild and check it | VMX Deck release and docs | to do |
+| 7 | The ESP32s: `ldgen`'s output and the layout of a Ninja and a Makefiles build and of each host's build. The same layout, not the same bytes: the `.elf`'s SHA-256 that ESP-IDF writes into the image may differ | Embr `cmake/espidf/` | to do |
+| 8 | The CI check (below), with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON`: one board first, then all six; it includes the check that fails on a loaded section name from more than one file without a rule | Embr and VMX Deck CI | to do |
+| 9 | ~~The release publishes each file's SHA-256, and a page says how to rebuild and check it~~ | VMX Deck release and docs | dropped (2026-12-31): the releases are attested, and the goal is the same layout in testing, not a proof for others |
 
 Stages 1 and 2 are useful alone and come first. Each stage after them ends with its
 boards' Ninja and Makefiles builds the same.

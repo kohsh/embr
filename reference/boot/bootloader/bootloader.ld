@@ -99,6 +99,12 @@ SECTIONS
     /* Merged strings first, so that the merged block has one place: the linker merges them
        into the first it meets. Inside it, their order is still the link line's. */
     *(SORT_BY_NAME(.rodata.*str1.*))
+    /* The C library's constants by member too (printf's .rodata.blanks.1 and .zeroes.0 are
+       in two of them), for the reason given for its .text. */
+    SORT_BY_NAME(*libc.a:*)(SORT_BY_NAME(.rodata*))
+    SORT_BY_NAME(*libc_nano.a:*)(SORT_BY_NAME(.rodata*))
+    SORT_BY_NAME(*libm.a:*)(SORT_BY_NAME(.rodata*))
+    SORT_BY_NAME(*libgcc.a:*)(SORT_BY_NAME(.rodata*))
     *(SORT_BY_NAME(.rodata*))
     *(.data)
     *(SORT_BY_NAME(.data*))

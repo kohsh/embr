@@ -503,6 +503,7 @@ extern "C" int LLVMFuzzerTestOneInput // NOLINT(readability-identifier-naming)
     SimDevice::Options opts;
     opts.seed        = fdp.ConsumeIntegral<uint32_t>();
     opts.pLayout     = pLayout;
+    opts.boardId     = EMBR_REF_BOARD_ID;
     opts.borRaw      = fdp.ConsumeBool() ? 0U : 1U;
     opts.bRequireBor = true;
     opts.keys.emplace_back(0U, cachedTestKey().publicKey);

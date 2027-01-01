@@ -1021,7 +1021,7 @@ the recovery path.
 | HW-02 | `install_bootloader.py` over SWD; read the option bytes back | WRP on sectors 0–2 only, BOR level 3, RDP level 0, software watchdog |
 | HW-03 | macOS: update from the menu bar app | Completes; the new version is reported |
 | HW-04 | Windows: update from the tray app, the first time and again | No driver install; the first `VXB-` setup within 60 s |
-| HW-05 | Pull the cable during `BEGIN`'s consent prompt, then at about 25%, 50% and 99% of an upload | Before the erase the old app runs; after it the deck shows "update not finished" and the host resumes on reconnect |
+| HW-05 | Pull the cable during `BEGIN`'s consent prompt, then at about 25%, 50% and 99% of an upload | Before the erase the old app runs; during it (up to `UPLOAD_OPEN`), update mode with "no valid app", and the next update starts over; after it the deck shows "update not finished" and the host resumes on reconnect (§4.5's table of cuts) |
 | HW-06 | Pull the cable during `FINISH` | The deck boots the new app or shows "update not finished"; the host completes it |
 | HW-07 | Hold the knob while plugging in | Update mode; back to the app after 30 s |
 | HW-08 | Flash the hang test build | Three resets, then update mode; flashing a good image recovers |

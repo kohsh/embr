@@ -37,6 +37,8 @@
 
 #define ST7789_TX_TIMEOUT_MS  (100U)
 #define ST7789_DMA_TIMEOUT_MS (500U)
+/** @brief The most that one blocking transfer sends: whole pixels. */
+#define ST7789_MAX_TRANSFER_BYTES ((uint16_t)0xFFFEU)
 
 /* ==== Forward Declarations ================================================ */
 
@@ -237,10 +239,19 @@ embrDrvSt7789FlushRect
     }
     else
     {
-        (void)embrHalSpiTransmit(
-            &pDev->spi.iface, (const uint8_t *)pPixels, (uint16_t)byteCount,
-            ST7789_DMA_TIMEOUT_MS
-        );
+        // In pieces, because one transfer takes at most 65535 bytes.
+        const uint8_t *pBytes = (const uint8_t *)pPixels;
+        while (byteCount > 0U)
+        {
+            const uint16_t piece = (byteCount < ST7789_MAX_TRANSFER_BYTES)
+                                       ? (uint16_t)byteCount
+                                       : ST7789_MAX_TRANSFER_BYTES;
+            (void)embrHalSpiTransmit(
+                &pDev->spi.iface, pBytes, piece, ST7789_DMA_TIMEOUT_MS
+            );
+            pBytes    += piece;
+            byteCount -= piece;
+        }
         s_csHigh(pDev);
         (void)embrOsSemaphoreGive(&pDev->idle);
     }

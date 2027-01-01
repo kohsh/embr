@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from embr.layout import (  # noqa: E402
-    Item, check_ties, compare, dump, file_label, first_difference, known_ties, read_layout, ties)
+    Item, check_ties, compare, dump, file_label, first_difference, images, known_ties, read_layout, ties)
 
 
 def make_elf(sections: list[tuple[str, int, int, bool]], symbols: list[tuple[str, int, int, int, int]]) -> bytes:
@@ -144,6 +144,15 @@ class LayoutTest(unittest.TestCase):
             self.assertEqual(check_ties(build, set()), [
                 "app.elf: .rodata.blanks.1 from libc.a(libc_a-svfprintf.o), libc.a(libc_a-vfiprintf.o)"])
             self.assertEqual(list(dump(build)), ["app.elf"])  # only the images linked with a map
+
+    def test_finds_the_map_by_either_name(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            build = Path(folder)
+            for name in ("ours.elf", "espidf.elf", "neither.elf"):
+                (build / name).write_bytes(make_elf([(".text", 0, 4, True)], []))
+            (build / "ours.elf.map").write_text("", encoding="utf-8")  # embr_link_map()
+            (build / "espidf.map").write_text("", encoding="utf-8")  # ESP-IDF, embr_espidf_add_app()
+            self.assertEqual([elf.name for elf in images(build)], ["espidf.elf", "ours.elf"])
 
     def test_reads_the_known_ones_from_several_files(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

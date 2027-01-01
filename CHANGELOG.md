@@ -89,6 +89,8 @@ first; the source archives are on
 - **link:** on Windows, a serial port another program holds is reported as busy, as on macOS and
   Linux: `touchSerialPort()` returns `Busy`, not `Failed`, and a firmware update says the port is
   in use.
+- **link:** the Windows serial enumerator no longer reads past its buffer when a `PortName` fills
+  it without a terminating NUL.
 
 ## 5.3.0 - 2026-12-31
 

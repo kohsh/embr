@@ -25,19 +25,33 @@ namespace embr::boot::tool
 class EmulatorClock
 {
   public:
+    /** @brief Default limit for a single time query. */
+    static constexpr std::chrono::seconds kDefaultAnswerLimit{30};
+
     /** @throws TransportClosed when the port doesn't open */
     explicit EmulatorClock(const std::string &spec);
 
     /**
+     * @brief Uses an existing transport and answer limit (for unit tests).
+     */
+    EmulatorClock(
+        std::unique_ptr<ByteTransport> pPort,
+        std::string                    spec,
+        std::chrono::milliseconds      answerLimit = kDefaultAnswerLimit
+    );
+
+    /**
      * @brief The machine's emulated time.
      * @throws TransportClosed when the port closes, or doesn't answer within
-     *         30 s, or answers something else: never the computer's time.
+     *         the answer limit, or answers something else: never the
+     *         computer's time.
      */
     std::chrono::microseconds operator()();
 
   private:
     std::string                    m_spec;
     std::unique_ptr<ByteTransport> m_pPort;
+    std::chrono::milliseconds      m_answerLimit{kDefaultAnswerLimit};
 };
 
 } // namespace embr::boot::tool

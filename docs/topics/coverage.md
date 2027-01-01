@@ -39,6 +39,13 @@ A last job merges them with gcovr into the HTML report, a Cobertura file
 (`coverage.xml`) and a summary (`summary.json`), kept as the run's
 `coverage-html` artifact for 90 days.
 
+The job summary also compares `summary.json` against the previous `main` run
+(via `python/embr/coverage_report.py compare`), showing the change in line,
+function and branch totals, any file whose line coverage fell by more than 2
+points, and the ten files with the most missed lines (on a first run with no
+previous artifact, only the top-ten list). A drop of more than 1 point in total
+line coverage emits a workflow warning without failing the run.
+
 Only files a host build compiles appear: code built only for a chip (the
 vendor ports, the boards) isn't in the report; Embr Boot's branch check
 (`embr.py --run boot-coverage`, see [Development](development.md)) is separate

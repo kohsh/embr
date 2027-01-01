@@ -459,6 +459,99 @@ TEST(
     );
 }
 
+/** @brief A transport whose send() a test can make refuse, as a full queue does. */
+class RefusingTransport final : public embr::link::ITransport
+{
+  public:
+    explicit RefusingTransport(
+        std::shared_ptr<embr::link::ITransport> pInner
+    )
+    : m_pInner(std::move(pInner))
+    {
+    }
+
+    bool bRefuse = false;
+
+    void setCallbacks(
+        embr::link::TransportCallbacks callbacks
+    ) override
+    {
+        m_pInner->setCallbacks(std::move(callbacks));
+    }
+
+    bool start() override
+    {
+        return m_pInner->start();
+    }
+
+    void stop() override
+    {
+        m_pInner->stop();
+    }
+
+    bool send(
+        std::span<const uint8_t> data
+    ) override
+    {
+        return !bRefuse && m_pInner->send(data);
+    }
+
+    [[nodiscard]] bool isConnected() const override
+    {
+        return m_pInner->isConnected();
+    }
+
+    [[nodiscard]] std::string endpointDescription() const override
+    {
+        return m_pInner->endpointDescription();
+    }
+
+  private:
+    std::shared_ptr<embr::link::ITransport> m_pInner;
+};
+
+/** A record that is lost would leave every later one undecipherable. */
+TEST(
+    SecureTransportTest,
+    AFullQueueBelowDoesNotBreakTheChannel
+)
+{
+    const auto pKey = HostKey::fromSecret(filled(0x44U));
+    auto [pHostInner, pClientInner] =
+        embr::link::InMemoryTransport::createPair();
+    const auto pHostQueue   = std::make_shared<RefusingTransport>(pHostInner);
+    const auto pClientQueue = std::make_shared<RefusingTransport>(pClientInner);
+
+    EndpointRecorder hostRec; // Outlive the transports, which call them.
+    EndpointRecorder clientRec;
+    embr::link::SecureHostTransport   host(kIdentity, pHostQueue, pKey, true);
+    embr::link::SecureClientTransport client(kIdentity, pClientQueue, "");
+    host.setCallbacks(hostRec.makeCallbacks());
+    client.setCallbacks(clientRec.makeCallbacks());
+    ASSERT_TRUE(host.start());
+    ASSERT_TRUE(client.start());
+    ASSERT_TRUE(client.isConnected());
+
+    const auto check = [](embr::link::ITransport &from,
+                          RefusingTransport &queue, EndpointRecorder &to)
+    {
+        Bytes accepted;
+        for (uint8_t i = 0U; i < 6U; ++i)
+        {
+            queue.bRefuse = (i == 1U) || (i == 2U) || (i == 3U);
+            if (from.send(Bytes{i, i}))
+            {
+                accepted.insert(accepted.end(), {i, i});
+            }
+        }
+        EXPECT_EQ(to.copyReceived(), accepted);
+        EXPECT_EQ(to.disconnectCount, 0);
+        EXPECT_LT(accepted.size(), 12U) << "never said that it was full";
+    };
+    check(client, *pClientQueue, hostRec);
+    check(host, *pHostQueue, clientRec);
+}
+
 TEST(
     SecureTransportTest,
     AClientPinnedToAnotherKeyGetsNothing

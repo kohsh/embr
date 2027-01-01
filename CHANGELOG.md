@@ -4,7 +4,7 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 5.3.0 - Unreleased
+## 5.3.0 - 2026-12-31
 
 ### Added
 
@@ -25,6 +25,10 @@ first; the source archives are on
 - **ci:** The ESP-IDF cache is kept for each Python version. ESP-IDF names its Python
   environment after the Python that made it, so a runner with another Python (`ubuntu-latest`
   is now 26.04, with 3.14) restored one it couldn't use, and the configure failed.
+
+### Modules
+
+All are as in 5.2.0.
 
 ## 5.2.0 - 2026-12-31
 

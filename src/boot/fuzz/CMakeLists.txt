@@ -9,6 +9,7 @@ target_include_directories(embr_boot_fuzz_sim
 target_link_libraries(embr_boot_fuzz_sim
   INTERFACE
     embr::boot_sim
+    embr::reference_blackpill_board
 )
 
 embr_add_fuzzer(f01_boot_frame

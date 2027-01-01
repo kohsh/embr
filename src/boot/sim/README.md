@@ -14,9 +14,14 @@ and fuzzers that need a bootloader to talk to:
 - `TcpSimServer`: serves a `SimDevice` on 127.0.0.1, one client at a time,
   for the updater's `tcp:` transport.
 
-`embr_boot_sim_server` serves one board over TCP, for tests of a host tool
-such as `embr_boot_tool`. It prints `port=<n>` and serves until its standard
-input closes; `--key <seed file>` puts that seed's public key in key slot 0.
+It is board-neutral: a test passes its board's flash layout and board ID in
+`SimDevice::Options`, and its slot's load address and RAM start to
+`makeAppBody()`, as a product passes its board's values to Embr Boot.
+
+`embr_boot_sim_server` (built with Embr's tests, in `src/boot/tests/sim/`)
+serves one reference Black Pill over TCP, for tests of a host tool such as
+`embr_boot_tool`. It prints `port=<n>` and serves until its standard input
+closes; `--key <seed file>` puts that seed's public key in key slot 0.
 
 It is test support: built with every host build, documented, versioned like
 any module, but not part of an installed package. Embr Boot's own tests

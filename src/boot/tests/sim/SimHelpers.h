@@ -24,6 +24,21 @@ using namespace embr::boot::sim;
 
 namespace fu = embr::boot;
 
+using embr::boot::sim::makeAppBody;
+
+/** @brief makeAppBody() for the Black Pill's slot, the tests' board. */
+inline std::vector<uint8_t>
+makeAppBody(
+    size_t  size,
+    AppKind kind,
+    uint8_t salt = 0
+)
+{
+    return embr::boot::sim::makeAppBody(
+        size, kind, salt, EMBR_REF_APP_LOAD_ADDRESS, EMBR_REF_RAM_START
+    );
+}
+
 /** @brief Test key slot 0 (seed 0x11 ...) and an unknown key (seed 0x77 ...). */
 inline fu::SigningKey
 testKey(
@@ -46,8 +61,10 @@ deviceOptions(
 )
 {
     SimDevice::Options options;
-    options.seed    = seed;
-    options.pLayout = pLayout;
+    options.seed = seed;
+    options.pLayout =
+        (pLayout != nullptr) ? pLayout : embrRefBlackPillBoardLayout();
+    options.boardId = EMBR_REF_BOARD_ID;
     options.keys.emplace_back(0, testKey().publicKey);
     return options;
 }

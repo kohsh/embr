@@ -25,7 +25,6 @@
 #include <embr/boot/core/bl_boot.h>
 #include <embr/boot/core/bl_session.h>
 #include <embr/boot/update/ByteTransport.h>
-#include <embr/reference/blackpill/board.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <array>
@@ -64,9 +63,9 @@ enum class AppKind : uint32_t
 std::vector<uint8_t> makeAppBody(
     size_t   size,
     AppKind  kind,
-    uint8_t  salt        = 0,
-    uint32_t loadAddress = EMBR_REF_APP_LOAD_ADDRESS,
-    uint32_t ramStart    = EMBR_REF_RAM_START
+    uint8_t  salt,
+    uint32_t loadAddress,
+    uint32_t ramStart
 );
 
 /** @brief The simulated device. @since boot_sim 1.0.0 */
@@ -87,8 +86,10 @@ class SimDevice
         /** @brief Raw BOR_LEV bits (0 = level 3, what the install sets). */
         uint32_t borRaw      = 0;
         bool     bRequireBor = true;
-        /** @brief Flash layout to simulate (nullptr = embrRefBlackPillBoardLayout()). */
+        /** @brief Flash layout to simulate: required (the board's, as it passes it to the core). */
         const embrBootLayout_t *pLayout = nullptr;
+        /** @brief The board ID the bootloader reports and checks images against. */
+        uint32_t boardId = 0;
         /** @brief Key slots: id and public key. */
         std::vector<std::pair<uint8_t, std::array<uint8_t, 32>>> keys;
         /** @brief Press the knob this long after consent is asked (none: never). */

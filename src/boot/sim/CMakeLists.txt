@@ -32,7 +32,7 @@ target_include_directories(embr_boot_sim
 
 find_package(Threads REQUIRED)
 target_link_libraries(embr_boot_sim
-  PUBLIC embr::boot_core embr::boot_contract embr::boot_update embr::reference_blackpill_board
+  PUBLIC embr::boot_core embr::boot_contract embr::boot_update
   PRIVATE embr::boot_image asio_standalone Threads::Threads
 )
 
@@ -41,10 +41,3 @@ target_link_libraries(embr_boot_sim
 target_compile_features(embr_boot_sim PUBLIC cxx_std_20)
 # Test support: the warning level of the tests it came from.
 embr_enable_strict_cxx_warnings(embr_boot_sim BASIC)
-
-# ==== The Server ==============================================================
-
-add_executable(embr_boot_sim_server server_main.cpp)
-target_link_libraries(embr_boot_sim_server PRIVATE embr::boot_sim CLI11::CLI11)
-target_compile_features(embr_boot_sim_server PRIVATE cxx_std_20)
-embr_enable_strict_cxx_warnings(embr_boot_sim_server BASIC)

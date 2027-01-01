@@ -15,6 +15,7 @@
 /* ==== Standard Library Includes =========================================== */
 #include <algorithm>
 #include <cstring>
+#include <stdexcept>
 
 namespace embr::boot::sim
 {
@@ -56,8 +57,11 @@ resolveLayout
     const SimDevice::Options &options
 )
 {
-    return (options.pLayout != nullptr) ? options.pLayout
-                                        : embrRefBlackPillBoardLayout();
+    if (options.pLayout == nullptr)
+    {
+        throw std::invalid_argument("SimDevice: no flash layout");
+    }
+    return options.pLayout;
 }
 } // namespace
 
@@ -107,7 +111,7 @@ SimDevice::SimDevice
     m_hal.wakeMarkWrite   = &SimDevice::halMarkWrite;
 
     embrBootConfigDefaults(&m_config, resolveLayout(m_options));
-    m_config.boardId           = EMBR_REF_BOARD_ID;
+    m_config.boardId           = m_options.boardId;
     m_config.bootloaderVersion = 0x01000000U;
     m_config.bRequireBor       = m_options.bRequireBor;
     m_config.bWakeHeaderOnly   = m_options.bWakeHeaderOnly;

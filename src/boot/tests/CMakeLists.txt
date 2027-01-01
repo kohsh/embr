@@ -30,13 +30,11 @@ add_executable(embr_boot_tests ${embr_boot_test_sources})
 
 # ==== Link Libraries ==========================================================
 
-# Monocypher's Ed25519 (signing test images) comes through
-# embr::boot_update, which signs packages; linking it here again would list the
-# archive twice.
+# embr::boot_update (and with it embr::link_serial and Monocypher's Ed25519,
+# which signs test images) comes through embr::boot_sim: linking them here
+# again would list their archives twice, which Apple's linker warns about.
 target_link_libraries(embr_boot_tests
   PRIVATE embr::reference_blackpill_board
-  PRIVATE embr::boot_update
-  PRIVATE embr::link_serial
   PRIVATE embr::sim_test_support
   PRIVATE embr::boot_app
   PRIVATE embr::boot_sim
@@ -60,6 +58,17 @@ embr_discover_tests(embr_boot_tests
     LABELS "boot"
     TIMEOUT 600
 )
+
+# Serves one simulated Black Pill over TCP, for tests that drive a host tool
+# (embr_boot_tool) against a bootloader without Renode.
+add_executable(embr_boot_sim_server sim/server_main.cpp)
+target_link_libraries(embr_boot_sim_server
+  PRIVATE embr::boot_sim
+  PRIVATE embr::reference_blackpill_board
+  PRIVATE CLI11::CLI11
+)
+target_compile_features(embr_boot_sim_server PRIVATE cxx_std_20)
+embr_enable_strict_cxx_warnings(embr_boot_sim_server BASIC)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)

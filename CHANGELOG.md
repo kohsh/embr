@@ -44,6 +44,9 @@ first; the source archives are on
 - **drv_st7789 2.0.2:** `embrDrvSt7789FlushRect()` sends a rectangle of more than 65535 bytes
   whole. It sent only the remainder of its size divided by 65536: 22528 of the 153600 bytes of
   a 240x320 screen.
+- **drv_serial_usb 2.1.0:** `embrDrvSerialUsbWrite()` returns false when a bus reset, a suspend
+  or an unplug discards the packet that it waits for. It returned true, as if the host had
+  taken it. `embrDrvSerialUsbDev_t` has one more field for that.
 
 ## 5.3.0 - 2026-12-31
 

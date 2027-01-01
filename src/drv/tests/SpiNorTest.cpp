@@ -514,12 +514,13 @@ TEST(
     ReportsABusErrorInAnyTransferAndWorksAgainAfterIt
 )
 {
-    FakeSpiNorChip           chip(0xEFU, 0x40U, 0x12U);
-    embrDrvSpiNor_t          dev{};
-    const auto               cfg = chip.config();
-    std::array<uint8_t, 300> data{}; // Two pages
-    embrDrvSpiNorInfo_t      info{};
-    uint8_t                  status = 0U;
+    FakeSpiNorChip             chip(0xEFU, 0x40U, 0x12U);
+    embrDrvSpiNor_t            dev{};
+    const auto                 cfg   = chip.config();
+    constexpr uint32_t         kSize = 300U; // Two pages
+    std::array<uint8_t, kSize> data{};
+    embrDrvSpiNorInfo_t        info{};
+    uint8_t                    status = 0U;
     ASSERT_EQ(embrDrvSpiNorInit(&dev, &cfg), EMBR_HAL_OK);
 
     struct Case
@@ -539,23 +540,13 @@ TEST(
             },
             {
                 .pName = "read",
-                .run =
-                    [&]
-                {
-                    return embrDrvSpiNorRead(
-                        &dev, 0U, data.data(), data.size()
-                    );
-                },
+                .run   = [&]
+                { return embrDrvSpiNorRead(&dev, 0U, data.data(), kSize); },
             },
             {
                 .pName = "program",
-                .run =
-                    [&]
-                {
-                    return embrDrvSpiNorProgram(
-                        &dev, 0U, data.data(), data.size()
-                    );
-                },
+                .run   = [&]
+                { return embrDrvSpiNorProgram(&dev, 0U, data.data(), kSize); },
             },
             {
                 .pName = "erase sector",

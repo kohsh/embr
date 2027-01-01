@@ -8,6 +8,7 @@
 # - app (C11): the app's side of the contract; app/stm32f4 (firmware) its port
 # - update (C++20, host): packages, the protocol client and the updater
 # - tool (host): the command-line host over those
+# - sim (host): a simulated board running the core, for tests
 # - port/stm32f4 (firmware): the lite HAL for STM32F4 boards
 
 # ==== Dependencies (FetchContent / find_package) ==============================
@@ -27,6 +28,7 @@ if(EMBR_TARGET STREQUAL "host")
   embr_fetch_cli11()
   embr_add_module(boot_update update)
   embr_add_module(boot_bench bench)
+  embr_add_module(boot_sim sim)
   embr_add_module(boot_update tool)
   if(EMBR_BUILD_TESTS)
     add_subdirectory(tests)

@@ -4,7 +4,7 @@
  */
 
 /* ==== Application Includes ================================================ */
-#include "FakeFlash.h"
+#include <embr/boot/sim/FakeFlash.h>
 
 #include <embr/boot/contract/slot_layout.h>
 
@@ -15,7 +15,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace embr::boot::test
+namespace embr::boot::sim
 {
 
 namespace
@@ -404,4 +404,4 @@ FakeFlash::poke
     }
 }
 
-} // namespace embr::boot::test
+} // namespace embr::boot::sim

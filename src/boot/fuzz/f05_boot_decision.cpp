@@ -38,10 +38,10 @@ using embr::boot::fuzz::oracleWriteU32;
 using embr::boot::fuzz::pickLayout;
 using embr::boot::fuzz::snapshotFlash;
 using embr::boot::fuzz::verifyProtectedFlashUnchanged;
-using embr::boot::test::AppKind;
+using embr::boot::sim::AppKind;
+using embr::boot::sim::FakeFlash;
+using embr::boot::sim::makeAppBody;
 using embr::boot::test::describeBody;
-using embr::boot::test::FakeFlash;
-using embr::boot::test::makeAppBody;
 using embr::boot::test::sealHeader;
 
 struct FlashHalCtx

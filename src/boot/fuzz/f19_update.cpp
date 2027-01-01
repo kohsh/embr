@@ -49,10 +49,10 @@ using embr::boot::fuzz::FlashSnapshot;
 using embr::boot::fuzz::pickLayout;
 using embr::boot::fuzz::snapshotFlash;
 using embr::boot::fuzz::verifyProtectedFlashUnchanged;
-using embr::boot::test::AppKind;
-using embr::boot::test::makeAppBody;
-using embr::boot::test::SimDevice;
-using embr::boot::test::SimTransport;
+using embr::boot::sim::AppKind;
+using embr::boot::sim::makeAppBody;
+using embr::boot::sim::SimDevice;
+using embr::boot::sim::SimTransport;
 
 constexpr uint32_t kV1Version = 0x01000000U;
 constexpr uint32_t kV2Version = 0x02000000U;

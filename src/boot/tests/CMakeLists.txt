@@ -2,7 +2,7 @@
 # protocol (U-*, P-*), the boot decision (B-*), the app's side of the
 # contract (A-*) and the host updater (H-*)
 # on a simulated device running the real core over a strict flash model
-# (sim/), the updater's transports on Embr Link (H-16, H-20), and power cuts
+# (embr::boot_sim; sim/ holds the tests' helpers for it), the updater's transports on Embr Link (H-16, H-20), and power cuts
 # at every flash operation (X-*). Test IDs follow
 # docs/design/embr_boot_design.md §7.
 
@@ -21,13 +21,7 @@ set(embr_boot_test_sources
   StreamTransportTest.cpp
   TestKeys.h
   UpdateFlowTest.cpp
-  sim/FakeFlash.cpp
-  sim/FakeFlash.h
-  sim/SimDevice.cpp
-  sim/SimDevice.h
   sim/SimHelpers.h
-  sim/TcpSimServer.cpp
-  sim/TcpSimServer.h
 )
 
 # ==== Target Definition =======================================================
@@ -45,7 +39,7 @@ target_link_libraries(embr_boot_tests
   PRIVATE embr::link_serial
   PRIVATE embr::sim_test_support
   PRIVATE embr::boot_app
-  PRIVATE asio_standalone
+  PRIVATE embr::boot_sim
   PRIVATE GTest::gtest_main
 )
 

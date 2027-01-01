@@ -5,7 +5,7 @@
 #pragma once
 
 /* ==== Application Includes ================================================ */
-#include "SimDevice.h"
+#include <embr/boot/sim/SimDevice.h>
 
 /* ==== Library Includes ==================================================== */
 #include <embr/boot/contract/slot_layout.h>
@@ -18,6 +18,9 @@
 
 namespace embr::boot::test
 {
+
+// The simulated device is embr::boot_sim's; the tests name it as their own.
+using namespace embr::boot::sim;
 
 namespace fu = embr::boot;
 

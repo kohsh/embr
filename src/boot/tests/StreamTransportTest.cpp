@@ -6,7 +6,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "sim/SimHelpers.h"
-#include "sim/TcpSimServer.h"
+#include <embr/boot/sim/TcpSimServer.h>
 
 /* ==== Library Includes ==================================================== */
 #include <embr/boot/update/StreamTransport.h>

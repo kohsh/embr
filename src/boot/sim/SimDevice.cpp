@@ -4,7 +4,7 @@
  */
 
 /* ==== Application Includes ================================================ */
-#include "SimDevice.h"
+#include <embr/boot/sim/SimDevice.h>
 
 /* ==== Library Includes ==================================================== */
 #include <embr/boot/contract/slot_layout.h>
@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace embr::boot::test
+namespace embr::boot::sim
 {
 
 namespace
@@ -615,4 +615,4 @@ SimTransport::sleep
     m_device.run(static_cast<uint32_t>(duration.count()));
 }
 
-} // namespace embr::boot::test
+} // namespace embr::boot::sim

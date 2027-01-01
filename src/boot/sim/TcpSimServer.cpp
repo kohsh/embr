@@ -4,7 +4,7 @@
  */
 
 /* ==== Application Includes ================================================ */
-#include "TcpSimServer.h"
+#include <embr/boot/sim/TcpSimServer.h>
 
 /* ==== Library Includes ==================================================== */
 #include <asio.hpp>
@@ -14,7 +14,7 @@
 #include <chrono>
 #include <vector>
 
-namespace embr::boot::test
+namespace embr::boot::sim
 {
 
 struct TcpSimServer::Impl
@@ -86,4 +86,4 @@ TcpSimServer::serve()
     }
 }
 
-} // namespace embr::boot::test
+} // namespace embr::boot::sim

@@ -18,7 +18,7 @@
 #pragma once
 
 /* ==== Application Includes ================================================ */
-#include "FakeFlash.h"
+#include <embr/boot/sim/FakeFlash.h>
 
 /* ==== Library Includes ==================================================== */
 #include <embr/boot/contract/mailbox.h>
@@ -35,10 +35,19 @@
 #include <string>
 #include <vector>
 
-namespace embr::boot::test
+namespace embr::boot::sim
 {
 
-/** @brief Model app behaviours (the body's tag word). */
+/**
+ * @defgroup embr_boot_sim Simulated Board (C++20)
+ * @brief A simulated board running the real Embr Boot core on a strict flash
+ * model (`FakeFlash`), with model apps, simulated time, resets and power cuts
+ * (`SimDevice`), reached through a `ByteTransport` (`SimTransport`) or TCP
+ * (`TcpSimServer`). Test support for host tests and fuzzers.
+ * @{
+ */
+
+/** @brief Model app behaviours (the body's tag word). @since boot_sim 1.0.0 */
 enum class AppKind : uint32_t
 {
     Good      = 0x444F4F47U, /**< "GOOD" */
@@ -48,7 +57,10 @@ enum class AppKind : uint32_t
     LateCrash = 0x4554414CU, /**< "LATE" */
 };
 
-/** @brief A body that boots (valid vectors) and behaves as @p kind. */
+/**
+ * @brief A body that boots (valid vectors) and behaves as @p kind.
+ * @since boot_sim 1.0.0
+ */
 std::vector<uint8_t> makeAppBody(
     size_t   size,
     AppKind  kind,
@@ -57,7 +69,7 @@ std::vector<uint8_t> makeAppBody(
     uint32_t ramStart    = EMBR_REF_RAM_START
 );
 
-/** @brief The simulated device. */
+/** @brief The simulated device. @since boot_sim 1.0.0 */
 class SimDevice
 {
   public:
@@ -68,6 +80,7 @@ class SimDevice
         App,
     };
 
+    /** @since boot_sim 1.0.0 */
     struct Options
     {
         uint32_t seed = 1;
@@ -258,7 +271,10 @@ class SimDevice
     std::mt19937            m_rng;
 };
 
-/** @brief A ByteTransport onto a SimDevice; time passes while it waits. */
+/**
+ * @brief A ByteTransport onto a SimDevice; time passes while it waits.
+ * @since boot_sim 1.0.0
+ */
 class SimTransport : public embr::boot::ByteTransport
 {
   public:
@@ -306,4 +322,6 @@ class SimTransport : public embr::boot::ByteTransport
     int        m_writes     = 0;
 };
 
-} // namespace embr::boot::test
+/** @} */
+
+} // namespace embr::boot::sim

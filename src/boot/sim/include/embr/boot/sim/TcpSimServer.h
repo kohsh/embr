@@ -7,7 +7,7 @@
 #pragma once
 
 /* ==== Application Includes ================================================ */
-#include "SimDevice.h"
+#include <embr/boot/sim/SimDevice.h>
 
 /* ==== Standard Library Includes =========================================== */
 #include <atomic>
@@ -15,10 +15,17 @@
 #include <memory>
 #include <thread>
 
-namespace embr::boot::test
+namespace embr::boot::sim
 {
 
-/** @brief One client at a time; the device runs on the server's thread. */
+/** @addtogroup embr_boot_sim
+ * @{
+ */
+
+/**
+ * @brief One client at a time; the device runs on the server's thread.
+ * @since boot_sim 1.0.0
+ */
 class TcpSimServer
 {
   public:
@@ -51,4 +58,6 @@ class TcpSimServer
     std::thread           m_thread;
 };
 
-} // namespace embr::boot::test
+/** @} */
+
+} // namespace embr::boot::sim

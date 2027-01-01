@@ -81,8 +81,13 @@ class TcpStreamSession
      */
     void setLinkLostHandler(LinkLostFn handler);
 
-    /** @brief Resets the I/O context for a new run and clears the stop flag. */
-    void prepareStart();
+    /**
+     * @brief Resets the I/O context for a new run and clears the stop flag.
+     *        After a `stop()` in a callback, first waits for the I/O thread to
+     *        end.
+     * @return False on that thread itself, which can't wait for its own end.
+     */
+    [[nodiscard]] bool prepareStart();
 
     /** @brief Marks the session running and starts the I/O thread. */
     void launchIoThread();
@@ -95,7 +100,10 @@ class TcpStreamSession
      */
     void stop(const std::function<void()> &cancelRole);
 
-    /** @brief Queues @p data for transmission. Thread-safe. */
+    /**
+     * @brief Queues @p data for transmission. Thread-safe.
+     * @return False if no peer is connected or the queue is full.
+     */
     bool send(std::span<const uint8_t> data);
 
     /**
@@ -140,6 +148,10 @@ class TcpStreamSession
     void        doRead();
     void        doWrite();
     static void kickWrite(TcpStreamSession *pSelf);
+    /** @brief True on the I/O thread, so in a callback. Thread-safe. */
+    [[nodiscard]] bool isOnIoThread() const;
+    /** @brief Waits for the I/O thread's end. From other threads only. */
+    void joinIoThread();
 
     std::string m_eofReason;
 
@@ -164,6 +176,9 @@ class TcpStreamSession
     TransportCallbacks m_callbacks;
     LinkLostFn         m_onLinkLost;
     std::thread        m_ioThread;
+    /** The I/O thread's own id, which it sets itself: a callback may run before
+     *  `m_ioThread` is assigned. */
+    std::atomic<std::thread::id> m_ioThreadId;
 };
 
 } // namespace embr::link

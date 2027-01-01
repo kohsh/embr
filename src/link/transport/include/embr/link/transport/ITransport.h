@@ -65,7 +65,8 @@ class ITransport
      * serial port).
      *
      * @return true if started successfully, false on unrecoverable startup
-     * failure.
+     * failure, or in a callback that has just called `stop()`: start it again
+     * from another thread.
      */
     virtual bool start() = 0;
 

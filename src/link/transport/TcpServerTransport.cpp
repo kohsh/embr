@@ -86,7 +86,10 @@ TcpServerTransport::start()
 
     const asio::ip::tcp::endpoint ep(addr, m_pImpl->requestedPort);
 
-    m_pImpl->session.prepareStart();
+    if (!m_pImpl->session.prepareStart())
+    {
+        return false;
+    }
 
     listenOn(m_pImpl->acceptor, ep, ec);
     if (ec)

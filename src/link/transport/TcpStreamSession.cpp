@@ -62,19 +62,33 @@ TcpStreamSession::setLinkLostHandler
     m_onLinkLost = std::move(handler);
 }
 
-void
+bool
 TcpStreamSession::prepareStart()
 {
+    if (isOnIoThread())
+    {
+        return false;
+    }
+    joinIoThread();
     m_io.restart();
     m_workGuard.emplace(asio::make_work_guard(m_io));
     m_bStopping.store(false, std::memory_order_release);
+    return true;
 }
 
 void
 TcpStreamSession::launchIoThread()
 {
     m_bRunning.store(true, std::memory_order_release);
-    m_ioThread = std::thread([this] { m_io.run(); });
+    m_ioThread = std::thread(
+        [this]
+        {
+            m_ioThreadId.store(
+                std::this_thread::get_id(), std::memory_order_release
+            );
+            m_io.run();
+        }
+    );
 }
 
 void
@@ -83,15 +97,13 @@ TcpStreamSession::stop
     const std::function<void()> &cancelRole
 )
 {
-    const bool bOnIoThread =
-        m_ioThread.joinable() &&
-        (std::this_thread::get_id() == m_ioThread.get_id());
+    const bool bOnIoThread = isOnIoThread();
 
     if (!m_bRunning.load(std::memory_order_acquire))
     {
-        if (m_ioThread.joinable() && !bOnIoThread)
+        if (!bOnIoThread)
         {
-            m_ioThread.join();
+            joinIoThread();
         }
         return;
     }
@@ -115,10 +127,7 @@ TcpStreamSession::stop
         }
     );
 
-    if (m_ioThread.joinable())
-    {
-        m_ioThread.join();
-    }
+    joinIoThread();
 
     m_bRunning.store(false, std::memory_order_release);
 }
@@ -143,6 +152,10 @@ TcpStreamSession::send
 
     {
         const std::scoped_lock lock(m_flushMutex);
+        if (m_pendingWrites >= kMaxQueuedWrites)
+        {
+            return false;
+        }
         m_pendingWrites++;
     }
 
@@ -177,8 +190,7 @@ TcpStreamSession::flush
     {
         return;
     }
-    if (m_ioThread.joinable() &&
-        (std::this_thread::get_id() == m_ioThread.get_id()))
+    if (isOnIoThread())
     {
         return;
     }
@@ -266,6 +278,24 @@ TcpStreamSession::closeConnection
 }
 
 /* ==== Private Function Implementations ==================================== */
+
+bool
+TcpStreamSession::isOnIoThread() const
+{
+    return std::this_thread::get_id() ==
+           m_ioThreadId.load(std::memory_order_acquire);
+}
+
+void
+TcpStreamSession::joinIoThread()
+{
+    if (m_ioThread.joinable())
+    {
+        m_ioThread.join();
+        // Another thread may get the same id now.
+        m_ioThreadId.store(std::thread::id{}, std::memory_order_release);
+    }
+}
 
 void
 TcpStreamSession::closeAllOnIoThread()

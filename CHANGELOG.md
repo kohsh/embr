@@ -14,6 +14,12 @@ first; the source archives are on
   (see the new Code Coverage topic). `python/embr/coverage_report.py` makes OpenCppCoverage's
   paths relative to the repository.
 
+### Changed
+
+- **link:** the macOS serial port enumerator calls IOKit through a private table
+  (`SerialEnumeratorSystem`), so its tests run it against a fake registry. Nothing changes for
+  a program that uses it.
+
 ## 5.3.0 - 2026-12-31
 
 ### Added

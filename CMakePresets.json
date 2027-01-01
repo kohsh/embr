@@ -65,8 +65,8 @@
       "inherits": ["host", "debug"],
       "description": "The host tests' line coverage (GCC or Clang), read by gcovr: the weekly Coverage workflow's Linux and macOS builds. Windows measures host-debug with OpenCppCoverage.",
       "cacheVariables": {
-        "CMAKE_C_FLAGS": "--coverage -O0 -g",
-        "CMAKE_CXX_FLAGS": "--coverage -O0 -g",
+        "CMAKE_C_FLAGS": "--coverage -fprofile-update=atomic -O0 -g",
+        "CMAKE_CXX_FLAGS": "--coverage -fprofile-update=atomic -O0 -g",
         "CMAKE_EXE_LINKER_FLAGS": "--coverage",
         "CMAKE_SHARED_LINKER_FLAGS": "--coverage"
       }

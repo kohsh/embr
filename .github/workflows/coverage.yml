@@ -69,10 +69,14 @@ jobs:
         id: test
         run: ctest --preset host-coverage || echo "failed=true" >> "$GITHUB_OUTPUT"
 
+      # A count above 2^32 is real here (the boot tests CRC whole images), not
+      # the corruption gcovr guards against: the preset's counters are atomic,
+      # and a negative count still fails.
       - name: Collect
         run: >
           python -m gcovr --root . --filter "$COVERAGE_INCLUDE" --exclude "$COVERAGE_EXCLUDE"
           --gcov-executable "${{ matrix.gcov }}"
+          --gcov-ignore-parse-errors suspicious_hits.warn_once_per_file
           --json "coverage-${{ matrix.platform }}.json" --txt-summary
           build/host-coverage
 
@@ -115,7 +119,9 @@ jobs:
           cmake --build --preset host-debug
 
       # Only the build's own modules are instrumented (not ctest, Python or the
-      # runtime), and only sources under the checkout are reported.
+      # runtime), and only sources under the checkout are reported. One test at
+      # a time: OpenCppCoverage sets up every test's process on its own, and
+      # with all of them at once the OS contract's deadlines ran out.
       - name: Test under OpenCppCoverage (host-debug)
         id: test
         shell: pwsh
@@ -124,7 +130,7 @@ jobs:
           OpenCppCoverage.exe --quiet --cover_children `
             --modules "$root\build" --sources "$root\src" --excluded_sources "\tests\" `
             --export_type "cobertura:coverage-windows-raw.xml" `
-            -- ctest --preset host-debug
+            -- ctest --preset host-debug --parallel 1
           if ($LASTEXITCODE -ne 0) { Add-Content $env:GITHUB_OUTPUT "failed=true" }
           exit 0
 

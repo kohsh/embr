@@ -49,29 +49,26 @@ samplePin
 void
 noopCallback
 (
-    void *pCtx
+    void * /*pCtx*/
 )
 {
-    (void)pCtx;
 }
 
 bool
 alwaysOver
 (
-    void *pCtx
+    void * /*pCtx*/
 )
 {
-    (void)pCtx;
     return true;
 }
 
 bool
 neverOver
 (
-    void *pCtx
+    void * /*pCtx*/
 )
 {
-    (void)pCtx;
     return false;
 }
 
@@ -195,11 +192,13 @@ TEST(
     GpioIrqEnableReturnsUnsupported
 )
 {
-    embrHalGpioObj_t       obj{};
-    embrHalGpioIrqConfig_t cfg{};
-    cfg.edge     = EMBR_HAL_GPIO_EDGE_RISING;
-    cfg.irqPrio  = 5U;
-    cfg.callback = noopCallback;
+    embrHalGpioObj_t             obj{};
+    const embrHalGpioIrqConfig_t cfg{
+        .edge     = EMBR_HAL_GPIO_EDGE_RISING,
+        .irqPrio  = 5U,
+        .callback = noopCallback,
+        .pCtx     = nullptr,
+    };
 
     EXPECT_EQ(embrHalGpioIrqEnable(&obj, &cfg), EMBR_HAL_UNSUPPORTED);
 }
@@ -620,7 +619,7 @@ TEST(
     TimerIsRunningReturnsFalse
 )
 {
-    embrHalTimer_t timer{};
+    const embrHalTimer_t timer{};
     EXPECT_FALSE(embrHalTimerIsRunning(&timer));
     EXPECT_FALSE(embrHalTimerIsRunning(nullptr));
 }

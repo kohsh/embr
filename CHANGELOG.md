@@ -39,6 +39,10 @@ first; the source archives are on
 - **link:** the Linux serial port enumerator walks a sysfs root passed to a private helper
   (`enumerateSysfsSerialPorts`), so its tests run it against a fake sysfs tree on every
   platform. Nothing changes for a program that uses it.
+- **link:** the Windows serial port enumerator and port control call SetupAPI, the registry and
+  Win32 comm functions through private tables (`SerialEnumeratorSystem` and
+  `SerialPortControlSystem`), so their tests run them against fakes. Nothing changes for a
+  program that uses them.
 - **ci:** coverage counts branches from GCC on Linux only, without the exception paths the compiler
   adds to calls (`--exclude-throw-branches`); macOS, like Windows, adds lines only. About half of
   macOS's branches were those paths, so the old figure measured calls, not decisions.

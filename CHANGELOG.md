@@ -18,6 +18,8 @@ first; the source archives are on
   branch totals, files whose line coverage fell by more than 2 points, and the ten files with
   the most missed lines, emitting a workflow warning if total line coverage drops by more than
   1 point.
+- **sim_test_support 1.1.0:** `FaultPlan` tells a test double which of its calls fail, and
+  with what error, so a test reaches an error path with one line.
 
 ### Changed
 

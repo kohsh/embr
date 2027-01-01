@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Where the linker put each part of an image, and what its script can't order.
 
-The promise of docs/future_work/2026-12-28_reproducible_firmware_plan.md: the same source and
+The promise of docs/agent_archive/2026-12-28_reproducible_firmware_plan.md: the same source and
 compiler give the same layout from any build tool on any host. This checks it:
 
 - `dump` writes the layout of each boot image in a build (its loaded sections and its symbols in

@@ -5,6 +5,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "SerialPortControl.h"
+#include "SerialPortControlSystem_windows.h"
 
 /* ==== System Includes ===================================================== */
 #ifndef WIN32_LEAN_AND_MEAN
@@ -83,12 +84,22 @@ applyPlatformLineSettings
     asio::serial_port &serial
 )
 {
+    applyPlatformLineSettings(serial, SerialPortControlSystem{});
+}
+
+void
+applyPlatformLineSettings
+(
+    asio::serial_port             &serial,
+    const SerialPortControlSystem &system
+)
+{
     // Assert DTR + RTS for USB CDC Virtual COM Ports (usbser.sys) and clear
     // stale RX bytes.
     HANDLE handle = serial.native_handle();
-    (void)::EscapeCommFunction(handle, SETDTR);
-    (void)::EscapeCommFunction(handle, SETRTS);
-    (void)::PurgeComm(handle, PURGE_RXCLEAR);
+    (void)system.pEscapeCommFunction(handle, SETDTR);
+    (void)system.pEscapeCommFunction(handle, SETRTS);
+    (void)system.pPurgeComm(handle, PURGE_RXCLEAR);
 }
 
 void
@@ -97,13 +108,23 @@ deassertModemLines
     asio::serial_port &serial
 )
 {
+    deassertModemLines(serial, SerialPortControlSystem{});
+}
+
+void
+deassertModemLines
+(
+    asio::serial_port             &serial,
+    const SerialPortControlSystem &system
+)
+{
     if (!serial.is_open())
     {
         return;
     }
     HANDLE handle = serial.native_handle();
-    (void)::EscapeCommFunction(handle, CLRDTR);
-    (void)::EscapeCommFunction(handle, CLRRTS);
+    (void)system.pEscapeCommFunction(handle, CLRDTR);
+    (void)system.pEscapeCommFunction(handle, CLRRTS);
 }
 
 } // namespace embr::link

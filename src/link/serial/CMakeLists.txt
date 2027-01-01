@@ -28,7 +28,9 @@ set(embr_link_serial_sources
 # shared sources.
 if(WIN32)
   list(APPEND embr_link_serial_sources
+    SerialEnumeratorSystem_windows.h
     SerialEnumerator_windows.cpp
+    SerialPortControlSystem_windows.h
     SerialPortControl_windows.cpp
   )
   set(embr_link_serial_platform_libs setupapi)

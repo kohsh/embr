@@ -90,8 +90,10 @@ def read_layout(data: bytes) -> list[Item]:
 
 
 def map_of(elf: Path) -> Path:
-    """Where embr_link_map() writes the map of @p elf."""
-    return elf.with_name(elf.name + ".map")
+    """The map of @p elf: `<file>.elf.map`, where embr_link_map() writes it, or else
+    `<file>.map`, where ESP-IDF and embr_espidf_add_app() do."""
+    beside = elf.with_name(elf.name + ".map")
+    return beside if beside.is_file() else elf.with_suffix(".map")
 
 
 def images(build: Path) -> list[Path]:

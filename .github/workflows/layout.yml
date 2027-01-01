@@ -6,7 +6,8 @@ name: Layout
 # the linker happened to meet it (python/embr/layout.py).
 #
 # A pull request: the F411 on Linux and Windows. A push to main: the four GCC boards on both.
-# Nightly: macOS too (its runners are scarce by day). The ESP32s are stage 7.
+# Nightly: macOS too (its runners are scarce by day). The ESP32s (ESP-IDF's own linker scripts)
+# on pushes and nightly.
 
 on:
   push:
@@ -47,10 +48,11 @@ jobs:
       - id: plan
         shell: bash
         run: |
+          all='["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv", "esp32s3_feather", "esp32p4_pico"]'
           case "$GITHUB_EVENT_NAME" in
             pull_request) boards='["stm32f411ce_blackpill"]'; hosts='["ubuntu-24.04", "windows-2025"]' ;;
-            push) boards='["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv"]'; hosts='["ubuntu-24.04", "windows-2025"]' ;;
-            *) boards='["stm32f411ce_blackpill", "stm32g474ce_weact", "rp2350_pico2_arm", "rp2350_pico2_riscv"]'; hosts='["ubuntu-24.04", "windows-2025", "macos-15"]' ;;
+            push) boards="$all"; hosts='["ubuntu-24.04", "windows-2025"]' ;;
+            *) boards="$all"; hosts='["ubuntu-24.04", "windows-2025", "macos-15"]' ;;
           esac
           builds=$(jq -cn --argjson b "$boards" --argjson h "$hosts" '[$h[] as $os | $b[] as $board | {os: $os, board: $board}]')
           echo "builds=$builds" >> "$GITHUB_OUTPUT"
@@ -88,8 +90,27 @@ jobs:
           fi
           ninja --version
 
-      # The preset's own generator: Unix Makefiles on Linux and macOS, Visual Studio (its inner
-      # Ninja build) on Windows.
+      # ESP-IDF as the board CI installs it (.github/actions/firmware-board).
+      - name: Cache ESP-IDF v5.4.5
+        if: startsWith(matrix.board, 'esp32')
+        id: cache-espidf
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .espidf
+          key: espidf-v5.4.5-esp32p4-esp32s3-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Install ESP-IDF v5.4.5
+        if: startsWith(matrix.board, 'esp32') && steps.cache-espidf.outputs.cache-hit != 'true'
+        shell: bash
+        run: $PY -c "import sys; sys.path.insert(0, 'python'); from embr.workbench.tools import install_espidf_portable as i; sys.exit(0 if i() else 1)"
+
+      - name: Export the ESP-IDF environment
+        if: startsWith(matrix.board, 'esp32')
+        shell: bash
+        run: $PY -c "import sys; sys.path.insert(0, 'python'); from embr.workbench.tools import export_espidf_github_env as e; sys.exit(0 if e() else 1)"
+
+      # The preset's own generator: Unix Makefiles on Linux and macOS (Ninja for the ESP32s),
+      # Visual Studio (its inner Ninja build) on Windows.
       - name: Build the release preset
         shell: bash
         run: |
@@ -97,36 +118,46 @@ jobs:
           cmake --build --preset "$FW_RELEASE"
           dir="build/$FW_RELEASE"
           if [[ -f "$dir/ninja/CMakeCache.txt" ]]; then dir="$dir/ninja"; fi
-          # The images Embr's own linker scripts place (the examples use the boards' scripts).
+          # The images Embr's own linker scripts place (the examples use the boards' scripts), or
+          # on the ESP32s ESP-IDF's.
           echo "FW_DIR=$dir/reference" >> "$GITHUB_ENV"
-
-      - name: Nothing in the order the linker met it
-        shell: bash
-        run: $PY -B python/embr/layout.py ties "$FW_DIR"
 
       - name: The layout
         shell: bash
         run: $PY -B python/embr/layout.py dump "$FW_DIR" --out "layout-${{ matrix.board }}-${{ runner.os }}.json"
 
-      # Another build tool on the same host, in another folder: the same layout.
-      - name: The same layout with Ninja
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          cmake --preset "$FW_RELEASE" -G Ninja -B "build/$FW_RELEASE-ninja" -DEMBR_REQUIRE_TOOLCHAIN_VERSION=ON
-          cmake --build "build/$FW_RELEASE-ninja"
-          $PY -B python/embr/layout.py dump "build/$FW_RELEASE-ninja/reference" --out ninja.json
-          $PY -B python/embr/layout.py compare "layout-${{ matrix.board }}-${{ runner.os }}.json" ninja.json
-
+      # Uploaded before the checks below, so that the comparison of hosts runs even when one fails.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: layout-${{ matrix.board }}-${{ runner.os }}
           path: layout-${{ matrix.board }}-${{ runner.os }}.json
           retention-days: 14
 
+      - name: Nothing in the order the linker met it
+        shell: bash
+        run: $PY -B python/embr/layout.py ties "$FW_DIR"
+
+      # Another build tool on the same host, in another folder: the same layout. The other one of
+      # Ninja and Unix Makefiles.
+      - name: The same layout with the other build tool
+        if: runner.os == 'Linux' && !cancelled()
+        shell: bash
+        run: |
+          if [[ "$FW_RELEASE" == *esp32* ]]; then
+            other="Unix Makefiles"
+          else
+            other=Ninja
+          fi
+          cmake --preset "$FW_RELEASE" -G "$other" -B "build/$FW_RELEASE-other" -DEMBR_REQUIRE_TOOLCHAIN_VERSION=ON
+          cmake --build "build/$FW_RELEASE-other"
+          $PY -B python/embr/layout.py dump "build/$FW_RELEASE-other/reference" --out other.json
+          $PY -B python/embr/layout.py compare "layout-${{ matrix.board }}-${{ runner.os }}.json" other.json
+
   compare:
     name: the same layout on every host
     needs: [plan, build]
+    # Also when a build's own checks failed: each uploads its layout first.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

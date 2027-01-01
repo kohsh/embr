@@ -6,6 +6,14 @@ first; the source archives are on
 
 ## 5.4.0 - Unreleased
 
+### Added
+
+- **ci:** the Coverage workflow measures the host tests' line coverage on Linux and macOS (the
+  new `host-coverage` preset, gcovr) and Windows (`host-debug` under OpenCppCoverage), merges
+  them into one report, and publishes it on the docs site at `coverage/`, weekly and by hand
+  (see the new Code Coverage topic). `python/embr/coverage_report.py` makes OpenCppCoverage's
+  paths relative to the repository.
+
 ## 5.3.0 - 2026-12-31
 
 ### Added

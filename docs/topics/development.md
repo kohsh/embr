@@ -28,6 +28,7 @@ Dependencies are fetched by CMake (see
 | `host-release` | The same, Release |
 | `host-asan` | Debug with AddressSanitizer and UndefinedBehaviorSanitizer |
 | `host-tsan` | Debug with ThreadSanitizer |
+| `host-coverage` | Debug with `--coverage` (GCC or Clang), for gcovr: the weekly [Code Coverage](coverage.md) report |
 | `host-fuzz` | libFuzzer targets (`EMBR_BUILD_FUZZERS=ON`, `build/host-fuzz/fuzz/`) with ASan, fatal UBSan, and coverage-instrumented libraries (Homebrew LLVM on macOS, Clang on Linux) |
 | `firmware-debug`, `firmware-release` | WeAct Black Pill (`stm32f411ce_blackpill`, STM32F411CE, Cortex-M4F): reference bootloader and test apps (`EMBR_TARGET=firmware`, Debug / Release `-Os`; build-only) |
 | `firmware-g474-debug`, `firmware-g474-release` | WeAct STM32G474CE (`stm32g474ce_weact`, STM32G474CE, Cortex-M4F): reference bootloader and test apps |
@@ -175,6 +176,10 @@ boards, it fetches the mask ROM
 (`python3 -m embr.renode.esp_rom --chip <chip>`) before E1-E9.
 - **Docs** (`docs.yml`): Doxygen on every pull request; on `main` it
   publishes to [kohsh.github.io/embr](https://kohsh.github.io/embr/).
+- **Coverage** (`coverage.yml`): weekly and by hand, the host tests' line
+  coverage on Linux, macOS and Windows, merged into one report on the docs
+  site; see [Code Coverage](coverage.md). A pull request runs it only when it
+  changes the coverage tooling.
 - **Layout** (`layout.yml`): each board's release preset, with the expected
   compiler only (`EMBR_REQUIRE_TOOLCHAIN_VERSION=ON`), must give its boot images
   (`reference/`) the same layout on every host and with every build tool:

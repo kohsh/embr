@@ -7,7 +7,7 @@ include(FetchContent)
 FetchContent_Declare(
   embr
   GIT_REPOSITORY https://github.com/kohsh/embr.git
-  GIT_TAG        v5.3.0
+  GIT_TAG        v5.4.0
   SOURCE_SUBDIR  not-yet # Added below, after project()
 )
 FetchContent_MakeAvailable(embr)

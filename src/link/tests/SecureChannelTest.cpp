@@ -16,6 +16,7 @@
 
 /* ==== Standard Library Includes =========================================== */
 #include <array>
+#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -427,6 +428,32 @@ TEST(
 }
 
 TEST(
+    SecureChannelTest,
+    AHostKeyThatCannotBeSavedWorksForThisRun
+)
+{
+    const auto dir =
+        std::filesystem::temp_directory_path() / "embr-host-key-dir-test";
+    std::filesystem::remove_all(dir);
+
+    // A missing folder is made.
+    std::string error;
+    EXPECT_NE(
+        HostKey::loadOrCreate(dir / "new" / "key.txt", kKeyTag, error), nullptr
+    );
+    EXPECT_TRUE(error.empty()) << error;
+    EXPECT_TRUE(std::filesystem::exists(dir / "new" / "key.txt"));
+
+    // A file where the folder should be can't hold one.
+    const auto blocked = dir / "new" / "key.txt" / "key.txt";
+    const auto pKey    = HostKey::loadOrCreate(blocked, kKeyTag, error);
+    ASSERT_NE(pKey, nullptr);
+    EXPECT_EQ(pKey->fingerprint().size(), 32U);
+    EXPECT_NE(error.find("not saved"), std::string::npos) << error;
+    std::filesystem::remove_all(dir);
+}
+
+TEST(
     SecureTransportTest,
     ASecureClientAndHostTalkInPlainFramesAbove
 )
@@ -550,6 +577,131 @@ TEST(
     };
     check(client, *pClientQueue, hostRec);
     check(host, *pHostQueue, clientRec);
+}
+
+TEST(
+    SecureTransportTest,
+    AClientReportsEveryConnectionThatEnds
+)
+{
+    auto [pHostInner, pClientInner] = InMemoryTransport::createPair();
+    EndpointRecorder      rec; // Outlives the client, which calls it.
+    SecureClientTransport client(kIdentity, pClientInner, "");
+    client.setCallbacks(rec.makeCallbacks());
+    ASSERT_TRUE(pHostInner->start());
+
+    // The host goes before it has answered.
+    ASSERT_TRUE(client.start());
+    pHostInner->disconnect("gone during the handshake");
+    EXPECT_EQ(rec.connectCount, 0);
+    EXPECT_EQ(rec.disconnectCount, 1);
+    EXPECT_EQ(rec.lastDisconnectReason, "gone during the handshake");
+    EXPECT_FALSE(client.isConnected());
+    EXPECT_FALSE(client.send(Bytes{0x01U}));
+}
+
+TEST(
+    SecureTransportTest,
+    AClientReportsARefusedConnection
+)
+{
+    /** @brief A connection that is refused each time it is tried. */
+    class RefusedTransport final : public embr::link::ITransport
+    {
+      public:
+        void setCallbacks(
+            embr::link::TransportCallbacks callbacks
+        ) override
+        {
+            m_callbacks = std::move(callbacks);
+        }
+        bool start() override
+        {
+            m_callbacks.onDisconnected("refused");
+            return true;
+        }
+        void stop() override
+        {
+        }
+        bool send(
+            std::span<const uint8_t> /*data*/
+        ) override
+        {
+            return false;
+        }
+        [[nodiscard]] bool isConnected() const override
+        {
+            return false;
+        }
+        [[nodiscard]] std::string endpointDescription() const override
+        {
+            return "refused";
+        }
+
+      private:
+        embr::link::TransportCallbacks m_callbacks;
+    };
+
+    EndpointRecorder      rec;
+    SecureClientTransport client(
+        kIdentity, std::make_shared<RefusedTransport>(), ""
+    );
+    client.setCallbacks(rec.makeCallbacks());
+    for (int i = 1; i <= 2; ++i)
+    {
+        EXPECT_TRUE(client.start());
+        EXPECT_EQ(rec.disconnectCount, i);
+        EXPECT_EQ(rec.lastDisconnectReason, "refused");
+    }
+    EXPECT_EQ(rec.connectCount, 0);
+    EXPECT_TRUE(client.hostFingerprint().empty());
+    EXPECT_EQ(client.endpointDescription(), "refused");
+}
+
+TEST(
+    SecureTransportTest,
+    AHostThatDoesNotSpeakTheProtocolIsReportedOnce
+)
+{
+    auto [pHostInner, pClientInner] = InMemoryTransport::createPair();
+    EndpointRecorder      rec;
+    SecureClientTransport client(kIdentity, pClientInner, "");
+    client.setCallbacks(rec.makeCallbacks());
+    ASSERT_TRUE(pHostInner->start());
+    ASSERT_TRUE(client.start());
+
+    const Bytes noise(200U, 0xA5U);
+    EXPECT_TRUE(pHostInner->send(noise));
+    EXPECT_EQ(rec.disconnectCount, 1);
+    EXPECT_TRUE(pHostInner->send(noise));
+    pHostInner->disconnect("closed after that");
+    EXPECT_EQ(rec.disconnectCount, 1);
+    EXPECT_EQ(rec.connectCount, 0);
+    EXPECT_TRUE(rec.copyReceived().empty());
+}
+
+TEST(
+    SecureTransportTest,
+    BothEndsReportADropAndSendNoMore
+)
+{
+    const auto  pKey = HostKey::fromSecret(filled(0x44U));
+    std::string pin  = pKey->fingerprint();
+    for (char &c : pin)
+    {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    const SecurePair pair(pKey, true, true, pin); // either case will do
+    pair.start();
+    ASSERT_TRUE(pair.pClient->isConnected());
+
+    pair.pClientInner->disconnect("unplugged");
+    EXPECT_EQ(pair.clientRec.disconnectCount, 1);
+    EXPECT_EQ(pair.hostRec.disconnectCount, 1);
+    EXPECT_FALSE(pair.pClient->isConnected());
+    EXPECT_FALSE(pair.pHost->isConnected());
+    EXPECT_FALSE(pair.pClient->send(Bytes{0x01U}));
+    EXPECT_FALSE(pair.pHost->send(Bytes{0x01U}));
 }
 
 TEST(

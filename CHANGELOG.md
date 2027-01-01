@@ -47,7 +47,7 @@ first; the source archives are on
 - **drv_serial_usb 2.1.0:** `embrDrvSerialUsbWrite()` returns false when a bus reset, a suspend
   or an unplug discards the packet that it waits for. It returned true, as if the host had
   taken it. `embrDrvSerialUsbDev_t` has one more field for that.
-- **link_transport 1.0.2, link_serial 1.0.2:**
+- **link_transport 1.1.0, link_serial 1.0.2:**
   - A transport that was stopped in one of its own callbacks can be started again. That ended
     the program. A stop in a callback that comes before `start()` has returned is safe too.
   - `send()` returns false when the queue is full, as documented. It returned true and dropped
@@ -56,10 +56,13 @@ first; the source archives are on
     resolve the host's name, as it does when it can't connect. It said nothing.
   - `TcpClientTransport::reconnect()` replaces an attempt that is still under way. Both used
     the same socket, so the client ended up without a connection.
+  - `TcpClientTransport::flush()` waits for what was sent to go, as the other transports do. It
+    returned at once, so a `stop()` after it could lose a last message.
 - **link_secure 1.0.1:** a full queue in the transport below no longer breaks the encrypted
   channel. A record that the transport refuses is kept and sent first the next time, and
   `send()` returns false until it has gone. It was dropped, after which the other end could
-  open none of the later ones, while `send()` returned true.
+  open none of the later ones, while `send()` returned true. And `SecureClientTransport` calls
+  `onDisconnected` for a connection that is refused or that ends during the handshake.
 
 ## 5.3.0 - 2026-12-31
 

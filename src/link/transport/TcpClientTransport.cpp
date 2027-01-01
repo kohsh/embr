@@ -132,6 +132,15 @@ TcpClientTransport::send
     return m_pImpl->session.send(data);
 }
 
+void
+TcpClientTransport::flush
+(
+    std::chrono::milliseconds timeout
+)
+{
+    m_pImpl->session.flush(timeout);
+}
+
 bool
 TcpClientTransport::isConnected() const
 {

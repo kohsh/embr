@@ -497,6 +497,177 @@ TEST(
 
 TEST(
     TransportTest,
+    TcpClientReportsARefusedConnection
+)
+{
+    uint16_t port = 0U;
+    {
+        TcpServerTransport probe("127.0.0.1", 0U);
+        ASSERT_TRUE(probe.start());
+        port = probe.boundPort();
+    }
+    TcpClientTransport client("127.0.0.1", port, false);
+    EndpointRecorder   rec;
+    client.setCallbacks(rec.makeCallbacks());
+
+    // Before start() there is nothing to drop, to try again or to send on.
+    client.disconnect();
+    client.reconnect();
+    EXPECT_FALSE(client.send(std::vector<uint8_t>{1U}));
+
+    ASSERT_TRUE(client.start());
+    EXPECT_TRUE(client.start()) << "running already";
+    EXPECT_TRUE(rec.waitDisconnects(1));
+    EXPECT_FALSE(rec.lastDisconnectReason.empty());
+    EXPECT_FALSE(client.isConnected());
+    EXPECT_FALSE(client.send(std::vector<uint8_t>{1U}));
+
+    // It can be told to try again.
+    TcpServerTransport server("127.0.0.1", port);
+    ASSERT_TRUE(server.start());
+    client.reconnect();
+    EXPECT_TRUE(rec.waitConnects(1));
+}
+
+TEST(
+    TransportTest,
+    TcpClientStaysAwayAfterDisconnect
+)
+{
+    TcpServerTransport server("127.0.0.1", 0U);
+    ASSERT_TRUE(server.start());
+    TcpClientTransport client("127.0.0.1", server.boundPort(), true, 10ms);
+    EndpointRecorder   rec;
+    client.setCallbacks(rec.makeCallbacks());
+    ASSERT_TRUE(client.start());
+    ASSERT_TRUE(rec.waitConnects(1));
+
+    client.disconnect();
+    ASSERT_TRUE(rec.waitDisconnects(1));
+    EXPECT_FALSE(rec.waitConnects(2, 100ms)) << "only reconnect() ends it";
+    client.reconnect();
+    EXPECT_TRUE(rec.waitConnects(2));
+}
+
+TEST(
+    TransportTest,
+    FlushWaitsNoLongerThanItIsTold
+)
+{
+    std::mutex         reading;
+    TcpServerTransport server("127.0.0.1", 0U);
+    EndpointRecorder   serverRec;
+    auto               serverCallbacks = serverRec.makeCallbacks();
+    serverCallbacks.onBytesReceived    = [&](std::span<const uint8_t>)
+    {
+        const std::scoped_lock lock(reading);
+    };
+    server.setCallbacks(serverCallbacks);
+    ASSERT_TRUE(server.start());
+
+    TcpClientTransport client("127.0.0.1", server.boundPort(), false);
+    EndpointRecorder   rec;
+    auto               callbacks = rec.makeCallbacks();
+    callbacks.onConnected        = [&, onConnected = callbacks.onConnected]
+    {
+        // Here it would wait for itself, so it returns at once.
+        EXPECT_TRUE(client.send(std::vector<uint8_t>{1U}));
+        client.flush(1h);
+        onConnected();
+    };
+    client.setCallbacks(callbacks);
+    client.flush(1h); // nothing is connected
+    ASSERT_TRUE(client.start());
+    ASSERT_TRUE(rec.waitConnects(1));
+    client.flush(1h); // all handed over soon
+
+    const std::scoped_lock lock(reading);
+    (void)sendUntilRefused(client, 4096U);
+    const auto before = std::chrono::steady_clock::now();
+    client.flush(50ms);
+    EXPECT_GE(std::chrono::steady_clock::now() - before, 50ms);
+    EXPECT_TRUE(client.isConnected());
+}
+
+TEST(
+    TransportTest,
+    SerialTransportReportsAPortThatIsNotThere
+)
+{
+    SerialConfig cfg;
+    cfg.bAutoReconnect = false;
+    EXPECT_FALSE(SerialTransport(cfg).start()) << "no port to open";
+
+    const auto expectReported = [](const SerialConfig &config)
+    {
+        SerialTransport  serial(config);
+        EndpointRecorder rec;
+        serial.setCallbacks(rec.makeCallbacks());
+        EXPECT_FALSE(serial.send(std::vector<uint8_t>{1U}));
+        ASSERT_TRUE(serial.start());
+        EXPECT_TRUE(serial.start()) << "running already";
+        EXPECT_TRUE(rec.waitDisconnects(1));
+        EXPECT_FALSE(rec.lastDisconnectReason.empty());
+        EXPECT_FALSE(serial.isConnected());
+        EXPECT_FALSE(serial.send(std::vector<uint8_t>{1U}));
+        serial.flush(1h); // nothing to wait for
+    };
+    cfg.port = "embr-no-such-port";
+    expectReported(cfg);
+
+    cfg.port         = "auto";
+    cfg.portResolver = []
+    {
+        return std::nullopt;
+    };
+    expectReported(cfg);
+    cfg.portResolver = []
+    {
+        return std::string();
+    };
+    expectReported(cfg);
+}
+
+TEST(
+    TransportTest,
+    SerialFlushWaitsForTheBytesToGo
+)
+{
+    if (!embr::test_support::PseudoTerminal::isSupported())
+    {
+        GTEST_SKIP() << "No pseudo-terminal support on this platform";
+    }
+    embr::test_support::PseudoTerminal pty;
+    ASSERT_TRUE(pty.open());
+    SerialConfig cfg;
+    cfg.port           = pty.slavePath();
+    cfg.bAutoReconnect = false;
+    SerialTransport  serial(cfg);
+    EndpointRecorder rec;
+    auto             callbacks = rec.makeCallbacks();
+    callbacks.onConnected      = [&, onConnected = callbacks.onConnected]
+    {
+        serial.flush(1h); // returns at once: it would wait for itself
+        onConnected();
+    };
+    serial.setCallbacks(callbacks);
+    ASSERT_TRUE(serial.start());
+    ASSERT_TRUE(rec.waitConnects(1));
+
+    const std::vector<uint8_t> bytes{1U, 2U, 3U};
+    ASSERT_TRUE(serial.send(bytes));
+    serial.flush(1h);
+    EXPECT_EQ(pty.readMaster(bytes.size(), 2s), bytes);
+
+    // Nobody reads, so these can't all go.
+    (void)sendUntilRefused(serial, 256U);
+    const auto before = std::chrono::steady_clock::now();
+    serial.flush(50ms);
+    EXPECT_GE(std::chrono::steady_clock::now() - before, 50ms);
+}
+
+TEST(
+    TransportTest,
     TcpClientReconnectReplacesAnAttemptUnderWay
 )
 {
@@ -720,6 +891,13 @@ TEST(
     EXPECT_NE(desc.find("1234:ABCD"), std::string::npos);
     EXPECT_NE(desc.find("acme widget controller"), std::string::npos);
     EXPECT_NE(desc.find("acm-112233445566"), std::string::npos);
+    SerialPortInfo plain{};
+    plain.port = "COM1";
+    EXPECT_EQ(formatSerialPortInfo(plain), "COM1 [non-USB]");
+
+    EXPECT_STREQ(serialTouchResultName(SerialTouchResult::Touched), "touched");
+    EXPECT_STREQ(serialTouchResultName(SerialTouchResult::Busy), "busy");
+    EXPECT_STREQ(serialTouchResultName(SerialTouchResult::Failed), "failed");
 }
 
 TEST(

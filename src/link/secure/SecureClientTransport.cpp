@@ -32,8 +32,9 @@ struct SecureClientTransport::Impl
     mutable std::mutex mutex; /**< Guards the members below. */
     SecureLink         link;
     bool               bUp     = false; /**< Reported connected. */
-    bool               bFailed = false;
-    std::string        fingerprint;
+    bool               bFailed = false; /**< Takes no more bytes. */
+    bool        bReported = false; /**< This connection's end was reported. */
+    std::string fingerprint;
 
     Impl(
         const embrLinkChannelIdentity_t        &identity,
@@ -67,8 +68,9 @@ struct SecureClientTransport::Impl
             bUp = false;
             fingerprint.clear();
             out.clear();
-            bFail   = !link.startClient();
-            bFailed = bFail;
+            bFail     = !link.startClient();
+            bFailed   = bFail;
+            bReported = bFail;
         }
         (void)out.drain();
         if (bFail && callbacks.onDisconnected)
@@ -111,8 +113,9 @@ struct SecureClientTransport::Impl
             }
             if (!failure.empty())
             {
-                bFailed = true;
-                bUp     = false;
+                bFailed   = true;
+                bReported = true;
+                bUp       = false;
                 plain.clear(); // Nothing from a wrong host.
                 out.clear();
             }
@@ -136,14 +139,15 @@ struct SecureClientTransport::Impl
         const std::string &reason
     )
     {
-        bool bWasUp = false;
+        bool bReport = false;
         {
             const std::scoped_lock lock(mutex);
-            bWasUp  = bUp;
-            bUp     = false;
-            bFailed = true;
+            bReport   = !bReported;
+            bReported = false; // The next attempt may be refused, too.
+            bUp       = false;
+            bFailed   = true;
         }
-        if (bWasUp && callbacks.onDisconnected)
+        if (bReport && callbacks.onDisconnected)
         {
             callbacks.onDisconnected(reason);
         }

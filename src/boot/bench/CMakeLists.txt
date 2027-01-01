@@ -35,7 +35,7 @@ if(EMBR_BUILD_TESTS)
     tests/BenchTest.cpp
   )
   target_link_libraries(embr_boot_bench_tests
-    PRIVATE embr::boot_bench GTest::gtest_main
+    PRIVATE embr::boot_bench embr::boot_sim embr::reference_blackpill_board GTest::gtest_main
   )
   target_compile_features(embr_boot_bench_tests PRIVATE cxx_std_20)
   embr_enable_strict_cxx_warnings(embr_boot_bench_tests BASIC)

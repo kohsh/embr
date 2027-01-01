@@ -23,6 +23,7 @@ namespace embr::link
  * On each connection it sends its hello and reports itself connected only
  * once the host has answered, and (if pinned) proved it holds the expected
  * key; a wrong key is reported as a disconnect and nothing is sent.
+ * So is a connection that is refused, or ends before that.
  * @since link_secure 1.0.0
  */
 class SecureClientTransport final : public embr::link::ITransport

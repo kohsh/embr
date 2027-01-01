@@ -7,7 +7,7 @@ macOS and Windows: a line counts as covered if a test ran it on any of them, so
 each host port (`_windows.cpp`, `_posix.cpp`, ...) is measured by the runners that
 build it. It browses by module, down to each file's source with syntax
 highlighting, covered lines in green and missed ones in red. Each module's
-`tests/` folder is left out.
+`tests/` and `fuzz/` folders are left out: they are the tests.
 
 ## When It Runs
 
@@ -52,7 +52,7 @@ On Linux or macOS, with gcovr installed (`python3 -m pip install gcovr`):
 cmake --preset host-coverage
 cmake --build --preset host-coverage
 ctest --preset host-coverage
-gcovr --root . --filter src/ --exclude "src/.*/tests/" --html-nested build/coverage/index.html build/host-coverage
+gcovr --root . --filter src/ --exclude "src/.*/(tests|fuzz)/" --merge-lines --html-nested build/coverage/index.html build/host-coverage
 ```
 
 On macOS add `--gcov-executable "xcrun llvm-cov gcov"`.

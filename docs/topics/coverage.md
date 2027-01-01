@@ -9,6 +9,8 @@ build it. It browses by module, down to each file's source with syntax
 highlighting, covered lines in green and missed ones in red. Each module's
 `tests/` and `fuzz/` folders are left out: they are the tests.
 
+Branch coverage counts decisions in the source: it comes from GCC on Linux, without the exception paths GCC adds to calls (gcovr `--exclude-throw-branches`) or the branches it proves unreachable. Apple's gcov doesn't mark exception paths, so macOS, like Windows, adds lines only.
+
 ## When It Runs
 
 The [Coverage workflow](https://github.com/kohsh/embr/actions/workflows/coverage.yml)

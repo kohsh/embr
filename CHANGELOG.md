@@ -25,6 +25,12 @@ first; the source archives are on
   (`SerialEnumeratorSystem`), so its tests run it against a fake registry. Nothing changes for
   a program that uses it.
 
+### Changed
+
+- **ci:** coverage counts branches from GCC on Linux only, without the exception paths the compiler
+  adds to calls (`--exclude-throw-branches`); macOS, like Windows, adds lines only. About half of
+  macOS's branches were those paths, so the old figure measured calls, not decisions.
+
 ## 5.3.0 - 2026-12-31
 
 ### Added

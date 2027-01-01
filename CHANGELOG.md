@@ -13,6 +13,11 @@ first; the source archives are on
   them into one report, and publishes it on the docs site at `coverage/`, weekly and by hand
   (see the new Code Coverage topic). `python/embr/coverage_report.py` makes OpenCppCoverage's
   paths relative to the repository.
+- **ci:** `python/embr/coverage_report.py compare` compares `summary.json` against the previous
+  `main` run in the Coverage workflow's job summary, showing the change in line, function and
+  branch totals, files whose line coverage fell by more than 2 points, and the ten files with
+  the most missed lines, emitting a workflow warning if total line coverage drops by more than
+  1 point.
 
 ## 5.3.0 - 2026-12-31
 

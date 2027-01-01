@@ -4,12 +4,15 @@
  */
 
 /* ==== Library Includes ==================================================== */
+#include <embr/link/pairing/Hex.h>
 #include <embr/link/pairing/PairingStore.h>
 #include <embr/link/pairing/Sha256.h>
 #include <gtest/gtest.h>
 
 /* ==== Standard Library Includes =========================================== */
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -312,6 +315,117 @@ TEST(
         devices[0].lastSeen, std::chrono::system_clock::time_point(1700000001s)
     );
     EXPECT_EQ(devices[1].id, "last");
+}
+
+TEST(
+    PairingTest,
+    DamagedLinesAreSkipped
+)
+{
+    const TempFile file("embr-pairing-damaged-test.txt");
+    {
+        const std::string hash(64U, 'a');
+        std::ofstream     out(file.path);
+        out << kTag << " 1\n"
+            << "\n"
+            << "short\t" << hash << "\t1\t1\n"
+            << "long\t" << hash << "\t1\t1\tName\tMore\n"
+            << "\t" << hash << "\t1\t1\tNo id\n"
+            << "hash\t" << std::string(64U, 'x') << "\t1\t1\tBad hash\n"
+            << "half\t" << hash.substr(1U) << "\t1\t1\tHalf a digit\n"
+            << "time\t" << hash << "\tsoon\t1\tNo time\n"
+            << "good\t" << hash << "\t1\t2\tGood\n";
+    }
+    const PairingStore store(kTag, file.path);
+    const auto         devices = store.devices();
+    ASSERT_EQ(devices.size(), 1U);
+    EXPECT_EQ(devices[0].id, "good");
+    EXPECT_TRUE(store.lastError().empty()) << store.lastError();
+}
+
+TEST(
+    PairingTest,
+    LongNamesAreCutBetweenCharacters
+)
+{
+    constexpr size_t  kMax   = embr::link::kMaxDeviceNameLength;
+    const std::string accent = "\xC3\xA9"; // two bytes
+    PairingStore      store(kTag);
+
+    const auto fits = store.approve(std::string(kMax, 'n'));
+    ASSERT_TRUE(fits.has_value());
+    EXPECT_EQ(fits->device.name, std::string(kMax, 'n'));
+
+    const std::string start(kMax - 1U, 'n');
+    const auto        cut = store.approve(start + accent);
+    ASSERT_TRUE(cut.has_value());
+    EXPECT_EQ(cut->device.name, start) << "no half of a character";
+}
+
+TEST(
+    PairingTest,
+    AFileThatCannotBeWrittenIsReported
+)
+{
+    const TempFile blocker("embr-pairing-blocker-test.txt");
+    std::ofstream(blocker.path) << "a file, not a folder\n";
+
+    PairingStore store(kTag, blocker.path / "devices.txt");
+    const auto   pairing = store.approve("Laptop");
+    ASSERT_TRUE(pairing.has_value());
+    EXPECT_FALSE(store.lastError().empty());
+    EXPECT_TRUE(store.authenticate(pairing->token).has_value())
+        << "paired all the same, until the program ends";
+}
+
+TEST(
+    PairingTest,
+    SetFileSwitchesToItsDevices
+)
+{
+    const TempFile first("embr-pairing-first-test.txt");
+    const TempFile second("embr-pairing-second-test.txt");
+    PairingStore   store(kTag, first.path);
+    ASSERT_TRUE(store.approve("One").has_value());
+
+    int changes = 0;
+    store.setChangeCallback([&] { ++changes; });
+    store.setFile(first.path);
+    EXPECT_EQ(changes, 0) << "the same file is no change";
+    EXPECT_EQ(store.devices().size(), 1U);
+
+    store.setFile(second.path);
+    EXPECT_EQ(changes, 1);
+    EXPECT_TRUE(store.devices().empty());
+
+    // Nothing to forget, nothing to report.
+    store.revokeAll();
+    store.cancelPairing();
+    EXPECT_EQ(changes, 1);
+
+    store.setFile(first.path);
+    ASSERT_EQ(store.devices().size(), 1U);
+    EXPECT_EQ(store.devices()[0].name, "One");
+}
+
+TEST(
+    PairingTest,
+    HexReadsEitherCaseAndNothingElse
+)
+{
+    using embr::link::Hex;
+    std::array<uint8_t, 3U> out{};
+    EXPECT_TRUE(Hex::decode("09afAF", out));
+    EXPECT_EQ(out, (std::array<uint8_t, 3U>{0x09U, 0xAFU, 0xAFU}));
+    EXPECT_EQ(Hex::encode(out), "09afaf");
+    // Just outside each range of digits, in either half of a byte.
+    for (const char c : std::string_view("/:@G`g "))
+    {
+        EXPECT_FALSE(Hex::decode(std::string("00000") + c, out)) << c;
+        EXPECT_FALSE(Hex::decode(std::string("0000") + c + "0", out)) << c;
+    }
+    EXPECT_FALSE(Hex::decode("09af", out));
+    EXPECT_FALSE(Hex::decode("09afaf00", out));
 }
 
 TEST(

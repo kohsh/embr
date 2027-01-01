@@ -269,6 +269,36 @@ TEST(
 
 TEST(
     SerialPortWatcherTest,
+    EitherReportCanBeLeftOut
+)
+{
+    for (const bool bAdded : {true, false})
+    {
+        FakePorts fake;
+        fake.set({productPort("/dev/a")});
+        SerialPortWatcher watcher(
+            {
+                .criteria     = productCriteria(),
+                .fixedPort    = {},
+                .pollInterval = 5ms,
+                .enumerator   = [&fake] { return fake.list(); },
+            }
+        );
+        ReportLog log;
+        auto      callbacks = log.callbacks();
+        (bAdded ? callbacks.onPortRemoved : callbacks.onPortAdded) = nullptr;
+        watcher.setCallbacks(callbacks);
+        watcher.start();
+        fake.set({productPort("/dev/b")});
+        EXPECT_EQ(
+            log.waitFor(bAdded ? 2U : 1U).back(), bAdded ? "+/dev/b" : "-/dev/a"
+        );
+        watcher.stop();
+    }
+}
+
+TEST(
+    SerialPortWatcherTest,
     NoMatchingPortsReportsNothing
 )
 {

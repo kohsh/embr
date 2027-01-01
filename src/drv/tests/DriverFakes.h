@@ -172,15 +172,17 @@ struct FakePwm
 
 struct FakeQuadTimer
 {
-    bool     bStarted = false;
-    uint16_t count    = 0U;
+    bool     bStarted     = false;
+    bool     bStartResult = true;
+    uint16_t count        = 0U;
 
     static bool start(
         void *pCtx
     )
     {
-        static_cast<FakeQuadTimer *>(pCtx)->bStarted = true;
-        return true;
+        auto *pSelf     = static_cast<FakeQuadTimer *>(pCtx);
+        pSelf->bStarted = pSelf->bStartResult;
+        return pSelf->bStartResult;
     }
 
     static uint16_t getCount(
@@ -285,6 +287,8 @@ struct FakeSpi
 
 struct FakeUart
 {
+    bool                 bRxIrqOk      = true;
+    bool                 bBlockingOk   = true;
     bool                 bRxIrqEnabled = false;
     bool                 bTxIrqEnabled = false;
     std::vector<uint8_t> blockingTx;
@@ -294,8 +298,9 @@ struct FakeUart
         void *pCtx
     )
     {
-        static_cast<FakeUart *>(pCtx)->bRxIrqEnabled = true;
-        return true;
+        auto *pSelf          = static_cast<FakeUart *>(pCtx);
+        pSelf->bRxIrqEnabled = pSelf->bRxIrqOk;
+        return pSelf->bRxIrqOk;
     }
 
     static void setTxIrq(
@@ -315,6 +320,10 @@ struct FakeUart
     {
         (void)timeoutMs;
         auto *pSelf = static_cast<FakeUart *>(pCtx);
+        if (!pSelf->bBlockingOk)
+        {
+            return false;
+        }
         pSelf->blockingTx.insert(pSelf->blockingTx.end(), pData, pData + len);
         return true;
     }
@@ -353,10 +362,12 @@ struct FakeUsbTx
 
 struct FakeUsbPcd
 {
-    bool                   bPresent = true;
-    bool                   bStarted = false;
-    uint8_t                address  = 0U;
-    uint32_t               uid[3]   = {0x11223344U, 0x55667788U, 0x99AABBCCU};
+    bool                   bPresent     = true;
+    bool                   bStartResult = true;
+    bool                   bTransmitOk  = true;
+    bool                   bStarted     = false;
+    uint8_t                address      = 0U;
+    uint32_t               uid[3] = {0x11223344U, 0x55667788U, 0x99AABBCCU};
     std::vector<uint8_t>   openedEps;
     std::vector<uint8_t>   flushedEps;
     std::vector<uint8_t>   stalledEps;
@@ -379,8 +390,9 @@ struct FakeUsbPcd
         void *pCtx
     )
     {
-        static_cast<FakeUsbPcd *>(pCtx)->bStarted = true;
-        return true;
+        auto *pSelf     = static_cast<FakeUsbPcd *>(pCtx);
+        pSelf->bStarted = pSelf->bStartResult;
+        return pSelf->bStartResult;
     }
 
     static void setAddress(
@@ -444,7 +456,11 @@ struct FakeUsbPcd
         uint32_t       len
     )
     {
-        auto                *pSelf = static_cast<FakeUsbPcd *>(pCtx);
+        auto *pSelf = static_cast<FakeUsbPcd *>(pCtx);
+        if (!pSelf->bTransmitOk)
+        {
+            return false;
+        }
         std::vector<uint8_t> payload;
         if (pBuf != nullptr && len > 0U)
         {

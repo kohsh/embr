@@ -66,9 +66,16 @@ struct SerialTransport::Impl
     TransportCallbacks callbacks;
     std::thread        ioThread;
     WriteKickFn        pKickWrite = &Impl::kickWrite;
+    /** The I/O thread's own id, which it sets itself: a callback may run before
+     *  `ioThread` is assigned. */
+    std::atomic<std::thread::id> ioThreadId;
 
     explicit Impl(SerialConfig cfg);
 
+    /** @brief True on the I/O thread, so in a callback. Thread-safe. */
+    [[nodiscard]] bool isOnIoThread() const;
+    /** @brief Waits for the I/O thread's end. From other threads only. */
+    void                             joinIoThread();
     [[nodiscard]] bool               usesDynamicResolver() const;
     void                             setActivePort(std::string port);
     [[nodiscard]] std::string        getActivePort() const;
@@ -130,13 +137,28 @@ SerialTransport::start()
         return false;
     }
 
+    // Left by a stop() in a callback. It can't wait for its own end.
+    if (m_pImpl->isOnIoThread())
+    {
+        return false;
+    }
+    m_pImpl->joinIoThread();
+
     m_pImpl->io.restart();
     m_pImpl->workGuard.emplace(asio::make_work_guard(m_pImpl->io));
     m_pImpl->bStopping.store(false, std::memory_order_release);
     m_pImpl->bRunning.store(true, std::memory_order_release);
 
     asio::post(m_pImpl->io, [this] { m_pImpl->tryOpen(); });
-    m_pImpl->ioThread = std::thread([this] { m_pImpl->io.run(); });
+    m_pImpl->ioThread = std::thread(
+        [this]
+        {
+            m_pImpl->ioThreadId.store(
+                std::this_thread::get_id(), std::memory_order_release
+            );
+            m_pImpl->io.run();
+        }
+    );
     return true;
 }
 
@@ -145,18 +167,16 @@ SerialTransport::stop()
 {
     if (!m_pImpl->bRunning.load(std::memory_order_acquire))
     {
-        if (m_pImpl->ioThread.joinable() &&
-            (std::this_thread::get_id() != m_pImpl->ioThread.get_id()))
+        if (!m_pImpl->isOnIoThread())
         {
-            m_pImpl->ioThread.join();
+            m_pImpl->joinIoThread();
         }
         return;
     }
 
     m_pImpl->bStopping.store(true, std::memory_order_release);
 
-    if (m_pImpl->ioThread.joinable() &&
-        (std::this_thread::get_id() == m_pImpl->ioThread.get_id()))
+    if (m_pImpl->isOnIoThread())
     {
         m_pImpl->closeAllOnIoThread();
         m_pImpl->bRunning.store(false, std::memory_order_release);
@@ -165,10 +185,7 @@ SerialTransport::stop()
 
     asio::post(m_pImpl->io, [this] { m_pImpl->closeAllOnIoThread(); });
 
-    if (m_pImpl->ioThread.joinable())
-    {
-        m_pImpl->ioThread.join();
-    }
+    m_pImpl->joinIoThread();
 
     m_pImpl->bRunning.store(false, std::memory_order_release);
 }
@@ -193,6 +210,10 @@ SerialTransport::send
 
     {
         const std::scoped_lock lock(m_pImpl->flushMutex);
+        if (m_pImpl->pendingWrites >= kMaxQueuedWrites)
+        {
+            return false;
+        }
         m_pImpl->pendingWrites++;
     }
 
@@ -231,8 +252,7 @@ SerialTransport::flush
     {
         return;
     }
-    if (m_pImpl->ioThread.joinable() &&
-        (std::this_thread::get_id() == m_pImpl->ioThread.get_id()))
+    if (m_pImpl->isOnIoThread())
     {
         return;
     }
@@ -271,6 +291,24 @@ SerialTransport::Impl::Impl
 : config(std::move(cfg)), normalizedPort(normalizeSerialPortPath(config.port)),
   activePort(config.port.empty() ? "auto" : config.port)
 {
+}
+
+bool
+SerialTransport::Impl::isOnIoThread() const
+{
+    return std::this_thread::get_id() ==
+           ioThreadId.load(std::memory_order_acquire);
+}
+
+void
+SerialTransport::Impl::joinIoThread()
+{
+    if (ioThread.joinable())
+    {
+        ioThread.join();
+        // Another thread may get the same id now.
+        ioThreadId.store(std::thread::id{}, std::memory_order_release);
+    }
 }
 
 bool

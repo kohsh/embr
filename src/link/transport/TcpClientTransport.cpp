@@ -45,6 +45,7 @@ struct TcpClientTransport::Impl
     void cancelPendingConnect();
     void scheduleReconnect();
     void handleDisconnect(const std::string &reason, bool bAllowReconnect);
+    void connectFailed(const asio::error_code &ec);
     void onConnectComplete(const asio::error_code &connEc);
     void doConnect();
 };
@@ -98,7 +99,10 @@ TcpClientTransport::start()
         return true;
     }
 
-    m_pImpl->session.prepareStart();
+    if (!m_pImpl->session.prepareStart())
+    {
+        return false;
+    }
     m_pImpl->bManualPause = false;
 
     asio::post(m_pImpl->session.io(), [this] { m_pImpl->doConnect(); });
@@ -235,6 +239,24 @@ TcpClientTransport::Impl::handleDisconnect
 }
 
 void
+TcpClientTransport::Impl::connectFailed
+(
+    const asio::error_code &ec
+)
+{
+    if (bAutoReconnect)
+    {
+        scheduleReconnect();
+        return;
+    }
+    const auto cb = session.copyCallbacks();
+    if (cb.onDisconnected)
+    {
+        cb.onDisconnected(ec.message());
+    }
+}
+
+void
 TcpClientTransport::Impl::onConnectComplete
 (
     const asio::error_code &connEc
@@ -251,18 +273,7 @@ TcpClientTransport::Impl::onConnectComplete
     {
         asio::error_code closeEc;
         session.socket().close(closeEc);
-        if (bAutoReconnect)
-        {
-            scheduleReconnect();
-        }
-        else
-        {
-            const auto cb = session.copyCallbacks();
-            if (cb.onDisconnected)
-            {
-                cb.onDisconnected(connEc.message());
-            }
-        }
+        connectFailed(connEc);
         return;
     }
 
@@ -306,7 +317,7 @@ TcpClientTransport::Impl::doConnect()
 
             if (ec)
             {
-                scheduleReconnect();
+                connectFailed(ec);
                 return;
             }
 

@@ -12,3 +12,9 @@ add_library(embr::hal_host ALIAS embr_hal_host)
 target_link_libraries(embr_hal_host PUBLIC embr::hal)
 target_compile_features(embr_hal_host PUBLIC c_std_11)
 embr_enable_strict_c_warnings(embr_hal_host)
+
+# ==== Tests ===================================================================
+
+if(EMBR_BUILD_TESTS AND EMBR_TARGET STREQUAL "host")
+  add_subdirectory(tests)
+endif()

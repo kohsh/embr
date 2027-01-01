@@ -29,7 +29,9 @@ The files under 50 %:
 
 Branches are the larger gap: most missed ones are error handling.
 
-**Target:** lines above 90 %, branches above 65 %, with no host test that
+Branches are counted as decisions in the source since 2027-01-01: GCC on Linux, without the exception paths it adds to calls or the branches it proves unreachable (macOS and Windows add lines only). The figures before that date counted about half exception paths; the targets below are on the new measure. On it, branches were at 66.1 % (6,618 of 10,006) when this measure started.
+
+**Target:** lines above 90 %, branches above 75 %, with no host test that
 needs hardware.
 
 ## Contents
@@ -199,7 +201,7 @@ with error E"), and tests in the modules that use it.
 3. Don't test `assert`s or unreachable `default:`s; mark them
    `// GCOVR_EXCL_LINE` with a reason only when they really can't run.
 
-Done when: branches above 65 % merged.
+Done when: branches above 75 % merged.
 
 ### E7. The host side of the Renode suites
 

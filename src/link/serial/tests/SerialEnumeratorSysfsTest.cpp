@@ -134,6 +134,40 @@ sortByPort
     );
 }
 
+// A tty whose `device` entry can't be read (here a symlink to itself, which
+// fails with ELOOP) is skipped, and the ports after it are still listed. Its
+// name sorts first, so on a file system that lists in name order it comes
+// before the good ports.
+TEST(
+    SerialEnumeratorSysfsTest,
+    KeepsListingAfterAnEntryThatCannotBeRead
+)
+{
+    const FakeSysfs fake;
+    const fs::path  broken = fake.addTty("tty0broken", false) / "device";
+    std::error_code ec;
+    fs::create_directory_symlink(broken, broken, ec);
+    if (ec)
+    {
+        GTEST_SKIP() << "can't create a symlink here: " << ec.message();
+    }
+    fake.addTty("ttyACM0");
+    fake.addTty("ttyACM1");
+
+    const std::vector<SerialPortInfo> ports =
+        enumerateSysfsSerialPorts(fake.sysfsRoot(), "/dev");
+
+    std::vector<std::string> names;
+    for (const auto &port : ports)
+    {
+        names.push_back(port.port);
+    }
+    std::sort(names.begin(), names.end());
+    EXPECT_EQ(
+        names, (std::vector<std::string>{"/dev/ttyACM0", "/dev/ttyACM1"})
+    );
+}
+
 } // namespace
 
 TEST(

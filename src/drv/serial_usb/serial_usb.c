@@ -461,6 +461,7 @@ embrDrvSerialUsbWrite
     embrHalAtomicStoreBoolRel(
         &pDev->bTxNeedsZlp, ((len % EMBR_DRV_SERIAL_USB_CDC_DATA_MAX_PKT) == 0U)
     );
+    embrHalAtomicStoreBoolRel(&pDev->bTxSent, false);
     embrHalAtomicStoreBoolRel(&pDev->bTxBusy, true);
 
     embrOsSemaphoreReset(&pDev->txDone);
@@ -474,7 +475,9 @@ embrDrvSerialUsbWrite
         return false;
     }
 
-    const bool bOk = embrOsSemaphoreTake(&pDev->txDone, 50U) == EMBR_OS_OK;
+    // A reset, a suspend or an unplug wakes this too, and discards the packet.
+    const bool bOk = embrOsSemaphoreTake(&pDev->txDone, 50U) == EMBR_OS_OK &&
+                     embrHalAtomicLoadBoolAcq(&pDev->bTxSent);
     (void)embrOsMutexUnlock(&pDev->txMutex);
     return bOk;
 }
@@ -675,6 +678,7 @@ embrDrvSerialUsbOnDataInIsr
             );
             return;
         }
+        embrHalAtomicStoreBoolRel(&pDev->bTxSent, true);
         s_releaseTxWaiterFromIsr(pDev);
     }
 }

@@ -1,6 +1,6 @@
 /**
  * @file HostHalStubTest.cpp
- * @brief Unit tests for `embr::hal_host` (`src/hal/host/*_stub.c`).
+ * @brief Unit tests for `embr::hal_host` (the `*_stub.c` files in `src/hal/host/`).
  *
  * Each host HAL factory and peripheral stub fails cleanly on the host so
  * drivers link everywhere while host tests inject fake HAL objects.

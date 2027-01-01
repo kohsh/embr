@@ -33,12 +33,14 @@ first; the source archives are on
 - **link:** the Linux serial port enumerator walks a sysfs root passed to a private helper
   (`enumerateSysfsSerialPorts`), so its tests run it against a fake sysfs tree on every
   platform. Nothing changes for a program that uses it.
-
-### Changed
-
 - **ci:** coverage counts branches from GCC on Linux only, without the exception paths the compiler
   adds to calls (`--exclude-throw-branches`); macOS, like Windows, adds lines only. About half of
   macOS's branches were those paths, so the old figure measured calls, not decisions.
+
+### Fixed
+
+- **link:** on Linux, a serial port whose sysfs entry couldn't be read stopped the listing, so
+  `enumerateSerialPorts()` left out every port after it. It is now skipped and the rest are listed.
 
 ## 5.3.0 - 2026-12-31
 

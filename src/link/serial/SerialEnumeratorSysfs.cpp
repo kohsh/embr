@@ -39,22 +39,19 @@ enumerateSysfsSerialPorts
 {
     namespace fs = std::filesystem;
     std::vector<SerialPortInfo> ports;
-    std::error_code             ec;
     const fs::path              ttyRoot = sysfsRoot / "class" / "tty";
-    if (!fs::exists(ttyRoot, ec))
-    {
-        return ports;
-    }
 
-    for (const auto &entry : fs::directory_iterator(ttyRoot, ec))
+    // Each check has its own error code: one entry that can't be read is
+    // skipped, and doesn't end the listing of the ones after it.
+    std::error_code        listEc;
+    fs::directory_iterator it(ttyRoot, listEc);
+    for (; !listEc && it != fs::directory_iterator(); it.increment(listEc))
     {
-        if (ec)
-        {
-            break;
-        }
-        const std::string name    = entry.path().filename().string();
-        const fs::path    devLink = entry.path() / "device";
-        if (!fs::exists(devLink, ec))
+        const fs::directory_entry &entry   = *it;
+        const std::string          name    = entry.path().filename().string();
+        const fs::path             devLink = entry.path() / "device";
+        std::error_code            existsEc;
+        if (!fs::exists(devLink, existsEc))
         {
             continue;
         }
@@ -62,8 +59,9 @@ enumerateSysfsSerialPorts
         SerialPortInfo info;
         info.port = (devRoot / name).generic_string();
 
-        fs::path cur = fs::canonical(devLink, ec);
-        if (!ec)
+        std::error_code canonicalEc;
+        fs::path        cur = fs::canonical(devLink, canonicalEc);
+        if (!canonicalEc)
         {
             for (int depth = 0; depth < 5 && cur.has_parent_path(); ++depth)
             {

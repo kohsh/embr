@@ -84,8 +84,11 @@ TcpConnectionTransport::start()
     {
         return m_bStarted && !m_bClosed.load(std::memory_order_acquire);
     }
+    if (!m_session.prepareStart())
+    {
+        return false;
+    }
     m_bStarted = true;
-    m_session.prepareStart();
     m_session.launchIoThread();
     // Report the connection and start reading on the connection's own thread.
     asio::post(

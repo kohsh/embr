@@ -25,6 +25,16 @@ first; the source archives are on
   (`SerialEnumeratorSystem`), so its tests run it against a fake registry. Nothing changes for
   a program that uses it.
 
+### Fixed
+
+- **link_transport 1.0.2, link_serial 1.0.2:**
+  - A transport that was stopped in one of its own callbacks can be started again. That ended
+    the program. A stop in a callback that comes before `start()` has returned is safe too.
+  - `send()` returns false when the queue is full, as documented. It returned true and dropped
+    the data.
+  - `TcpClientTransport` without automatic reconnection calls `onDisconnected` when it can't
+    resolve the host's name, as it does when it can't connect. It said nothing.
+
 ## 5.3.0 - 2026-12-31
 
 ### Added

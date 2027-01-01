@@ -281,6 +281,220 @@ TEST(
     serial.stop();
 }
 
+namespace
+{
+
+/**
+ * @brief Runs @p transport until its first connection, stops it in that
+ *        callback, and checks that this thread can start it again.
+ */
+void
+expectStartsAgainAfterAStopInItsCallback
+(
+    embr::link::ITransport &transport
+)
+{
+    EndpointRecorder  rec;
+    auto              callbacks = rec.makeCallbacks();
+    std::atomic<bool> bStopNow{true};
+    std::atomic<bool> bStartedInside{false};
+    callbacks.onConnected = [&, onConnected = callbacks.onConnected]
+    {
+        if (bStopNow.exchange(false))
+        {
+            transport.stop();
+            bStartedInside = transport.start();
+        }
+        onConnected();
+    };
+    transport.setCallbacks(callbacks);
+
+    ASSERT_TRUE(transport.start());
+    ASSERT_TRUE(rec.waitConnects(1));
+    EXPECT_FALSE(bStartedInside) << "its own thread has to end first";
+    EXPECT_FALSE(transport.isConnected());
+
+    ASSERT_TRUE(transport.start());
+    EXPECT_TRUE(rec.waitConnects(2));
+    EXPECT_TRUE(transport.isConnected());
+    transport.stop();
+}
+
+/**
+ * @brief Sends to a peer that doesn't read, until @p transport refuses.
+ * @return All that it accepted.
+ */
+std::vector<uint8_t>
+sendUntilRefused
+(
+    embr::link::ITransport &transport,
+    size_t                  chunkSize
+)
+{
+    constexpr int        kMoreThanAnyQueue = 10000;
+    std::vector<uint8_t> accepted;
+    for (int i = 0; i < kMoreThanAnyQueue; ++i)
+    {
+        const std::vector<uint8_t> chunk(
+            chunkSize, static_cast<uint8_t>(i % 251)
+        );
+        if (!transport.send(chunk))
+        {
+            return accepted;
+        }
+        accepted.insert(accepted.end(), chunk.begin(), chunk.end());
+    }
+    ADD_FAILURE() << "never said that its queue was full";
+    return accepted;
+}
+
+/** @brief Waits for @p size bytes for as long as more keep coming, however
+ *         slow the computer is. */
+bool
+waitWhileBytesCome
+(
+    EndpointRecorder &rec,
+    size_t            size
+)
+{
+    size_t before = 0U;
+    while (!rec.waitBytes(size, 5s))
+    {
+        const size_t now = rec.copyReceived().size();
+        if (now == before)
+        {
+            return false;
+        }
+        before = now;
+    }
+    return true;
+}
+
+} // namespace
+
+TEST(
+    TransportTest,
+    TcpClientStartsAgainAfterAStopInItsCallback
+)
+{
+    TcpServerTransport server("127.0.0.1", 0U);
+    ASSERT_TRUE(server.start());
+    TcpClientTransport client("127.0.0.1", server.boundPort(), true, 50ms);
+    expectStartsAgainAfterAStopInItsCallback(client);
+}
+
+TEST(
+    TransportTest,
+    TcpServerStartsAgainAfterAStopInItsCallback
+)
+{
+    uint16_t port = 0U;
+    {
+        TcpServerTransport probe("127.0.0.1", 0U);
+        ASSERT_TRUE(probe.start());
+        port = probe.boundPort();
+    }
+    TcpServerTransport server("127.0.0.1", port);
+    TcpClientTransport client("127.0.0.1", port, true, 50ms);
+    ASSERT_TRUE(client.start());
+    expectStartsAgainAfterAStopInItsCallback(server);
+}
+
+TEST(
+    TransportTest,
+    SerialTransportStartsAgainAfterAStopInItsCallback
+)
+{
+    if (!embr::test_support::PseudoTerminal::isSupported())
+    {
+        GTEST_SKIP() << "No pseudo-terminal support on this platform";
+    }
+    embr::test_support::PseudoTerminal pty;
+    ASSERT_TRUE(pty.open());
+
+    SerialConfig cfg;
+    cfg.port              = pty.slavePath();
+    cfg.baudRate          = 115200U;
+    cfg.reconnectInterval = 50ms;
+    SerialTransport serial(cfg);
+    expectStartsAgainAfterAStopInItsCallback(serial);
+}
+
+TEST(
+    TransportTest,
+    TcpSendRefusesWhatItsQueueCannotTake
+)
+{
+    std::mutex       reading;
+    EndpointRecorder serverRec;
+    auto             callbacks = serverRec.makeCallbacks();
+    callbacks.onBytesReceived =
+        [&, onBytes = callbacks.onBytesReceived](std::span<const uint8_t> data)
+    {
+        const std::scoped_lock lock(reading);
+        onBytes(data);
+    };
+    TcpServerTransport server("127.0.0.1", 0U);
+    server.setCallbacks(callbacks);
+    ASSERT_TRUE(server.start());
+
+    TcpClientTransport client("127.0.0.1", server.boundPort(), false);
+    EndpointRecorder   clientRec;
+    client.setCallbacks(clientRec.makeCallbacks());
+    ASSERT_TRUE(client.start());
+    ASSERT_TRUE(clientRec.waitConnects(1));
+
+    std::vector<uint8_t> accepted;
+    {
+        const std::scoped_lock lock(reading);
+        accepted = sendUntilRefused(client, 4096U);
+    }
+    EXPECT_TRUE(waitWhileBytesCome(serverRec, accepted.size()));
+    EXPECT_TRUE(serverRec.copyReceived() == accepted);
+    EXPECT_TRUE(client.send(std::vector<uint8_t>{0x55U}));
+    EXPECT_TRUE(serverRec.waitBytes(accepted.size() + 1U));
+}
+
+TEST(
+    TransportTest,
+    SerialSendRefusesWhatItsQueueCannotTake
+)
+{
+    if (!embr::test_support::PseudoTerminal::isSupported())
+    {
+        GTEST_SKIP() << "No pseudo-terminal support on this platform";
+    }
+    embr::test_support::PseudoTerminal pty;
+    ASSERT_TRUE(pty.open());
+
+    SerialConfig cfg;
+    cfg.port           = pty.slavePath();
+    cfg.baudRate       = 115200U;
+    cfg.bAutoReconnect = false;
+    SerialTransport  serial(cfg);
+    EndpointRecorder rec;
+    serial.setCallbacks(rec.makeCallbacks());
+    ASSERT_TRUE(serial.start());
+    ASSERT_TRUE(rec.waitConnects(1));
+
+    const auto accepted = sendUntilRefused(serial, 256U);
+    EXPECT_TRUE(pty.readMaster(accepted.size(), 20s) == accepted);
+}
+
+TEST(
+    TransportTest,
+    TcpClientReportsAHostThatCannotBeFound
+)
+{
+    // Longer than a host name can be, so that no name server is asked.
+    TcpClientTransport client(std::string(300U, 'x'), 1U, false);
+    EndpointRecorder   rec;
+    client.setCallbacks(rec.makeCallbacks());
+    ASSERT_TRUE(client.start());
+    EXPECT_TRUE(rec.waitDisconnects(1));
+    EXPECT_FALSE(rec.lastDisconnectReason.empty());
+}
+
 TEST(
     TransportTest,
     SerialTransportKeepsItsPortToItself

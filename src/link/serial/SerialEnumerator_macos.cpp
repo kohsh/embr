@@ -5,6 +5,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "SerialEnumerator.h"
+#include "SerialEnumeratorSystem_macos.h"
 
 /* ==== System Includes ===================================================== */
 #include <CoreFoundation/CoreFoundation.h>
@@ -26,17 +27,26 @@ namespace
 
 std::string cfStringToStdString(CFTypeRef pRef);
 bool        cfNumberToUint16(CFTypeRef pRef, uint16_t &outVal);
-std::string ioRegistryStringProp(io_registry_entry_t entry, CFStringRef pKey);
-bool        ioRegistryUint16Prop(
-    io_registry_entry_t entry,
-    CFStringRef         pKey,
-    uint16_t           &outVal
+std::string ioRegistryStringProp(
+    const SerialEnumeratorSystem &system,
+    io_registry_entry_t           entry,
+    CFStringRef                   pKey
+);
+bool ioRegistryUint16Prop(
+    const SerialEnumeratorSystem &system,
+    io_registry_entry_t           entry,
+    CFStringRef                   pKey,
+    uint16_t                     &outVal
 );
 void populateUsbPropsFromParentChain(
-    io_registry_entry_t service,
-    SerialPortInfo     &info
+    const SerialEnumeratorSystem &system,
+    io_registry_entry_t           service,
+    SerialPortInfo               &info
 );
-void enumerateSerialPortsApple(std::vector<SerialPortInfo> &ports);
+void enumerateSerialPortsApple(
+    const SerialEnumeratorSystem &system,
+    std::vector<SerialPortInfo>  &ports
+);
 
 } // namespace
 
@@ -45,8 +55,17 @@ void enumerateSerialPortsApple(std::vector<SerialPortInfo> &ports);
 std::vector<SerialPortInfo>
 enumeratePlatformSerialPorts()
 {
+    return enumeratePlatformSerialPorts(SerialEnumeratorSystem{});
+}
+
+std::vector<SerialPortInfo>
+enumeratePlatformSerialPorts
+(
+    const SerialEnumeratorSystem &system
+)
+{
     std::vector<SerialPortInfo> ports;
-    enumerateSerialPortsApple(ports);
+    enumerateSerialPortsApple(system, ports);
     return ports;
 }
 
@@ -105,12 +124,13 @@ cfNumberToUint16
 std::string
 ioRegistryStringProp
 (
-    io_registry_entry_t entry,
-    CFStringRef         pKey
+    const SerialEnumeratorSystem &system,
+    io_registry_entry_t           entry,
+    CFStringRef                   pKey
 )
 {
     CFTypeRef pProp =
-        IORegistryEntryCreateCFProperty(entry, pKey, kCFAllocatorDefault, 0);
+        system.pEntryCreateCFProperty(entry, pKey, kCFAllocatorDefault, 0);
     if (pProp == nullptr)
     {
         return {};
@@ -123,13 +143,14 @@ ioRegistryStringProp
 bool
 ioRegistryUint16Prop
 (
-    io_registry_entry_t entry,
-    CFStringRef         pKey,
-    uint16_t           &outVal
+    const SerialEnumeratorSystem &system,
+    io_registry_entry_t           entry,
+    CFStringRef                   pKey,
+    uint16_t                     &outVal
 )
 {
     CFTypeRef pProp =
-        IORegistryEntryCreateCFProperty(entry, pKey, kCFAllocatorDefault, 0);
+        system.pEntryCreateCFProperty(entry, pKey, kCFAllocatorDefault, 0);
     if (pProp == nullptr)
     {
         return false;
@@ -142,8 +163,9 @@ ioRegistryUint16Prop
 void
 populateUsbPropsFromParentChain
 (
-    io_registry_entry_t service,
-    SerialPortInfo     &info
+    const SerialEnumeratorSystem &system,
+    io_registry_entry_t           service,
+    SerialPortInfo               &info
 )
 {
     // Walk up the IORegistry parent chain to locate USB device descriptors.
@@ -151,35 +173,37 @@ populateUsbPropsFromParentChain
     // descriptors, so keep walking until we also collect product/serial strings
     // from IOUSBHostDevice.
     io_registry_entry_t current = service;
-    IOObjectRetain(current);
+    system.pObjectRetain(current);
     for (int depth = 0; depth < 14; ++depth)
     {
         uint16_t vid = 0U;
         uint16_t pid = 0U;
         if (info.vid == 0U &&
-            ioRegistryUint16Prop(current, CFSTR(kUSBVendorID), vid))
+            ioRegistryUint16Prop(system, current, CFSTR(kUSBVendorID), vid))
         {
             info.vid = vid;
         }
         if (info.pid == 0U &&
-            ioRegistryUint16Prop(current, CFSTR(kUSBProductID), pid))
+            ioRegistryUint16Prop(system, current, CFSTR(kUSBProductID), pid))
         {
             info.pid = pid;
         }
         if (info.manufacturer.empty())
         {
             info.manufacturer =
-                ioRegistryStringProp(current, CFSTR("USB Vendor Name"));
+                ioRegistryStringProp(system, current, CFSTR("USB Vendor Name"));
         }
         if (info.product.empty())
         {
-            info.product =
-                ioRegistryStringProp(current, CFSTR("USB Product Name"));
+            info.product = ioRegistryStringProp(
+                system, current, CFSTR("USB Product Name")
+            );
         }
         if (info.serialNumber.empty())
         {
-            info.serialNumber =
-                ioRegistryStringProp(current, CFSTR("USB Serial Number"));
+            info.serialNumber = ioRegistryStringProp(
+                system, current, CFSTR("USB Serial Number")
+            );
         }
         if (info.vid != 0U && info.pid != 0U &&
             (!info.product.empty() || !info.serialNumber.empty()))
@@ -188,54 +212,56 @@ populateUsbPropsFromParentChain
         }
 
         io_registry_entry_t parent = 0;
-        if (IORegistryEntryGetParentEntry(current, kIOServicePlane, &parent) !=
+        if (system.pEntryGetParentEntry(current, kIOServicePlane, &parent) !=
                 KERN_SUCCESS ||
             parent == 0)
         {
             break;
         }
-        IOObjectRelease(current);
+        system.pObjectRelease(current);
         current = parent;
     }
-    IOObjectRelease(current);
+    system.pObjectRelease(current);
 }
 
 void
 enumerateSerialPortsApple
 (
-    std::vector<SerialPortInfo> &ports
+    const SerialEnumeratorSystem &system,
+    std::vector<SerialPortInfo>  &ports
 )
 {
     CFMutableDictionaryRef pMatching =
-        IOServiceMatching(kIOSerialBSDServiceValue);
+        system.pServiceMatching(kIOSerialBSDServiceValue);
     if (pMatching == nullptr)
     {
         return;
     }
 
     io_iterator_t iter = 0;
-    if (IOServiceGetMatchingServices(MACH_PORT_NULL, pMatching, &iter) !=
+    if (system.pServiceGetMatchingServices(MACH_PORT_NULL, pMatching, &iter) !=
         KERN_SUCCESS)
     {
         return;
     }
 
     io_object_t service = 0;
-    while ((service = IOIteratorNext(iter)) != 0)
+    while ((service = system.pIteratorNext(iter)) != 0)
     {
         SerialPortInfo info;
-        info.port = ioRegistryStringProp(service, CFSTR(kIOCalloutDeviceKey));
+        info.port =
+            ioRegistryStringProp(system, service, CFSTR(kIOCalloutDeviceKey));
 
         if (!info.port.empty())
         {
-            populateUsbPropsFromParentChain(service, info);
+            populateUsbPropsFromParentChain(system, service, info);
             ports.push_back(std::move(info));
         }
 
-        IOObjectRelease(service);
+        system.pObjectRelease(service);
     }
 
-    IOObjectRelease(iter);
+    system.pObjectRelease(iter);
 }
 
 } // namespace

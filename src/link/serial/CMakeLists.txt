@@ -32,6 +32,7 @@ if(WIN32)
   set(embr_link_serial_platform_libs setupapi)
 elseif(APPLE)
   list(APPEND embr_link_serial_sources
+    SerialEnumeratorSystem_macos.h
     SerialEnumerator_macos.cpp
     SerialPortControl_posix.cpp
   )

@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <utility>
 
 namespace embr::boot::tool
 {
@@ -22,9 +23,6 @@ namespace embr::boot::tool
 
 namespace
 {
-
-/// How long the model may take to answer: it answers without the machine.
-constexpr std::chrono::seconds kAnswerLimit{30};
 
 constexpr std::string_view kQuestion = "time\n";
 constexpr std::string_view kAnswer   = "time_us=";
@@ -37,7 +35,17 @@ EmulatorClock::EmulatorClock
 (
     const std::string &spec
 )
-: m_spec(spec), m_pPort(StreamTransport::open(spec))
+: EmulatorClock(StreamTransport::open(spec), spec, kDefaultAnswerLimit)
+{
+}
+
+EmulatorClock::EmulatorClock
+(
+    std::unique_ptr<ByteTransport> pPort,
+    std::string                    spec,
+    std::chrono::milliseconds      answerLimit
+)
+: m_spec(std::move(spec)), m_pPort(std::move(pPort)), m_answerLimit(answerLimit)
 {
 }
 
@@ -52,7 +60,7 @@ EmulatorClock::operator()()
     );
     std::string             line;
     std::array<uint8_t, 64> buffer{};
-    const auto deadline = std::chrono::steady_clock::now() + kAnswerLimit;
+    const auto deadline = std::chrono::steady_clock::now() + m_answerLimit;
     while (line.find('\n') == std::string::npos)
     {
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(

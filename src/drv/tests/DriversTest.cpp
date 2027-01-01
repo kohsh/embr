@@ -265,6 +265,73 @@ TEST(
     EXPECT_EQ(embrOsSemaphoreCount(&lcd.idle), 1U);
 }
 
+/** More bytes than one SPI transfer takes, as for a whole screen. */
+TEST(
+    ClientDriversTest,
+    St7789FlushesARectangleOfAnySize
+)
+{
+    FakeGpio     cs;
+    FakeGpio     dc;
+    FakeGpio     rst;
+    FakeSpi      spi{.pCs = &cs, .pDc = &dc, .bDmaOk = true, .transfers = {}};
+    FakeOs const os(true);
+
+    embrDrvSt7789Dev_t          lcd{};
+    const embrDrvSt7789Config_t cfg = {
+        .pSpiCfg     = nullptr,
+        .pCsCfg      = nullptr,
+        .pDcCfg      = nullptr,
+        .pRstCfg     = nullptr,
+        .spi         = spi.asHal(),
+        .cs          = cs.asHal(),
+        .dc          = dc.asHal(),
+        .rst         = rst.asHal(),
+        .orientation = EMBR_DRV_DISPLAY_ORIENTATION_PORTRAIT,
+        .pixelFormat = EMBR_DRV_DISPLAY_PIXEL_FORMAT_RGB565,
+    };
+    ASSERT_TRUE(embrDrvSt7789Init(&lcd, &cfg));
+
+    constexpr uint16_t    kWidth  = 240U;
+    constexpr uint16_t    kHeight = 320U;
+    std::vector<uint32_t> pixels(size_t{kWidth} * kHeight / 2U);
+    std::vector<uint8_t>  expected;
+    for (size_t i = 0U; i < pixels.size(); ++i)
+    {
+        const auto first  = static_cast<uint16_t>(i * 7U);
+        const auto second = static_cast<uint16_t>(i * 13U);
+        pixels[i]         = first | (uint32_t{second} << 16U);
+        for (const uint16_t pixel : {first, second})
+        {
+            expected.push_back(static_cast<uint8_t>(pixel >> 8U));
+            expected.push_back(static_cast<uint8_t>(pixel & 0xFFU));
+        }
+    }
+
+    spi.transfers.clear();
+    embrDrvSt7789FlushRect(
+        &lcd, 0U, 0U, kWidth - 1U, kHeight - 1U,
+        reinterpret_cast<uint16_t *>(pixels.data())
+    );
+
+    // The window's five transfers come first, then the pixels.
+    ASSERT_GT(spi.transfers.size(), 5U);
+    std::vector<uint8_t> sent;
+    for (size_t i = 5U; i < spi.transfers.size(); ++i)
+    {
+        EXPECT_TRUE(spi.transfers[i].bDcIsData);
+        EXPECT_TRUE(spi.transfers[i].bCsWasLow);
+        sent.insert(
+            sent.end(), spi.transfers[i].bytes.begin(),
+            spi.transfers[i].bytes.end()
+        );
+    }
+    EXPECT_EQ(sent.size(), expected.size());
+    EXPECT_TRUE(sent == expected);
+    EXPECT_TRUE(cs.bLevel);
+    EXPECT_EQ(embrOsSemaphoreCount(&lcd.idle), 1U);
+}
+
 TEST(
     ClientDriversTest,
     St7789OrientationAndPixelFormatMapToRegisterBytes

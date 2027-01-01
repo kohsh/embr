@@ -54,6 +54,8 @@ first; the source archives are on
     the data.
   - `TcpClientTransport` without automatic reconnection calls `onDisconnected` when it can't
     resolve the host's name, as it does when it can't connect. It said nothing.
+  - `TcpClientTransport::reconnect()` replaces an attempt that is still under way. Both used
+    the same socket, so the client ended up without a connection.
 - **link_secure 1.0.1:** a full queue in the transport below no longer breaks the encrypted
   channel. A record that the transport refuses is kept and sent first the next time, and
   `send()` returns false until it has gone. It was dropped, after which the other end could

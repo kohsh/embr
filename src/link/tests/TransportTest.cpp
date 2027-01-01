@@ -497,6 +497,36 @@ TEST(
 
 TEST(
     TransportTest,
+    TcpClientReconnectReplacesAnAttemptUnderWay
+)
+{
+    for (const char *pHost : {"127.0.0.1", "localhost"})
+    {
+        TcpServerTransport server("127.0.0.1", 0U);
+        ASSERT_TRUE(server.start());
+        TcpClientTransport client(pHost, server.boundPort(), false);
+        EndpointRecorder   rec;
+        client.setCallbacks(rec.makeCallbacks());
+
+        ASSERT_TRUE(client.start());
+        client.reconnect(); // start() has only just begun to connect
+        EXPECT_TRUE(rec.waitConnects(1)) << pHost;
+
+        client.disconnect();
+        EXPECT_TRUE(rec.waitDisconnects(1)) << pHost;
+        client.reconnect();
+        client.disconnect();
+        client.reconnect();
+        EXPECT_TRUE(rec.waitConnects(2)) << pHost;
+        EXPECT_FALSE(rec.waitDisconnects(2, 50ms))
+            << pHost << ": " << rec.lastDisconnectReason;
+        EXPECT_TRUE(client.isConnected()) << pHost;
+        client.stop();
+    }
+}
+
+TEST(
+    TransportTest,
     SerialTransportKeepsItsPortToItself
 )
 {

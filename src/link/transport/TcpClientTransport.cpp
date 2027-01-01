@@ -13,6 +13,7 @@
 #include <asio.hpp>
 
 /* ==== Standard Library Includes =========================================== */
+#include <memory>
 #include <utility>
 
 namespace embr::link
@@ -33,7 +34,10 @@ struct TcpClientTransport::Impl
     TcpStreamSession        session{"server disconnected"};
     asio::ip::tcp::resolver resolver{session.io()};
     asio::steady_timer      reconnectTimer{session.io()};
-    bool                    bManualPause = false;
+    // The attempt under way, if any. Each has a socket of its own, so that
+    // one given up can't touch the next.
+    std::shared_ptr<asio::ip::tcp::socket> pAttempt;
+    bool                                   bManualPause = false;
 
     Impl(
         std::string               h,
@@ -46,7 +50,10 @@ struct TcpClientTransport::Impl
     void scheduleReconnect();
     void handleDisconnect(const std::string &reason, bool bAllowReconnect);
     void connectFailed(const asio::error_code &ec);
-    void onConnectComplete(const asio::error_code &connEc);
+    void onConnectComplete(
+        const std::shared_ptr<asio::ip::tcp::socket> &pSocket,
+        const asio::error_code                       &ec
+    );
     void doConnect();
 };
 
@@ -169,7 +176,6 @@ TcpClientTransport::reconnect()
         [this]
         {
             m_pImpl->bManualPause = false;
-            m_pImpl->reconnectTimer.cancel();
             if (m_pImpl->session.isConnected())
             {
                 m_pImpl->handleDisconnect("reconnecting", false);
@@ -200,6 +206,12 @@ TcpClientTransport::Impl::cancelPendingConnect()
 {
     resolver.cancel();
     reconnectTimer.cancel();
+    if (pAttempt)
+    {
+        asio::error_code ec;
+        pAttempt->close(ec);
+        pAttempt.reset();
+    }
 }
 
 void
@@ -259,24 +271,25 @@ TcpClientTransport::Impl::connectFailed
 void
 TcpClientTransport::Impl::onConnectComplete
 (
-    const asio::error_code &connEc
+    const std::shared_ptr<asio::ip::tcp::socket> &pSocket,
+    const asio::error_code                       &ec
 )
 {
-    if (session.isStopping() || bManualPause)
+    if (pSocket != pAttempt)
     {
-        asio::error_code closeEc;
-        session.socket().close(closeEc);
+        return; // given up, perhaps for a newer attempt
+    }
+    pAttempt.reset();
+    if (session.isStopping())
+    {
         return;
     }
-
-    if (connEc)
+    if (ec)
     {
-        asio::error_code closeEc;
-        session.socket().close(closeEc);
-        connectFailed(connEc);
+        connectFailed(ec);
         return;
     }
-
+    session.socket() = std::move(*pSocket);
     session.attachConnectedSocket();
 }
 
@@ -287,46 +300,45 @@ TcpClientTransport::Impl::doConnect()
     {
         return;
     }
+    cancelPendingConnect();
+
+    const auto pSocket = std::make_shared<asio::ip::tcp::socket>(session.io());
+    pAttempt           = pSocket;
 
     // Fast path for IP literals (e.g. "127.0.0.1", "::1") — avoids DNS/mDNS
-    // lookup and calls socket.async_connect directly without building an
-    // endpoint vector.
+    // lookup and calls async_connect directly without building an endpoint
+    // vector.
     asio::error_code addrEc;
     const auto       addr = asio::ip::make_address(host, addrEc);
     if (!addrEc)
     {
         const asio::ip::tcp::endpoint ep(addr, port);
-        session.socket().async_connect(
-            ep, [this](const asio::error_code &connEc)
-            { onConnectComplete(connEc); }
+        pSocket->async_connect(
+            ep, [this, pSocket](const asio::error_code &ec)
+            { onConnectComplete(pSocket, ec); }
         );
         return;
     }
 
     resolver.async_resolve(
         host, std::to_string(port),
-        [this](
+        [this, pSocket](
             const asio::error_code                      &ec,
             const asio::ip::tcp::resolver::results_type &results
         )
         {
-            if (session.isStopping() || bManualPause)
+            if (ec || (pSocket != pAttempt))
             {
-                return;
-            }
-
-            if (ec)
-            {
-                connectFailed(ec);
+                onConnectComplete(pSocket, ec);
                 return;
             }
 
             asio::async_connect(
-                session.socket(), results,
-                [this](
+                *pSocket, results,
+                [this, pSocket](
                     const asio::error_code &connEc,
                     const asio::ip::tcp::endpoint & /*ep*/
-                ) { onConnectComplete(connEc); }
+                ) { onConnectComplete(pSocket, connEc); }
             );
         }
     );

@@ -9,6 +9,7 @@
 /* ==== Library Includes ==================================================== */
 #include <embr/drv/spi_nor/spi_nor.h>
 #include <embr/hal/system.h>
+#include <embr/sim/test_support/FaultPlan.h>
 #include <gtest/gtest.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -16,6 +17,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <vector>
 
 namespace
@@ -35,6 +37,11 @@ embrHalSystemGetTickMs()
 
 namespace
 {
+
+using embr::test_support::FaultPlan;
+
+/** @brief A bus error that the driver never makes itself. */
+constexpr embrHalStatus_t kBusError = EMBR_HAL_NACK;
 
 /* ==== Internal Types ====================================================== */
 
@@ -66,6 +73,12 @@ class FakeSpiNorChip
             .write = &FakeSpiNorChip::csWrite,
         };
         return embrHalGpio_t{.pOps = &kOps, .pCtx = this};
+    }
+
+    /** @brief True if the chip isn't selected. */
+    [[nodiscard]] bool isReleased() const
+    {
+        return m_bCsHigh;
     }
 
     embrHalSpi_t spiHal()
@@ -100,11 +113,11 @@ class FakeSpiNorChip
     bool                 bRejectWren      = false;
     bool                 bProtected       = false;
     bool                 bHangBusy        = false;
-    embrHalStatus_t      injectSpiErr     = EMBR_HAL_OK;
-    int                  sectorErases     = 0;
-    int                  blockErases      = 0;
-    int                  pagePrograms     = 0;
-    int                  pageWraps        = 0;
+    FaultPlan            faults;
+    int                  sectorErases = 0;
+    int                  blockErases  = 0;
+    int                  pagePrograms = 0;
+    int                  pageWraps    = 0;
 
   private:
     bool                 m_bCsHigh = true;
@@ -224,9 +237,9 @@ class FakeSpiNorChip
     {
         (void)timeoutMs;
         auto *pSelf = static_cast<FakeSpiNorChip *>(pCtx);
-        if (pSelf->injectSpiErr != EMBR_HAL_OK)
+        if (const auto error = pSelf->faults.next("transfer"))
         {
-            return pSelf->injectSpiErr;
+            return static_cast<embrHalStatus_t>(*error);
         }
         for (uint32_t i = 0U; i < len; ++i)
         {
@@ -459,7 +472,7 @@ TEST(
 
 TEST(
     DrvSpiNorTest,
-    ReportsWrenFailureBusyTimeoutProtectionAndBusErrors
+    ReportsWrenFailureBusyTimeoutAndProtection
 )
 {
     FakeSpiNorChip  chip(0xEFU, 0x40U, 0x12U);
@@ -493,10 +506,102 @@ TEST(
     );
     chip.busyRemaining    = 0U;
     chip.busyPollsToClear = 2U;
+}
 
-    // Underlying SPI bus error propagates
-    chip.injectSpiErr = EMBR_HAL_TIMEOUT;
-    uint8_t sr        = 0U;
-    EXPECT_EQ(embrDrvSpiNorReadStatus(&dev, &sr), EMBR_HAL_TIMEOUT);
-    chip.injectSpiErr = EMBR_HAL_OK;
+/** Each transfer of each function fails once. */
+TEST(
+    DrvSpiNorTest,
+    ReportsABusErrorInAnyTransferAndWorksAgainAfterIt
+)
+{
+    FakeSpiNorChip           chip(0xEFU, 0x40U, 0x12U);
+    embrDrvSpiNor_t          dev{};
+    const auto               cfg = chip.config();
+    std::array<uint8_t, 300> data{}; // Two pages
+    embrDrvSpiNorInfo_t      info{};
+    uint8_t                  status = 0U;
+    ASSERT_EQ(embrDrvSpiNorInit(&dev, &cfg), EMBR_HAL_OK);
+
+    struct Case
+    {
+        const char                      *pName;
+        std::function<embrHalStatus_t()> run;
+    };
+    const std::array<Case, 6> cases{
+        {
+            {
+                .pName = "init",
+                .run   = [&] { return embrDrvSpiNorInit(&dev, &cfg); },
+            },
+            {
+                .pName = "status",
+                .run   = [&] { return embrDrvSpiNorReadStatus(&dev, &status); },
+            },
+            {
+                .pName = "read",
+                .run =
+                    [&]
+                {
+                    return embrDrvSpiNorRead(
+                        &dev, 0U, data.data(), data.size()
+                    );
+                },
+            },
+            {
+                .pName = "program",
+                .run =
+                    [&]
+                {
+                    return embrDrvSpiNorProgram(
+                        &dev, 0U, data.data(), data.size()
+                    );
+                },
+            },
+            {
+                .pName = "erase sector",
+                .run   = [&] { return embrDrvSpiNorEraseSector(&dev, 0U); },
+            },
+            {
+                .pName = "erase",
+                .run   = [&] { return embrDrvSpiNorErase(&dev, 0U, 8192U); },
+            },
+        },
+    };
+    for (const Case &test : cases)
+    {
+        chip.faults.reset();
+        ASSERT_EQ(test.run(), EMBR_HAL_OK) << test.pName;
+        const size_t calls = chip.faults.calls("transfer");
+        for (size_t call = 1U; call <= calls; ++call)
+        {
+            chip.faults.reset();
+            chip.faults.failCall("transfer", call, kBusError);
+            EXPECT_EQ(test.run(), kBusError) << test.pName << ' ' << call;
+            EXPECT_TRUE(chip.isReleased()) << test.pName << ' ' << call;
+            chip.busyRemaining = 0U; // What it had begun ends.
+            EXPECT_EQ(test.run(), EMBR_HAL_OK) << test.pName << ' ' << call;
+        }
+    }
+
+    chip.faults.reset();
+    chip.faults.failCall("transfer", 2U, kBusError);
+    EXPECT_EQ(embrDrvSpiNorInit(&dev, &cfg), kBusError);
+    EXPECT_EQ(embrDrvSpiNorGetInfo(&dev, &info), EMBR_HAL_INVALID);
+}
+
+TEST(
+    DrvSpiNorTest,
+    ReportsAChipThatIsStillBusy
+)
+{
+    FakeSpiNorChip         chip(0xEFU, 0x40U, 0x12U);
+    embrDrvSpiNor_t        dev{};
+    const auto             cfg = chip.config();
+    std::array<uint8_t, 4> data{};
+    chip.busyRemaining = 5U;
+    EXPECT_EQ(embrDrvSpiNorInit(&dev, &cfg), EMBR_HAL_BUSY);
+    chip.busyRemaining = 0U;
+    ASSERT_EQ(embrDrvSpiNorInit(&dev, &cfg), EMBR_HAL_OK);
+    chip.busyRemaining = 5U;
+    EXPECT_EQ(embrDrvSpiNorRead(&dev, 0U, data.data(), 4U), EMBR_HAL_BUSY);
 }

@@ -7,6 +7,7 @@
 /* ==== Library Includes ==================================================== */
 #include <embr/drv/bme280/bme280.h>
 #include <embr/hal/system.h>
+#include <embr/sim/test_support/FaultPlan.h>
 #include <gtest/gtest.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -37,6 +38,11 @@ embrHalSystemGetTickMs()
 namespace
 {
 
+using embr::test_support::FaultPlan;
+
+/** @brief A bus error that the driver never makes itself. */
+constexpr embrHalStatus_t kBusError = EMBR_HAL_NACK;
+
 /* ==== Internal Types ====================================================== */
 
 /** @brief Register-level fake BME280 attached to a fake embrHalI2c_t bus. */
@@ -51,9 +57,9 @@ struct FakeBme280I2c
     uint64_t                 updatedAtUs    = 0U;
     uint64_t                 measuredAtUs   = 0U;
     /** Never done if set. */
-    bool            bStuck         = false;
-    int             forcedTriggers = 0;
-    embrHalStatus_t forceError     = EMBR_HAL_OK;
+    bool      bStuck         = false;
+    int       forcedTriggers = 0;
+    FaultPlan faults;
 
     FakeBme280I2c()
     {
@@ -173,9 +179,9 @@ struct FakeBme280I2c
         (void)timeoutMs;
         g_nowUs     += kTransferUs;
         auto *pSelf  = static_cast<FakeBme280I2c *>(pCtx);
-        if (pSelf->forceError != EMBR_HAL_OK)
+        if (const auto error = pSelf->faults.next("transfer"))
         {
-            return pSelf->forceError;
+            return static_cast<embrHalStatus_t>(*error);
         }
         if (addr != pSelf->address7)
         {
@@ -399,4 +405,69 @@ TEST(
     start       = g_nowUs;
     EXPECT_EQ(embrDrvBme280Measure(&dev, &out), EMBR_HAL_TIMEOUT);
     EXPECT_LE(g_nowUs - start, 120000U);
+}
+
+/** Each transfer of each function fails once. */
+TEST(
+    DrvBme280Test,
+    ReportsABusErrorInAnyTransferAndWorksAgainAfterIt
+)
+{
+    FakeBme280I2c         fake;
+    embrDrvBme280Config_t cfg{};
+    cfg.i2c       = fake.iface();
+    cfg.address7  = EMBR_DRV_BME280_ADDR_LOW;
+    cfg.osrsTemp  = EMBR_DRV_BME280_OSRS_1X;
+    cfg.osrsPress = EMBR_DRV_BME280_OSRS_1X;
+    cfg.osrsHum   = EMBR_DRV_BME280_OSRS_1X;
+
+    embrDrvBme280Dev_t dev{};
+    ASSERT_EQ(embrDrvBme280Init(&dev, &cfg), EMBR_HAL_OK);
+    const size_t initCalls = fake.faults.calls("transfer");
+    for (size_t call = 1U; call <= initCalls; ++call)
+    {
+        fake.faults.reset();
+        fake.faults.failCall("transfer", call, kBusError);
+        embrDrvBme280Dev_t     failed{};
+        embrDrvBme280Reading_t out{};
+        EXPECT_EQ(embrDrvBme280Init(&failed, &cfg), kBusError) << call;
+        EXPECT_EQ(embrDrvBme280Measure(&failed, &out), EMBR_HAL_INVALID)
+            << call;
+    }
+
+    fake.faults.reset();
+    ASSERT_EQ(embrDrvBme280Init(&dev, &cfg), EMBR_HAL_OK);
+    fake.faults.reset();
+    embrDrvBme280Reading_t out{};
+    ASSERT_EQ(embrDrvBme280Measure(&dev, &out), EMBR_HAL_OK);
+    const size_t measureCalls = fake.faults.calls("transfer");
+    for (size_t call = 1U; call <= measureCalls; ++call)
+    {
+        fake.faults.reset();
+        fake.faults.failCall("transfer", call, kBusError);
+        EXPECT_EQ(embrDrvBme280Measure(&dev, &out), kBusError) << call;
+        EXPECT_EQ(embrDrvBme280Measure(&dev, &out), EMBR_HAL_OK) << call;
+    }
+}
+
+TEST(
+    DrvBme280Test,
+    ReadsZeroForAMeasurementThatIsOff
+)
+{
+    FakeBme280I2c         fake;
+    embrDrvBme280Dev_t    dev{};
+    embrDrvBme280Config_t cfg{};
+    cfg.i2c      = fake.iface();
+    cfg.address7 = EMBR_DRV_BME280_ADDR_LOW;
+    cfg.osrsTemp = EMBR_DRV_BME280_OSRS_1X;
+    ASSERT_EQ(embrDrvBme280Init(&dev, &cfg), EMBR_HAL_OK);
+
+    // What the sensor gives for a channel that it skips.
+    fake.setRawAdc(519888U, 0x80000U, 0x8000U);
+    embrDrvBme280Reading_t out{};
+    ASSERT_EQ(embrDrvBme280Measure(&dev, &out), EMBR_HAL_OK);
+    EXPECT_EQ(out.temperatureCentiC, 2508);
+    EXPECT_EQ(out.pressurePa, 0U);
+    EXPECT_EQ(out.humidityCentiPct, 0U);
 }

@@ -54,11 +54,12 @@ constexpr DEVPROPKEY kExpectedBusDescKey = {
 
 struct FakeDevice
 {
-    bool                          bOpenRegKeyFails = false;
-    LONG                          regQueryStatus   = ERROR_SUCCESS;
-    DWORD                         portNameType     = REG_SZ;
-    std::optional<std::wstring>   portName;
-    bool                          bInstanceIdFails = false;
+    bool                        bOpenRegKeyFails = false;
+    LONG                        regQueryStatus   = ERROR_SUCCESS;
+    DWORD                       portNameType     = REG_SZ;
+    std::optional<std::wstring> portName;
+    bool bPortNameUnterminated = false; ///< No NUL, as the registry allows
+    bool bInstanceIdFails      = false;
     std::optional<std::wstring>   instanceId;
     std::map<DWORD, std::wstring> registryProps;
     std::set<DWORD>               failRegistryPropDataCall;
@@ -263,7 +264,8 @@ class FakeSetupApi
         }
 
         const size_t bytesNeeded =
-            (dev.portName->size() + 1U) * sizeof(wchar_t);
+            (dev.portName->size() + (dev.bPortNameUnterminated ? 0U : 1U)) *
+            sizeof(wchar_t);
         if (pCbData == nullptr || pData == nullptr || *pCbData < bytesNeeded)
         {
             if (pCbData != nullptr)
@@ -622,6 +624,25 @@ TEST(
     EXPECT_EQ(ports[3].vid, 0x0483U);
     EXPECT_EQ(ports[3].pid, 0x5740U);
     EXPECT_TRUE(ports[3].serialNumber.empty());
+}
+
+// RegQueryValueExW doesn't promise a terminating NUL: a name that fills the
+// enumerator's whole buffer without one is read to the buffer's end, no further.
+TEST(
+    SerialEnumeratorWindowsTest,
+    ReadsAnUnterminatedPortNameOnlyToTheBufferEnd
+)
+{
+    FakeSetupApi       fake;
+    const std::wstring fullName(64U, L'A');
+    fake.addDevice({.portName = fullName, .bPortNameUnterminated = true});
+    fake.addDevice({.portName = L"COM7", .bPortNameUnterminated = true});
+
+    const auto ports = enumerate(fake);
+
+    ASSERT_EQ(ports.size(), 2U);
+    EXPECT_EQ(ports[0].port, std::string(64U, 'A'));
+    EXPECT_EQ(ports[1].port, "COM7");
 }
 
 TEST(

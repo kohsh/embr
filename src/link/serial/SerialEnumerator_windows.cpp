@@ -16,7 +16,9 @@
 #include <setupapi.h>
 
 /* ==== Standard Library Includes =========================================== */
+#include <algorithm>
 #include <cctype>
+#include <cwchar>
 #include <iterator>
 #include <string>
 #include <utility>
@@ -278,7 +280,14 @@ enumerateSerialPortsWin32
         }
 
         SerialPortInfo info;
-        info.port = wideToUtf8(std::wstring(portBuf));
+        // The registry doesn't promise a terminating NUL: take what it wrote,
+        // up to the first NUL if there is one.
+        std::wstring portName(
+            portBuf,
+            std::min<size_t>(portBufBytes / sizeof(wchar_t), std::size(portBuf))
+        );
+        portName.resize(std::wcslen(portName.c_str()));
+        info.port = wideToUtf8(portName);
         if (info.port.empty())
         {
             continue;

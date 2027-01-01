@@ -50,3 +50,6 @@ embr_enable_strict_cxx_warnings(embr_boot_tool)
 
 # ==== Tests ===================================================================
 
+if(EMBR_BUILD_TESTS AND TARGET embr_boot_sim)
+  add_subdirectory(tests)
+endif()

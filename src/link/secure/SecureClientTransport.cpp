@@ -70,7 +70,7 @@ struct SecureClientTransport::Impl
             bFail   = !link.startClient();
             bFailed = bFail;
         }
-        out.drain();
+        (void)out.drain();
         if (bFail && callbacks.onDisconnected)
         {
             callbacks.onDisconnected("the random generator failed");
@@ -117,6 +117,7 @@ struct SecureClientTransport::Impl
                 out.clear();
             }
         }
+        (void)out.drain();
         if (bNowUp && callbacks.onConnected)
         {
             callbacks.onConnected();
@@ -228,6 +229,11 @@ SecureClientTransport::send
     std::span<const uint8_t> data
 )
 {
+    // What was refused before goes first. Until it has gone, take no more.
+    if (!m_pImpl->out.drain())
+    {
+        return false;
+    }
     {
         const std::scoped_lock lock(m_pImpl->mutex);
         if (!m_pImpl->bUp || !m_pImpl->link.seal(data))
@@ -235,7 +241,7 @@ SecureClientTransport::send
             return false;
         }
     }
-    m_pImpl->out.drain();
+    (void)m_pImpl->out.drain(); // A refused record is kept, so it counts.
     return true;
 }
 
@@ -245,6 +251,7 @@ SecureClientTransport::flush
     std::chrono::milliseconds timeout
 )
 {
+    (void)m_pImpl->out.drain();
     m_pImpl->pInner->flush(timeout);
 }
 

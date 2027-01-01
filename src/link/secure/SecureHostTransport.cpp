@@ -163,7 +163,7 @@ struct SecureHostTransport::Impl
         }
         // Sends and callbacks happen outside the lock: the session sends
         // from its own lock, and a synchronous transport calls back in.
-        out.drain();
+        (void)out.drain();
         if (!plain.empty() && callbacks.onBytesReceived)
         {
             callbacks.onBytesReceived(plain);
@@ -273,6 +273,11 @@ SecureHostTransport::send
     std::span<const uint8_t> data
 )
 {
+    // What was refused before goes first. Until it has gone, take no more.
+    if (!m_pImpl->out.drain())
+    {
+        return false;
+    }
     bool bOk = false;
     {
         const std::scoped_lock lock(m_pImpl->mutex);
@@ -302,7 +307,7 @@ SecureHostTransport::send
             default: return false;
         }
     }
-    m_pImpl->out.drain();
+    (void)m_pImpl->out.drain(); // A refused record is kept, so it counts.
     return bOk;
 }
 
@@ -312,6 +317,7 @@ SecureHostTransport::flush
     std::chrono::milliseconds timeout
 )
 {
+    (void)m_pImpl->out.drain();
     m_pImpl->pInner->flush(timeout);
 }
 

@@ -33,7 +33,7 @@ OrderedSender::queue
     m_queue.insert(m_queue.end(), data.begin(), data.end());
 }
 
-void
+bool
 OrderedSender::drain()
 {
     for (;;)
@@ -42,27 +42,39 @@ OrderedSender::drain()
             const std::unique_lock drainLock(m_drainMutex, std::try_to_lock);
             if (!drainLock.owns_lock())
             {
-                return; // The drainer sends these too.
+                return true; // The drainer sends these too.
             }
             for (;;)
             {
                 std::vector<uint8_t> chunk;
+                uint32_t             clears = 0U;
                 {
                     const std::scoped_lock lock(m_queueMutex);
                     chunk.swap(m_queue);
+                    clears = m_clears;
                 }
                 if (chunk.empty())
                 {
                     break;
                 }
-                (void)m_pInner->send(chunk);
+                if (!m_pInner->send(chunk))
+                {
+                    const std::scoped_lock lock(m_queueMutex);
+                    if (clears == m_clears) // Else they are of an old link.
+                    {
+                        m_queue.insert(
+                            m_queue.begin(), chunk.begin(), chunk.end()
+                        );
+                    }
+                    return false;
+                }
             }
         }
         // Bytes queued while another caller gave up on the drain lock.
         const std::scoped_lock lock(m_queueMutex);
         if (m_queue.empty())
         {
-            return;
+            return true;
         }
     }
 }
@@ -72,6 +84,7 @@ OrderedSender::clear()
 {
     const std::scoped_lock lock(m_queueMutex);
     m_queue.clear();
+    ++m_clears;
 }
 
 } // namespace embr::link

@@ -18,8 +18,8 @@ namespace embr::test_support
 /**
  * @defgroup embr_sim_test_support Test Support (C++20)
  * @brief Helpers for host unit tests of serial and network code: a loopback
- * TCP socket for mock peers, and a pseudo terminal standing in for a serial
- * device.
+ * TCP socket for mock peers, a pseudo terminal standing in for a serial
+ * device, and a plan of which calls of a test double fail.
  * @{
  */
 

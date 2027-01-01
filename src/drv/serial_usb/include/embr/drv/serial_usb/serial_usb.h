@@ -173,6 +173,7 @@ typedef struct embrDrvSerialUsbDev
     uint8_t       txBuf[EMBR_DRV_SERIAL_USB_TX_BUF_SIZE];
     volatile bool bTxBusy;
     volatile bool bTxNeedsZlp;
+    volatile bool bTxSent; /**< The host has taken the last packet. */
 } embrDrvSerialUsbDev_t;
 
 /* ==== Public Function Declarations ======================================== */
@@ -247,6 +248,8 @@ embrDrvSerialUsbRead(embrDrvSerialUsbDev_t *pDev, uint8_t *pDst, size_t maxLen);
 /**
  * @brief Thread-safe blocking USB Bulk IN write of one encoded frame (with
  *        automatic ZLP).
+ * @return true once the host has taken all of it; false if it hasn't in time,
+ *         or if a bus reset, a suspend or an unplug discarded it.
  * @since drv_serial_usb 1.0.0
  */
 bool embrDrvSerialUsbWrite(

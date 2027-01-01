@@ -25,6 +25,12 @@ first; the source archives are on
   (`SerialEnumeratorSystem`), so its tests run it against a fake registry. Nothing changes for
   a program that uses it.
 
+### Fixed
+
+- **drv_serial_usb 2.1.0:** `embrDrvSerialUsbWrite()` returns false when a bus reset, a suspend
+  or an unplug discards the packet that it waits for. It returned true, as if the host had
+  taken it. `embrDrvSerialUsbDev_t` has one more field for that.
+
 ## 5.3.0 - 2026-12-31
 
 ### Added

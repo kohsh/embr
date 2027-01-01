@@ -739,6 +739,57 @@ TEST(
     EXPECT_EQ(hw.isrTx, std::vector<uint8_t>({'L', 'O', 'G', '1', '\n'}));
 }
 
+/** Each of these discards the packet that a write is waiting for. */
+TEST(
+    ClientDriversTest,
+    SerialUsbWriteReportsAPacketThatTheBusDiscards
+)
+{
+    using Isr = void (*)(embrDrvSerialUsbDev_t *);
+    for (const Isr discard : {
+             &embrDrvSerialUsbOnResetIsr,
+             &embrDrvSerialUsbOnSuspendIsr,
+             &embrDrvSerialUsbOnDisconnectIsr,
+         })
+    {
+        FakeUsbPcd pcd;
+        FakeOs     os(true);
+
+        embrDrvSerialUsbDev_t          dev{};
+        const embrDrvSerialUsbConfig_t cfg = {
+            .pPcdCfg       = nullptr,
+            .pcd           = pcd.asHal(),
+            .rxTask        = nullptr,
+            .rxSignal      = 0U,
+            .vid           = 0x1234U,
+            .pid           = 0x5678U,
+            .pManufacturer = "Embr",
+            .pProduct      = "Embr Test Device",
+            .pSerialPrefix = "VXD-",
+        };
+        ASSERT_TRUE(embrDrvSerialUsbInit(&dev, &cfg));
+        const uint8_t setCfg1[8] = {
+            0x00U, 0x09U, 0x01U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
+        };
+        embrDrvSerialUsbOnSetupIsr(&dev, setCfg1);
+
+        const uint8_t byte = 0x55U;
+        os.onWait          = [&]
+        {
+            discard(&dev);
+            embrDrvSerialUsbOnResumeIsr(&dev); // Before the writer runs again
+        };
+        EXPECT_FALSE(embrDrvSerialUsbWrite(&dev, &byte, 1U));
+
+        embrDrvSerialUsbOnSetupIsr(&dev, setCfg1);
+        os.onWait = [&]
+        {
+            embrDrvSerialUsbOnDataInIsr(&dev, 1U);
+        };
+        EXPECT_TRUE(embrDrvSerialUsbWrite(&dev, &byte, 1U));
+    }
+}
+
 TEST(
     ClientDriversTest,
     SerialUsbControlStallSuspendDisconnectAndLineCoding

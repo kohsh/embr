@@ -1,7 +1,7 @@
 # The module's version and what it needs (cmake/EmbrModule.cmake).
 
 embr_module(drv_serial_usb
-  VERSION 2.0.1
+  VERSION 2.1.0
   REQUIRES
     hal 3.2
     os 3.0

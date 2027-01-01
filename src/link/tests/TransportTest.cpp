@@ -189,6 +189,7 @@ TEST(
     TcpClientTransport client("127.0.0.1", port, true, 50ms);
     EndpointRecorder   clientRec;
     client.setCallbacks(clientRec.makeCallbacks());
+    client.disconnect(); // not running: it must not hold start() back
     ASSERT_TRUE(client.start());
 
     // Allow initial connect attempt to fail and schedule reconnect timer

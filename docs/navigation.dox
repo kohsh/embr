@@ -9,6 +9,7 @@ How Embr works across its modules.
 - @subpage topic_low_power
 - @subpage topic_digital_twins
 - @subpage topic_development
+- @subpage topic_coverage
 - @subpage topic_releasing
 */
 

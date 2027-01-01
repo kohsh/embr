@@ -61,6 +61,17 @@
       }
     },
     {
+      "name": "host-coverage",
+      "inherits": ["host", "debug"],
+      "description": "The host tests' line coverage (GCC or Clang), read by gcovr: the weekly Coverage workflow's Linux and macOS builds. Windows measures host-debug with OpenCppCoverage.",
+      "cacheVariables": {
+        "CMAKE_C_FLAGS": "--coverage -O0 -g",
+        "CMAKE_CXX_FLAGS": "--coverage -O0 -g",
+        "CMAKE_EXE_LINKER_FLAGS": "--coverage",
+        "CMAKE_SHARED_LINKER_FLAGS": "--coverage"
+      }
+    },
+    {
       "name": "host-tsan",
       "inherits": ["host", "debug"],
       "cacheVariables": {
@@ -256,6 +267,11 @@
       "configurePreset": "host-tsan"
     },
     {
+      "name": "host-coverage",
+      "inherits": "debug",
+      "configurePreset": "host-coverage"
+    },
+    {
       "name": "host-fuzz",
       "inherits": "debug",
       "configurePreset": "host-fuzz"
@@ -355,6 +371,12 @@
       "name": "host-tsan",
       "inherits": "host-tests",
       "configurePreset": "host-tsan",
+      "configuration": "Debug"
+    },
+    {
+      "name": "host-coverage",
+      "inherits": "host-tests",
+      "configurePreset": "host-coverage",
       "configuration": "Debug"
     }
   ]

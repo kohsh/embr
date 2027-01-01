@@ -12,6 +12,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/module.cmake)
 set(embr_link_serial_sources
   SerialDiscovery.cpp
   SerialEnumerator.h
+  SerialEnumeratorSysfs.cpp
+  SerialEnumeratorSysfs.h
   SerialPortControl.h
   SerialPortWatcher.cpp
   SerialTouch.cpp

@@ -30,6 +30,9 @@ first; the source archives are on
 - **link:** the macOS serial port enumerator calls IOKit through a private table
   (`SerialEnumeratorSystem`), so its tests run it against a fake registry. Nothing changes for
   a program that uses it.
+- **link:** the Linux serial port enumerator walks a sysfs root passed to a private helper
+  (`enumerateSysfsSerialPorts`), so its tests run it against a fake sysfs tree on every
+  platform. Nothing changes for a program that uses it.
 
 ### Changed
 

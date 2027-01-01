@@ -5,6 +5,7 @@
 
 /* ==== Application Includes ================================================ */
 #include "SerialEnumerator.h"
+#include "SerialEnumeratorSystem_windows.h"
 
 /* ==== System Includes ===================================================== */
 #ifndef WIN32_LEAN_AND_MEAN
@@ -35,12 +36,20 @@ bool        parseHexUint16AfterTag(
     uint16_t          &outVal
 );
 std::string querySetupRegistryString(
-    HDEVINFO         devInfo,
-    SP_DEVINFO_DATA &devData,
-    DWORD            prop
+    const SerialEnumeratorSystem &system,
+    HDEVINFO                      devInfo,
+    SP_DEVINFO_DATA              &devData,
+    DWORD                         prop
 );
-std::string queryBusReportedDesc(HDEVINFO devInfo, SP_DEVINFO_DATA &devData);
-void        enumerateSerialPortsWin32(std::vector<SerialPortInfo> &ports);
+std::string queryBusReportedDesc(
+    const SerialEnumeratorSystem &system,
+    HDEVINFO                      devInfo,
+    SP_DEVINFO_DATA              &devData
+);
+void enumerateSerialPortsWin32(
+    const SerialEnumeratorSystem &system,
+    std::vector<SerialPortInfo>  &ports
+);
 
 } // namespace
 
@@ -49,8 +58,17 @@ void        enumerateSerialPortsWin32(std::vector<SerialPortInfo> &ports);
 std::vector<SerialPortInfo>
 enumeratePlatformSerialPorts()
 {
+    return enumeratePlatformSerialPorts(SerialEnumeratorSystem{});
+}
+
+std::vector<SerialPortInfo>
+enumeratePlatformSerialPorts
+(
+    const SerialEnumeratorSystem &system
+)
+{
     std::vector<SerialPortInfo> ports;
-    enumerateSerialPortsWin32(ports);
+    enumerateSerialPortsWin32(system, ports);
     return ports;
 }
 
@@ -136,14 +154,15 @@ parseHexUint16AfterTag
 std::string
 querySetupRegistryString
 (
-    HDEVINFO         devInfo,
-    SP_DEVINFO_DATA &devData,
-    DWORD            prop
+    const SerialEnumeratorSystem &system,
+    HDEVINFO                      devInfo,
+    SP_DEVINFO_DATA              &devData,
+    DWORD                         prop
 )
 {
     DWORD regType = 0U;
     DWORD needed  = 0U;
-    (void)::SetupDiGetDeviceRegistryPropertyW(
+    (void)system.pSetupDiGetDeviceRegistryPropertyW(
         devInfo, &devData, prop, &regType, nullptr, 0U, &needed
     );
     if (needed < sizeof(wchar_t))
@@ -151,7 +170,7 @@ querySetupRegistryString
         return {};
     }
     std::wstring buf(needed / sizeof(wchar_t), L'\0');
-    if (::SetupDiGetDeviceRegistryPropertyW(
+    if (system.pSetupDiGetDeviceRegistryPropertyW(
             devInfo, &devData, prop, &regType,
             reinterpret_cast<PBYTE>(buf.data()), needed, nullptr
         ) == 0)
@@ -168,8 +187,9 @@ querySetupRegistryString
 std::string
 queryBusReportedDesc
 (
-    HDEVINFO         devInfo,
-    SP_DEVINFO_DATA &devData
+    const SerialEnumeratorSystem &system,
+    HDEVINFO                      devInfo,
+    SP_DEVINFO_DATA              &devData
 )
 {
     // DEVPKEY_Device_BusReportedDeviceDesc =
@@ -182,7 +202,7 @@ queryBusReportedDesc
         4U};
     DEVPROPTYPE propType = 0U;
     DWORD       needed   = 0U;
-    (void)::SetupDiGetDevicePropertyW(
+    (void)system.pSetupDiGetDevicePropertyW(
         devInfo, &devData, &kBusReportedDescKey, &propType, nullptr, 0U,
         &needed, 0U
     );
@@ -191,7 +211,7 @@ queryBusReportedDesc
         return {};
     }
     std::wstring buf(needed / sizeof(wchar_t), L'\0');
-    if (::SetupDiGetDevicePropertyW(
+    if (system.pSetupDiGetDevicePropertyW(
             devInfo, &devData, &kBusReportedDescKey, &propType,
             reinterpret_cast<PBYTE>(buf.data()), needed, nullptr, 0U
         ) == 0)
@@ -208,7 +228,8 @@ queryBusReportedDesc
 void
 enumerateSerialPortsWin32
 (
-    std::vector<SerialPortInfo> &ports
+    const SerialEnumeratorSystem &system,
+    std::vector<SerialPortInfo>  &ports
 )
 {
     // GUID_DEVINTERFACE_COMPORT = {86E0D1E0-8089-11D0-9CE4-08003E301F73}
@@ -218,7 +239,7 @@ enumerateSerialPortsWin32
         0x11D0U,
         {0x9CU, 0xE4U, 0x08U, 0x00U, 0x3EU, 0x30U, 0x1FU, 0x73U}};
 
-    HDEVINFO devInfo = ::SetupDiGetClassDevsW(
+    HDEVINFO devInfo = system.pSetupDiGetClassDevsW(
         &kGuidDevInterfaceComPort, nullptr, nullptr,
         DIGCF_PRESENT | DIGCF_DEVICEINTERFACE
     );
@@ -230,10 +251,10 @@ enumerateSerialPortsWin32
     SP_DEVINFO_DATA devData{};
     devData.cbSize = sizeof(SP_DEVINFO_DATA);
 
-    for (DWORD idx = 0U; ::SetupDiEnumDeviceInfo(devInfo, idx, &devData) != 0;
-         ++idx)
+    for (DWORD idx = 0U;
+         system.pSetupDiEnumDeviceInfo(devInfo, idx, &devData) != 0; ++idx)
     {
-        HKEY regKey = ::SetupDiOpenDevRegKey(
+        HKEY regKey = system.pSetupDiOpenDevRegKey(
             devInfo, &devData, DICS_FLAG_GLOBAL, 0U, DIREG_DEV, KEY_READ
         );
         if (regKey == INVALID_HANDLE_VALUE)
@@ -244,11 +265,11 @@ enumerateSerialPortsWin32
         wchar_t    portBuf[64]{};
         DWORD      portBufBytes = sizeof(portBuf);
         DWORD      valType      = 0U;
-        const LONG rc           = ::RegQueryValueExW(
+        const LONG rc           = system.pRegQueryValueExW(
             regKey, L"PortName", nullptr, &valType,
             reinterpret_cast<LPBYTE>(portBuf), &portBufBytes
         );
-        ::RegCloseKey(regKey);
+        system.pRegCloseKey(regKey);
 
         if (rc != ERROR_SUCCESS ||
             (valType != REG_SZ && valType != REG_EXPAND_SZ))
@@ -266,7 +287,7 @@ enumerateSerialPortsWin32
         // Parse VID, PID, and USB serial number from PnP Device Instance ID
         // (e.g. USB\VID_1234&PID_5678\<serial>)
         wchar_t instBuf[512]{};
-        if (::SetupDiGetDeviceInstanceIdW(
+        if (system.pSetupDiGetDeviceInstanceIdW(
                 devInfo, &devData, instBuf,
                 static_cast<DWORD>(std::size(instBuf)), nullptr
             ) != 0)
@@ -291,20 +312,21 @@ enumerateSerialPortsWin32
         }
 
         info.manufacturer =
-            querySetupRegistryString(devInfo, devData, SPDRP_MFG);
-        std::string busDesc = queryBusReportedDesc(devInfo, devData);
+            querySetupRegistryString(system, devInfo, devData, SPDRP_MFG);
+        std::string busDesc = queryBusReportedDesc(system, devInfo, devData);
         if (!busDesc.empty())
         {
             info.product = std::move(busDesc);
         }
         else
         {
-            info.product =
-                querySetupRegistryString(devInfo, devData, SPDRP_FRIENDLYNAME);
+            info.product = querySetupRegistryString(
+                system, devInfo, devData, SPDRP_FRIENDLYNAME
+            );
             if (info.product.empty())
             {
                 info.product = querySetupRegistryString(
-                    devInfo, devData, SPDRP_DEVICEDESC
+                    system, devInfo, devData, SPDRP_DEVICEDESC
                 );
             }
         }
@@ -312,7 +334,7 @@ enumerateSerialPortsWin32
         ports.push_back(std::move(info));
     }
 
-    ::SetupDiDestroyDeviceInfoList(devInfo);
+    system.pSetupDiDestroyDeviceInfoList(devInfo);
 }
 
 } // namespace

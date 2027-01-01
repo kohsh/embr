@@ -9,6 +9,7 @@
 
 /* ==== Library Includes ==================================================== */
 #include <embr/drv/st7789/st7789.h>
+#include <embr/hal/system.h>
 #include <fuzzer/FuzzedDataProvider.h>
 
 /* ==== Standard Library Includes =========================================== */
@@ -17,6 +18,16 @@
 #include <cstdint>
 #include <cstdlib>
 #include <vector>
+
+/** @brief Instead of the host's, which really waits: the 400 ms that the panel
+ *         takes to start would leave a few runs a second. */
+extern "C" void
+embrHalSystemDelayMs
+(
+    uint32_t /*ms*/
+)
+{
+}
 
 namespace
 {
@@ -80,13 +91,6 @@ verifySt7789FlushRect
         {
             std::swap(y0, y1);
         }
-        // Keep pixel payload within uint16_t SPI transfer length (<= 65535 B).
-        const auto     w    = static_cast<uint32_t>(x1 - x0 + 1U);
-        const uint32_t maxH = 32767U / w;
-        if (static_cast<uint32_t>(y1 - y0 + 1U) > maxH)
-        {
-            y1 = static_cast<uint16_t>(y0 + maxH - 1U);
-        }
     }
 
     if ((x1 < x0) || (y1 < y0))
@@ -114,8 +118,9 @@ verifySt7789FlushRect
     embrDrvSt7789FlushRect(&lcd, x0, y0, x1, y1, pixels.data());
 
     // Expect 6 SPI transfers: CASET(1), data(4), RASET(1), data(4),
-    // RAMWR(1), pixels(byteCount).
-    if (spi.transfers.size() != 6U)
+    // RAMWR(1), pixels(byteCount), which take more than one if they are more
+    // than one can send.
+    if (spi.transfers.size() < 6U)
     {
         std::abort();
     }
@@ -124,7 +129,17 @@ verifySt7789FlushRect
     const auto &rasetCmd  = spi.transfers[2];
     const auto &rasetData = spi.transfers[3];
     const auto &ramwrCmd  = spi.transfers[4];
-    const auto &pixelTx   = spi.transfers[5];
+
+    std::vector<uint8_t> sent;
+    for (size_t i = 5U; i < spi.transfers.size(); ++i)
+    {
+        const auto &pixelTx = spi.transfers[i];
+        if (!pixelTx.bDcIsData || !pixelTx.bCsWasLow)
+        {
+            std::abort();
+        }
+        sent.insert(sent.end(), pixelTx.bytes.begin(), pixelTx.bytes.end());
+    }
 
     if (casetCmd.bDcIsData || !casetCmd.bCsWasLow ||
         (casetCmd.bytes != std::vector<uint8_t>{0x2AU}) ||
@@ -157,8 +172,7 @@ verifySt7789FlushRect
         std::abort();
     }
 
-    if (!pixelTx.bDcIsData || !pixelTx.bCsWasLow ||
-        (pixelTx.bytes.size() != byteCount))
+    if (sent.size() != byteCount)
     {
         std::abort();
     }
@@ -167,7 +181,7 @@ verifySt7789FlushRect
         const auto   hi  = static_cast<uint8_t>(origPixels[i] >> 8U);
         const auto   lo  = static_cast<uint8_t>(origPixels[i] & 0xFFU);
         const size_t idx = static_cast<size_t>(i) * 2U;
-        if ((pixelTx.bytes[idx] != hi) || (pixelTx.bytes[idx + 1U] != lo))
+        if ((sent[idx] != hi) || (sent[idx + 1U] != lo))
         {
             std::abort();
         }

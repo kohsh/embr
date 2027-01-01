@@ -41,6 +41,9 @@ first; the source archives are on
 
 - **link:** on Linux, a serial port whose sysfs entry couldn't be read stopped the listing, so
   `enumerateSerialPorts()` left out every port after it. It is now skipped and the rest are listed.
+- **drv_st7789 2.0.2:** `embrDrvSt7789FlushRect()` sends a rectangle of more than 65535 bytes
+  whole. It sent only the remainder of its size divided by 65536: 22528 of the 153600 bytes of
+  a 240x320 screen.
 
 ## 5.3.0 - 2026-12-31
 

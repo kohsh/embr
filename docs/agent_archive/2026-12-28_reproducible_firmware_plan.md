@@ -1,10 +1,12 @@
 # Reproducible Firmware Plan
 
-**Status:** in progress (2026-12-31). Stages 1 to 5 are done (Embr 4.3.0 and 4.4.0, VMX Deck
+**Status:** done (2026-12-31, Embr 5.3.0). Stages 1 to 5 are done (Embr 4.3.0 and 4.4.0, VMX Deck
 0.8.3). A Linux build against a Windows one found the C library's assembly in another order on
-the STM32s, fixed for 5.0.1 ([Stage 6](#stage-6-if-a-real-build-needs-it)); stage 6 itself is
-still not needed. Stage 8, the CI check, is done: Embr's `layout.yml` (5.1.0, narrowed in 5.2.0)
-and VMX Deck's for its bootloader and client (after 0.8.5). Left: stage 7, the ESP32s' layout. Rescoped with
+the STM32s, fixed for 5.0.1 ([Stage 6](#stage-6-if-a-real-build-needs-it)); stage 6 itself was
+never needed. Stage 8, the CI check, is done: Embr's `layout.yml` (5.1.0, narrowed in 5.2.0)
+and VMX Deck's for its bootloader and client (after 0.8.5). Stage 7: both ESP32s have one
+layout on Linux, Windows and macOS and with Ninja and Makefiles, checked by `layout.yml` from
+5.3.0. Rescoped with
 the maintainer on 2026-12-31: the goal is that no test behaves differently because of where a
 build was made, not a published proof, so the stage that published hashes is dropped.
 
@@ -303,7 +305,7 @@ sees them, so the order of the line can't reach the image.
 | 4 | What `ld` compares when it matches and sorts by file; then `SORT_BY_NAME` and the rules for each shared name in the app templates and the reference bootloaders; the ELF header kept out of the slot (cause 5); the `.stack` section kept; boot checked on each board | Embr `cmake/templates/`, `reference/boot/`, `src/hal/rp2350/`, `src/boot/` | done for 4.4.0, but for what needs stage 6 ([What stage 4 found](#what-stage-4-found)) |
 | 5 | The same in VMX Deck's bootloader scripts, and its own shared names; its board library an interface library | VMX Deck `src/bootloader/boards/`, `src/client/` | done for VMX Deck 0.8.3 |
 | 6 | The link line's one order, if a real build differs | Embr `cmake/` | not needed so far ([Stage 6](#stage-6-if-a-real-build-needs-it)) |
-| 7 | The ESP32s: `ldgen`'s output and the layout of a Ninja and a Makefiles build and of each host's build. The same layout, not the same bytes: the `.elf`'s SHA-256 that ESP-IDF writes into the image may differ | Embr `cmake/espidf/` | to do |
+| 7 | The ESP32s: `ldgen`'s output and the layout of a Ninja and a Makefiles build and of each host's build. The same layout, not the same bytes: the `.elf`'s SHA-256 that ESP-IDF writes into the image may differ | Embr `cmake/espidf/`, `layout.yml` | done for 5.3.0: the same layout on the three hosts and with both build tools. ESP-IDF's ldgen sorts by section name only; the one tie it leaves (the P4's `.srodata.cst8` from three `libc.a` members) has one order in Espressif's packages on every host, so it is listed in `cmake/espidf/layout_known.txt`, and `compare` catches a package that changes it |
 | 8 | The CI check (below), with `EMBR_REQUIRE_TOOLCHAIN_VERSION=ON`: one board first, then all six; it includes the check that fails on a loaded section name from more than one file without a rule | Embr and VMX Deck CI | Embr's for 5.1.0: `layout.yml` and `python/embr/layout.py`, the four GCC boards' boot images (the ESP32s with stage 7). In 5.2.0 the check of shared names fails only on two members of one toolchain archive, whose order is the host's package's; the build's own files follow the link line, which `compare` checks. VMX Deck's `layout.yml` checks its bootloader, test apps and client the same way (done 2026-12-31) |
 | 9 | ~~The release publishes each file's SHA-256, and a page says how to rebuild and check it~~ | VMX Deck release and docs | dropped (2026-12-31): the releases are attested, and the goal is the same layout in testing, not a proof for others |
 

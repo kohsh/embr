@@ -10,5 +10,6 @@ stale. For how things work now, see the [documentation](../index.md) and the sou
 | [`2026-12-24_licensing_compliance_plan.md`](2026-12-24_licensing_compliance_plan.md) | Vendor-derived files written afresh, and the licence notices checked by the gate (Embr 2.6.3) |
 | [`2026-12-26_hal_and_modules_plan.md`](2026-12-26_hal_and_modules_plan.md) | HAL 3.0 on five chips, builds that take only the modules they name, an example for each peripheral that also runs in Renode (Embr 3.0.0) |
 | [`2026-12-26_low_power_plan.md`](2026-12-26_low_power_plan.md) | One interface for sleeping, on six boards: the core, the clocks, or everything but the chip's always-on part; also under FreeRTOS and behind Embr Boot (Embr 3.1.0 to 4.0.1) |
+| [`2026-12-28_reproducible_firmware_plan.md`](2026-12-28_reproducible_firmware_plan.md) | The same layout from any build tool on any host: pinned and checked toolchains, no build dates, linker scripts that sort what the link line or an archive would order, and the Layout workflow that compares hosts and build tools on all six boards (Embr 4.3.0 to 5.3.0, VMX Deck 0.8.3 on) |
 
 When a plan in [`../future_work/`](../future_work/) is finished, move it here and add a row.

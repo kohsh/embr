@@ -187,8 +187,12 @@ boards, it fetches the mask ROM
   (`libc.a`, `libgcc.a`...) under a rule that orders by name alone: the linker
   keeps those in the archive's member order, which each host's package has its
   own of. The script gives them a rule (`SORT_BY_NAME(*libc.a:*)(...)`), or a
-  product lists one with `--known` and why. A pull request checks the F411 on Linux and Windows, a push to `main`
-  the four GCC boards, and the nightly run adds macOS.
+  product lists one with `--known` and why. The ESP32s use ESP-IDF's generated
+  scripts, whose ldgen sorts by section name only: their ties with one order on
+  every host anyway are in `cmake/espidf/layout_known.txt`, and on Linux their
+  Ninja build is compared with a Makefiles one. A pull request checks the F411
+  on Linux and Windows, a push to `main` all six boards, and the nightly run adds
+  macOS.
 
 All run on pull requests to `main` and on pushes to it; a newer push to a
 pull request cancels its older run.

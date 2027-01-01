@@ -6,7 +6,7 @@
 #   generators put another target's objects at different places on the link line (Ninja
 #   before the executable's own, Makefiles after them), and a line's order can reach the
 #   image (the order of one caller's Arm veneers;
-#   docs/future_work/2026-12-28_reproducible_firmware_plan.md). Only an executable takes
+#   docs/agent_archive/2026-12-28_reproducible_firmware_plan.md). Only an executable takes
 #   them, so a library that links the board on the way compiles nothing twice.
 #
 #   An executable compiles them with its own options, not with Embr's strict warnings:

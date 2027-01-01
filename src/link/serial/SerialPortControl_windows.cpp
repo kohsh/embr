@@ -52,10 +52,17 @@ isIgnorableSerialOptionError
 bool
 isSerialPortBusyError
 (
-    const asio::error_code & /*ec*/
+    const asio::error_code &ec
 )
 {
-    return false;
+    // asio's open() passes on CreateFile's GetLastError(): a port another
+    // process holds is ERROR_ACCESS_DENIED (or a sharing violation).
+    if (ec.category() != asio::system_category())
+    {
+        return false;
+    }
+    const int val = ec.value();
+    return (val == ERROR_ACCESS_DENIED) || (val == ERROR_SHARING_VIOLATION);
 }
 
 bool

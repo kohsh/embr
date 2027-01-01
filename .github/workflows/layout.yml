@@ -1,6 +1,6 @@
 name: Layout
 
-# The reproducible plan's check (docs/future_work/2026-12-28_reproducible_firmware_plan.md, stage 8):
+# The reproducible plan's check (docs/agent_archive/2026-12-28_reproducible_firmware_plan.md, stage 8):
 # each board's release preset, with the expected compiler only, gives its boot images the same
 # layout on every host and with every build tool, and its linker scripts leave nothing in the order
 # the linker happened to meet it (python/embr/layout.py).
@@ -142,7 +142,11 @@ jobs:
 
       - name: Nothing in the order the linker met it
         shell: bash
-        run: $PY -B python/embr/layout.py ties "$FW_DIR"
+        run: |
+          # ESP-IDF's ldgen can't sort by file: the ties whose order is the same anyway, with why.
+          known=""
+          case "${{ matrix.board }}" in esp32*) known="--known cmake/espidf/layout_known.txt" ;; esac
+          $PY -B python/embr/layout.py ties "$FW_DIR" $known
 
       # Another build tool on the same host, in another folder: the same layout. The other one of
       # Ninja and Unix Makefiles.

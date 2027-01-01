@@ -1,0 +1,7 @@
+# Ties in ESP-IDF's generated linker scripts whose order is the same everywhere anyway, for
+# python/embr/layout.py ties --known on the ESP32 boards (.github/workflows/layout.yml). ESP-IDF's
+# ldgen sorts by section name only, never by file, so these can't get a rule of Embr's.
+#
+# A section name, then why its order is the same on every host.
+
+.srodata.cst8   The ESP32-P4's merged 8-byte constants of libc.a's dtoa, vfprintf and s_frexp, in the archive's member order: Espressif's esp-14.2.0_20260121 packages hold them in one order on Linux, Windows and macOS (the same layout on all three, 2026-12-31). A package that changes it fails layout.py compare.

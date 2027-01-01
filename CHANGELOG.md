@@ -6,6 +6,26 @@ first; the source archives are on
 
 ## 5.3.0 - Unreleased
 
+### Added
+
+- **ci:** `layout.yml` checks the ESP32-S3 and the ESP32-P4 too: the same layout on Linux,
+  Windows and macOS, and with Ninja and Makefiles. ESP-IDF's ldgen sorts by section name only;
+  the one tie it leaves, the P4's merged 8-byte constants from three members of `libc.a`, has
+  one order in Espressif's packages on every host, and is listed in
+  `cmake/espidf/layout_known.txt`. A layout is uploaded before the checks, so that hosts are
+  compared even when a check fails. This finishes the reproducible firmware plan.
+
+### Changed
+
+- **tools:** `layout.py` also finds an image's map as `<file>.map`, the name ESP-IDF and
+  `embr_espidf_add_app()` give it.
+
+### Fixed
+
+- **ci:** The ESP-IDF cache is kept for each Python version. ESP-IDF names its Python
+  environment after the Python that made it, so a runner with another Python (`ubuntu-latest`
+  is now 26.04, with 3.14) restored one it couldn't use, and the configure failed.
+
 ## 5.2.0 - 2026-12-31
 
 ### Changed
@@ -157,7 +177,7 @@ All are as in 5.0.0.
   `.elf` covers the slot's header; `-n` alone changes no flashed byte. The UART engine's
   statics have names of their own. What still follows the link line (merged strings, folded
   constants, the order of one caller's Arm veneers) is for the next step,
-  `docs/future_work/2026-12-28_reproducible_firmware_plan.md`.
+  `docs/agent_archive/2026-12-28_reproducible_firmware_plan.md`.
 
 ### Fixed
 

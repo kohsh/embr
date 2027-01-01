@@ -31,10 +31,17 @@
 #include <random>
 #include <vector>
 
-namespace embr::boot::test
+namespace embr::boot::sim
 {
 
-/** @brief Flash with operation counting, cut injection and weak bits. */
+/** @addtogroup embr_boot_sim
+ * @{
+ */
+
+/**
+ * @brief Flash with operation counting, cut injection and weak bits.
+ * @since boot_sim 1.0.0
+ */
 class FakeFlash
 {
   public:
@@ -135,4 +142,6 @@ class FakeFlash
     int                     m_erasePollsLeft = 0;
 };
 
-} // namespace embr::boot::test
+/** @} */
+
+} // namespace embr::boot::sim

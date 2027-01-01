@@ -21,6 +21,10 @@ first; the source archives are on
 - **sim_test_support 1.1.0:** `FaultPlan` tells a test double which of its calls fail, and
   with what error, so a test reaches an error path with one line.
 
+- **boot_sim 1.0.0:** a new module, `embr::boot_sim`: the simulated board Embr Boot's tests ran
+  on (`FakeFlash`, `SimDevice`, `SimTransport`, `TcpSimServer`, in `embr::boot::sim`), now a
+  library other tests can use, and `embr_boot_sim_server`, which serves one board over TCP.
+
 ### Changed
 
 - **link:** the macOS serial port enumerator calls IOKit through a private table

@@ -1,22 +1,15 @@
 include(EmbrFuzz)
 
-add_library(embr_boot_fuzz_sim STATIC
-  ../tests/sim/FakeFlash.cpp
-  ../tests/sim/SimDevice.cpp
-)
+# The simulated board (embr::boot_sim) and the tests' keys (../tests).
+add_library(embr_boot_fuzz_sim INTERFACE)
 target_include_directories(embr_boot_fuzz_sim
-  PUBLIC
+  INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/../tests"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../tests/sim"
 )
 target_link_libraries(embr_boot_fuzz_sim
-  PUBLIC
-    embr::boot_core
-    embr::boot_update
-    embr::reference_blackpill_board
+  INTERFACE
+    embr::boot_sim
 )
-target_compile_features(embr_boot_fuzz_sim PUBLIC cxx_std_20)
-embr_enable_strict_cxx_warnings(embr_boot_fuzz_sim BASIC)
 
 embr_add_fuzzer(f01_boot_frame
   SOURCES f01_boot_frame.cpp

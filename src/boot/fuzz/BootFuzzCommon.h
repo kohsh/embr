@@ -9,8 +9,8 @@
 #include "BootFrameOracle.h"
 
 #include "../tests/TestKeys.h"
-#include "../tests/sim/FakeFlash.h"
-#include "../tests/sim/SimDevice.h"
+#include <embr/boot/sim/FakeFlash.h>
+#include <embr/boot/sim/SimDevice.h>
 
 /* ==== Library Includes ==================================================== */
 #include <embr/boot/contract/mailbox.h>
@@ -222,10 +222,10 @@ oracleCheckImageHeader(
 
 inline bool
 oracleCheckImageBodyAndVectors(
-    embr::boot::test::FakeFlash &flash,
-    const embrBootLayout_t      &layout,
-    const uint8_t               *pHeader,
-    bool                         bCheckSha512
+    embr::boot::sim::FakeFlash &flash,
+    const embrBootLayout_t     &layout,
+    const uint8_t              *pHeader,
+    bool                        bCheckSha512
 )
 {
     const uint32_t bodySize =
@@ -268,7 +268,7 @@ oracleCheckImageBodyAndVectors(
 
 inline FlashSnapshot
 snapshotFlash(
-    const embr::boot::test::FakeFlash &flash
+    const embr::boot::sim::FakeFlash &flash
 )
 {
     return {.words = flash.words(), .ops = flash.ops()};
@@ -277,11 +277,11 @@ snapshotFlash(
 /** @brief True if the @p len bytes at @p address are as they were at @p snap. */
 inline bool
 flashUnchanged(
-    const embr::boot::test::FakeFlash &flash,
-    const embrBootLayout_t            &layout,
-    const FlashSnapshot               &snap,
-    uint32_t                           address,
-    uint32_t                           len
+    const embr::boot::sim::FakeFlash &flash,
+    const embrBootLayout_t           &layout,
+    const FlashSnapshot              &snap,
+    uint32_t                          address,
+    uint32_t                          len
 )
 {
     const size_t first = (address - layout.pSectors[0].address) / 4U;
@@ -292,9 +292,9 @@ flashUnchanged(
  *         Quick when the flash has seen no operation since the last call. */
 inline void
 verifyProtectedFlashUnchanged(
-    const embr::boot::test::FakeFlash &flash,
-    const embrBootLayout_t            &layout,
-    FlashSnapshot                     &snap
+    const embr::boot::sim::FakeFlash &flash,
+    const embrBootLayout_t           &layout,
+    FlashSnapshot                    &snap
 )
 {
     if (flash.ops() == snap.ops)

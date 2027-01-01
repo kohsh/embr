@@ -44,11 +44,11 @@ using embr::boot::fuzz::oracleWriteU32;
 using embr::boot::fuzz::pickLayout;
 using embr::boot::fuzz::snapshotFlash;
 using embr::boot::fuzz::verifyProtectedFlashUnchanged;
-using embr::boot::test::AppKind;
+using embr::boot::sim::AppKind;
+using embr::boot::sim::makeAppBody;
+using embr::boot::sim::SimDevice;
 using embr::boot::test::describeBody;
-using embr::boot::test::makeAppBody;
 using embr::boot::test::sealHeader;
-using embr::boot::test::SimDevice;
 
 constexpr uint32_t kBodySize = 512U;
 

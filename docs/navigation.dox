@@ -67,6 +67,7 @@ Every module, with its page and API. Embr Link's modules build only with
 - @subpage target_src_boot_app_stm32g4
 - @subpage target_src_boot_update
 - @subpage target_src_boot_bench
+- @subpage target_src_boot_sim
 - @subpage target_src_boot_tool
 - @subpage target_src_boot_port_espidf
 - @subpage target_src_boot_port_rp2350

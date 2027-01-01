@@ -84,6 +84,12 @@ first; the source archives are on
   and sent nothing, and it, `embrLiteDwc2CdcRead()` and `embrLiteDwc2CdcTakeTouch()` turned the
   USB interrupt back on.
 
+### Fixed
+
+- **link:** on Windows, a serial port another program holds is reported as busy, as on macOS and
+  Linux: `touchSerialPort()` returns `Busy`, not `Failed`, and a firmware update says the port is
+  in use.
+
 ## 5.3.0 - 2026-12-31
 
 ### Added

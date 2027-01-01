@@ -183,11 +183,16 @@ TEST(
     ));
 
     EXPECT_FALSE(isSerialPortBusyError(asio::error_code{}));
-    EXPECT_FALSE(isSerialPortBusyError(
+    // What CreateFile reports when another process holds the port.
+    EXPECT_TRUE(isSerialPortBusyError(
         asio::error_code(ERROR_ACCESS_DENIED, asio::system_category())
     ));
-    EXPECT_FALSE(isSerialPortBusyError(
+    EXPECT_TRUE(isSerialPortBusyError(
         asio::error_code(ERROR_SHARING_VIOLATION, asio::system_category())
+    ));
+    // A port that isn't there is a failure, not a busy port.
+    EXPECT_FALSE(isSerialPortBusyError(
+        asio::error_code(ERROR_FILE_NOT_FOUND, asio::system_category())
     ));
 }
 

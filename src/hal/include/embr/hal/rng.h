@@ -4,7 +4,8 @@
  *
  * Produces bytes strictly from the chip's hardware entropy peripheral; there
  * is never a software PRNG fallback. Chips without a hardware RNG (such as the
- * STM32F411) return #EMBR_HAL_UNSUPPORTED.
+ * STM32F411), and host builds, return #EMBR_HAL_UNSUPPORTED for every call,
+ * before looking at the arguments, so the answer says only that there is none.
  *
  * Hardware health errors (STM32G4 seed and clock errors, RP2350 TRNG
  * autocorrelation/CRNGT/von Neumann errors, and continuous stuck-output
@@ -45,7 +46,8 @@ extern "C"
  *        From a task only.
  *
  * @param pOut      Destination buffer (must not be NULL).
- * @param len       Number of random bytes to generate (0 returns #EMBR_HAL_OK).
+ * @param len       Number of random bytes to generate (0 returns #EMBR_HAL_OK
+ *                  on a chip with an RNG).
  * @param timeoutMs Maximum time to wait in milliseconds, or
  *                  #EMBR_HAL_WAIT_FOREVER.
  * @return #EMBR_HAL_OK on success, #EMBR_HAL_INVALID on bad arguments,
@@ -55,7 +57,7 @@ extern "C"
  *         within @p timeoutMs, #EMBR_HAL_ERROR if a hardware health error was
  *         detected (the backend recovers the peripheral before returning so
  *         the caller may retry), or #EMBR_HAL_UNSUPPORTED on chips without a
- *         hardware RNG.
+ *         hardware RNG, whatever the arguments.
  * @since hal 3.0.0
  */
 embrHalStatus_t embrHalRngFill(void *pOut, size_t len, uint32_t timeoutMs);

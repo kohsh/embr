@@ -15,6 +15,7 @@
 /* ==== Standard Library Includes =========================================== */
 #include <chrono>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -267,6 +268,138 @@ TEST_F(
     EXPECT_FALSE(result.bOk);
     EXPECT_TRUE(m_touches.empty());
     EXPECT_EQ(m_device.appVersion(), kV1);
+}
+
+TEST_F(
+    DeviceUpdaterTest,
+    SaysWhichPortCouldNotBeTouched
+)
+{
+    auto cfg = config();
+    cfg.identity.busyHint.clear();
+    for (const auto touched :
+         {SerialTouchResult::Busy, SerialTouchResult::Failed})
+    {
+        cfg.touch = [touched](const std::string &)
+        {
+            return touched;
+        };
+        const auto result =
+            DeviceUpdater(cfg).run(makePackage(AppKind::Good, kV2));
+        EXPECT_FALSE(result.bOk);
+        EXPECT_NE(result.message.find(kAppPort), std::string::npos)
+            << result.message;
+        EXPECT_EQ(
+            result.message.find("in use") != std::string::npos,
+            touched == SerialTouchResult::Busy
+        ) << result.message;
+    }
+    EXPECT_EQ(m_device.appVersion(), kV1);
+}
+
+TEST_F(
+    DeviceUpdaterTest,
+    TriesAgainWhileThePortDoesNotOpenYet
+)
+{
+    auto       cfg       = config();
+    const auto open      = cfg.openTransport;
+    int        refusals  = 2;
+    cfg.openRetryTimeout = std::chrono::seconds(30);
+    cfg.openTransport    = [&](const std::string &port)
+    {
+        if (refusals-- > 0)
+        {
+            throw std::runtime_error("not ready");
+        }
+        return open(port);
+    };
+    const auto result = DeviceUpdater(cfg).run(makePackage(AppKind::Good, kV2));
+    EXPECT_TRUE(result.bOk) << result.message;
+    EXPECT_EQ(m_device.appVersion(), kV2);
+}
+
+TEST_F(
+    DeviceUpdaterTest,
+    SaysWhyThePortNeverOpened
+)
+{
+    auto cfg = config();
+    cfg.openTransport =
+        [](const std::string &) -> std::unique_ptr<embr::boot::ByteTransport>
+    {
+        throw std::runtime_error("no permission");
+    };
+    const auto result = DeviceUpdater(cfg).run(makePackage(AppKind::Good, kV2));
+    EXPECT_FALSE(result.bOk);
+    EXPECT_FALSE(result.update.has_value());
+    EXPECT_NE(result.message.find(kBootloaderPort), std::string::npos)
+        << result.message;
+    EXPECT_NE(result.message.find("no permission"), std::string::npos)
+        << result.message;
+}
+
+TEST_F(
+    DeviceUpdaterTest,
+    SaysThatTheNewFirmwareDidNotComeBack
+)
+{
+    auto cfg = config();
+    // Listing the ports fails once the update is through.
+    cfg.enumerator = [this]
+    {
+        auto found = ports();
+        if (!m_opened.empty())
+        {
+            throw std::runtime_error("no list");
+        }
+        return found;
+    };
+    const auto result = DeviceUpdater(cfg).run(makePackage(AppKind::Good, kV2));
+    EXPECT_FALSE(result.bOk);
+    ASSERT_TRUE(result.update.has_value());
+    EXPECT_TRUE(result.update->ok()) << "it was written all the same";
+    EXPECT_NE(result.message.find("did not come back"), std::string::npos)
+        << result.message;
+    EXPECT_TRUE(result.appPort.empty());
+}
+
+TEST_F(
+    DeviceUpdaterTest,
+    DoesNotWaitForAnAppItDidNotStart
+)
+{
+    auto cfg            = config();
+    cfg.updater.bReboot = false;
+    const auto result = DeviceUpdater(cfg).run(makePackage(AppKind::Good, kV2));
+    EXPECT_TRUE(result.bOk) << result.message;
+    EXPECT_TRUE(result.appPort.empty());
+    EXPECT_EQ(m_device.mode(), SimDevice::Mode::Bootloader);
+}
+
+TEST(
+    DeviceUpdaterDefaults,
+    LooksAtTheComputersOwnPorts
+)
+{
+    DeviceUpdaterConfig cfg;
+    cfg.identity             = testIdentity();
+    cfg.identity.deviceLabel = "";
+    cfg.port                 = "embr-no-such-port";
+    const auto missing =
+        DeviceUpdater(cfg).run(makePackage(AppKind::Good, kV2));
+    EXPECT_FALSE(missing.bOk);
+    EXPECT_NE(missing.message.find("isn't a device"), std::string::npos)
+        << missing.message;
+
+    // Opened by StreamTransport, which refuses this address.
+    cfg.port             = "tcp:127.0.0.1:no-port";
+    cfg.openRetryTimeout = std::chrono::milliseconds(0);
+    const auto refused =
+        DeviceUpdater(cfg).run(makePackage(AppKind::Good, kV2));
+    EXPECT_FALSE(refused.bOk);
+    EXPECT_NE(refused.message.find(cfg.port), std::string::npos)
+        << refused.message;
 }
 
 TEST(

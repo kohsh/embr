@@ -338,12 +338,185 @@ TEST(
         (void)ReleaseCatalog::parseReleaseListJson("[] trailing"),
         ReleaseCatalogError
     );
+    for (const char *pWrongType : {
+             R"([{"tag": "v1", "assets": [7]}])",
+             R"([{"tag": "v1", "assets": [{"name": "a"}]}])",
+             R"([{"tag": "v1", "assets": [], "draft": "no"}])",
+             R"([{"tag": "v1", "assets": [], "publishedAt": 7}])",
+         })
+    {
+        EXPECT_THROW(
+            (void)ReleaseCatalog::parseReleaseListJson(pWrongType),
+            ReleaseCatalogError
+        ) << pWrongType;
+    }
+    EXPECT_THROW(
+        (void)ReleaseCatalog::parseGitHubReleasesJson("[1]"),
+        ReleaseCatalogError
+    );
     // Exceeds maximum JSON nesting depth.
     std::string deep(100U, '[');
     deep.append(100U, ']');
     EXPECT_THROW(
         (void)ReleaseCatalog::parseReleaseListJson(deep), ReleaseCatalogError
     );
+}
+
+/** @brief The tag that a release list with @p tagJson as its tag parses to. */
+std::string
+parsedTag
+(
+    const std::string &tagJson
+)
+{
+    return ReleaseCatalog::parseReleaseListJson(
+               R"([{"tag": )" + tagJson + R"(, "assets": []}])"
+    )
+        .at(0)
+        .tag;
+}
+
+TEST(
+    ReleaseCatalogTest,
+    ReadsEveryEscapeAndCharacterWidth
+)
+{
+    EXPECT_EQ(parsedTag(R"("\"\\\/\b\f\n\r\t")"), "\"\\/\b\f\n\r\t");
+    // One to four bytes of UTF-8, and hex digits in both cases.
+    EXPECT_EQ(
+        parsedTag(R"("\u007a\u00e9\u20AC\ud83d\uDE00")"),
+        "z\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80"
+    );
+}
+
+TEST(
+    ReleaseCatalogTest,
+    SkipsUnknownFieldsOfAnyJsonType
+)
+{
+    const auto entries = ReleaseCatalog::parseReleaseListJson(
+        "\t[ {\r\n"
+        R"("n": [0, -0, 12, -3.25, 1e5, 2E+10, 1.5e-3], "e": [{}, [], [ ]],)"
+        R"("t": true, "f": false, "z": null, "o": {"tag": "inner"},)"
+        R"("tag": "first", "tag": "v1", "assets": [] } ]  )"
+    );
+    ASSERT_EQ(entries.size(), 1U);
+    EXPECT_EQ(entries[0].tag, "v1") << "the last of two members counts";
+}
+
+TEST(
+    ReleaseCatalogTest,
+    RejectsWhatJsonDoesNotAllow
+)
+{
+    for (const char *pValue : {
+             // Strings
+             R"("open)",
+             R"("open\)",
+             R"("\x")",
+             R"("\u12)",
+             R"("\u12G4")",
+             "\"a\nb\"",
+             R"("\uD83D")",
+             R"("\uD83Dab")",
+             R"("\uD83D\n12")",
+             R"("\uD83D\u0041")",
+             R"("\uD83D\uE000")",
+             R"("\uDE00")",
+             // Numbers
+             "-",
+             "01",
+             "+1",
+             ".5",
+             "1.",
+             "1.x",
+             "1e",
+             "1e+",
+             "--1",
+             // Literals
+             "tru",
+             "nul",
+             "False",
+             "x",
+             // Containers
+             "[1",
+             "[1 2]",
+             "[1,]",
+             "{\"a\"}",
+             "{\"a\":1",
+             "{\"a\":1,}",
+             R"({"a":1 "b":2})",
+             "{a:1}",
+             "{\"a\" 1}",
+             "[",
+             "{",
+         })
+    {
+        // As a field that is skipped otherwise, and at the end of the input.
+        const std::string field = R"([{"tag": "v1", "assets": [], "x": )";
+        EXPECT_THROW(
+            (void)ReleaseCatalog::parseReleaseListJson(field + pValue + "}]"),
+            ReleaseCatalogError
+        ) << pValue;
+        EXPECT_THROW(
+            (void)ReleaseCatalog::parseReleaseListJson(field + pValue),
+            ReleaseCatalogError
+        ) << pValue;
+    }
+}
+
+TEST(
+    ReleaseCatalogTest,
+    SelectsOnlyPackagesThatCanBeDownloadedAndChecked
+)
+{
+    const ReleaseAsset sums{.name = "SHA256SUMS", .url = "s"};
+    const auto         asset = [](const char *pName, const char *pUrl = "u")
+    {
+        return ReleaseAsset{.name = pName, .url = pUrl};
+    };
+    const std::vector<ReleaseEntry> entries = {
+        {
+            .tag         = "no-sums-url",
+            .publishedAt = {},
+            .assets =
+                {
+                    {.name = "SHA256SUMS", .url = ""},
+                    asset("widget-firmware-1.0.0-board-a.embr"),
+                },
+        },
+        {
+            .tag         = "names",
+            .publishedAt = {},
+            .assets =
+                {
+                    sums,
+                    asset("widget-firmware-2.0.0-board-a.embr", ""),
+                    asset("widget-firmware-2.0.0.embr"),
+                    asset("widget-firmware-2.0-board-a.embr"),
+                    asset("widget-firmware-2.0.0-.embr"),
+                    asset("widget-firmware-2.0.0-Board.embr"),
+                    asset("widget-firmware-2.0.1-board-a.embr"),
+                },
+        },
+    };
+    const auto releases = ReleaseCatalog("widget").select(entries);
+    ASSERT_EQ(releases.size(), 1U);
+    EXPECT_EQ(releases[0].version, "2.0.1");
+}
+
+TEST(
+    ReleaseCatalogTest,
+    ReadsSumsFilesAsToolsWriteThem
+)
+{
+    // Tabs, blank lines, a line of three fields, no newline at the end.
+    const std::string sums =
+        "\n \t\n\r\nAA\t \ta.embr  \nBB b.embr more\nCC *c.embr";
+    EXPECT_EQ(ReleaseCatalog::checksumFor("a.embr", sums), "aa");
+    EXPECT_EQ(ReleaseCatalog::checksumFor("b.embr", sums), std::nullopt);
+    EXPECT_EQ(ReleaseCatalog::checksumFor("c.embr", sums), "cc");
+    EXPECT_EQ(ReleaseCatalog::checksumFor("a.embr", ""), std::nullopt);
 }
 
 } // namespace

@@ -1,30 +1,41 @@
 # Coverage Follow-ups
 
-**Status:** in progress (written 2027-01-02; F2 done, F1 and F3 left). What the
+**Status:** in progress (written 2027-01-02; F1 and F2 done, F3 left). What the
 [coverage plan](../agent_archive/2027-01-01_coverage_plan.md) left open: each item was found
 while it ran and is outside what it measured.
 
 | Stage | What | State |
 | :-- | :-- | :-- |
-| F1 | Why the ESP32-S3 twin runs one image on two timelines | To do |
+| F1 | Why the ESP32-S3 twin runs one image on two timelines | Done (2027-01-02) |
 | F2 | E6's reset from inside the twin on the RP2350 and ESP32 boards | Done (2027-01-02) |
 | F3 | What the host RNG stub answers for bad arguments | To do |
 
 ## F1. The ESP32-S3 twin's two timelines
 
-The `os_sleep --auto-sleep` example on `esp32s3_feather` runs the same image on one of two
-emulated timelines: 8 runs in 10 one way, locally. They agree until a wake at about 0.4 s of
-emulated time (404,410 µs); then one sleeps again at once and the other runs on. In the rarer
-one the LED's longest turn reaches 94.0 to 94.4 ms, so `examples/os_sleep/twin.py` allows that
-board 5 ms around its 90 ms turn, against 4 ms elsewhere (PR 116).
+The `os_sleep --auto-sleep` example on `esp32s3_feather` ran the same image on more than one
+emulated timeline (8 runs in 10 one way, locally, or several timelines under load). They agreed
+until a light-sleep wake; then one slept again at once and the other ran on. In the rarer
+timelines the LED's longest turn could exceed 94 ms (up to 94.4 ms), so
+`examples/os_sleep/twin.py` gave that board 5 ms around its 90 ms turn, against 4 ms elsewhere
+(PR 116).
 
-Already ruled out: the two cores racing (`embr_esp32s3.resc` runs them in serial), the models'
-random numbers (all seeded), and where the runner stops (both timelines see the same 44 LED
-changes). Left: how Renode keeps emulated time when `EmbrEspSleep` halts and resumes the cores
-from a register write, inside a quantum.
+**Found (2027-01-02):** a host thread-startup race in Renode 1.17.1 when unhalting a core.
+Setting `cpu.IsHalted = false` calls `BaseCPU.StartCPUThread()`, which spawns a new host thread
+for the core without waiting for `CpuThreadBody()` to set `cpu.TimeHandle.SinkSideActive = true`.
+When `EmbrEspSleep`'s wake callback returns before the new thread sets `SinkSideActive`,
+`MasterTimeSource.InnerExecute()` can reach `TimeHandle.WaitUntilDone()` with
+`Enabled && !SinkSideActive && !reportPending`: Renode treats that core as blocked
+(`isDone = false`), moves its handle from `Ready` to `NotReady`, and on the next turn re-appends
+it to the tail of `Ready`, flipping the two cores' serial execution order (`[cpu1, cpu]` to
+`[cpu, cpu1]`). In `MasterTimeSource`, `ElapsedVirtualTime` is the minimum `TotalElapsedTime`
+across handles, so the core that runs second advances `ElapsedVirtualTime` mid-quantum on
+`ReportProgress()`, shifting `RTC_CNTL` timestamps and `CCOUNT` just enough to flip ESP-IDF's
+`final_sleep_duration_us <= min_sleep_duration_us` check.
 
-Done when: the cause is found and fixed, or reported to Renode with a reproducer, and the
-board's limit is back to 4 ms.
+**Fixed:** `EmbrEspSleep.Unhalt()` sets `cpu.IsHalted = false` and spins until
+`cpu.TimeHandle.SinkSideActive` becomes `true` (unless paused, halted, or detaching), used by
+`EmbrEspSleep` (`Look` and `Release`), `EmbrEspRtcDomain.SetStall()`, `EmbrEspS3System`, and
+`EmbrEspP4HpClkrst`. `examples/os_sleep/twin.py` is back to the 4 ms limit for every board.
 
 ## F2. A deterministic E6 reset on the RP2350 and ESP32 twins
 

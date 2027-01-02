@@ -16,6 +16,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.CPU;
@@ -129,13 +130,34 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             bRang = bAsleep = false;
         }
 
+        // BaseCPU.IsHalted = false spawns a new host thread (StartCPUThread) without waiting for
+        // it to enter CpuThreadBody and set TimeHandle.SinkSideActive. Returning before it does
+        // lets MasterTimeSource.InnerExecute reach WaitUntilDone with Enabled && !SinkSideActive,
+        // which fakes a block, moves the handle through NotReady to the tail of Ready, and flips
+        // the two cores' serial execution order depending on host thread scheduling.
+        public static void Unhalt(IMachine machine, ICPU cpu)
+        {
+            cpu.IsHalted = false;
+            var baseCpu = cpu as BaseCPU;
+            if(baseCpu == null || baseCpu.TimeHandle == null)
+            {
+                return;
+            }
+            var wait = new SpinWait();
+            while(!baseCpu.TimeHandle.SinkSideActive && !baseCpu.TimeHandle.DetachRequested
+                && !baseCpu.IsPaused && !baseCpu.IsHalted && !machine.IsPaused)
+            {
+                wait.SpinOnce();
+            }
+        }
+
         // The first core runs again after a reset that ended a deep sleep.
         public void Release()
         {
             if(bDeep)
             {
                 bDeep = false;
-                machine.SystemBus.GetCPUs().OfType<BaseCPU>().First().IsHalted = false;
+                Unhalt(machine, machine.SystemBus.GetCPUs().OfType<BaseCPU>().First());
             }
         }
 
@@ -277,7 +299,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 owner.Log(LogLevel.Info, "woke at {0} us", NowUs());
                 foreach(var cpu in halted)
                 {
-                    cpu.IsHalted = false;
+                    Unhalt(machine, cpu);
                 }
             });
         }

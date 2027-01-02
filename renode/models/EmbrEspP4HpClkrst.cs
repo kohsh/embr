@@ -12,6 +12,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         public EmbrEspP4HpClkrst(IMachine machine, RiscV32 core1, ulong romReset = 0x4FC00000) : base(machine, 0x1000)
         {
+            this.machine = machine;
             this.core1 = core1;
             this.romReset = romReset;
             Preset(SocClkCtrl0, 0x0000000DU);   // core 0 clocks on, core 1 CPU clock off
@@ -37,7 +38,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 core1Running = true;
                 core1.PC = romReset;
-                core1.IsHalted = false;
+                EmbrEspSleep.Unhalt(machine, core1);
                 this.Log(LogLevel.Info, "HP core 1 released from reset");
             }
             else if(!released && core1Running)
@@ -53,6 +54,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint CoreOneCpuClk = 1U << 4;
         private const uint CoreOneGlobal = 1U << 8;
 
+        private readonly IMachine machine;
         private readonly RiscV32 core1;
         private readonly ulong romReset;
         private bool core1Running;

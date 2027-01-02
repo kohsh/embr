@@ -146,6 +146,10 @@ class BootBoard:
     reset_cause_address: Optional[str] = "0x60000004"
     #: Value written to @c reset_cause_address for a pin reset.
     reset_cause_pin: str = "0x04000000"
+    #: The width of the bootloader's writes to the app slot, if they are plain bus writes: E6
+    #: then resets the twin from a watchpoint on one of them. None: E6 resets on the tool's
+    #: first progress line from the writing stage, which can come too late.
+    reset_watch: Optional[str] = None
     #: How long the host tool waits for each response, in ms.
     response_timeout_ms: int = EMULATOR_RESPONSE_TIMEOUT_MS
 
@@ -166,6 +170,7 @@ class BootBoardProfile:
     expected_option_bytes: Optional[str] = "0xaa0007"
     reset_cause_address: Optional[str] = "0x60000004"
     reset_cause_pin: str = "0x04000000"
+    reset_watch: Optional[str] = None
     #: What the Renode script loads as @c $elf, relative to the firmware
     #: directory (a merged flash image on ESP boards).
     bootloader_image_rel: str = "bootloader/embr_reference_bootloader.elf"
@@ -191,6 +196,7 @@ class BootBoardProfile:
             expected_option_bytes=self.expected_option_bytes,
             reset_cause_address=self.reset_cause_address,
             reset_cause_pin=self.reset_cause_pin,
+            reset_watch=self.reset_watch,
             response_timeout_ms=self.response_timeout_ms,
         )
 
@@ -226,8 +232,11 @@ _ESP_TWIN = dict(
 BOARD_PROFILES: dict[str, BootBoardProfile] = {
     p.name: p
     for p in (
-        _profile("stm32f411ce_blackpill", "stm32f411", "0x0F411E01", "0x08010200"),
-        _profile("stm32g474ce_weact", "stm32g474", "0x04740E01", "0x0800C200", expected_option_bytes="0x3aa00ff"),
+        _profile("stm32f411ce_blackpill", "stm32f411", "0x0F411E01", "0x08010200", reset_watch="DoubleWord"),
+        _profile(
+            "stm32g474ce_weact", "stm32g474", "0x04740E01", "0x0800C200",
+            expected_option_bytes="0x3aa00ff", reset_watch="DoubleWord",
+        ),
         _profile("rp2350_pico2_arm", "rp2350_arm", "0x23500E01", "0x10011200", **_RP2350_TWIN),
         _profile("rp2350_pico2_riscv", "rp2350_riscv", "0x23500E02", "0x10011200", **_RP2350_TWIN),
         _profile(
@@ -560,13 +569,21 @@ def scenarios(bench: Bench, renode: Renode) -> None:
 
     print("E6 a reset in the middle of the upload")
     erases = renode.count("Erased sector")
+    watch = None
+    if bench.board.reset_watch and bench.board.reset_cause_address:
+        # The twin resets itself at a write 2 KB into the body. A reset sent on seeing a progress
+        # line can come after the last write: the rest of a small body takes a few milliseconds.
+        watch = int(bench.board.load_address, 16) + 0x800
+        renode.monitor(f"sysbus WriteDoubleWord {bench.board.reset_cause_address} {bench.board.reset_cause_pin}")
+        renode.monitor(f'sysbus AddWatchpointHook {watch:#x} {bench.board.reset_watch} Write '
+                       '"self.Machine.RequestReset()"')
     upload = subprocess.Popen(
         [str(bench.fwtool), "update", str(good120), "--port", bench.port(), *bench.tool_options()],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )
     assert upload.stdout
     for out_line in upload.stdout:
-        if "stage=writing" in out_line and "percent=5" not in out_line:
+        if watch is None and "stage=writing" in out_line and "percent=5" not in out_line:
             if bench.board.reset_cause_address:
                 renode.monitor(
                     f"sysbus WriteDoubleWord {bench.board.reset_cause_address} {bench.board.reset_cause_pin}"
@@ -576,6 +593,8 @@ def scenarios(bench: Bench, renode: Renode) -> None:
                 renode.usb("reset")
             break
     bench.wait(upload, 60)
+    if watch is not None:
+        renode.monitor(f"sysbus RemoveWatchpoint {watch:#x} {bench.board.reset_watch}")
     info = wait_info(bench, renode, "unfinished", 90)
     bench.check("E6 update mode, unfinished", info.get("reason") == "unfinished", info["_text"])
     erases_before = renode.count("Erased sector")

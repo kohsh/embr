@@ -247,7 +247,7 @@ void
 FirmwareBench::runInfo()
 {
     const auto       transport = StreamTransport::open(m_spec);
-    BootloaderClient client(*transport);
+    BootloaderClient client(*transport, clientOptions());
     const auto       reply = client.getInfo();
     if (!reply.ok())
     {
@@ -322,7 +322,7 @@ FirmwareBench::runUpdate
     const Package    package   = Package::load(path);
     const auto       transport = StreamTransport::open(m_spec);
     FaultyTransport  faulty(*transport);
-    BootloaderClient client(faulty);
+    BootloaderClient client(faulty, clientOptions());
     UpdaterOptions   options;
     options.bSkipHostChecks = plan.bSkipHostChecks;
     Updater updater(client, options);
@@ -388,13 +388,30 @@ FirmwareBench::runUpdate
 }
 
 void
+FirmwareBench::setClientOptions
+(
+    ClientOptions options
+)
+{
+    const std::scoped_lock lock(m_mutex);
+    m_clientOptions = std::move(options);
+}
+
+ClientOptions
+FirmwareBench::clientOptions() const
+{
+    const std::scoped_lock lock(m_mutex);
+    return m_clientOptions;
+}
+
+void
 FirmwareBench::runReboot
 (
     bool bStay
 )
 {
     const auto             transport = StreamTransport::open(m_spec);
-    BootloaderClient       client(*transport);
+    BootloaderClient       client(*transport, clientOptions());
     const embrBootStatus_t status =
         client.reboot(bStay ? EMBR_BOOT_REBOOT_STAY : EMBR_BOOT_REBOOT_APP);
     finish(

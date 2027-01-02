@@ -27,6 +27,9 @@ first; the source archives are on
 - **link_pairing 1.1.0:** `PairingStore::setKeepUnreadable(true)` keeps a file of paired devices
   that couldn't be read, wholly or in part, as `<file>.unreadable`. Without it, as before, the
   next pairing replaces the file and what it held is lost.
+- **boot_bench 1.2.0:** `FirmwareBench::setClientOptions()` sets the `ClientOptions`, the
+  timeouts among them, that each job's `BootloaderClient` gets. The defaults suit a board on USB;
+  a twin or a simulated board on a busy host can answer later, and a reboot is sent only once.
 
 ### Changed
 

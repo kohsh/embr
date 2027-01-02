@@ -889,6 +889,12 @@ TEST(
     sim.start(/*bHoldButtonAtBoot=*/true);
 
     FirmwareBench bench(sim.transportSpec(), sim.hostAction());
+    // A reboot is sent once. This host's server can take longer than the
+    // default 500 ms to read a new connection when the machine is busy: on
+    // CI, 650 ms passed between accepting one and reading its request.
+    ClientOptions options;
+    options.responseTimeout = std::chrono::seconds(5);
+    bench.setClientOptions(options);
 
     ASSERT_TRUE(bench.readInfo());
     const BenchState infoState = waitForBenchIdle(bench);

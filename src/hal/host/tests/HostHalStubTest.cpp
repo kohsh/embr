@@ -448,6 +448,21 @@ TEST(
     }
 }
 
+// As on a chip without a generator, the answer comes before any look at the
+// arguments (embr/hal/rng.h): a null buffer or a length of 0 changes nothing.
+TEST(
+    HostHalStubTest,
+    RngFillReturnsUnsupportedWhateverTheArguments
+)
+{
+    std::array<uint8_t, 4> buf{};
+    EXPECT_EQ(embrHalRngFill(buf.data(), 0U, 100U), EMBR_HAL_UNSUPPORTED);
+    EXPECT_EQ(embrHalRngFill(nullptr, buf.size(), 100U), EMBR_HAL_UNSUPPORTED);
+    EXPECT_EQ(
+        embrHalRngFill(nullptr, 0U, EMBR_HAL_WAIT_FOREVER), EMBR_HAL_UNSUPPORTED
+    );
+}
+
 /* ==== sleep_stub.c (via embrHalSleepUntil) ================================ */
 
 TEST(

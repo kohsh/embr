@@ -4,6 +4,16 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
+## Unreleased
+
+### Fixed
+
+- **hal 3.2.2:** `embr/hal/rng.h` says what a chip without a hardware RNG, and a host build,
+  answers: `EMBR_HAL_UNSUPPORTED` for every call, before looking at the arguments, as the
+  host stub and the unsupported port always did. It used to document `EMBR_HAL_INVALID` for a
+  null buffer and `EMBR_HAL_OK` for a length of 0 without saying they apply only where there
+  is a generator.
+
 ## 5.4.0 - 2027-01-02
 
 ### Added

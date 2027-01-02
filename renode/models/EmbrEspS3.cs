@@ -206,6 +206,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                                long bootloaderOffset = 0x0, long partitionTable = 0x10000, EmbrUartLine console = null)
             : base(machine, 0x1000)
         {
+            this.machine = machine;
             quickBootLog = console != null && flash != null ? new EmbrEspQuickBootLog(core0, flash, partitionTable, console) : null;
             this.core0 = core0;
             this.core1 = core1;
@@ -253,7 +254,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     // sites the 2nd-stage bootloader's code disarmed apply again.
                     eri.Rearm();
                     core1.PC = resetVector;
-                    core1.IsHalted = false;
+                    EmbrEspSleep.Unhalt(machine, core1);
                 }
                 else if(!run && running)
                 {
@@ -292,6 +293,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const long Core1Control0 = 0x00, FromCpu0 = 0x30;
         private const uint Core1Runstall = 1U << 0, Core1ClkgateEn = 1U << 1, Core1Reseting = 1U << 2;
 
+        private readonly IMachine machine;
         private readonly Xtensa core0;
         private readonly Xtensa core1;
         private readonly EmbrEspSpiFlash flash;

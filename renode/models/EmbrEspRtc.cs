@@ -372,7 +372,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             else if(runningBeforeStall[core])
             {
-                cpu.IsHalted = false;
+                EmbrEspSleep.Unhalt(machine, cpu);
             }
             OnStallChanged(core, stall);
         }

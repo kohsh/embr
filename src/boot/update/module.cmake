@@ -1,7 +1,7 @@
 # The module's version and what it needs (cmake/EmbrModule.cmake).
 
 embr_module(boot_update
-  VERSION 1.4.0
+  VERSION 1.4.1
   REQUIRES
     boot_protocol 1.1
     boot_image 1.0

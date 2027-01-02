@@ -8,6 +8,7 @@
 #include <embr/boot/image/crc32.h>
 #include <embr/boot/image/image_crypto.h>
 #include <embr/boot/update/PackageBuilder.h>
+#include <embr/boot/update/ReleaseCatalog.h>
 
 #include <monocypher-ed25519.h>
 
@@ -121,32 +122,14 @@ PackageBuilder::parseVersion
     const std::string &text
 )
 {
-    unsigned long parts[3] = {0, 0, 0};
-    size_t        pos      = 0;
-    for (int i = 0; i < 3; ++i)
-    {
-        size_t used  = 0;
-        parts[i]     = std::stoul(text.substr(pos), &used, 10);
-        pos         += used;
-        if (i < 2)
-        {
-            if (pos >= text.size() || text[pos] != '.')
-            {
-                throw std::invalid_argument("a version is major.minor.patch");
-            }
-            ++pos;
-        }
-    }
-    if (pos != text.size() || parts[0] > 255 || parts[1] > 255 ||
-        parts[2] > 65535)
+    const auto version = ReleaseCatalog::parseVersionCode(text);
+    if (!version)
     {
         throw std::invalid_argument(
             "a version is major.minor.patch (255.255.65535 at most)"
         );
     }
-    return static_cast<uint32_t>(
-        (parts[0] << 24U) | (parts[1] << 16U) | parts[2]
-    );
+    return *version;
 }
 
 } // namespace embr::boot

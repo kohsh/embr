@@ -10,7 +10,7 @@ failed rather than busy, a Windows PortName read past its buffer, link transport
 data or callbacks, a stopped USB CDC port that answered writes, and a boot_update version
 parser and poll interval outside their documentation. Open items moved to
 [their own plan](../future_work/2027-01-02_coverage_followups_plan.md). Its siblings:
-[VMX Deck's](https://github.com/kohsh/vmx-deck/blob/main/docs/future_work/2027-01-01_coverage_plan.md) and [VMX's](https://github.com/kohsh/vmx/blob/main/docs/agent_archive/2027-01-01_coverage_plan.md).
+[VMX Deck's](https://github.com/kohsh/vmx-deck/blob/main/docs/agent_archive/2027-01-01_coverage_plan.md) and [VMX's](https://github.com/kohsh/vmx/blob/main/docs/agent_archive/2027-01-01_coverage_plan.md).
 
 The weekly coverage report (<https://kohsh.github.io/embr/coverage/>, from
 `.github/workflows/coverage.yml`) measures what the host tests run on Linux,

@@ -748,6 +748,24 @@ class EmulatedLimitsTest(unittest.TestCase):
             while not still.passed():
                 time.sleep(0.01)
 
+    def test_every_reference_board_has_a_deterministic_e6_reset(self) -> None:
+        for name, profile in boot_e2e.BOARD_PROFILES.items():
+            with self.subTest(board=name):
+                board = boot_e2e.resolve_board(Path("."), name)
+                self.assertIsNotNone(board.reset_cause_address)
+                self.assertTrue(
+                    bool(board.reset_watch) ^ bool(board.reset_flash),
+                    f"{name} must set exactly one of reset_watch or reset_flash",
+                )
+                if name.startswith("rp2350"):
+                    self.assertEqual(board.reset_flash, "sysbus.flash_ctl")
+                elif name.startswith("esp32"):
+                    self.assertEqual(board.reset_flash, "sysbus.spiflash")
+                else:
+                    self.assertEqual(board.reset_watch, "DoubleWord")
+                    self.assertIsNone(board.reset_flash)
+                self.assertEqual(board.reset_flash, profile.reset_flash)
+
 
 if __name__ == "__main__":
     unittest.main()

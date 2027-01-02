@@ -2818,6 +2818,7 @@ namespace Antmicro.Renode.Peripherals.MTD
         private readonly Queue<byte> directRx = new Queue<byte>();
         private int spiByteIndex;
         private byte spiCmd;
+        private long resetOnProgramOffset = -1;
 
         // tlib's Cortex-M register index of the current-security PSP.
         private const int ArmPspCurrRegister = 108;
@@ -2869,6 +2870,31 @@ namespace Antmicro.Renode.Peripherals.MTD
                 {
                     return hookedArmFaults.Count;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Arms a one-shot machine reset when ProgramRange writes @p address
+        /// (a flash offset in [0, FlashSize) or its XIP address in
+        /// [FlashBase, FlashBase + FlashSize)). Off until armed.
+        /// </summary>
+        public void ResetOnProgram(long address)
+        {
+            long off = (address >= FlashBase && address < FlashBase + FlashSize)
+                ? (address - FlashBase)
+                : address;
+            lock (sync)
+            {
+                resetOnProgramOffset = off;
+            }
+        }
+
+        /// <summary>Disarms any armed ResetOnProgram hook.</summary>
+        public void ClearResetOnProgram()
+        {
+            lock (sync)
+            {
+                resetOnProgramOffset = -1;
             }
         }
 
@@ -3336,6 +3362,8 @@ namespace Antmicro.Renode.Peripherals.MTD
                 return;
             }
 
+            bool triggerReset = false;
+            long triggerOff = -1;
             lock (sync)
             {
                 for (uint i = 0; i < count; i++)
@@ -3344,6 +3372,19 @@ namespace Antmicro.Renode.Peripherals.MTD
                     byte cur = flash.ReadByte(flashOff + i);
                     flash.WriteByte(flashOff + i, (byte)(cur & src));
                 }
+                if (resetOnProgramOffset >= 0 &&
+                    resetOnProgramOffset >= flashOff &&
+                    resetOnProgramOffset < flashOff + (long)count)
+                {
+                    triggerReset = true;
+                    triggerOff = resetOnProgramOffset;
+                    resetOnProgramOffset = -1;
+                }
+            }
+            if (triggerReset)
+            {
+                this.Log(LogLevel.Info, "RP2350 flash: reset on program at 0x{0:X}", triggerOff);
+                machine.RequestReset();
             }
         }
 

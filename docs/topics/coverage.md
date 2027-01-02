@@ -37,6 +37,14 @@ the run fails so that the failure is seen.
 | macOS (`macos-26`) | `host-coverage`: Apple Clang with `--coverage` | gcovr with `xcrun llvm-cov gcov`, to JSON |
 | Windows (`windows-latest`) | `host-debug`: the MSVC build CI tests | OpenCppCoverage, to Cobertura; `python/embr/coverage_report.py` makes its paths relative to the repository |
 
+After the host tests, the Linux job also installs Renode, builds the STM32F411
+Black Pill reference bootloader and test apps (`firmware-release`), and runs
+Embr Boot's end-to-end (`python/embr/renode/boot_e2e.py`) and stack-depth
+(`python/embr/renode/boot_stack.py`) suites with the `host-coverage`
+`embr_boot_tool` (and `EMBR_BOOT_E2E_ANSWER_TIMES` set so `--answer-times` runs
+too). The emulated firmware isn't measured; `embr_boot_tool`'s counts land in
+`build/host-coverage` and join the Linux report before gcovr collects it.
+
 A last job merges them with gcovr into the HTML report, a Cobertura file
 (`coverage.xml`) and a summary (`summary.json`), kept as the run's
 `coverage-html` artifact for 90 days.

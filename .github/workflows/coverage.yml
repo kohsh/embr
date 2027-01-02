@@ -74,6 +74,48 @@ jobs:
         id: test
         run: ctest --preset host-coverage || echo "failed=true" >> "$GITHUB_OUTPUT"
 
+      # Drive the coverage-instrumented embr_boot_tool through Embr Boot's
+      # Renode suites on the STM32F411 reference twin. The firmware isn't
+      # measured; embr_boot_tool's .gcda counts land in build/host-coverage.
+      - name: Cache Renode v1.17.1 portable runtime
+        if: matrix.platform == 'linux'
+        id: cache-renode
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .renode-portable
+          key: renode-1.17.1-${{ runner.os }}-${{ runner.arch }}-portable-v1
+
+      - name: Install Renode v1.17.1 portable runtime
+        if: matrix.platform == 'linux' && steps.cache-renode.outputs.cache-hit != 'true'
+        run: |
+          curl -fSL -o /tmp/renode-portable.tar.gz \
+            https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
+          mkdir -p .renode-portable
+          tar -xzf /tmp/renode-portable.tar.gz --strip-components=1 -C .renode-portable
+          rm -f /tmp/renode-portable.tar.gz
+
+      - name: Build reference firmware for Renode (stm32f411ce_blackpill)
+        if: matrix.platform == 'linux'
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 4
+        run: |
+          cmake --preset firmware-release
+          cmake --build --preset firmware-release --target embr_reference_bootloader embr_test_app_good embr_test_app_hang embr_test_app_late embr_test_app_naps
+
+      - name: Renode Embr Boot suites (host-coverage)
+        if: matrix.platform == 'linux'
+        id: renode
+        env:
+          EMBR_BOOT_E2E_ANSWER_TIMES: ${{ runner.temp }}/answer-times.txt
+        run: |
+          tool=build/host-coverage/src/boot/tool/embr_boot_tool
+          test -x "$tool"
+          fw=build/firmware-release/reference/boot
+          failed=false
+          python3 python/embr/renode/boot_e2e.py --board stm32f411ce_blackpill --firmware-dir "$fw" --fwtool "$tool" || failed=true
+          python3 python/embr/renode/boot_stack.py --board stm32f411ce_blackpill --firmware-dir "$fw" --fwtool "$tool" || failed=true
+          if [[ "$failed" == true ]]; then echo "failed=true" >> "$GITHUB_OUTPUT"; fi
+
       # A count above 2^32 is real here (the boot tests CRC whole images), not
       # the corruption gcovr guards against: the preset's counters are atomic,
       # and a negative count still fails.
@@ -94,9 +136,9 @@ jobs:
           retention-days: 7
 
       - name: Fail if a test failed
-        if: steps.test.outputs.failed == 'true'
+        if: steps.test.outputs.failed == 'true' || steps.renode.outputs.failed == 'true'
         run: |
-          echo "::error::A host test failed in the coverage build; its coverage is in the report"
+          echo "::error::A host test or Renode boot suite failed in the coverage build; its coverage is in the report"
           exit 1
 
   # Windows: the MSVC build CI tests (host-debug), run under OpenCppCoverage,

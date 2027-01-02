@@ -1,7 +1,16 @@
 # Host-Test Coverage Plan: Embr
 
-**Status:** to do (written 2027-01-01). Nothing started. Its siblings:
-[VMX Deck's](https://github.com/kohsh/vmx-deck/blob/main/docs/future_work/2027-01-01_coverage_plan.md) (its D3 and D6 wait for E1) and [VMX's](https://github.com/kohsh/vmx/blob/main/docs/agent_archive/2027-01-01_coverage_plan.md).
+**Status:** done (2027-01-02), in no release yet: it ships with Embr 5.4.0. E1 (PR 104), E2 (114),
+E3 (115), E4 (103 macOS, 110 Windows, 111 Linux), E5 (102), E6 (112, 113, 118, 119), E7 (120) and
+E8 (101) are merged. On 2027-01-02 (run 53261406678, before 119 and 120) the report read
+**94.6 % of lines** (15,742 of 16,634), 97.2 % of functions and **80.4 % of branches**
+(8,377 of 10,421): both targets met. The tests found and fixed, among others: a Linux port
+list that stopped at an unreadable entry, a Windows port held by another program reported as
+failed rather than busy, a Windows PortName read past its buffer, link transports that dropped
+data or callbacks, a stopped USB CDC port that answered writes, and a boot_update version
+parser and poll interval outside their documentation. Open items moved to
+[their own plan](../future_work/2027-01-02_coverage_followups_plan.md). Its siblings:
+[VMX Deck's](https://github.com/kohsh/vmx-deck/blob/main/docs/future_work/2027-01-01_coverage_plan.md) and [VMX's](https://github.com/kohsh/vmx/blob/main/docs/agent_archive/2027-01-01_coverage_plan.md).
 
 The weekly coverage report (<https://kohsh.github.io/embr/coverage/>, from
 `.github/workflows/coverage.yml`) measures what the host tests run on Linux,

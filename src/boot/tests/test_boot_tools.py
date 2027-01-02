@@ -738,8 +738,8 @@ class EmulatedLimitsTest(unittest.TestCase):
 
     def test_a_limit_needs_both_clocks(self) -> None:
         ahead = iter(range(0, 10**9, 1000))
-        deadline = boot_e2e.EmulatedDeadline(lambda: float(next(ahead)), 0.3)
         start = time.monotonic()
+        deadline = boot_e2e.EmulatedDeadline(lambda: float(next(ahead)), 0.3)
         while not deadline.passed():
             time.sleep(0.01)
         self.assertGreaterEqual(time.monotonic() - start, 0.3, "a clock ahead cut it short")

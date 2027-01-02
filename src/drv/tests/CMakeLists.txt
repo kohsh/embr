@@ -2,6 +2,7 @@
 # label: drv).
 
 add_executable(embr_drv_tests
+  DriverErrorsTest.cpp
   DriverFakes.h
   DriverFaultsTest.cpp
   DriversTest.cpp
@@ -11,10 +12,12 @@ add_executable(embr_drv_tests
 target_link_libraries(embr_drv_tests
   PRIVATE
     embr::drv_backlight
+    embr::drv_bme280
     embr::drv_encoder
     embr::drv_led
     embr::drv_serial_uart
     embr::drv_serial_usb
+    embr::drv_spi_nor
     embr::drv_st7789
     embr::lite_dwc2
     embr::os_host

@@ -66,6 +66,13 @@ first; the source archives are on
   `send()` returns false until it has gone. It was dropped, after which the other end could
   open none of the later ones, while `send()` returned true. And `SecureClientTransport` calls
   `onDisconnected` for a connection that is refused or that ends during the handshake.
+- **boot_update 1.4.1:** `PackageBuilder::parseVersion()` takes digits and dots only, and throws
+  `std::invalid_argument` for everything else. It took versions such as ` 1.2.3` and `-0.1.2`, and
+  threw `std::out_of_range` for very large numbers.
+- **boot_update 1.4.1:** `Updater` counts a `pollInterval` of zero as 1 ms. It divided by it, which
+  ended the program on x86 and failed the update on Arm.
+- **boot_update 1.4.1:** `Updater` reports an answer that it can't read as `UpdateError::Protocol`,
+  as documented. It said `Transport`, which is for a device that went away.
 
 ## 5.3.0 - 2026-12-31
 

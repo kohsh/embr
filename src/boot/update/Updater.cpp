@@ -318,9 +318,7 @@ runOnce
     if (info.value.prefix.state == EMBR_BOOT_STATE_ERASING)
     {
         // ABORT lets the in-flight sector erase finish before going IDLE.
-        const auto pollMs =
-            std::max(options.pollInterval, std::chrono::milliseconds(1));
-        const auto      erasePolls = options.eraseTimeout / pollMs;
+        const auto erasePolls = options.eraseTimeout / options.pollInterval;
         const PollLimit limit(client);
         for (long polls = 0;; ++polls)
         {
@@ -340,7 +338,7 @@ runOnce
                     "the previous erase took too long"
                 );
             }
-            client.transport().sleep(pollMs);
+            client.transport().sleep(options.pollInterval);
         }
     }
 
@@ -421,6 +419,9 @@ Updater::run
     };
 
     UpdaterOptions options = m_options;
+    // The limits are counted in polls, so a pause can't be nothing.
+    options.pollInterval =
+        std::max(options.pollInterval, std::chrono::milliseconds(1));
     try
     {
         bool         bRestart = false;
@@ -433,6 +434,10 @@ Updater::run
             result = runOnce(m_client, options, package, report, bRestart);
         }
         return result;
+    }
+    catch (const BadResponse &e)
+    {
+        return fail(UpdateError::Protocol, EMBR_BOOT_OK, e.what());
     }
     catch (const std::exception &e)
     {

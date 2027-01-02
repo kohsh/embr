@@ -109,7 +109,7 @@ struct UpdaterOptions
     std::chrono::milliseconds consentTimeout{70000};
     /** @brief How long the erase may take. Counted like @ref consentTimeout. */
     std::chrono::milliseconds eraseTimeout{30000};
-    /** @brief Pause between `STATUS` polls. */
+    /** @brief Pause between `STATUS` polls; at least 1 ms, whatever this says. */
     std::chrono::milliseconds pollInterval{50};
 };
 

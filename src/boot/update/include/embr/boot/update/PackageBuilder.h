@@ -68,7 +68,10 @@ class PackageBuilder
         uint8_t                          keyId = 0
     );
 
-    /** @brief Parses `major.minor.patch`. @throws std::invalid_argument */
+    /**
+     * @brief Parses `major.minor.patch`, decimal numbers and dots only
+     *        (ReleaseCatalog::parseVersionCode()). @throws std::invalid_argument
+     */
     static uint32_t parseVersion(const std::string &text);
 };
 

@@ -73,6 +73,9 @@ first; the source archives are on
   ended the program on x86 and failed the update on Arm.
 - **boot_update 1.4.1:** `Updater` reports an answer that it can't read as `UpdateError::Protocol`,
   as documented. It said `Transport`, which is for a device that went away.
+- **lite_dwc2 1.0.3:** a stopped CDC port stays stopped. `embrLiteDwc2CdcWrite()` answered true
+  and sent nothing, and it, `embrLiteDwc2CdcRead()` and `embrLiteDwc2CdcTakeTouch()` turned the
+  USB interrupt back on.
 
 ## 5.3.0 - 2026-12-31
 

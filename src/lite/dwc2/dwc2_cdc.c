@@ -120,6 +120,20 @@ static const uint8_t kDefaultLineCoding[7] = {
 
 /* ==== Private Function Implementations ==================================== */
 
+/** @brief Turns the interrupt off, or on again unless the port is stopped. */
+static void
+s_irqEnable
+(
+    const embrLiteDwc2Cdc_t *pDev,
+    bool                     bEnable
+)
+{
+    if ((pDev->platform.irqEnable != NULL) && (!bEnable || pDev->bStarted))
+    {
+        pDev->platform.irqEnable(pDev->platform.pCtx, bEnable);
+    }
+}
+
 static void
 s_sendPacket
 (
@@ -763,10 +777,7 @@ embrLiteDwc2CdcStart
     }
 
     pDev->bStarted = true;
-    if (pDev->platform.irqEnable != NULL)
-    {
-        pDev->platform.irqEnable(pDev->platform.pCtx, true);
-    }
+    s_irqEnable(pDev, true);
     uint32_t gahb =
         s_dwc2RegRead(pDev->cfg.baseAddr, &pDev->platform, DWC2_GAHBCFG);
     s_dwc2RegWrite(
@@ -865,19 +876,13 @@ embrLiteDwc2CdcRead
     embrHalAtomicStoreU16Rel(&pDev->rxTail, tail);
     if (embrHalAtomicLoadBoolAcq(&pDev->bOutPaused))
     {
-        if (pDev->platform.irqEnable != NULL)
-        {
-            pDev->platform.irqEnable(pDev->platform.pCtx, false);
-        }
+        s_irqEnable(pDev, false);
         if (embrHalAtomicLoadBoolAcq(&pDev->bOutPaused) &&
-            embrHalAtomicLoadBoolAcq(&pDev->bConfigured))
+            embrHalAtomicLoadBoolAcq(&pDev->bConfigured) && pDev->bStarted)
         {
             s_dataReceive(pDev);
         }
-        if (pDev->platform.irqEnable != NULL)
-        {
-            pDev->platform.irqEnable(pDev->platform.pCtx, true);
-        }
+        s_irqEnable(pDev, true);
     }
     return n;
 }
@@ -890,7 +895,7 @@ embrLiteDwc2CdcWrite
     size_t             len
 )
 {
-    if (pDev == NULL)
+    if (pDev == NULL || !pDev->bStarted)
     {
         return false;
     }
@@ -920,16 +925,10 @@ embrLiteDwc2CdcWrite
         }
         const uint32_t n =
             (len > CDC_BULK_SIZE) ? CDC_BULK_SIZE : (uint32_t)len;
-        if (pDev->platform.irqEnable != NULL)
-        {
-            pDev->platform.irqEnable(pDev->platform.pCtx, false);
-        }
+        s_irqEnable(pDev, false);
         pDev->bTxBusy = true;
         s_sendPacket(pDev, CDC_EP_DATA, pData, n);
-        if (pDev->platform.irqEnable != NULL)
-        {
-            pDev->platform.irqEnable(pDev->platform.pCtx, true);
-        }
+        s_irqEnable(pDev, true);
         bLastFull  = (n == CDC_BULK_SIZE) && (len == n);
         pData     += n;
         len       -= n;
@@ -970,16 +969,10 @@ embrLiteDwc2CdcTakeTouch
     {
         return false;
     }
-    if (pDev->platform.irqEnable != NULL)
-    {
-        pDev->platform.irqEnable(pDev->platform.pCtx, false);
-    }
+    s_irqEnable(pDev, false);
     const bool bTouch = pDev->bTouch;
     pDev->bTouch      = false;
-    if (pDev->platform.irqEnable != NULL)
-    {
-        pDev->platform.irqEnable(pDev->platform.pCtx, true);
-    }
+    s_irqEnable(pDev, true);
     return bTouch;
 }
 
@@ -999,9 +992,6 @@ embrLiteDwc2CdcStop
         pDev->cfg.baseAddr, &pDev->platform, DWC2_DCTL, dctl | DWC2_DCTL_SDIS
     );
     s_dwc2DelayMs(&pDev->platform, 5U);
-    if (pDev->platform.irqEnable != NULL)
-    {
-        pDev->platform.irqEnable(pDev->platform.pCtx, false);
-    }
+    s_irqEnable(pDev, false);
     pDev->bStarted = false;
 }

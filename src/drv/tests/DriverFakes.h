@@ -291,6 +291,7 @@ struct FakeUart
     bool                 bBlockingOk   = true;
     bool                 bRxIrqEnabled = false;
     bool                 bTxIrqEnabled = false;
+    int                  blockingCalls = 0;
     std::vector<uint8_t> blockingTx;
     std::vector<uint8_t> isrTx;
 
@@ -320,6 +321,7 @@ struct FakeUart
     {
         (void)timeoutMs;
         auto *pSelf = static_cast<FakeUart *>(pCtx);
+        pSelf->blockingCalls++;
         if (!pSelf->bBlockingOk)
         {
             return false;
@@ -369,8 +371,10 @@ struct FakeUsbPcd
     uint8_t                address      = 0U;
     uint32_t               uid[3] = {0x11223344U, 0x55667788U, 0x99AABBCCU};
     std::vector<uint8_t>   openedEps;
+    std::vector<uint8_t>   closedEps;
     std::vector<uint8_t>   flushedEps;
     std::vector<uint8_t>   stalledEps;
+    std::vector<uint8_t>   clearedStallEps;
     std::vector<FakeUsbTx> txLog;
     uint8_t               *pArmedRxBuf    = nullptr;
     uint32_t               armedRxMax     = 0U;
@@ -420,8 +424,7 @@ struct FakeUsbPcd
         uint8_t ep
     )
     {
-        (void)pCtx;
-        (void)ep;
+        static_cast<FakeUsbPcd *>(pCtx)->closedEps.push_back(ep);
     }
 
     static void epFlush(
@@ -445,8 +448,7 @@ struct FakeUsbPcd
         uint8_t ep
     )
     {
-        (void)pCtx;
-        (void)ep;
+        static_cast<FakeUsbPcd *>(pCtx)->clearedStallEps.push_back(ep);
     }
 
     static bool epTransmit(

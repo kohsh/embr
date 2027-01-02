@@ -4,7 +4,7 @@ What changed in each release of Embr, with every module's version. Newest
 first; the source archives are on
 [GitHub Releases](https://github.com/kohsh/embr/releases).
 
-## 5.4.0 - Unreleased
+## 5.4.0 - 2027-01-02
 
 ### Added
 
@@ -92,6 +92,22 @@ first; the source archives are on
   in use.
 - **link:** the Windows serial enumerator no longer reads past its buffer when a `PortName` fills
   it without a terminating NUL.
+
+### Modules
+
+| Module | Version |
+| :-- | :-- |
+| `drv_serial_usb` | 2.1.0 |
+| `drv_st7789` | 2.0.2 |
+| `boot_update` | 1.4.1 |
+| `boot_bench` | 1.2.0 |
+| `link_pairing`, `link_transport`, `sim_test_support` | 1.1.0 |
+| `lite_dwc2` | 1.0.3 |
+| `link_serial` | 1.0.2 |
+| `link_secure` | 1.0.1 |
+| `boot_sim` (new) | 1.0.0 |
+
+The others are as in 5.3.0.
 
 ## 5.3.0 - 2026-12-31
 

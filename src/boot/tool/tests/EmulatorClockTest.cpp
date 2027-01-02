@@ -189,7 +189,7 @@ TEST(
     RejectsBadReplies
 )
 {
-    for (const std::string &bad :
+    for (const char *bad :
          {"wrong=123\n", "time_us=\n", "time_us=123abc\n", "time_us=-5\n"})
     {
         auto pTransport =

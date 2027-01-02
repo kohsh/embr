@@ -46,6 +46,10 @@ first; the source archives are on
 - **ci:** coverage counts branches from GCC on Linux only, without the exception paths the compiler
   adds to calls (`--exclude-throw-branches`); macOS, like Windows, adds lines only. About half of
   macOS's branches were those paths, so the old figure measured calls, not decisions.
+- **ci:** the Coverage workflow's Linux job also runs Embr Boot's Renode end-to-end and
+  stack-depth suites (`boot_e2e.py`, `boot_stack.py`) on the STM32F411 reference board with the
+  coverage-instrumented `embr_boot_tool` (and `EMBR_BOOT_E2E_ANSWER_TIMES` enabled), so the
+  host tool's lines and branches from real Renode runs join the weekly report.
 
 ### Fixed
 

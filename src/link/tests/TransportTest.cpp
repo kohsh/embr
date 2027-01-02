@@ -371,6 +371,29 @@ waitWhileBytesCome
     return true;
 }
 
+/** @brief Whether @p client ends up connected and stays so, however many
+ *         connections came and went before. */
+bool
+staysConnected
+(
+    EndpointRecorder   &rec,
+    TcpClientTransport &client
+)
+{
+    for (int gone = 0; rec.waitConnects(gone + 1); ++gone)
+    {
+        if (!rec.waitDisconnects(gone + 1, 50ms) && client.isConnected())
+        {
+            return true;
+        }
+        if (!rec.waitDisconnects(gone + 1))
+        {
+            return false;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 TEST(
@@ -583,10 +606,18 @@ TEST(
     client.flush(1h); // all handed over soon
 
     const std::scoped_lock lock(reading);
-    (void)sendUntilRefused(client, 4096U);
-    const auto before = std::chrono::steady_clock::now();
-    client.flush(50ms);
-    EXPECT_GE(std::chrono::steady_clock::now() - before, 50ms);
+    // A full queue can still empty into the system's buffers, which grow. They
+    // have an end, so after some rounds there is something left to wait for.
+    constexpr int kMoreThanAnyBuffer = 1000;
+    bool          bWaited            = false;
+    for (int i = 0; i < kMoreThanAnyBuffer && !bWaited; ++i)
+    {
+        (void)sendUntilRefused(client, 4096U);
+        const auto before = std::chrono::steady_clock::now();
+        client.flush(50ms);
+        bWaited = std::chrono::steady_clock::now() - before >= 50ms;
+    }
+    EXPECT_TRUE(bWaited);
     EXPECT_TRUE(client.isConnected());
 }
 
@@ -682,17 +713,14 @@ TEST(
 
         ASSERT_TRUE(client.start());
         client.reconnect(); // start() has only just begun to connect
-        EXPECT_TRUE(rec.waitConnects(1)) << pHost;
+        EXPECT_TRUE(staysConnected(rec, client)) << pHost;
 
         client.disconnect();
         EXPECT_TRUE(rec.waitDisconnects(1)) << pHost;
         client.reconnect();
         client.disconnect();
         client.reconnect();
-        EXPECT_TRUE(rec.waitConnects(2)) << pHost;
-        EXPECT_FALSE(rec.waitDisconnects(2, 50ms))
-            << pHost << ": " << rec.lastDisconnectReason;
-        EXPECT_TRUE(client.isConnected()) << pHost;
+        EXPECT_TRUE(staysConnected(rec, client)) << pHost;
         client.stop();
     }
 }

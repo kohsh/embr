@@ -78,7 +78,7 @@ class FakeSysfs
     }
 
     /** @brief Creates `<sysfs>/class/tty`. */
-    fs::path ensureClassTty() const
+    [[nodiscard]] fs::path ensureClassTty() const
     {
         const fs::path  ttyRoot = sysfsRoot() / "class" / "tty";
         std::error_code ec;
@@ -91,7 +91,7 @@ class FakeSysfs
      * @brief Adds `<sysfs>/class/tty/<name>`, with a `device` directory when
      *        @p bHasDevice is true. Returns the `<name>` directory path.
      */
-    fs::path addTty(
+    [[nodiscard]] fs::path addTty(
         std::string_view name,
         bool             bHasDevice = true
     ) const
@@ -151,18 +151,19 @@ TEST(
     {
         GTEST_SKIP() << "can't create a symlink here: " << ec.message();
     }
-    fake.addTty("ttyACM0");
-    fake.addTty("ttyACM1");
+    (void)fake.addTty("ttyACM0");
+    (void)fake.addTty("ttyACM1");
 
     const std::vector<SerialPortInfo> ports =
         enumerateSysfsSerialPorts(fake.sysfsRoot(), "/dev");
 
     std::vector<std::string> names;
+    names.reserve(ports.size());
     for (const auto &port : ports)
     {
         names.push_back(port.port);
     }
-    std::sort(names.begin(), names.end());
+    std::ranges::sort(names);
     EXPECT_EQ(
         names, (std::vector<std::string>{"/dev/ttyACM0", "/dev/ttyACM1"})
     );
@@ -228,7 +229,7 @@ TEST(
     // Legacy/platform serial ports (such as ttyS0) have a `device` entry but no
     // USB ancestors; the sysfs enumerator lists them with zero VID/PID.
     const FakeSysfs sysfs;
-    sysfs.addTty("ttyS0");
+    (void)sysfs.addTty("ttyS0");
 
     const auto ports = enumerateSysfsSerialPorts(sysfs.sysfsRoot());
 
@@ -249,10 +250,10 @@ TEST(
     // Virtual terminals (`tty0`, `console`, `ptmx`) have no `device` entry in
     // `/sys/class/tty/` and are skipped.
     const FakeSysfs sysfs;
-    sysfs.addTty("tty0", false);
-    sysfs.addTty("console", false);
-    sysfs.addTty("ptmx", false);
-    sysfs.addTty("ttyACM0", true);
+    (void)sysfs.addTty("tty0", false);
+    (void)sysfs.addTty("console", false);
+    (void)sysfs.addTty("ptmx", false);
+    (void)sysfs.addTty("ttyACM0", true);
 
     const auto ports = enumerateSysfsSerialPorts(sysfs.sysfsRoot());
 
@@ -350,7 +351,7 @@ TEST(
     // Depth 5: <baseDir>              (one too far)
     {
         const FakeSysfs sysfs;
-        sysfs.addTty("ttyACM0");
+        (void)sysfs.addTty("ttyACM0");
         FakeSysfs::writeFile(sysfs.sysfsRoot() / "idVendor", "0483\n");
         FakeSysfs::writeFile(sysfs.sysfsRoot() / "idProduct", "5740\n");
         FakeSysfs::writeFile(sysfs.sysfsRoot() / "serial", "AT-DEPTH-4\n");
@@ -364,7 +365,7 @@ TEST(
     }
     {
         const FakeSysfs sysfs;
-        sysfs.addTty("ttyACM0");
+        (void)sysfs.addTty("ttyACM0");
         FakeSysfs::writeFile(sysfs.baseDir() / "idVendor", "0483\n");
         FakeSysfs::writeFile(sysfs.baseDir() / "idProduct", "5740\n");
         FakeSysfs::writeFile(sysfs.baseDir() / "serial", "AT-DEPTH-5\n");
@@ -395,8 +396,8 @@ TEST(
     FakeSysfs::writeFile(usb / "idProduct", "0002\n");
     FakeSysfs::writeFile(usb / "serial", "EX-0002\n");
 
-    sysfs.addTty("ttyS0");
-    sysfs.addTty("tty0", false);
+    (void)sysfs.addTty("ttyS0");
+    (void)sysfs.addTty("tty0", false);
 
     // enumerateSysfsSerialPorts() returns filesystem order; callers that need
     // a deterministic order sort by port (as enumerateSerialPorts() does).
@@ -445,7 +446,7 @@ TEST(
     // Empty class/tty directory.
     {
         const FakeSysfs sysfs;
-        sysfs.ensureClassTty();
+        (void)sysfs.ensureClassTty();
         EXPECT_TRUE(enumerateSysfsSerialPorts(sysfs.sysfsRoot()).empty());
     }
     // class/tty is a regular file rather than a directory.
@@ -462,7 +463,7 @@ TEST(
 )
 {
     const FakeSysfs sysfs;
-    sysfs.addTty("ttyACM0");
+    (void)sysfs.addTty("ttyACM0");
 
     const auto defaultPorts = enumerateSysfsSerialPorts(sysfs.sysfsRoot());
     ASSERT_EQ(defaultPorts.size(), 1U);

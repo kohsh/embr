@@ -15,11 +15,13 @@ set(embr_boot_test_sources
   DeviceUpdaterTest.cpp
   FirmwareImageTest.cpp
   LinkByteTransportTest.cpp
+  PackageTest.cpp
   PowerCutTest.cpp
   ReleaseCatalogTest.cpp
   SessionTest.cpp
   StreamTransportTest.cpp
   TestKeys.h
+  UpdateErrorsTest.cpp
   UpdateFlowTest.cpp
   sim/SimHelpers.h
 )

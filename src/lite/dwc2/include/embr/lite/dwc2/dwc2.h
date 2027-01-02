@@ -191,7 +191,7 @@ embrLiteDwc2CdcRead(embrLiteDwc2Cdc_t *pDev, uint8_t *pDst, size_t maxLen);
 
 /**
  * @brief Transmits @p len bytes on the bulk IN endpoint; false on timeout or
- *        when not configured / suspended.
+ *        when stopped / not configured / suspended.
  * @since lite_dwc2 1.0.0
  */
 bool
@@ -216,7 +216,8 @@ bool embrLiteDwc2CdcDtr(const embrLiteDwc2Cdc_t *pDev);
 bool embrLiteDwc2CdcTakeTouch(embrLiteDwc2Cdc_t *pDev);
 
 /**
- * @brief Soft-disconnects and disables the DWC2 core on @p pDev.
+ * @brief Soft-disconnects and disables the DWC2 core on @p pDev. Its interrupt
+ *        stays off until the next start; what was received can still be read.
  * @since lite_dwc2 1.0.0
  */
 void embrLiteDwc2CdcStop(embrLiteDwc2Cdc_t *pDev);

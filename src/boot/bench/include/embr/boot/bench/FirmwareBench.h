@@ -130,6 +130,15 @@ class FirmwareBench
     /** @brief Restarts the device: into the app, or (@p bStay) the bootloader. */
     bool reboot(bool bStay);
 
+    /**
+     * @brief The options each job's BootloaderClient gets, its timeouts among
+     *        them; the next job uses them. The defaults suit a board on USB.
+     *        A twin or a simulated board on a busy host can answer later, and
+     *        a reboot is sent only once.
+     * @since boot_bench 1.2.0
+     */
+    void setClientOptions(embr::boot::ClientOptions options);
+
     /** @brief A snapshot of the state. */
     [[nodiscard]] BenchState state() const;
 
@@ -146,13 +155,15 @@ class FirmwareBench
     void runInfo();
     void runUpdate(const std::filesystem::path &path, FaultPlan plan);
     void runReboot(bool bStay);
+    [[nodiscard]] embr::boot::ClientOptions clientOptions() const;
 
-    std::string        m_spec;
-    HostAction         m_hostAction;
-    std::string        m_consentPrompt;
-    mutable std::mutex m_mutex;
-    BenchState         m_state;
-    std::thread        m_worker;
+    std::string               m_spec;
+    HostAction                m_hostAction;
+    std::string               m_consentPrompt;
+    mutable std::mutex        m_mutex;
+    BenchState                m_state;
+    embr::boot::ClientOptions m_clientOptions;
+    std::thread               m_worker;
 };
 
 /** @} */

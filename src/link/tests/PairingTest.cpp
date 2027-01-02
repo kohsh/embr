@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -376,6 +377,82 @@ TEST(
     EXPECT_FALSE(store.lastError().empty());
     EXPECT_TRUE(store.authenticate(pairing->token).has_value())
         << "paired all the same, until the program ends";
+}
+
+TEST(
+    PairingTest,
+    KeepsAnUnreadableFileIfAsked
+)
+{
+    const TempFile    file("embr_pairing_unreadable.txt");
+    const TempFile    kept("embr_pairing_unreadable.txt.unreadable");
+    const std::string header = std::string(kTag) + " 1\n";
+    const auto        read   = [](const std::filesystem::path &path)
+    {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+
+    for (const std::string &text : {
+             std::string("another-tag 1\n"),
+             header + "damaged\n",
+             header + "id\t" + std::string(64U, 'a') + "\t-1\t0\tname\n",
+             header + "id\t" + std::string(64U, 'a') + "\tx\t0\tname\n",
+         })
+    {
+        for (const bool bKeep : {false, true})
+        {
+            std::filesystem::remove(kept.path);
+            std::ofstream(file.path, std::ios::binary) << text;
+            PairingStore store(kTag, file.path);
+            store.setKeepUnreadable(bKeep);
+            EXPECT_EQ(read(file.path), text) << "nothing is saved yet";
+            ASSERT_TRUE(store.approve("Phone").has_value());
+            EXPECT_EQ(store.lastError(), "");
+            EXPECT_EQ(read(kept.path), bKeep ? text : "") << text;
+            EXPECT_EQ(PairingStore(kTag, file.path).devices().size(), 1U);
+
+            // Only the unreadable one is kept, not those that follow it.
+            ASSERT_TRUE(store.approve("Tablet").has_value());
+            EXPECT_EQ(read(kept.path), bKeep ? text : "") << text;
+        }
+    }
+
+    // A file that could be read is replaced as ever.
+    std::filesystem::remove(kept.path);
+    PairingStore store(kTag, file.path);
+    store.setKeepUnreadable(true);
+    ASSERT_TRUE(store.approve("Laptop").has_value());
+    EXPECT_FALSE(std::filesystem::exists(kept.path));
+}
+
+TEST(
+    PairingTest,
+    LeavesAnUnreadableFileThatCannotBeKept
+)
+{
+    const TempFile file("embr_pairing_not_kept.txt");
+    const TempFile kept("embr_pairing_not_kept.txt.unreadable");
+    const auto     inside = kept.path / "x";
+    std::ofstream(file.path) << "another-tag 1\n";
+    // A folder that isn't empty is in the way.
+    std::filesystem::create_directories(inside);
+
+    PairingStore store(kTag, file.path);
+    store.setKeepUnreadable(true);
+    EXPECT_TRUE(store.approve("Phone").has_value());
+    EXPECT_NE(store.lastError().find(kept.path.string()), std::string::npos)
+        << store.lastError();
+    EXPECT_EQ(store.devices().size(), 1U) << "still paired in memory";
+    std::string word;
+    std::ifstream(file.path) >> word;
+    EXPECT_EQ(word, "another-tag");
+
+    std::filesystem::remove(inside);
+    std::filesystem::remove(kept.path);
+    EXPECT_TRUE(store.approve("Tablet").has_value());
+    EXPECT_EQ(store.lastError(), "");
+    EXPECT_EQ(PairingStore(kTag, file.path).devices().size(), 2U);
 }
 
 TEST(

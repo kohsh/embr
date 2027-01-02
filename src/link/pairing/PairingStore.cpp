@@ -9,7 +9,8 @@
  *     <id>\t<sha256 of token, hex>\t<paired, unix s>\t<last seen, unix s>\t<name>
  *
  * Names are stored with tabs and control characters replaced by spaces. The
- * file is replaced atomically (written beside it, then renamed).
+ * file is replaced atomically (written beside it, then renamed). One that
+ * couldn't be read can be kept as `<file>.unreadable` (setKeepUnreadable()).
  */
 
 /* ==== Library Includes ==================================================== */
@@ -126,6 +127,9 @@ struct PairingStore::Impl
     uint32_t                   codeAttempts = 0U;
     std::function<void()>      onChange;
     std::string                lastError;
+    bool                       bKeepUnreadable = false;
+    /** The file holds something that wasn't read: saving would lose it. */
+    bool bUnreadable = false;
 
     [[nodiscard]] std::chrono::system_clock::time_point now() const
     {
@@ -134,6 +138,7 @@ struct PairingStore::Impl
 
     void loadLocked();
     void saveLocked();
+    bool keepUnreadableLocked();
     void addLocked(
         Pairing                              &pairing,
         std::string                           id,
@@ -148,6 +153,7 @@ PairingStore::Impl::loadLocked()
 {
     devices.clear();
     lastError.clear();
+    bUnreadable = false;
     if (file.empty())
     {
         return;
@@ -161,7 +167,8 @@ PairingStore::Impl::loadLocked()
     std::string   line;
     if (!in || !std::getline(in, line) || (line != header))
     {
-        lastError = "could not read " + file.string();
+        lastError   = "could not read " + file.string();
+        bUnreadable = true;
         return;
     }
     while (std::getline(in, line))
@@ -177,6 +184,7 @@ PairingStore::Impl::loadLocked()
         if ((fields.size() != 5U) || fields[0].empty() ||
             !Hex::decode(fields[1], stored.tokenHash))
         {
+            bUnreadable = true;
             continue; // skip damaged lines, keep the rest
         }
         try
@@ -185,6 +193,7 @@ PairingStore::Impl::loadLocked()
             const auto lastSeen = fromUnix(std::stoll(fields[3]));
             if (!pairedAt || !lastSeen)
             {
+                bUnreadable = true;
                 continue;
             }
             stored.device.pairedAt = *pairedAt;
@@ -192,6 +201,7 @@ PairingStore::Impl::loadLocked()
         }
         catch (const std::exception &)
         {
+            bUnreadable = true;
             continue;
         }
         stored.device.id   = fields[0];
@@ -242,6 +252,11 @@ PairingStore::Impl::saveLocked()
             return;
         }
     }
+    if (!keepUnreadableLocked())
+    {
+        std::filesystem::remove(temp, ec);
+        return;
+    }
     std::filesystem::rename(temp, file, ec);
     if (ec)
     {
@@ -250,6 +265,29 @@ PairingStore::Impl::saveLocked()
         return;
     }
     lastError.clear();
+}
+
+/** @brief Moves a file that couldn't be read out of the way of the next one,
+ *         if the application wants it kept. False if that failed. */
+bool
+PairingStore::Impl::keepUnreadableLocked()
+{
+    if (!bKeepUnreadable || !bUnreadable)
+    {
+        return true;
+    }
+    auto kept  = file;
+    kept      += ".unreadable";
+    std::error_code ec;
+    std::filesystem::rename(file, kept, ec);
+    if (ec)
+    {
+        lastError = "could not keep " + file.string() + " as " + kept.string() +
+                    ": " + ec.message();
+        return false;
+    }
+    bUnreadable = false;
+    return true;
 }
 
 /** @brief Adds @p pairing's device (dropping the least recently seen one at
@@ -333,6 +371,16 @@ PairingStore::setFile
         m_pImpl->loadLocked();
     }
     m_pImpl->notify();
+}
+
+void
+PairingStore::setKeepUnreadable
+(
+    bool bKeep
+)
+{
+    const std::scoped_lock lock(m_pImpl->mutex);
+    m_pImpl->bKeepUnreadable = bKeep;
 }
 
 std::optional<PairingCode>

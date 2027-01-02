@@ -88,6 +88,18 @@ class PairingStore
      */
     void setFile(std::filesystem::path file);
 
+    /**
+     * @brief Sets whether a file that couldn't be read, wholly or in part, is
+     *        kept as `<file>.unreadable` when the store first replaces it.
+     *
+     * Off at first: what couldn't be read is then lost with the next change,
+     * such as a pairing. A file kept earlier is replaced. If the file can't
+     * be kept it is left as it is: changes stay in memory, and lastError()
+     * says why.
+     * @since link_pairing 1.1.0
+     */
+    void setKeepUnreadable(bool bKeep);
+
     /** @brief Makes a new pairing code, replacing any active one. Empty if
      *         the OS random generator failed. */
     std::optional<PairingCode> beginPairing();

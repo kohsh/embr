@@ -6,7 +6,9 @@
   tries cancel it), the paired clients and their 256-bit access tokens,
   kept only as SHA-256 hashes; approve a client without a code; revoke one
   or all. With a file, the paired clients persist across restarts (text,
-  readable only by the user, replaced atomically).
+  readable only by the user, replaced atomically). `setKeepUnreadable(true)`
+  keeps a file that couldn't be read as `<file>.unreadable`, instead of
+  losing it with the next pairing.
 - `HostKey`: the host's long-term channel key, made from the OS random
   generator and kept in its own file, with its fingerprint.
 - `Sha256`, `Hex` and `SecureRandom` (the OS random generator), which the

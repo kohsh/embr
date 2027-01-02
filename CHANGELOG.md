@@ -24,6 +24,9 @@ first; the source archives are on
   on (`FakeFlash`, `SimDevice`, `SimTransport`, `TcpSimServer`, in `embr::boot::sim`), now a
   board-neutral library other tests can use (the test passes its layout and board ID), and
   `embr_boot_sim_server`, which serves one reference board over TCP for Embr's tests.
+- **link_pairing 1.1.0:** `PairingStore::setKeepUnreadable(true)` keeps a file of paired devices
+  that couldn't be read, wholly or in part, as `<file>.unreadable`. Without it, as before, the
+  next pairing replaces the file and what it held is lost.
 
 ### Changed
 

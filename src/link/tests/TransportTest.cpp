@@ -107,8 +107,8 @@ TEST(
     TcpClientComeAndGoLifecycle
 )
 {
-    TcpServerTransport server("127.0.0.1", 0U);
     EndpointRecorder   serverRec;
+    TcpServerTransport server("127.0.0.1", 0U);
     server.setCallbacks(serverRec.makeCallbacks());
 
     ASSERT_TRUE(server.start());
@@ -121,8 +121,8 @@ TEST(
 
     // Session 1: first client connects, exchanges bytes, then terminates.
     {
-        TcpClientTransport client1("127.0.0.1", port, false);
         EndpointRecorder   client1Rec;
+        TcpClientTransport client1("127.0.0.1", port, false);
         client1.setCallbacks(client1Rec.makeCallbacks());
 
         ASSERT_TRUE(client1.start());
@@ -150,8 +150,8 @@ TEST(
 
     // Session 2: a fresh client launches and connects to the same server.
     {
-        TcpClientTransport client2("127.0.0.1", port, false);
         EndpointRecorder   client2Rec;
+        TcpClientTransport client2("127.0.0.1", port, false);
         client2.setCallbacks(client2Rec.makeCallbacks());
 
         ASSERT_TRUE(client2.start());
@@ -186,8 +186,8 @@ TEST(
     }
     ASSERT_GT(port, 0U);
 
-    TcpClientTransport client("127.0.0.1", port, true, 50ms);
     EndpointRecorder   clientRec;
+    TcpClientTransport client("127.0.0.1", port, true, 50ms);
     client.setCallbacks(clientRec.makeCallbacks());
     client.disconnect(); // not running: it must not hold start() back
     ASSERT_TRUE(client.start());
@@ -197,8 +197,8 @@ TEST(
     std::this_thread::sleep_for(80ms);
 
     // Start server shortly after client begins retrying.
-    TcpServerTransport server("127.0.0.1", port);
     EndpointRecorder   serverRec;
+    TcpServerTransport server("127.0.0.1", port);
     server.setCallbacks(serverRec.makeCallbacks());
     ASSERT_TRUE(server.start());
 
@@ -263,8 +263,8 @@ TEST(
     cfg.bAutoReconnect    = false;
     cfg.reconnectInterval = 50ms;
 
-    SerialTransport  serial(cfg);
     EndpointRecorder rec;
+    SerialTransport  serial(cfg);
     serial.setCallbacks(rec.makeCallbacks());
 
     ASSERT_TRUE(serial.start());
@@ -439,8 +439,8 @@ TEST(
     server.setCallbacks(callbacks);
     ASSERT_TRUE(server.start());
 
-    TcpClientTransport client("127.0.0.1", server.boundPort(), false);
     EndpointRecorder   clientRec;
+    TcpClientTransport client("127.0.0.1", server.boundPort(), false);
     client.setCallbacks(clientRec.makeCallbacks());
     ASSERT_TRUE(client.start());
     ASSERT_TRUE(clientRec.waitConnects(1));
@@ -472,8 +472,8 @@ TEST(
     cfg.port           = pty.slavePath();
     cfg.baudRate       = 115200U;
     cfg.bAutoReconnect = false;
-    SerialTransport  serial(cfg);
     EndpointRecorder rec;
+    SerialTransport  serial(cfg);
     serial.setCallbacks(rec.makeCallbacks());
     ASSERT_TRUE(serial.start());
     ASSERT_TRUE(rec.waitConnects(1));
@@ -488,8 +488,8 @@ TEST(
 )
 {
     // Longer than a host name can be, so that no name server is asked.
-    TcpClientTransport client(std::string(300U, 'x'), 1U, false);
     EndpointRecorder   rec;
+    TcpClientTransport client(std::string(300U, 'x'), 1U, false);
     client.setCallbacks(rec.makeCallbacks());
     ASSERT_TRUE(client.start());
     EXPECT_TRUE(rec.waitDisconnects(1));
@@ -507,8 +507,8 @@ TEST(
         ASSERT_TRUE(probe.start());
         port = probe.boundPort();
     }
-    TcpClientTransport client("127.0.0.1", port, false);
     EndpointRecorder   rec;
+    TcpClientTransport client("127.0.0.1", port, false);
     client.setCallbacks(rec.makeCallbacks());
 
     // Before start() there is nothing to drop, to try again or to send on.
@@ -537,8 +537,8 @@ TEST(
 {
     TcpServerTransport server("127.0.0.1", 0U);
     ASSERT_TRUE(server.start());
-    TcpClientTransport client("127.0.0.1", server.boundPort(), true, 10ms);
     EndpointRecorder   rec;
+    TcpClientTransport client("127.0.0.1", server.boundPort(), true, 10ms);
     client.setCallbacks(rec.makeCallbacks());
     ASSERT_TRUE(client.start());
     ASSERT_TRUE(rec.waitConnects(1));
@@ -556,8 +556,8 @@ TEST(
 )
 {
     std::mutex         reading;
-    TcpServerTransport server("127.0.0.1", 0U);
     EndpointRecorder   serverRec;
+    TcpServerTransport server("127.0.0.1", 0U);
     auto               serverCallbacks = serverRec.makeCallbacks();
     serverCallbacks.onBytesReceived    = [&](std::span<const uint8_t>)
     {
@@ -566,8 +566,8 @@ TEST(
     server.setCallbacks(serverCallbacks);
     ASSERT_TRUE(server.start());
 
-    TcpClientTransport client("127.0.0.1", server.boundPort(), false);
     EndpointRecorder   rec;
+    TcpClientTransport client("127.0.0.1", server.boundPort(), false);
     auto               callbacks = rec.makeCallbacks();
     callbacks.onConnected        = [&, onConnected = callbacks.onConnected]
     {
@@ -601,8 +601,8 @@ TEST(
 
     const auto expectReported = [](const SerialConfig &config)
     {
-        SerialTransport  serial(config);
         EndpointRecorder rec;
+        SerialTransport  serial(config);
         serial.setCallbacks(rec.makeCallbacks());
         EXPECT_FALSE(serial.send(std::vector<uint8_t>{1U}));
         ASSERT_TRUE(serial.start());
@@ -643,8 +643,8 @@ TEST(
     SerialConfig cfg;
     cfg.port           = pty.slavePath();
     cfg.bAutoReconnect = false;
-    SerialTransport  serial(cfg);
     EndpointRecorder rec;
+    SerialTransport  serial(cfg);
     auto             callbacks = rec.makeCallbacks();
     callbacks.onConnected      = [&, onConnected = callbacks.onConnected]
     {
@@ -676,8 +676,8 @@ TEST(
     {
         TcpServerTransport server("127.0.0.1", 0U);
         ASSERT_TRUE(server.start());
-        TcpClientTransport client(pHost, server.boundPort(), false);
         EndpointRecorder   rec;
+        TcpClientTransport client(pHost, server.boundPort(), false);
         client.setCallbacks(rec.makeCallbacks());
 
         ASSERT_TRUE(client.start());
@@ -714,16 +714,16 @@ TEST(
     cfg.bAutoReconnect    = true;
     cfg.reconnectInterval = 50ms;
 
-    SerialTransport  first(cfg);
     EndpointRecorder firstRec;
+    SerialTransport  first(cfg);
     first.setCallbacks(firstRec.makeCallbacks());
     ASSERT_TRUE(first.start());
     ASSERT_TRUE(firstRec.waitConnects(1));
     pty.closeSlave();
 
     // A second opener (another process, say) can't have it while it's held...
-    SerialTransport  second(cfg);
     EndpointRecorder secondRec;
+    SerialTransport  second(cfg);
     second.setCallbacks(secondRec.makeCallbacks());
     ASSERT_TRUE(second.start());
     EXPECT_FALSE(secondRec.waitConnects(1, 300ms));
@@ -753,8 +753,8 @@ TEST(
     SerialConfig cfg;
     cfg.port           = pty.slavePath();
     cfg.bAutoReconnect = false;
-    SerialTransport  serial(cfg);
     EndpointRecorder rec;
+    SerialTransport  serial(cfg);
     serial.setCallbacks(rec.makeCallbacks());
     ASSERT_TRUE(serial.start());
     ASSERT_TRUE(rec.waitConnects(1));
@@ -930,8 +930,8 @@ TEST(
         return path;
     };
 
-    SerialTransport  serial(cfg);
     EndpointRecorder rec;
+    SerialTransport  serial(cfg);
     serial.setCallbacks(rec.makeCallbacks());
 
     ASSERT_TRUE(serial.start());

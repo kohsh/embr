@@ -12,11 +12,10 @@
 
 /* ==== Standard Library Includes =========================================== */
 #include <algorithm>
-#include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,18 +41,25 @@ class FakeSysfs
   public:
     FakeSysfs()
     {
-        static std::atomic<uint64_t> counter{0U};
-        const auto                   ticks = static_cast<uint64_t>(
-            std::chrono::steady_clock::now().time_since_epoch().count()
-        );
-        const uint64_t id = counter.fetch_add(1U, std::memory_order_relaxed);
-        m_root            = fs::temp_directory_path() /
-                            ("embr_sysfs_test_" + std::to_string(ticks) + "_" +
-                             std::to_string(id));
-        std::error_code ec;
-        fs::remove_all(m_root, ec);
-        fs::create_directories(m_root, ec);
-        EXPECT_FALSE(ec) << ec.message();
+        // ctest runs each test in a process of its own, several at once: a
+        // name from the clock and a counter could be another test's, whose
+        // tree this would then share (or remove). A directory that this call
+        // created is this test's alone.
+        std::random_device random;
+        const fs::path     temp = fs::temp_directory_path();
+        for (int attempt = 0; attempt < 100 && m_root.empty(); ++attempt)
+        {
+            const uint64_t id = (static_cast<uint64_t>(random()) << 32U) |
+                                static_cast<uint64_t>(random());
+            const fs::path candidate =
+                temp / ("embr_sysfs_test_" + std::to_string(id));
+            std::error_code ec;
+            if (fs::create_directory(candidate, ec) && !ec)
+            {
+                m_root = candidate;
+            }
+        }
+        EXPECT_FALSE(m_root.empty()) << "no fresh temporary directory";
     }
 
     ~FakeSysfs()

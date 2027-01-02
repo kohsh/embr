@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
@@ -31,6 +32,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public EmbrEspSpiFlash(IMachine machine, MappedMemory xip, long flashSize = 0x1000000, uint jedecId = 0xEF4018,
             long spi0Offset = 0x0, long spi1Offset = 0x1000, uint mmuEntries = 1024, string mmuFormat = "p4")
         {
+            this.machine = machine;
             this.xip = xip;
             Spi0Base = spi0Offset;
             Spi1Base = spi1Offset;
@@ -80,6 +82,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public byte ReadFlashByte(long address)
         {
             return flash[address];
+        }
+
+        // Arm a one-shot machine reset when a page program writes @p address
+        // (a flash offset in [0, flashSize)). Off until armed.
+        public void ResetOnProgram(long address)
+        {
+            Interlocked.Exchange(ref resetOnProgramAddress, address);
+        }
+
+        public void ClearResetOnProgram()
+        {
+            Interlocked.Exchange(ref resetOnProgramAddress, -1);
         }
 
         // Where each app in the partition table at @p partitionTable starts: its image's entry.
@@ -416,13 +430,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return;
             }
             var pageBase = address & ~0xFFL;
+            var target = Interlocked.Read(ref resetOnProgramAddress);
+            var hitReset = false;
             for(var i = 0; i < data.Length; i++)
             {
                 var a = pageBase + ((address - pageBase + i) & 0xFF);
                 flash[a] &= data[i];
+                if(target >= 0 && a == target)
+                {
+                    hitReset = true;
+                }
             }
             writeEnabled = false;
             RefreshMapped(pageBase, 0x100);
+            if(hitReset)
+            {
+                Interlocked.Exchange(ref resetOnProgramAddress, -1);
+                this.Log(LogLevel.Info, "flash: reset on program at 0x{0:X}", target);
+                machine.RequestReset();
+            }
         }
 
         private void Erase(uint address, uint size)
@@ -548,6 +574,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 : (value & (1U << 12)) != 0 && (value & (1U << 10)) == 0;
         }
 
+        private readonly IMachine machine;
         private readonly MappedMemory xip;
         private readonly long flashSize;
         private readonly uint jedecId;
@@ -559,6 +586,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint mmuIndex;
         private bool writeEnabled;
         private uint status;
+        private long resetOnProgramAddress = -1;
     }
 
     // The ESP32-S3's flash MMU table (DR_REG_MMU_TABLE, 0x600C5000): one

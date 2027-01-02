@@ -147,9 +147,14 @@ class BootBoard:
     #: Value written to @c reset_cause_address for a pin reset.
     reset_cause_pin: str = "0x04000000"
     #: The width of the bootloader's writes to the app slot, if they are plain bus writes: E6
-    #: then resets the twin from a watchpoint on one of them. None: E6 resets on the tool's
-    #: first progress line from the writing stage, which can come too late.
+    #: then resets the twin from a watchpoint on one of them. None: use @c reset_flash if set,
+    #: else fall back to the tool's first progress line from the writing stage (which can come
+    #: too late).
     reset_watch: Optional[str] = None
+    #: Renode flash peripheral (e.g. @c "sysbus.flash_ctl", @c "sysbus.spiflash") with a
+    #: @c ResetOnProgram / @c ClearResetOnProgram hook for boards whose bootloader writes the
+    #: slot through a flash controller rather than bus writes.
+    reset_flash: Optional[str] = None
     #: How long the host tool waits for each response, in ms.
     response_timeout_ms: int = EMULATOR_RESPONSE_TIMEOUT_MS
 
@@ -171,6 +176,7 @@ class BootBoardProfile:
     reset_cause_address: Optional[str] = "0x60000004"
     reset_cause_pin: str = "0x04000000"
     reset_watch: Optional[str] = None
+    reset_flash: Optional[str] = None
     #: What the Renode script loads as @c $elf, relative to the firmware
     #: directory (a merged flash image on ESP boards).
     bootloader_image_rel: str = "bootloader/embr_reference_bootloader.elf"
@@ -197,6 +203,7 @@ class BootBoardProfile:
             reset_cause_address=self.reset_cause_address,
             reset_cause_pin=self.reset_cause_pin,
             reset_watch=self.reset_watch,
+            reset_flash=self.reset_flash,
             response_timeout_ms=self.response_timeout_ms,
         )
 
@@ -217,14 +224,20 @@ def _profile(name: str, renode: str, board_id: str, load_address: str, **twin: o
     )
 
 
-# The RP2350 twins (either ISA): one chip, so one INFO option-bytes word and
-# one reset-cause register for E6's pin reset.
-_RP2350_TWIN = dict(expected_option_bytes="0x3000000", reset_cause_address="0x4010002C", reset_cause_pin="0x00040000")
+# The RP2350 twins (either ISA): one chip, so one INFO option-bytes word,
+# one reset-cause register for E6's pin reset, and one flash-controller hook.
+_RP2350_TWIN = dict(
+    expected_option_bytes="0x3000000",
+    reset_cause_address="0x4010002C",
+    reset_cause_pin="0x00040000",
+    reset_flash="sysbus.flash_ctl",
+)
 # The ESP32 twins boot a merged flash image, have no option bytes, and run the
 # real mask ROM and two cores in serial: on a loaded host they fall well
 # behind the Cortex-M twins.
 _ESP_TWIN = dict(
     expected_option_bytes=None,
+    reset_flash="sysbus.spiflash",
     bootloader_image_rel="bootloader/embr_reference_bootloader-full.bin",
     response_timeout_ms=20000,
 )
@@ -567,45 +580,7 @@ def scenarios(bench: Bench, renode: Renode) -> None:
     bench.check("E5 old app intact", info.get("app_version") == "1.1.0" and
                 info.get("app_status") not in (None, "0"), info["_text"])
 
-    print("E6 a reset in the middle of the upload")
-    erases = renode.count("Erased sector")
-    watch = None
-    if bench.board.reset_watch and bench.board.reset_cause_address:
-        # The twin resets itself at a write 2 KB into the body. A reset sent on seeing a progress
-        # line can come after the last write: the rest of a small body takes a few milliseconds.
-        watch = int(bench.board.load_address, 16) + 0x800
-        renode.monitor(f"sysbus WriteDoubleWord {bench.board.reset_cause_address} {bench.board.reset_cause_pin}")
-        renode.monitor(f'sysbus AddWatchpointHook {watch:#x} {bench.board.reset_watch} Write '
-                       '"self.Machine.RequestReset()"')
-    upload = subprocess.Popen(
-        [str(bench.fwtool), "update", str(good120), "--port", bench.port(), *bench.tool_options()],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-    )
-    assert upload.stdout
-    for out_line in upload.stdout:
-        if watch is None and "stage=writing" in out_line and "percent=5" not in out_line:
-            if bench.board.reset_cause_address:
-                renode.monitor(
-                    f"sysbus WriteDoubleWord {bench.board.reset_cause_address} {bench.board.reset_cause_pin}"
-                )
-                renode.monitor("machine Reset")
-            else:
-                renode.usb("reset")
-            break
-    bench.wait(upload, 60)
-    if watch is not None:
-        renode.monitor(f"sysbus RemoveWatchpoint {watch:#x} {bench.board.reset_watch}")
-    info = wait_info(bench, renode, "unfinished", 90)
-    bench.check("E6 update mode, unfinished", info.get("reason") == "unfinished", info["_text"])
-    erases_before = renode.count("Erased sector")
-    result = bench.update(good120)
-    bench.check("E6 resumed", result.get("result") == "ok" and result.get("resumed") == "yes",
-                result["_text"])
-    bench.check("E6 no erase on resume", renode.count("Erased sector") == erases_before,
-                f"{erases_before} -> {renode.count('Erased sector')} (first upload: {erases})")
-    renode.open_port()
-    line = bench.ask_app("kind=GOOD version=01020000 confirmed=1")
-    bench.check("E6 app runs", line.startswith("kind=GOOD version=01020000 confirmed=1"), line)
+    _e6(bench, renode, good120)
 
     print("E7 an app that hangs")
     renode.touch()
@@ -631,6 +606,60 @@ def scenarios(bench: Bench, renode: Renode) -> None:
     line = bench.ask_app("kind=GOOD version=01020000 confirmed=1 crashes=0")
     bench.check("E9 app runs, crash count cleared",
                 line == "kind=GOOD version=01020000 confirmed=1 crashes=0", line)
+
+
+def _e6(bench: Bench, renode: Renode, package: Path) -> None:
+    """E6: a reset in the middle of the upload, then resume without erasing."""
+    print("E6 a reset in the middle of the upload")
+    erases = renode.count("Erased sector")
+    hook_hits = renode.count("reset on program at 0x")
+    watch = None
+    if (bench.board.reset_watch or bench.board.reset_flash) and bench.board.reset_cause_address:
+        # The twin resets itself at a write 2 KB into the body. A reset sent on seeing a progress
+        # line can come after the last write: the rest of a small body takes a few milliseconds.
+        watch = int(bench.board.load_address, 16) + 0x800
+        renode.monitor(f"sysbus WriteDoubleWord {bench.board.reset_cause_address} {bench.board.reset_cause_pin}")
+        if bench.board.reset_watch:
+            renode.monitor(f'sysbus AddWatchpointHook {watch:#x} {bench.board.reset_watch} Write '
+                           '"self.Machine.RequestReset()"')
+        else:
+            renode.monitor(f"{bench.board.reset_flash} ResetOnProgram {watch:#x}")
+    upload = subprocess.Popen(
+        [str(bench.fwtool), "update", str(package), "--port", bench.port(), *bench.tool_options()],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    if watch is None:
+        assert upload.stdout
+        for out_line in upload.stdout:
+            if "stage=writing" in out_line and "percent=5" not in out_line:
+                if bench.board.reset_cause_address:
+                    renode.monitor(
+                        f"sysbus WriteDoubleWord {bench.board.reset_cause_address} {bench.board.reset_cause_pin}"
+                    )
+                    renode.monitor("machine Reset")
+                else:
+                    renode.usb("reset")
+                break
+    bench.wait(upload, 60)
+    if watch is not None:
+        if bench.board.reset_watch:
+            renode.monitor(f"sysbus RemoveWatchpoint {watch:#x} {bench.board.reset_watch}")
+        else:
+            renode.monitor(f"{bench.board.reset_flash} ClearResetOnProgram")
+    info = wait_info(bench, renode, "unfinished", 90)
+    if bench.board.reset_flash and bench.board.reset_cause_address:
+        got = renode.count("reset on program at 0x") - hook_hits
+        bench.check("E6 flash hook fired", got == 1, f"expected 1 hook reset, got {got}")
+    bench.check("E6 update mode, unfinished", info.get("reason") == "unfinished", info["_text"])
+    erases_before = renode.count("Erased sector")
+    result = bench.update(package)
+    bench.check("E6 resumed", result.get("result") == "ok" and result.get("resumed") == "yes",
+                result["_text"])
+    bench.check("E6 no erase on resume", renode.count("Erased sector") == erases_before,
+                f"{erases_before} -> {renode.count('Erased sector')} (first upload: {erases})")
+    renode.open_port()
+    line = bench.ask_app("kind=GOOD version=01020000 confirmed=1")
+    bench.check("E6 app runs", line.startswith("kind=GOOD version=01020000 confirmed=1"), line)
 
 
 def _naps(bench: Bench, renode: Renode) -> None:

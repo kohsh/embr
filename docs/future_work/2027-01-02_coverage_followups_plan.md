@@ -1,13 +1,13 @@
 # Coverage Follow-ups
 
-**Status:** to do (written 2027-01-02). What the
+**Status:** in progress (written 2027-01-02; F2 done, F1 and F3 left). What the
 [coverage plan](../agent_archive/2027-01-01_coverage_plan.md) left open: each item was found
 while it ran and is outside what it measured.
 
 | Stage | What | State |
 | :-- | :-- | :-- |
 | F1 | Why the ESP32-S3 twin runs one image on two timelines | To do |
-| F2 | E6's reset from inside the twin on the RP2350 and ESP32 boards | To do |
+| F2 | E6's reset from inside the twin on the RP2350 and ESP32 boards | Done (2027-01-02) |
 | F3 | What the host RNG stub answers for bad arguments | To do |
 
 ## F1. The ESP32-S3 twin's two timelines
@@ -31,12 +31,16 @@ board's limit is back to 4 ms.
 `python/embr/renode/boot_e2e.py`'s E6 resets the board in the middle of an upload. On the STM32
 twins the twin resets itself from a watchpoint on a write 2 KB into the body (PR 120). The
 RP2350 and ESP32 bootloaders write the slot through their flash controllers, not with bus
-writes, so there E6 still resets when the script sees the tool's first progress line from the
-writing stage. The rest of a 6 KB body can finish first: that is how E6 failed on the STM32
-twin in the Coverage job, twice in four runs, before PR 120. It has not failed on these boards.
+writes, so there E6 previously reset when the script saw the tool's first progress line from
+the writing stage. The rest of a 6 KB body can finish first: that is how E6 failed on the STM32
+twin in the Coverage job, twice in four runs, before PR 120.
 
-Done when: E6 on those twins resets from a point inside the emulation, such as a hook in
-`EmbrRp2350Flash` and `EmbrEspSpiFlash` on programming a given address.
+Done (2027-01-02): `EmbrRp2350Flash` (`sysbus.flash_ctl`) and `EmbrEspSpiFlash`
+(`sysbus.spiflash`) now expose one-shot `ResetOnProgram(address)` and `ClearResetOnProgram()`
+hooks (off unless armed) that call `machine.RequestReset()` when programming the target
+address. `python/embr/renode/boot_e2e.py` arms the board's `reset_flash` peripheral at
+`load_address + 0x800` (2 KB into the body, matching the STM32 watchpoint), verifies the hook
+fired, and disarms it after the upload.
 
 ## F3. The host RNG stub's answers
 
